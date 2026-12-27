@@ -449,7 +449,7 @@ def test_a_plan_whose_installments_were_all_paid_ends_although_a_fee_took_part(w
         lot=w["lots"][0], amount_cents=30000, received_on=TODAY, reference="7", actor=w["board"]
     )
     last = payment_plans.schedule(plan)[-1]
-    assert last["status"] == "met" and payment_plans.paid_cents(plan) == 28000
+    assert last["status"] == "met" and services.balance(w["lots"][0].pk) == 2000
     payment_plans.check_plans(last["grace_end"])
     assert payment_plans.status(plan) == "active"
     payment_plans.check_plans(last["grace_end"] + D(days=1))

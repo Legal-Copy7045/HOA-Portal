@@ -172,14 +172,12 @@ def month_line(account: Account, *, year: int, month: int, term: Term | None = N
 
     plan = payment_plans.kept_plan(account.lot_id, account.pk)
     coming = max(bank_status.all_processing_cents(account.lot_id), 0)
-    later, nxt, to_plan = 0, None, 0
+    later, nxt = 0, None
     if plan is not None:
         later, nxt = payment_plans.not_due_yet(plan)
-        to_plan = payment_plans.on_the_way(plan) if coming else 0
     due = max(owed - later, 0)
-    if to_plan:
-        # What pays the plan's later installments early leaves the rest as due as before.
-        later, nxt = payment_plans.not_due_yet(plan, coming=to_plan)
+    if plan is not None and coming:
+        later, nxt = payment_plans.not_due_yet(plan, coming=coming)
     plan_text = ""
     if nxt is not None:
         day = nxt["installment"].due_on
@@ -203,7 +201,7 @@ def month_line(account: Account, *, year: int, month: int, term: Term | None = N
         if left < 0:
             return MonthLine(text + plan_text, due, rest)
         if left and later:
-            later = _later_after_autopay(account, plan, to_plan)
+            later = _later_after_autopay(account, plan, coming)
         left = min(max(left - later, 0), rest)
         if left:
             text += (
@@ -225,14 +223,13 @@ def month_line(account: Account, *, year: int, month: int, term: Term | None = N
 
 
 def _later_after_autopay(account, plan, coming: int) -> int:
-    """What of the plan is still not due once the next automatic payment, which may pay one
-    of the plan's charges, and ``coming`` are in."""
+    """What of the plan is still not due once the next automatic payment, whose money may go
+    to the plan's charges, and ``coming`` are in."""
     from ledger import payment_plans
     from payments.autopay import shortfall
 
     pays = (shortfall(account.lot_id) or {}).get("pays", {})
-    ours = {int(pk) for pk in plan.charge_ids}
-    coming += sum(cents for pk, cents in pays.items() if pk in ours)
+    coming += sum(pays.values())
     return payment_plans.not_due_yet(plan, coming=coming)[0]
 
 

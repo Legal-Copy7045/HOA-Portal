@@ -11,7 +11,7 @@ from django.utils import timezone
 from community.tests.factories import make_member, owned_lot
 from core.policy import SYSTEM
 from core.scoping import system_access
-from ledger import allocation, payment_plans, services
+from ledger import allocation, plan_money, services
 from ledger.models import EntryKind, LedgerEntry
 from ledger.tests.test_late_fee_auto import bank_payment, rule
 from payments import bank_status
@@ -237,6 +237,12 @@ def test_an_installment_paid_in_full_brings_no_late_fee(lot, one_fee, board):
     assert not bank_status.paid_but_for_fees(june, late_from, D(2027, 6, 25))
 
 
+def _stands(plan, on):
+    """(What is open of one installment of $45.00, the fees that wait for the plan's end.)"""
+    got = plan_money.standing(plan, on, installments=[(D(2027, 6, 5), 45_00)])
+    return got.open, list(got.waits.values())
+
+
 def test_a_plan_installment_paid_in_full_is_met(lot, board):
     """SIR-504: a cost charged after the plan began takes part of the payment."""
     may = _dues(lot, 5)
@@ -245,9 +251,9 @@ def test_a_plan_installment_paid_in_full_is_met(lot, board):
     plan = SimpleNamespace(
         account_id=may.account_id,
         charge_ids=[may.pk],
-        created_at=timezone.make_aware(datetime.datetime(2027, 6, 1, 9)),
+        created_at=may.created_at,
     )
-    assert payment_plans._taken_by_law(plan, D(2027, 6, 10)) == 8_00
+    assert _stands(plan, D(2027, 6, 10)) == ([0], [8_00])
 
 
 def test_the_preview_is_what_happens(lot, owing, board):
@@ -326,9 +332,9 @@ def test_a_plan_payment_sent_for_a_newer_fee_is_not_the_installments(lot, board)
     plan = SimpleNamespace(
         account_id=may.account_id,
         charge_ids=[may.pk],
-        created_at=timezone.make_aware(datetime.datetime(2027, 6, 1, 9)),
+        created_at=may.created_at,
     )
-    assert payment_plans._taken_by_law(plan, D(2027, 6, 10)) == 0
+    assert _stands(plan, D(2027, 6, 10)) == ([45_00], [])
 
 
 def test_a_refund_never_takes_a_payment_that_came_after_it(lot, board):
@@ -368,9 +374,9 @@ def test_a_check_for_a_fee_that_came_back_changes_no_installment(lot, board):
     plan = SimpleNamespace(
         account_id=may.account_id,
         charge_ids=[may.pk],
-        created_at=timezone.make_aware(datetime.datetime(2027, 6, 1, 9)),
+        created_at=may.created_at,
     )
-    assert payment_plans._taken_by_law(plan, on) == 25_00
+    assert _stands(plan, on) == ([0], [25_00])
 
 
 def test_a_year_of_dues_paid_ahead_is_not_an_open_installments_money(lot, board):

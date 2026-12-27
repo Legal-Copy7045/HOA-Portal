@@ -582,6 +582,13 @@ def register_notice() -> None:
     def mail_by(comm):
         return notice_mail_by(_notice_meeting(comm))
 
+    def over(comm):
+        with system_access("meeting notice"):
+            canceled = Meeting.objects.filter(
+                pk=comm.source_id, status=MeetingStatus.CANCELLED
+            ).exists()
+        return "The meeting was canceled" if canceled else ""
+
     comms.register_communication_source(
         NOTICE_KIND,
         comms.communication_source(
@@ -591,6 +598,7 @@ def register_notice() -> None:
             on_release=_notice_on_release,
             mailing_defaults=_notice_mailing_defaults,
             mail_by=mail_by,
+            over=over,
             deadline_words="later than that gives owners less notice than the governing rule "
             "(meeting.owner_notice_days) requires",
         ),
@@ -2289,6 +2297,18 @@ def _end_membership(membership, on) -> None:
         pk=membership.pk, end_date__isnull=True
     ).update(end_date=max(on, membership.start_date))
     _invalidate_roles()
+
+
+def stands_in_open_election(person_id: int) -> bool:
+    """Whether they are a candidate in an election whose results aren't certified yet."""
+    from governance.models import Candidate, ElectionState
+
+    return (
+        Candidate.objects.unscoped("merge: candidates")
+        .filter(person_id=person_id, withdrawn=False)
+        .exclude(election__state=ElectionState.CERTIFIED)
+        .exists()
+    )
 
 
 def move_memberships_for_merge(

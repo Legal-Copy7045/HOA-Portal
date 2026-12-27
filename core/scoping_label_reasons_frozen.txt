@@ -1051,7 +1051,6 @@ ledger/payment_plans.py :: covered_charges :: 1
 ledger/payment_plans.py :: for_owner :: 1
 ledger/payment_plans.py :: late_fee_suspended :: 1
 ledger/payment_plans.py :: late_fee_suspended_lots :: 1
-ledger/payment_plans.py :: paid_cents :: 1
 ledger/payment_plans.py :: plan_for_case :: 1
 ledger/payment_plans.py :: plan_kept :: 1
 ledger/payment_plans.py :: schedule :: 1

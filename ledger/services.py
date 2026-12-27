@@ -446,7 +446,7 @@ def _upcoming_plan_installments(
 
     out: list[UpcomingCharge] = []
     for plan in payment_plans.active_on_current_account(lot_id):
-        paid = payment_plans.paid_cents(plan, on)
+        paid = payment_plans.toward_plan(plan, on)
         rows = payment_plans.schedule(plan, on)
         previous = 0
         count = len(rows)
