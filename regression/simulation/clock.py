@@ -10,10 +10,12 @@ engine drains itself (``tasks.drain``), ignoring scheduled times.
 
 Cron expressions are Procrastinate's (five fields, UTC). ``fire_times`` lists
 when a periodic task fires during one UTC day; jobs that fire more often than
-``max_per_day`` (engine.RUNS_PER_DAY) are thinned to that many evenly spread runs (an accelerated
-simulation cannot afford 288 heartbeats a day). Work therefore waits up to three
-hours for a job's next run, and a job that looks back less than that (Stripe's
-recent refunds, ``payments.sync.RECENT_HOURS``) can leave an event to its daily check.
+``max_per_day`` (engine.RUNS_PER_DAY) are thinned to that many evenly spread
+runs (an accelerated simulation cannot afford 288 heartbeats a day). Work
+therefore waits up to three hours for a job's next run (longer with ``--fast``
+and for ``tasks.THIN``), and a job that looks back less than that (Stripe's
+recent refunds, ``payments.sync.RECENT_HOURS``) can leave an event to its
+daily check.
 """
 
 from __future__ import annotations

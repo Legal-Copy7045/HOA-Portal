@@ -1686,7 +1686,6 @@ tr.row-link:hover .row-main { text-decoration: underline; }
   table.stack-sm tbody tr:last-child { border-bottom: 0; }
   table.stack-sm td, table.stack-sm th { display: block; border: 0; padding: 0; text-align: left; white-space: normal; }
   table.stack-sm td:empty { display: none; }
-  table.stack-sm td .status { white-space: normal; }
   table.stack-sm td:first-child, table.stack-sm th:first-child, table.stack-sm .cell-title { flex: 1 1 100%; }
   table.stack-sm .cell-title { order: -1; font-weight: 600; }
   table.stack-sm .muted-sm { color: var(--muted); font-size: .85rem; }
