@@ -1,5 +1,5 @@
 """Money paid ahead that runs short when the monthly amount rises (#674 points 2 and 3):
-the owner reads how much, for which month and that no automatic payment collects it.
+the owner reads how much, for which month and who collects it.
 Fictional data only."""
 
 from __future__ import annotations
@@ -123,7 +123,7 @@ def test_a_monthly_automatic_payment_collects_it_so_nothing_is_said(w, monkeypat
 
 
 @pytest.mark.parametrize("covered", [True, False])
-def test_a_yearly_payer_reads_that_the_yearly_payment_leaves_it_out(w, monkeypatch, covered):
+def test_a_yearly_payer_reads_that_the_yearly_payment_includes_it(w, monkeypatch, covered):
     from payments import autopay
 
     _pay_ahead(w, 12000)
@@ -138,7 +138,9 @@ def test_a_yearly_payer_reads_that_the_yearly_payment_leaves_it_out(w, monkeypat
     if not covered:  # those months are still charged one by one
         assert gap is None
         return
-    assert "Your yearly automatic payment on April 1, 2028 doesn't include it" in gap.text()
+    text = gap.text()
+    assert "$3.00 is left to pay. Your yearly automatic payment on April 1, 2028 includes" in text
+    assert "you don't need to pay it yourself" in text
     monkeypatch.setattr(autopay, "next_annual_date", lambda account, st: D(2028, 3, 1))
     assert _gap(w) is None  # the yearly payment starts with that month
 

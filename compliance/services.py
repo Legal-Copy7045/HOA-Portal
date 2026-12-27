@@ -49,6 +49,7 @@ def _set_cure_by(obj, actor):
     days = rule("violation.cure_days")
     obj.noticed_at = timezone.now()
     obj.cure_by = timezone.localdate() + datetime.timedelta(days=days) if days else None
+    obj.sent_on = None  # the days start again once its letter goes out
     obj.notice_words_kept = True
     obj.notice_citation = (rule_with_citation("violation.cure_days")[1] or "")[:200]
     obj.hearing_citation = (rule_with_citation("violation.hearing_notice_days")[1] or "")[:200]
@@ -56,6 +57,7 @@ def _set_cure_by(obj, actor):
         update_fields=[
             "noticed_at",
             "cure_by",
+            "sent_on",
             "notice_words_kept",
             "notice_citation",
             "hearing_citation",
@@ -138,8 +140,8 @@ def _visited(obj):
 
 
 def _clear_fix_by(obj, actor):
-    obj.cure_by, obj.hearing_at, obj.hearing_place = None, None, ""
-    obj.save(update_fields=["cure_by", "hearing_at", "hearing_place"])
+    obj.cure_by, obj.sent_on, obj.hearing_at, obj.hearing_place = None, None, None, ""
+    obj.save(update_fields=["cure_by", "sent_on", "hearing_at", "hearing_place"])
 
 
 VIOLATION = Workflow(
@@ -153,8 +155,9 @@ VIOLATION = Workflow(
             "Send notice",
             after=_set_cure_by,
             confirm=(
-                "Record the notice? The date to fix it by starts today. Then send the "
-                "letter by email or paper mail from this page: the owner gets nothing until you do."
+                "Record the notice? Then send the letter by email or paper mail from this page: "
+                "the owner gets nothing until you do, and the days to fix it count from the day "
+                "it goes out."
             ),
         ),
         # Review 12-25 (#706): the home was sold while the notice was open. The
@@ -479,7 +482,7 @@ def as_it_stood(user, v: Violation, history: list) -> Violation:
         v.state = history[-1].to_state if history else S.NOTICED
         v.read_steps = [e.to_state for e in history]  # the stages strip shows no later step
         # The dates on the record now are the new owner's, if any.
-        v.cure_by, v.hearing_at, v.hearing_place = None, None, ""
+        v.cure_by, v.sent_on, v.hearing_at, v.hearing_place = None, None, None, ""
         v.noticed_at = Violation.noticed_in_former_time(roles_for(user)).get(v.pk, v.noticed_at)
     elif _restarted_at(user, v, list(VIOLATION.history(v))) is not None:
         v.read_steps = [e.to_state for e in history]  # the new owner: from their own notice on
@@ -650,11 +653,50 @@ def letters_for(v: Violation, user) -> list[str]:
         ]
 
 
+def days_given(v: Violation) -> int | None:
+    return (v.cure_by - v.notice_on).days if v.cure_by and v.noticed_at else None
+
+
+def still_to_go(v: Violation) -> bool:
+    """Its letter has not gone out yet, and the notice is still open."""
+    return v.noticed_at is not None and v.sent_on is None and v.state in OWNER_OPEN_STATES
+
+
+def _dates_if_sent(v: Violation, on: datetime.date) -> tuple[datetime.date, datetime.date | None]:
+    """(the letter's date, the date to fix it by) when the letter goes out on ``on``."""
+    on = max(on, timezone.localdate(v.noticed_at))
+    days = days_given(v)
+    return on, on + datetime.timedelta(days=days) if days is not None else None
+
+
+def notice_went_out(violation_id: int, on: datetime.date | None = None, *, actor=None) -> bool:
+    """The notice's letter was emailed or mailed on ``on``: the days to fix it count from the
+    first time (#400 F002). A copy sent later, or a letter printed again, changes nothing,
+    and neither does one that goes out after the board decided."""
+    with transaction.atomic(), system_access("violation: its notice went out"):
+        v = Violation.objects.select_for_update().filter(pk=violation_id).first()
+        if v is None or not still_to_go(v):
+            return False
+        v.sent_on, v.cure_by = _dates_if_sent(v, on or timezone.localdate())
+        v.save(update_fields=["sent_on", "cure_by"])
+        record_event(
+            "violation.notice_went_out",
+            actor=actor,
+            target=v,
+            metadata={
+                "lot_id": v.lot_id,
+                "sent_on": v.sent_on.isoformat(),
+                "cure_by": v.cure_by.isoformat() if v.cure_by else None,
+            },
+        )
+    return True
+
+
 def notice_cites(v: Violation) -> tuple[int | None, str, str]:
     """(days to fix it, that rule's citation, the hearing rule's) as they were when
     the notice went out. A notice from before they were kept shows today's citation
     only while the rule still gives the same days."""
-    given = (v.cure_by - timezone.localdate(v.noticed_at)).days if v.cure_by else None
+    given = days_given(v)
     if v.notice_words_kept:
         return given, v.notice_citation, v.hearing_citation
     days, citation = rule_with_citation("violation.cure_days")
@@ -674,7 +716,7 @@ def _hearing_paragraphs(v: Violation) -> list:
         (
             "normal",
             f"The board will hold a hearing about the violation notice of "
-            f"{timezone.localdate(v.noticed_at):%B %-d, %Y}:",
+            f"{v.notice_on:%B %-d, %Y}:",
         ),
         *pdf.paragraphs(pdf.plain(v.description)),
         *when,
@@ -692,7 +734,7 @@ def _decision_paragraphs(v: Violation) -> list:
     body = [
         (
             "normal",
-            f"This is about the violation notice of {timezone.localdate(v.noticed_at):%B %-d, %Y}:",
+            f"This is about the violation notice of {v.notice_on:%B %-d, %Y}:",
         ),
         *pdf.paragraphs(pdf.plain(v.description)),
         ("para", f"**{DECISION_WORDS[step.action]}**"),
@@ -702,11 +744,14 @@ def _decision_paragraphs(v: Violation) -> list:
     return body
 
 
-def notice_letter(v: Violation, part: str = "notice", *, reader=None) -> bytes:
+def notice_letter(
+    v: Violation, part: str = "notice", *, reader=None, going_out: bool = False
+) -> bytes:
     """The notice, or (``part``) the hearing's or the decision's letter.
     ``reader``: a former owner downloading their own time's notice again
     after the board sent the new owner one (#706): the letter as it went to
-    them, never the new owner's name or date."""
+    them, never the new owner's name or date. ``going_out``: the copy that is emailed or
+    mailed; until the first has gone, it is dated today and the days count from today."""
     earlier = None
     if part == "notice" and reader is not None and former_owner_reader(reader, v):
         earlier = Violation.noticed_in_former_time(roles_for(reader)).get(v.pk)
@@ -721,11 +766,15 @@ def notice_letter(v: Violation, part: str = "notice", *, reader=None) -> bytes:
     # The moment, not the day: a notice sent on the morning of a sale is the seller's.
     names, _salutation, address = lot_letter_recipient(lot, at=moment)
     # The date to fix it by now on the record is the new owner's, not theirs.
-    cure_by = None if earlier else v.cure_by
+    dated, cure_by = timezone.localdate(moment), None if earlier else v.cure_by
+    if part == "notice" and not earlier:
+        dated = v.notice_on or dated
+        if going_out and still_to_go(v):
+            dated, cure_by = _dates_if_sent(v, timezone.localdate())
     # House style (0.58.0): the owners at the envelope window.
     body = pdf.letter_opening(
         recipient=[pdf.plain(names), *[pdf.plain(x) for x in address]],
-        date=timezone.localdate(moment),
+        date=dated,
         name=profile.legal_name,
         before_subject=[
             {

@@ -388,7 +388,8 @@ def authorization_text(schedule: str, annual_month: int | None, method_type: str
         text = term_text(
             f"{format_cents(amount)} once a year in "
             f"{month_name(annual_month)} (on the {_day_text(_due_day())}), for the next "
-            f"{ANNUAL_MONTHS} months' {{terms}}, less any credit on the account"
+            f"{ANNUAL_MONTHS} months' {{terms}}, less any credit on the account, plus what is "
+            "left of an earlier month when the amount rose after it was paid ahead"
         )
     else:
         amount = _monthly_cents()
@@ -1723,14 +1724,21 @@ def annual_amount(
     assessment at its open amount when posted (0 once paid, or while a
     monthly automatic charge pays it) or the monthly amount when not posted
     yet, less any credit not yet applied (D47). ``spent``: how much of that
-    credit the months before ``first`` use up first."""
-    from ledger import allocation
+    credit the months before ``first`` use up first. What a raise left open of
+    those months is collected with them (``prepaid_gap.left_by_a_rise``, #674)."""
+    from ledger import allocation, prepaid_gap
 
     periods = periods_between(first, through or _add(first, ANNUAL_MONTHS - 1))
     held = _monthly_held(account_id)
     posted: dict[str, int] = {}
-    views = []
-    for view in allocation.charges(lot_id, open_only=False, account=account_id):
+    all_views = allocation.charges(lot_id, open_only=False, account=account_id)
+    earlier = [
+        v
+        for v in prepaid_gap.left_by_a_rise(account_id, all_views, first)
+        if v.entry.period not in held
+    ]
+    views = list(earlier)
+    for view in all_views:
         entry = view.entry
         if entry.kind != "assessment" or entry.period not in periods or entry.reverses_id:
             continue
@@ -1742,6 +1750,7 @@ def annual_amount(
         if open_ > 0:
             views.append(view)
     need = sum(0 if p in held else posted.get(p, _monthly_cents(p)) for p in periods)
+    need += sum(v.open_cents for v in earlier)
     credit = _credit_and_on_the_way(lot_id, account_id, views)
     views.sort(key=lambda v: (v.entry.period, v.entry.pk))
     return views, max(need - max(credit - spent, 0), 0)
@@ -1755,6 +1764,27 @@ def _dues_before(account, first: str) -> int:
         return 0
     before = [p for p in periods_between(this, first) if p < first]
     return sum(_monthly_cents(p) for p in before if not _posted(account, p))
+
+
+def _rise_to_come(account, st, first: str) -> int:
+    """What a raise will leave open of the months before the yearly payment that aren't
+    charged yet: that payment collects it (``annual_amount``, once they are charged)."""
+    from ledger import allocation, prepaid_gap
+    from payments import bank_status
+
+    gap = prepaid_gap.gap_for(account)
+    if gap is None or gap.yearly_on is None:
+        return 0
+    credit = allocation.free_credit(account.lot_id, account=account.pk)
+    credit += max(bank_status.all_processing_cents(account.lot_id), 0)  # as ``gap_for``
+    short = 0
+    for p in periods_between(_period(_from_day()), first):
+        if p >= first or _posted(account, p) or not covered_by_annual(account.pk, p, st):
+            continue
+        cents = _monthly_cents(p)
+        short += max(cents - credit, 0)
+        credit = max(credit - cents, 0)
+    return short
 
 
 def _is_current(lot_id: int, account_id: int) -> bool:
@@ -1946,7 +1976,8 @@ def _charge(
         return None
     if schedule == ANNUAL:
         views, base = annual_amount(account.lot_id, account.pk, covers_from, covers_through)
-        charge = views[0].entry if views else None
+        # The first of its own months, never an earlier one a raise left a little open.
+        charge = next((v.entry for v in views if v.entry.period >= covers_from), None)
         charge_ids = [v.entry.pk for v in views]
         if base < flow.MIN_CENTS:
             return None  # credit already covers the year
@@ -3054,7 +3085,7 @@ def _may_still_send(attempt: AutopayAttempt, now) -> bool:
 def _on_its_way(attempt: AutopayAttempt) -> int:
     """What one-time bank payments still processing will pay of the months of
     an automatic payment closed unsent (SIR-1654)."""
-    from ledger import allocation
+    from ledger import allocation, prepaid_gap
     from payments import bank_status
 
     if not _is_current(attempt.lot_id, attempt.account_id):
@@ -3070,9 +3101,13 @@ def _on_its_way(attempt: AutopayAttempt) -> int:
                 attempt.covers_through or _add(attempt.covers_from, ANNUAL_MONTHS - 1),
             )
         )
+    open_now = allocation.open_charges(attempt.lot_id, account=attempt.account_id)
+    if attempt.schedule == ANNUAL:  # and what a raise left of the months before
+        earlier = prepaid_gap.left_by_a_rise(attempt.account_id, open_now, attempt.covers_from)
+        months |= {v.entry.period for v in earlier}
     views = [
         v
-        for v in allocation.open_charges(attempt.lot_id, account=attempt.account_id)
+        for v in open_now
         if v.entry.kind == "assessment" and v.entry.period in months and not v.reversed
     ]
     on_the_way = allocation.on_the_way_to(
@@ -3406,6 +3441,7 @@ def _next_annual(account, st: State) -> tuple[datetime.date, int, int, datetime.
     first, through = annual_window(account.pk, _period(due_on))
     spent = _dues_before(account, _period(due_on))
     _views, base = annual_amount(account.lot_id, account.pk, first, through, spent=spent)
+    base += _rise_to_come(account, st, _period(due_on))
     return when, base, fees.surcharge(base, _surcharge_method(st.method)), due_on
 
 

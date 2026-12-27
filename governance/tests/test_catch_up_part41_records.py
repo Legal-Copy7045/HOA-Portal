@@ -109,6 +109,46 @@ def test_the_owners_packet_does_not_wait_for_the_boards(seats, monkeypatch):
     assert owners.count() == 2 and asked == [meeting.pk]
 
 
+def test_an_item_taken_off_first_then_made_private_leaves_the_owners_packet(
+    seats, django_capture_on_commit_callbacks
+):
+    """#771 point 1: only the meeting whose packet shows it is built again (SIR-003)."""
+    meeting, item = _public_item(seats)
+    other, _kept = _public_item(seats)
+
+    def change(private):
+        with django_capture_on_commit_callbacks(execute=True):
+            agenda.update_item(
+                AgendaItem.objects.unscoped("t").get(pk=item.pk),
+                title=item.title,
+                description="",
+                motion_text="",
+                needs_decision=False,
+                private=private,
+                private_topic="legal" if private else "",
+                actor=seats[0],
+            )
+
+    def owners(m):
+        return MeetingPacket.objects.filter(meeting=m, variant="owner").order_by("-pk")
+
+    with system_access("t"):
+        for m in (meeting, other):
+            packets.build_packet(m, variant="owner", actor=seats[0])
+        assert owners(meeting)[0].agenda_items == [item.pk]
+        agenda.remove_from_meeting(item, actor=seats[0])
+    change(private=False)  # still public: nothing is published again by itself
+    with system_access("t"):
+        assert owners(meeting).count() == 1
+    change(private=True)
+    with system_access("t"):
+        assert owners(meeting).count() == 2 and owners(meeting)[0].agenda_items == []
+        assert owners(other).count() == 1
+    change(private=True)  # nothing shows it any more
+    with system_access("t"):
+        assert owners(meeting).count() == 2
+
+
 def test_a_packet_drawn_before_an_item_was_made_private_is_never_saved(seats, monkeypatch):
     """CodeRabbit, 0.194.0: it would replace the one made without the item."""
     meeting, item = _public_item(seats)

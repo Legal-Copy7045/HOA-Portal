@@ -479,14 +479,14 @@ def violations_on_file(lot) -> list[dict]:
             if str(v.pk) not in upheld:
                 continue
             line = (
-                f"{name} (notice of {_local_day(v.noticed_at)}; upheld by the Executive Board "
+                f"{name} (notice of {_day(v.notice_on)}; upheld by the Executive Board "
                 f"on {_local_day(upheld[str(v.pk)])}; record closed on "
                 f"{_local_day(v.state_changed_at)})"
             )
         elif v.noticed_at is None:
             line = f"{name} (reported on {_local_day(v.created_at)}; under review, no notice sent)"
         else:
-            line = f"{name} (notice of {_local_day(v.noticed_at)})"
+            line = f"{name} (notice of {_day(v.notice_on)})"
         out.append({"violation": v, "line": line, "alteration": v.category in ALTERATIONS})
     return out
 

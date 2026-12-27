@@ -3,7 +3,8 @@
 An owner who paid a year at $40.00 a month is $3.00 short once the amount is $41.00
 for the last three months. Nobody told them until the charge was past due. From the day
 the new amount is adopted, My account and the statements (emailed and on paper) say how
-much is short, in which month, and that no automatic payment collects it.
+much is short, in which month, and who collects it: the yearly automatic payment takes it
+with its own months (``left_by_a_rise``); without one the owner pays it.
 
 That difference is still owed, but draws no late fee (``only_the_rise_is_open``, asked by
 ``ledger.services.late_fee_candidates``).
@@ -32,7 +33,7 @@ class Gap:
     old_cents: int
     new_cents: int
     changes_on: datetime.date  # the first month at the new amount
-    yearly_on: datetime.date | None  # the yearly automatic payment, which leaves it out
+    yearly_on: datetime.date | None  # the yearly automatic payment, which collects it
 
     def text(self, today: datetime.date | None = None) -> str:
         today = today or timezone.localdate()
@@ -41,13 +42,15 @@ class Gap:
             f"The monthly {{term}} {verb} from {format_cents(self.old_cents)} to "
             f"{format_cents(self.new_cents)} in {self.changes_on:%B %Y}. The money you paid ahead "
             f"covers only {format_cents(self.covered_cents)} of {self.due_on:%B %Y}, so "
-            f"{format_cents(self.short_cents)} is left to pay by "
-            f"{self.due_on:%B} {self.due_on.day}, {self.due_on.year}."
+            f"{format_cents(self.short_cents)} is left to pay"
         )
-        if self.yearly_on is not None:
+        if self.yearly_on is None:
+            out += f" by {self.due_on:%B} {self.due_on.day}, {self.due_on.year}."
+        else:
             out += (
-                f" Your yearly automatic payment on {self.yearly_on:%B} {self.yearly_on.day}, "
-                f"{self.yearly_on.year} doesn't include it, so please pay it yourself."
+                f". Your yearly automatic payment on {self.yearly_on:%B} {self.yearly_on.day}, "
+                f"{self.yearly_on.year} includes what the change left open until then, so you "
+                "don't need to pay it yourself."
             )
         return term_text(out)
 
@@ -68,24 +71,32 @@ def _rise(month: datetime.date) -> tuple[int, int, datetime.date] | None:
 
 
 @internal("late fee: money paid ahead of a rise")
-def only_the_rise_is_open(entry, on: datetime.date) -> bool:
+def only_the_rise_is_open(entry, on: datetime.date, unposted=()) -> bool:
     """Whether a payment made before this month's charge was posted would have paid it but
     for what the monthly amount rose by since. A payment covers as many months, from the
     first one it paid, as it holds of the amount in effect when it was made: $480.00 at
     $40.00 is twelve months, though a rise uses it up sooner. Whoever paid at the present
-    amount, or never paid ahead, is as late as before."""
+    amount, or never paid ahead, is as late as before. ``unposted``: charges still to come
+    (``allocation.month_paid``), ``entry`` among them: the credit pays them in turn first."""
     from ledger import allocation, dues
     from ledger.models import EntryKind, PaymentApplication
 
     paid: dict[int, dict[str, int]] = {}
     paid_on: dict[int, datetime.date] = {}
     open_cents = entry.amount_cents
-    for source, day, charge, period, cents in PaymentApplication.objects.filter(
-        lot_id=entry.lot_id,
-        charge__account_id=entry.account_id,
-        charge__kind=EntryKind.ASSESSMENT,
-        effective_on__lte=on,
-    ).values_list("source_id", "source__posted_on", "charge_id", "charge__period", "amount_cents"):
+    rows = list(
+        PaymentApplication.objects.filter(
+            lot_id=entry.lot_id,
+            charge__account_id=entry.account_id,
+            charge__kind=EntryKind.ASSESSMENT,
+            effective_on__lte=on,
+        ).values_list(
+            "source_id", "source__posted_on", "charge_id", "charge__period", "amount_cents"
+        )
+    )
+    if unposted:
+        rows += allocation.credit_pays(entry.lot_id, [e for e in unposted if e.posted_on <= on])
+    for source, day, charge, period, cents in rows:
         if charge == entry.pk:
             open_cents -= cents
         if day < entry.posted_on and period:
@@ -128,6 +139,25 @@ def only_the_rise_is_open(entry, on: datetime.date) -> bool:
         for then, months in together.items()
         for first in months
     )
+
+
+@internal("autopay: what a rise left of earlier months")
+def left_by_a_rise(account_id: int, views, first: str) -> list:
+    """Of these charges (``allocation.charges``), the monthly ones from before the month
+    ``first`` still open only for what the amount rose by: the yearly automatic payment
+    collects them with its own months (owner 2026-12-26, #674)."""
+    today = timezone.localdate()
+    return [
+        v
+        for v in views
+        if v.entry.kind == "assessment"
+        and v.entry.account_id == account_id
+        and not v.reversed
+        and v.entry.reverses_id is None
+        and v.open_cents > 0
+        and (v.entry.period or first) < first
+        and only_the_rise_is_open(v.entry, today)
+    ]
 
 
 def _amount_then(months: dict[str, int], day: datetime.date, dues) -> int:

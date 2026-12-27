@@ -13,8 +13,9 @@ from __future__ import annotations
 import datetime
 
 from django.urls import reverse
+from django.utils import timezone
 
-from comms.document_send import CERTIFIED_RECEIPT, FIRST_CLASS, Document
+from comms.document_send import CERTIFIED_RECEIPT, EMAIL, FIRST_CLASS, Document
 from core.scoping import system_access
 
 
@@ -24,6 +25,10 @@ def _int(key: str) -> int | None:
     except (TypeError, ValueError):
         return None
     return value if value > 0 else None
+
+
+def _day(when) -> datetime.date:
+    return timezone.localdate(when) if isinstance(when, datetime.datetime) else when
 
 
 def _scoped(model, user, pk):
@@ -93,6 +98,11 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
         return None
     from community.services import letter_owner_ids
 
+    def went_out(channel):
+        # A letter in Paper mail counts once it is mailed (``after_mailed``).
+        if channel == EMAIL:
+            services.notice_went_out(v.pk, actor=user)
+
     return Document(
         kind="violation_notice",
         key=str(v.pk) if part == "notice" else f"{v.pk}-{part}",
@@ -107,7 +117,11 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
         permission="violation.manage",
         page_url=reverse("violation_detail", args=[v.pk]),
         source_url="violation_letter",
-        render=lambda final=False: services.notice_letter(v, part),
+        render=lambda final=False: services.notice_letter(v, part, going_out=True),
+        after_send=went_out if part == "notice" else None,
+        after_mailed=(lambda _lots, when, by: services.notice_went_out(v.pk, _day(when), actor=by))
+        if part == "notice"
+        else None,
     )
 
 

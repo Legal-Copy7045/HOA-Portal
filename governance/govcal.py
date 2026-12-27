@@ -339,6 +339,20 @@ for _key, _kind, _citation, _due in (
         "68 Pa.C.S. § 5316; Board records retention policy",
         _yearly(12, 31, "Review records past their retention period"),
     ),
+    (
+        # Before next year's budget and bills: a sale without a resale certificate reaches
+        # the board only when the seller or the buyer says so.
+        "county_sales",
+        "other",
+        "Board practice; 68 Pa.C.S. § 5407(a) (a seller asks for a resale certificate)",
+        _yearly(
+            10,
+            31,
+            "Compare the owners on record with the county's deed records, for sales nobody "
+            "reported",
+            "people",
+        ),
+    ),
 ):
     register(GovTopic(_key, _kind, _citation, _due))
 

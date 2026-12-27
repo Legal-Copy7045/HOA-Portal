@@ -5880,3 +5880,13 @@ Owner: "Can we have a feature that allows the sysadmin to set the restart window
 **Trade-offs, accepted**: a restart asked for now can take up to 20 minutes longer when a long job runs; one that runs longer than that is cut, and Failed work runs it again. Jobs that run every few minutes have no time to set. Times on the test portal and the live portal are separate settings (Compare portals shows them).
 
 *Not chosen*: free cron entry (one typing mistake would stop a charge), moving days, a second approver, and restarting every night whether needed or not.
+
+## D-FINAL-FIXES. The final fixes before the opening (owner, 2026-12-26)
+
+**Asked**: after a last look at what earlier releases left: "Do them all and do them today".
+
+1. **The days to fix a violation count from the day its letter goes out.** Recording the notice sets a first date; the first email, or the first mailing recorded as mailed, starts the days again from that day, and the letter names that date. Later copies change nothing, nor does a letter that goes out after the board decided. A letter handed over by hand keeps the date on the page. Notices from before this change keep their dates. *Trade-off*: a letter printed one day and mailed the next names a day less than the record, in the owner's favor.
+2. **An item made private leaves every packet that shows it**, also when it was taken off the meeting first. Each packet keeps which public items it shows, so only those are built again; building every open meeting's packet would publish changes nobody chose to publish. Packets from before this change don't have the list: make the item private before taking it off, or build the packet again.
+3. **After a raise, the yearly automatic payment collects what is left** of the months paid ahead at the old amount, with its own twelve months and nothing else: no fee, fine or month the owner simply didn't pay. The amount named on My account and the statement includes it from the day the new amount is adopted, and the authorization says so. No owner had set up automatic payments on the live portal when this wording changed. The board's review limit applies to the whole amount.
+4. **The payoff page lists no late fee the daily job won't post** for a month still to come that is short only by the raise.
+5. **Each October the board is reminded to compare the owners on record with the county's deed records.** A sale without a resale certificate (68 Pa.C.S. § 5407) reaches the board only when somebody says so. It is on the agenda 45 days before October 31; 0 days switches it off.

@@ -1073,6 +1073,20 @@ def preview(lot_id: int, cents: int, chosen, *, account, coming=()) -> tuple[lis
 
 
 @internal("allocation")
+def credit_pays(lot_id: int, unposted) -> list[tuple[int, datetime.date, int, str, int]]:
+    """What the credit there is today will pay of the monthly charges among ``unposted``
+    (unsaved entries), posted one after another: (payment, its day, charge, period, cents)."""
+    book = load_book(lot_id, holding=True)
+    months = {e.pk: e.period for e in unposted if e.kind == "assessment"}
+    out = []
+    for e in sorted(unposted, key=lambda e: (e.posted_on, e.kind != "assessment", -e.pk)):
+        for source, charge, cents, _kind in book.post(e):
+            if charge in months:
+                out.append((source, book.entries[source].posted_on, charge, months[charge], cents))
+    return out
+
+
+@internal("allocation")
 def on_the_way_to(lot_id: int, payments: list, targets, *, account=ALL) -> int:
     """How much of ``payments`` still on their way (a list of (cents, the
     charge ids chosen)) will pay the charges ``targets`` or stay as credit,

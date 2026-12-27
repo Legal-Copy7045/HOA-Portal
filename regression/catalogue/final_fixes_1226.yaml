@@ -1,0 +1,13 @@
+# The final fixes before the opening (owner, 2026-12-26; D-FINAL-FIXES).
+- feature: "The days to fix a violation count from the day its letter is emailed or mailed, and the letter names that date; later copies, notices from before and letters handed over keep theirs"
+  since: "0.206.0"
+  match: ["^unit:compliance/tests/test_notice_goes_out_1226.py::"]
+- feature: "An agenda item taken off a meeting and then made private leaves the packets that still show it, and no other packet is built again"
+  since: "0.206.0"
+  match: ["^unit:governance/tests/test_catch_up_part41_records.py::"]
+- feature: "After a raise the next yearly automatic payment collects what is left of the months paid ahead, named beforehand; the payoff page lists no late fee for a coming month short only by the raise"
+  since: "0.206.0"
+  match: ["^unit:payments/tests/test_autopay_annual.py::", "^unit:ledger/tests/test_prepaid_gap.py::", "^unit:ledger/tests/test_payoff_page.py::"]
+- feature: "Board agenda: each October a reminder to compare the owners on record with the county's deed records"
+  since: "0.206.0"
+  match: ["^unit:governance/tests/test_board_agenda.py::"]
