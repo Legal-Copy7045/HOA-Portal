@@ -1,4 +1,4 @@
-# Security review: release 0.215.0 (`main...claude/project-thread-2on77z`)
+# Security review: release 0.216.0 (`main...claude/project-thread-2on77z`)
 
 Pages that are only read ask the database for each thing once, with every automation on (D-SPEED-SHARED). No migration, permission, sign-in rule, address or dependency changed. No new approval.
 
@@ -12,7 +12,7 @@ Five independent read-only reviewers read the change on 2026-12-27: design, line
 - **One person's data shown to another:** what is remembered is the same for every reader, or is kept under the home or record it belongs to. Roles stay on their own login.
 - **Different figures:** the shared journal, recused homes, votes cast and invoice files are what is read one by one. `core/tests/test_page_reads.py` compares them.
 
-## Fixed in 0.215.0
+## Fixed in 0.216.0
 
 - **SIR-501 (info):** a docstring said three reads where there are four.
 - **SEC-001, EXP-001, EXP-002 (info):** `core/request_cache.py` now says that some values belong to one home, record or login and are kept under it, and that a bulk update sends no signal. No page read was found that makes one to a value it shares.
@@ -24,6 +24,6 @@ Five independent read-only reviewers read the change on 2026-12-27: design, line
 - **Minor, fixed:** the catalogue, release notes and decision say exactly what the tests hold.
 - **Minor, not changed:** a home added to an ARC request in the moment My items is being worked out may still show a now recused reviewer the request's title until the next page. Every step on the request checks recusal afresh.
 
-A second round by two fresh readers on those changes found nothing.
+A second and a third round by fresh readers on those changes found nothing.
 
 Nothing is left open.

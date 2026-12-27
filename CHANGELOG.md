@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.215.0 — 2026-12-27
+## 0.216.0 — 2026-12-27
 
 Pages open faster, above all for the board and the manager. Nothing on them has changed.
 
