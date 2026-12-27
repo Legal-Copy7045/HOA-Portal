@@ -1,0 +1,130 @@
+{
+ "branch": "rel211",
+ "reviewed_commit": "97811787f0e6003a3978622133f5c30e6e9812b9",
+ "reviewed_at": "2026-12-27 06:07 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A month posted ahead and lost in a restore still sends its statements twice",
+   "file": "core/restored.py",
+   "line": 175,
+   "outcome": "fixed",
+   "note": "Where the board posts by hand, the month after the restore's asks too; test."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A payment recorded again on the wrong home, or up to 3% short, is no longer reported as a difference",
+   "file": "payments/sync.py",
+   "line": 898,
+   "outcome": "catch-up",
+   "note": "The list after a restore still names a payment on the wrong home; it needs a sysadmin to go on without it.",
+   "issue": "808"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A month posted ahead is not held after a restore: its statements go out twice",
+   "file": "core/restored.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "As SIR-001."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "'Dealt with' because the emails arrived also drops the month's paper statements",
+   "file": "core/failed_work_kinds.py",
+   "line": 404,
+   "outcome": "fixed",
+   "note": "The words say to prepare the paper statements if they are not on Paper mail."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "After two weeks the waiting statements still say 'press Run it again', but the button is gone",
+   "file": "core/failed_work.py",
+   "line": 747,
+   "outcome": "fixed",
+   "note": "Says it is too long ago, or already running; test."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The deliberate wait is reported to the sysadmins as a broken background job",
+   "file": "ledger/tasks.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "A job that waits for a person is no fault in Background jobs."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A mail service with an onboarding profile is still asked for a W-9 and insurance",
+   "file": "operations/vendor_onboarding.py",
+   "line": 551,
+   "outcome": "fixed",
+   "note": "Whatever kind of work its record says; test."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The portal's other mailing invoices are still reported as duplicates of each other",
+   "file": "ledger/anomalies.py",
+   "line": 177,
+   "outcome": "fixed",
+   "note": "The invoices for a difference, a lower charge and a month's bill count too."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A payment recorded again on the wrong home now passes the daily comparison",
+   "file": "payments/sync.py",
+   "line": 895,
+   "outcome": "catch-up",
+   "note": "As SIR-002.",
+   "issue": "808"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A new difference whose email was not delivered is not emailed again until Monday",
+   "file": "payments/sync.py",
+   "line": 981,
+   "outcome": "catch-up",
+   "note": "My items and System status show the difference meanwhile.",
+   "issue": "808"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Two invoices of the same amount can both fit, yet the newer one is settled without a person",
+   "file": "operations/use_charges.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "The only open invoice of that amount, whatever its date; test."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "An old uncharged invoice still stops charges for several letters or a few cents off",
+   "file": "CHANGELOG.md",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "The notes say: a charge for exactly one newer invoice."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The yearly limit offered is wrong for a vendor with two bills a month",
+   "file": "operations/standing_together.py",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "By the pace of the bills, several on one day included; test."
+  }
+ ]
+}
