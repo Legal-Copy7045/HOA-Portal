@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.206.0 — 2026-12-26
+## 0.206.0 — 2026-12-27
 
 The days to fix a violation count from the day the letter goes out, a raise no longer leaves a small amount for yearly payers to pay by hand, and small points from earlier releases are put right.
 
