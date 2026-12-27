@@ -451,9 +451,7 @@ def start(link: RecoveryLink, *, request=None) -> AccountRecovery:
     return recovery
 
 
-INELIGIBLE = (
-    "This account can't be recovered this way. Please ask two board members for an assisted reset."
-)
+INELIGIBLE = "This account can't be recovered this way. Please ask the board for an assisted reset."
 
 
 def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, int]:
@@ -472,11 +470,11 @@ def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, i
 
 NOT_ALERTED = (
     "The portal couldn't email the notice of this recovery to you and the board, so it can't "
-    "be finished this way. Please ask two board members for an assisted reset."
+    "be finished this way. Please ask the board for an assisted reset."
 )
 ALERT_WAITS = (
     "The portal is still trying to email the notice of this recovery to you and the board. "
-    "Please ask for a new link in an hour. If you are in a hurry, ask two board members for an "
+    "Please ask for a new link in an hour. If you are in a hurry, ask the board for an "
     "assisted reset."
 )
 

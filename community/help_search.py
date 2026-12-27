@@ -51,5 +51,5 @@ def howto_steps(user, q):
             snippet=snippet(q, " ".join(h.text.split())),
             detail="How-to",
         )
-        for h in search_howtos(q, mine)[:LIMIT]
+        for h in search_howtos(q, mine, near=False)[:LIMIT]
     ]

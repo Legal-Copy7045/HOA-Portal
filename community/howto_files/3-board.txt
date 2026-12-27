@@ -5,7 +5,7 @@ where: Board Mode
 for: announcement.publish
 page: announcements?manage=1
 feature: announcements
-words: announcement news email owners publish post tell everyone message
+words: announcement news email owners publish post tell everyone message all the let people know
 1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
 2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
@@ -27,7 +27,7 @@ Emails that already went out can't be taken back.
 for: sms.send_urgent
 page: announcements?manage=1
 feature: sms
-words: urgent text sms emergency alert water storm
+words: urgent text sms emergency alert water storm shut off tomorrow outage tell everyone right away
 1. Open [[Announcements]] (under Publish & decide) and write the announcement.
 2. Choose the urgent text on the form and check who will get it.
 3. Send it. Only people who turned on urgent texts receive one.
@@ -36,7 +36,7 @@ words: urgent text sms emergency alert water storm
 for: letters.write
 page: board_letters
 feature: esign
-words: board letter write letterhead company vendor attorney township certified mail signed letter
+words: board letter write letterhead company vendor attorney township certified mail signed letter one homeowner owner
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then To a person or company.
 2. Fill in the recipient, subject and body, and choose up to six signers. [[See it as printed]] shows the PDF.
 3. Read it as printed and choose Agree the wording. The board member who wrote it may, unless it is to themselves or the board's approval rules ask for another board member.
@@ -57,7 +57,7 @@ Not sending one this year? Choose [[Not sending a letter this year?]] and say wh
 for: esign.send
 page: signatures
 feature: esign
-words: signature sign electronic esign contract docusign signers send document
+words: signature sign electronic esign contract docusign signers send document signed by two people
 1. Open [[Signatures]] (under Publish & decide) and choose to send a document for signature.
 2. Choose a PDF from the library or upload one, and pick the signers by name or office.
 3. Choose where the signatures appear. To click the exact spots, see "Place signatures on a PDF".
@@ -152,7 +152,7 @@ Certified letters and collection notices always go alone.
 ### Check whether an email or letter was delivered
 for: comms.view_deliveries
 page: sends
-words: delivered bounced sent email letter tracking did they get it receipt proof sends
+words: delivered bounced sent email letter tracking did they get it receipt proof sends came back undeliverable returned mail find out if owner got the
 1. Open [[Sends and deliveries]] from the Association overview.
 2. Search by name or subject, or show only the ones that need a look.
 3. Each line shows who it went to, when, and whether it was delivered.
@@ -170,7 +170,7 @@ An internal note stays between the board and staff.
 for: records_request.manage
 page: records_requests
 feature: records_requests
-words: records request inspect documents fulfill deny deadline owner asks
+words: records request inspect documents fulfill deny deadline owner asks to see the books
 1. Open [[Records requests]] (under Association) and open the request.
 2. Choose [[Acknowledge]] so the owner knows it is being worked on.
 3. Under the shared documents, choose a library document and press [[Share]].
@@ -180,7 +180,7 @@ words: records request inspect documents fulfill deny deadline owner asks
 for: violation.manage
 page: violations
 feature: violations
-words: violation enforcement rule broken notice letter hearing cure fine
+words: violation enforcement rule broken notice letter hearing cure fine parked boat trailer driveway against the rules grass fence neighbor complaint yard junk messy
 1. Open [[Violations]] (under Association) and record the violation: the home, the rule and what was seen. Add photos.
 2. Choose [[Send notice]] on its page, then send its letter there by email or paper mail. The days to fix it count from the day the letter goes out. The owner can respond there.
 3. Set a hearing if one is needed: its date, time and place. Owners with a login are emailed at once.
@@ -251,7 +251,7 @@ Someone with a login makes this choice on their own My profile.
 ### Help someone who can't sign in
 for: mfa_reset.start
 page: people
-words: locked out lost phone reset two-step sign in help owner can't log in recovery
+words: locked out login lost phone new phone codes reset two-step sign in help owner can't log in recovery
 1. Ask them to try Can't sign in? on the sign-in page first.
 2. If that doesn't work, open [[People]] (under Association) and open the person.
 3. Start the sign-in reset there and follow the steps on the page. Make sure you are talking to the right person first.
@@ -272,7 +272,7 @@ Nothing on that list needs an approval in the portal. Skip what did not change.
 ### Add a board member, office or role
 for: seat.manage
 page: people
-words: board seat officer president treasurer secretary vice president manager auditor arc reviewer committee appoint role grant
+words: board seat officer president treasurer secretary vice president manager auditor arc reviewer committee appoint role grant make someone the
 1. Open [[People]] (under Association) and open the person.
 2. Record the board seat or office with its dates, or grant the role.
 3. A new board seat or sysadmin may wait for approval. The page says whose.
@@ -297,7 +297,7 @@ Recurring deadlines, such as filings, are on the same page.
 ### See everything that happened in the portal
 for: audit.view_activity
 page: activity_log
-words: activity log audit history who did what changes
+words: activity log audit history who did what changes find out opened changed viewed a document or setting
 1. Open [[Activity log]] from the Association overview.
 2. Filter by person, area or action, or download the list.
 
@@ -318,7 +318,7 @@ covers: Add a vendor; Approve a vendor; Create a work order; Enter an invoice; A
 for: workorder.manage
 page: work_orders
 feature: work_orders
-words: work order repair job estimate quote maintenance
+words: work order repair job estimate quote maintenance clogged broken contractor
 1. Open [[Work orders]] (under Property & vendors) and make a new one: what is needed, where, and the vendor.
 2. On its page, record the vendor's quote under [[Estimate]].
 3. A board member who didn't enter the estimate approves it.
@@ -386,7 +386,7 @@ words: insurance policy declarations page renewal coverage certificate expire
 for: inspection.record
 page: inspections
 feature: inspections
-words: inspection stormwater basin upkeep checklist storm findings photos facilities
+words: inspection stormwater basin upkeep checklist storm findings photos facilities drain check after the rain log
 1. Open [[Inspections & upkeep]] (under Property & vendors) and open the plan.
 2. Start the round that is due, or choose [[Log a storm]].
 3. Answer each item OK, Problem or N/A. Add a note and a photo for each problem.
@@ -426,7 +426,7 @@ words: review moderation approve reject reported vendor reviews
 ### Change a portal setting or rule
 for: community.manage_rules
 page: community_settings
-words: setting change rule late fee grace days configure number of days citation
+words: setting change rule late fee grace days configure number of days citation amount
 1. Open [[Settings]] and choose [[Community settings]].
 2. Find the setting, type the new value and the section or resolution it rests on.
 3. Save it. Some changes wait for another board member, and the page says so.
@@ -442,7 +442,7 @@ You can come back to any step at any time.
 ### Switch an optional feature on or off
 for: features.manage
 page: feature_settings
-words: feature enable disable turn on turn off optional module
+words: feature enable disable turn on turn off optional module start using online payments texts
 1. Open [[Settings]] and choose [[Features]].
 2. Switch the feature on or off and save.
 A few features, such as the AI helper, wait for a second board member. Some need a service connected by the sysadmin first.
@@ -450,7 +450,7 @@ A few features, such as the AI helper, wait for a second board member. Some need
 ### Change who has to approve something
 for: approval_rules.view
 page: approval_rules
-words: change approving rule approval rules two people second approval threshold waiting period one board member
+words: change approving rule approval rules two people second approval threshold waiting period one board member how many have to approve a payment
 1. Open [[Approval rules]] from Settings. A sysadmin finds it under Server.
 2. Find the action and choose who approves it, any waiting time and any amount.
 3. Save it. A stricter rule applies at once. A looser one waits out a notice during which any board member can cancel it.
@@ -588,7 +588,7 @@ words: email address invoices topic read documents ai gemini switch automatic
 ### Let one board member finish small things
 for: community.manage_rules
 page: automations
-words: one approver approval instead of two second person small amount limit journal entry charge-back letter payment plan standard terms
+words: one approver approval instead of two second person small amount limit journal entry charge-back letter payment plan standard terms auto approve automatically stuff under dollars
 1. Open [[Automations]] and find the ones that begin with One board member, and Start a standard payment plan without another approval.
 2. They are on from the start: $100 for a journal entry or charge-back, and plans up to $1,000 over six months. At the High security level, or where the board set a rule that wants another board member, they are off until the board turns them on. A plan the manager prepares waits for a board member until the board has approved these terms: choose Propose that the board approves it as it is. To raise a limit, propose it and another board member approves it. Anyone on the board can lower one or turn it off.
 3. Whoever enters something within the limits can approve it too, after confirming it's them. The board gets an email each time.

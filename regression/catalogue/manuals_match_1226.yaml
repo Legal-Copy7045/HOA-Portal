@@ -1,0 +1,9 @@
+# The manuals, the how-tos and the helper's word search match today's portal (2026-12-26; D-MANUALS-MATCH).
+- feature: "The manuals and how-tos name the optional features, the setup guide's steps, the menu sections and each other's headings as the portal has them today; an owner's help never sends them to My items"
+  since: "0.210.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_manuals_match\\.py::test_(?!a_question_told|the_nearest)"]
+- feature: "A question told as a story finds the nearest how-to when none covers most of its words, and one about another subject finds none"
+  since: "0.210.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_manuals_match\\.py::test_(a_question_told|the_nearest)"]

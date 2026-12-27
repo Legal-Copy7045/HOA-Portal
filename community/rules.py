@@ -1633,13 +1633,14 @@ REGISTRY: dict[str, RuleSpec] = {
         # confirming who it is, it still waits this long after their approval.
         RuleSpec(
             "recovery.shortened_wait_hours",
-            "Hours a recovery still waits after two board members shorten it",
+            "Hours a recovery still waits after the board shortens it",
             INT,
             "2",
             "Account recovery",
             "After one board member confirms it is really the person (in person with photo "
-            "ID, a video call, or a call to the number on file) and a second approves, the "
-            "recovery can be finished this many hours later instead of after the full wait. "
+            "ID, a video call, or a call to the number on file), and a second approves where "
+            "Approval rules ask for one, the recovery can be finished this many hours later "
+            "instead of after the full wait. "
             "The person and every address on file are told and can still cancel until then. "
             "At least 1, at most 24.",
             maximum=24,
@@ -1827,7 +1828,7 @@ REGISTRY: dict[str, RuleSpec] = {
             INT,
             "4",
             "Vendors",
-            "After this, the W-9 is listed for two board members to dispose of. At least 3. "
+            "After this, the W-9 is listed for the board to dispose of. At least 3. "
             "Not changed by keeping everything forever under Document retention: a W-9 holds a "
             "tax ID number, so it is kept no longer than the tax rules need.",
             maximum=20,
@@ -2027,7 +2028,7 @@ REGISTRY: dict[str, RuleSpec] = {
                 default,
                 "Document retention",
                 "0 keeps them forever. Files past the period are listed for the board; nothing "
-                "is removed until two board members confirm it, and never under a legal hold.",
+                "is removed until the board disposes of it, and never under a legal hold.",
                 maximum=100,
             )
             for category, label, basis, default in RECORDS_SCHEDULE

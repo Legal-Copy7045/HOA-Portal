@@ -452,7 +452,7 @@ def test_board_pages_propose_and_approve_with_fresh_checks(client, world):
     row.refresh_from_db()
     assert row.shortened
     page = client.get(board_page).content.decode()
-    assert "shortened by two board members" in page
+    assert "shortened by the board" in page
 
 
 def test_pages_ask_for_a_fresh_check_first(client, world):
