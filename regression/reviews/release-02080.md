@@ -12,7 +12,7 @@ Three rounds on 2026-12-26 and 2026-12-27, scoped to this release's own changes.
 - **SIR-510, SIR-512 (medium):** owners whose email was stopped by a take-down or a correction were recorded and shown as emailed. The run and the page name who was not emailed.
 - The 18 low ones: event changes within a day are told at once, once, and tried again; a stopped announcement says what happens when it is put back; each correction of an address is used once; the first-month list judges each seat and role by itself; no typed place reaches the server log.
 
-The third look found nothing.
+The third look found nothing, nor did a fourth at the version joined with 0.206.0 and 0.207.0 as released (`e51d0f738`).
 
 ## Left
 
