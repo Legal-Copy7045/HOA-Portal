@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-9x2bgm",
- "reviewed_commit": "879fe75b8baa3be73bc64e7d0e7b19f7fdb2be8f",
- "reviewed_at": "2026-12-27 20:55 UTC",
+ "reviewed_commit": "78177970838f466bbde73387ca31a85b5c1e5bd4",
+ "reviewed_at": "2026-12-27 21:01 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -40,7 +40,10 @@
    "file": "docs/claude/development.md",
    "line": 48,
    "outcome": "fixed",
-   "note": "wording, summary line and written step in this branch"
+   "history": [
+    "fixed: wording, summary line and written step in this branch"
+   ],
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
   },
   {
    "id": "SIR-504",
@@ -50,6 +53,33 @@
    "line": 48,
    "outcome": "fixed",
    "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Three hours between runs is longer than the Stripe refund check's two-hour look-back, so the simulation can skip what the real job never would",
+   "file": "regression/simulation/engine.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The regression README and D102 still say the simulation runs a job up to 24 times a day",
+   "file": "regression/README.md",
+   "line": 310,
+   "outcome": "fixed",
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "The reason given for thinning (nothing happens between the runs) is not true at three-hour gaps",
+   "file": "regression/simulation/clock.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
   }
  ]
 }
