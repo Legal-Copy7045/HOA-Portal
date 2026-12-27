@@ -25,6 +25,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import backup_schedule, failed_work, host_tasks, job_times, restart_window, schedule
 from core.models import Heartbeat, HostTask, JobTime, PortalPresence, RestartWindow, UpdateStatus
+from core.tests.script_env import script_env
 
 pytestmark = pytest.mark.django_db
 NY = zoneinfo.ZoneInfo("America/New_York")
@@ -662,11 +663,13 @@ def _lib(tmp_path, commands: str, docker: str) -> str:
             "-c",
             f"set -euo pipefail; source {POC}/lib.sh; COMPOSE=(docker compose); {commands}",
         ],
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "HOA_WORKER_DRAINED": str(tmp_path / "drained"),
-            "HOA_RESTORE_MARKER": str(tmp_path / "half"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "HOA_WORKER_DRAINED": str(tmp_path / "drained"),
+                "HOA_RESTORE_MARKER": str(tmp_path / "half"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=60,
@@ -759,15 +762,17 @@ def _timer(tmp_path, *args) -> str:
     (tmp_path / "t.timer").touch()
     result = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, str(POC / "host-updates.sh"), "window", *args],
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "HOST_UPDATES_TEST": "1",
-            "HOST_UPDATES_APP_DIR": str(tmp_path),
-            "HOST_UPDATES_DIR": str(tmp_path / "state"),
-            "HOST_UPDATES_TIMER": str(tmp_path / "t.timer"),
-            "HOST_UPDATES_PAUSED": str(tmp_path / "paused"),
-            "IMAGE_GUARD_DIR": str(tmp_path / "guard"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "HOST_UPDATES_TEST": "1",
+                "HOST_UPDATES_APP_DIR": str(tmp_path),
+                "HOST_UPDATES_DIR": str(tmp_path / "state"),
+                "HOST_UPDATES_TIMER": str(tmp_path / "t.timer"),
+                "HOST_UPDATES_PAUSED": str(tmp_path / "paused"),
+                "IMAGE_GUARD_DIR": str(tmp_path / "guard"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=60,
