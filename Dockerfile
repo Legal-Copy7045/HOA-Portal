@@ -2,7 +2,7 @@
 # One image runs web, worker and the migrate step (CLAUDE.md: Docker, one image).
 # Pinned by digest (the multi-platform index; 0.52.0 full check SEC-002); Dependabot
 # bumps the tag and digest together.
-FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+FROM python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
