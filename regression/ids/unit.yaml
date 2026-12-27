@@ -29080,5 +29080,3 @@ UNIT-63573: "core/tests/test_scheduled_jobs.py::test_an_update_whose_window_went
 UNIT-63574: "core/tests/test_scheduled_jobs.py::test_earlier_times_are_kept_for_the_months_they_counted"
 UNIT-63575: "core/tests/test_scheduled_jobs.py::test_an_automatic_restart_turned_off_meanwhile_is_not_asked_for"
 UNIT-56172: "comms/tests/test_catch_up_part44_texts.py::test_a_move_to_tomorrow_the_mail_service_refused_is_tried_again"
-UNIT-56062: "ledger/tests/test_catch_up_760.py::test_only_a_sale_that_took_place_makes_a_former_owners_statement[sold0-False]"
-UNIT-56063: "ledger/tests/test_catch_up_760.py::test_only_a_sale_that_took_place_makes_a_former_owners_statement[sold1-True]"

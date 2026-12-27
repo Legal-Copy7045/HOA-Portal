@@ -1,25 +1,25 @@
 # The best of the small points the reviews of 0.189 to 0.204 left (owner 2026-12-26; D-SWEEP-LEFT-1227).
 - feature: "A violation's hearing or decision email the mail service did not take is sent again, only to the owner still without it and only while the step stands"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:compliance/tests/test_hearing_email_again.py::"]
 - feature: "A month's statement goes to a corrected address after the old one was refused; its pay link opens the amount it asks for; no letter goes to a seller in bankruptcy"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:ledger/tests/test_statement_again.py::", "^unit:ledger/tests/test_reminders_and_statements.py::"]
 - feature: "Several changes to an event's time or place in a few minutes send one email with the final ones"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:comms/tests/test_catch_up_part44_texts.py::"]
 - feature: "Emails still waiting for a mailed announcement stop when it is taken down or corrected, and an urgent text that was not sent for that reason says so"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:comms/tests/test_announcement_change.py::"]
 - feature: "The words of an urgent text that was refused are kept as a draft, and a reply that can't be posted is given back"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:comms/tests/test_drafts.py::"]
 - feature: "The email about a new passkey or authenticator app, with its This wasn't me link, is sent again when the mail service did not take it"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:accounts/tests/test_method_changes_review.py::"]
 - feature: "The board is told when the invoice of a mailing stays a draft"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:comms/tests/test_send_authorizes.py::"]
 - feature: "A re-elected board member is not shown a first month again; a swap request says until when it can be accepted"
-  since: "0.207.0"
+  since: "0.208.0"
   match: ["^unit:community/tests/test_first_month.py::", "^unit:operations/tests/test_volunteering.py::"]
