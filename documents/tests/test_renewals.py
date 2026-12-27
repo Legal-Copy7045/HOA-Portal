@@ -326,3 +326,19 @@ def test_vendor_expiry_is_read_through_one_function(board, monkeypatch):
     assert ("vendor", vendor.pk) not in by_key()
     monkeypatch.setattr(renewals, "vendor_coi_expiry", lambda v: days(-1))
     assert by_key()[("vendor", vendor.pk)].expired
+
+
+def test_a_renewal_done_before_the_email_goes_is_not_asked_for(
+    board, django_capture_on_commit_callbacks
+):
+    """D-STILL-NEEDED: the notice waits for the commit and is tried again for two days."""
+    from comms.models import BoardNotice
+
+    p = policy(board, days(60))
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert renewals.send_reminders(TODAY) == 1
+        InsurancePolicy.objects.filter(pk=p.pk).update(ends_on=days(425))
+    assert not mail.outbox
+    notice = BoardNotice.objects.get()
+    assert notice.sent_at and not notice.reminder  # finished: never tried again

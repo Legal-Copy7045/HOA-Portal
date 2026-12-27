@@ -229,10 +229,25 @@ def _remind(req, decision, today: datetime.date) -> int:
     return sent
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether this denial can still be appealed (``core.reminders``)."""
+    from arc.approval_notice import latest_decision
+    from arc.models import ArcRequest, ArcState
+
+    with system_access("ARC appeal reminder still needed"):
+        req = ArcRequest.objects.filter(decisions__pk=args[0], state=ArcState.DENIED).first()
+        return bool(
+            req
+            and req.appeal_due_on
+            and req.appeal_due_on >= timezone.localdate()
+            and latest_decision(req).pk == int(args[0])
+        )
+
+
 def run_reminders(today: datetime.date | None = None) -> int:
     """Daily, with the approval reminders (paused on the test box). Returns the
     emails sent; one request's failure never stops the rest."""
-    from arc.models import ArcRequest, ArcState
+    from core import reminders
 
     today = today or timezone.localdate()
     sent = failed = 0
@@ -240,7 +255,7 @@ def run_reminders(today: datetime.date | None = None) -> int:
         for req, decision in _due(today):
             try:
                 # Appealed or withdrawn since the list was read: nothing to remind.
-                if ArcRequest.objects.filter(pk=req.pk, state=ArcState.DENIED).exists():
+                if reminders.needed(reminders.ref("arc_appeal", decision.pk)):
                     sent += _remind(req, decision, today)
             except Exception:
                 logger.exception("arc.appeal_reminder_failed", extra={"request_id": req.pk})

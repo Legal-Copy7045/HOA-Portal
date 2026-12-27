@@ -31,7 +31,7 @@ from django.http import Http404
 from django.utils import timezone
 
 from audit.services import record_event
-from core import policy
+from core import policy, reminders
 from core.policy import SYSTEM
 from core.scoping import system_access
 from operations import volunteering as vol
@@ -619,6 +619,16 @@ def tell_done_early(call, person_ids) -> None:
     )
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the request for help is still open and, for "short", still short of helpers
+    (``core.reminders``): (request, "open" or "short")."""
+    pk, what = args
+    call = VolunteerCall.objects.filter(
+        pk=pk, state=CallState.OPEN, activity__state__in=vol.RUNNING
+    ).first()
+    return call is not None and (what == "open" or len(coming(call)) < call.helpers_needed)
+
+
 def send_reminders(today) -> int:
     """The daily run: a request still short the day before or on the day asks
     the helpers who have not answered once more and tells the runners; people
@@ -634,6 +644,8 @@ def send_reminders(today) -> int:
         yes = [x.person_id for x in coming(call, answers)]
         days_to = (call.needed_on - today).days
         url = vol.link("volunteer_call", call.pk)
+        still_open = reminders.ref("volunteer_call", call.pk, "open")
+        short = reminders.ref("volunteer_call", call.pk, "short")
         # The day itself too, when the run of the day before was missed,
         # but not once its time has come.
         started = (
@@ -641,7 +653,12 @@ def send_reminders(today) -> int:
             and call.needed_time is not None
             and call.needed_time <= timezone.localtime().time()
         )
-        if days_to in (0, 1) and not started and yes and vol._once(a, None, f"call_1d:{call.pk}"):
+        if (
+            days_to in (0, 1)
+            and not started
+            and yes
+            and vol._once(a, None, f"call_1d:{call.pk}", still_open)
+        ):
             vol._send(
                 vol._emails_of(yes),
                 f"{'Tomorrow' if days_to == 1 else 'Today'}: {a.title}",
@@ -650,6 +667,7 @@ def send_reminders(today) -> int:
                 url,
                 {url: "See the request"},
                 time_bound=True,
+                reminder=still_open,
             )
             sent += 1
         # Asked today already: give people the day to answer first.
@@ -659,7 +677,7 @@ def send_reminders(today) -> int:
             and not started
             and not fresh
             and len(yes) < call.helpers_needed
-            and vol._once(a, None, f"call_short:{call.pk}")
+            and vol._once(a, None, f"call_short:{call.pk}", short)
         ):
             if a.state == ActivityState.OPEN:
                 answered = {x.person_id for x in answers if x.ended_at is None}
@@ -671,9 +689,12 @@ def send_reminders(today) -> int:
                 "answers, a committee member covers it.",
                 url,
                 time_bound=True,
+                reminder=short,
             )
             sent += 1
-        if -days_to >= max(a.late_days, 1) and vol._once(a, None, f"call_late:{call.pk}"):
+        if -days_to >= max(a.late_days, 1) and vol._once(
+            a, None, f"call_late:{call.pk}", still_open
+        ):
             vol._send(
                 vol.runner_emails(a),
                 f"Record what was done: {a.title}, {when(call)}",
@@ -681,6 +702,7 @@ def send_reminders(today) -> int:
                 "who helped and what was done, or cancel it if it wasn't needed.",
                 url,
                 time_bound=True,
+                reminder=still_open,
             )
             sent += 1
     return sent

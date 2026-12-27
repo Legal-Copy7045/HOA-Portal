@@ -1029,3 +1029,17 @@ def test_a_pending_refund_is_noted_once_also_when_it_was_recorded_by_hand(r):
     before = len(refund_requests.steps(req))
     refund_requests.note_pending(req.payment, [("re_test_fee2", 150, "pending", 0)])
     assert len(refund_requests.steps(req)) == before
+
+
+def test_a_refund_canceled_before_the_reminder_goes_is_not_asked_for(
+    r, django_capture_on_commit_callbacks
+):
+    """D-STILL-NEEDED."""
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    later = timezone.now() + datetime.timedelta(days=refund_requests.REMIND_DAYS, hours=1)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert refund_requests.remind(now=later) == 1
+        refund_requests.cancel(req, note="Not needed", actor=r["board3"])
+        mail.outbox.clear()
+    assert not any("not made" in m.subject for m in mail.outbox)

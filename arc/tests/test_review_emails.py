@@ -264,3 +264,19 @@ def test_a_recused_board_member_reads_nothing_of_these_on_the_sends_page(w):
         ("arc_review_due", f"{req.pk}.1.10"),
     ):
         assert sends._send_matter(area, pk, testmail.ABOUT_ITEMS, apps) == req
+
+
+def test_a_decided_or_voted_review_is_not_reminded_about(w):
+    """D-STILL-NEEDED: the digest and the message hold ask again."""
+    from core import reminders
+
+    req = submitted(w)
+    needed = reminders.ref("arc_review", f"{req.pk}.{req.review_round or 1}")
+    assert reminders.needed(needed, w["reviewer"]) and not reminders.needed(needed, w["owner"])
+    assert not reminders.needed(reminders.ref("arc_review", f"{req.pk}.7"))  # another round
+    assert not reminders.about_done(f"arc_review_due:{req.pk}.{req.review_round or 1}.3")
+    ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(state=ArcState.APPROVED)
+    mail.outbox = []
+    assert not reminders.needed(needed)
+    assert reminders.about_done(f"arc_review_due:{req.pk}.{req.review_round or 1}.3")
+    assert review_emails._remind(req, req.review_due_on) == 0 and not mail.outbox  # a stale copy

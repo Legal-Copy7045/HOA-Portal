@@ -1231,3 +1231,19 @@ def test_a_topic_withdrawn_meanwhile_stays_withdrawn(board, owner, monkeypatch):
     agenda._topic_adopted(req.agenda_item, board[0], "")
     stored = TopicRequest.objects.unscoped("test").get(pk=req.pk)
     assert stored.state == TopicRequestState.WITHDRAWN and told == []
+
+
+def test_a_consent_decided_before_the_reminder_goes_is_not_asked_for(
+    board, django_capture_on_commit_callbacks
+):
+    """D-STILL-NEEDED."""
+    item = agenda.add_item(
+        title="Adopt a sign-in policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    soon = decision.closes_at - datetime.timedelta(days=1)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert agenda.send_reminders(soon) == 1
+        _sign_all(decision, board)
+    assert not any("reminder" in m.subject for m in mail.outbox)

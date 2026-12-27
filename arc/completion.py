@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from arc.models import ArcRequest, ArcState, CompletionReminder
 from audit.services import record_event
+from core import reminders
 from core.policy import SYSTEM
 from core.scoping import system_access
 from core.site_name import short_name
@@ -136,6 +137,12 @@ def _open_approved() -> list[ArcRequest]:
         return list(ArcRequest.objects.filter(state__in=OPEN_APPROVED).select_related("lot"))
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the project is approved and still not marked complete (``core.reminders``)."""
+    with system_access("arc completion reminder still needed"):
+        return ArcRequest.objects.filter(pk=args[0], state__in=OPEN_APPROVED).exists()
+
+
 def run_reminders(today: datetime.date | None = None) -> int:
     """Daily (with the approval reminders; paused on the test box): remind
     each applicant whose reminder is due. Returns the emails sent."""
@@ -147,6 +154,9 @@ def run_reminders(today: datetime.date | None = None) -> int:
         try:
             due = next_reminder_on(req)
             if due is None or due > today:
+                continue
+            # Marked complete or withdrawn since the list was read.
+            if not reminders.needed(reminders.ref("arc_completion", req.pk)):
                 continue
             told = _already_told(req, due)
             addresses = [a for a in _addresses(req) if bounces.address_hash(a) not in told]

@@ -99,3 +99,18 @@ def test_a_denied_project_is_never_completed(w):
     with _at(600):
         assert completion.auto_complete() == 0
         assert completion.run_reminders() == 0
+
+
+def test_a_project_marked_complete_is_not_reminded_about_by_a_run_under_way(w, monkeypatch):
+    """D-STILL-NEEDED: marked complete after the run read its list."""
+    from core import reminders
+
+    req = _approved(w)
+    assert reminders.needed(reminders.ref("arc_completion", req.pk))
+    stale = completion._open_approved()
+    services.ARC.apply(req, "complete_owner", actor=w["owner"])
+    monkeypatch.setattr(completion, "_open_approved", lambda: stale)
+    mail.outbox.clear()
+    with _at(95):
+        assert completion.run_reminders() == 0
+    assert not mail.outbox and not CompletionReminder.objects.exists()

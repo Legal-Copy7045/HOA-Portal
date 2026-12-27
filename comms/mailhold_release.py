@@ -77,6 +77,7 @@ SIGNIN, KEYS, LARGE, UNKNOWN = "signin", "keys", "large", "unknown"
 # Why a chosen message was skipped (counted; never an address).
 REASONS = {
     "not_on_register": "not on the register now",
+    "not_needed": "a reminder of something already done or decided",
     "not_current": "no longer an owner, contact, board member or staff",
     "address_changed": "the address is no longer theirs",
     "bouncing": "the address is bouncing",
@@ -454,7 +455,12 @@ def _mailing(pk: int):
 
 def _source_changed(source: str, held_at) -> str:
     """Words when the record a message is about changed after it was held
-    (a notice withdrawn or canceled, a record gone or edited), else ""."""
+    (a notice withdrawn or canceled, a record gone or edited, what a reminder
+    asks for done), else ""."""
+    from core import reminders
+
+    if reminders.about_done(source):
+        return "It is a reminder of something already done or decided: it would be skipped."
     area, _, pk = (source or "").partition(":")
     pk = pk.partition(".")[0]  # "12.2.10": request 12, round 2 (arc.review_emails)
     if not pk.isdigit():
@@ -1076,10 +1082,13 @@ def _release_one(release, held, payload) -> tuple[str, str]:
     person = _person(payload)
     if held.channel == "email":
         from comms.document_send import Outdated
+        from core import reminders
 
         problem = _recipient_problem(person, content)
         if problem:
             return "skipped", problem
+        if reminders.about_done(payload.source):
+            return "skipped", "not_needed"
         try:
             with transaction.atomic():
                 _paper_for_the_others(payload, content)

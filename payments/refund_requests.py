@@ -947,10 +947,25 @@ def watched_payment_ids() -> set[int]:
 # --- Not made: the reminder -------------------------------------------------------------------
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the approved refund is still to be made (``core.reminders``)."""
+    with system_access("refund reminder still needed"):
+        req = RefundRequest.objects.select_related("payment").filter(pk=args[0]).first()
+    if req is None:
+        return False
+    rows = steps(req)
+    return (
+        status(req, rows) == APPROVED
+        and not _taken_back(req.payment)
+        and not _made(req)
+        and on_its_way(req, rows) is None
+    )
+
+
 def remind(now=None) -> int:
     """Daily: an approved refund not made within ``REMIND_DAYS`` is emailed
     to the board once (a ``reminded`` step)."""
-    from core import delayed
+    from core import delayed, reminders
 
     now = now or timezone.now()
     count = 0
@@ -984,6 +999,7 @@ def remind(now=None) -> int:
                 "yet. Make it (the steps are on the request's page), or cancel the request with "
                 "a reason.",
                 reverse("refund_request", args=[req.pk]),
+                reminder=reminders.ref("refund", req.pk),
             )
         count += 1
     return count

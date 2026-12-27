@@ -65,6 +65,7 @@ def send_digests(mode: str) -> int:
     failed (their items stay for the retry)."""
     from comms.models import BoardDigestItem
     from comms.notify import still_visible
+    from core import reminders
     from core.email import BOARD, mail_kind
 
     if mode not in MODES:
@@ -96,7 +97,12 @@ def send_digests(mode: str) -> int:
             ids = [i.pk for i in items]
             # Board work only: somebody who left the board may still be an owner here.
             works = user.is_active and has_board_work(user)
-            visible = [i for i in items if works and still_visible(user, i.link)]
+            # And no reminder of something done since (core.reminders).
+            visible = [
+                i
+                for i in items
+                if works and still_visible(user, i.link) and reminders.still(i.reminder, user)
+            ]
             from core import elevation
 
             if user.is_active and elevation.mail_held(user):

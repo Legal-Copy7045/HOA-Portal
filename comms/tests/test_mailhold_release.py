@@ -927,3 +927,15 @@ def test_a_held_mailing_with_the_same_owners_is_released_as_it_is(people):
             groups=[mailing.groups[1]],
         )
     assert mailhold_release._for_owners_now(whole, actor=None) == whole
+
+
+def test_a_held_reminder_of_something_decided_is_not_sent(production, people, monkeypatch):
+    """D-STILL-NEEDED: "check whether the reminder is needed", also when the hold opens."""
+    from arc import signoffs
+
+    monkeypatch.setattr(signoffs, "reminder_needed", lambda args, user=None: args != ["7"])
+    _send("owner.a@example.com", about=("arc_signoff", 7), subject="Please review")
+    _send("owner.b@example.com", about=("arc_signoff", 8), subject="Please review")
+    _decide_and_run(people["board"], "all")
+    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
+    assert set(_outcomes().values()) == {("skipped", "not_needed"), ("released", "")}

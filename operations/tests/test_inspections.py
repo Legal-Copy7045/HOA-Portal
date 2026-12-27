@@ -855,3 +855,15 @@ def test_a_schedule_change_after_the_period_is_noted_too(client, w):
     reader = PdfReader(io.BytesIO(response.content))
     text = " ".join(" ".join((p.extract_text() or "") for p in reader.pages).split())
     assert "The schedule changed during or after this period (Feb 20, 2027)" in text
+
+
+def test_a_reminder_of_a_round_is_needed_only_until_it_is_filed(w):
+    """D-STILL-NEEDED: the digest asks again."""
+    from core import reminders
+
+    (due, *_rest) = svc.due_list([w["plan"]], window=False)
+    needed = reminders.ref("inspection", due.plan.pk, due.reason, due.when.isoformat())
+    assert reminders.needed(needed)
+    assert not reminders.needed(reminders.ref("inspection", due.plan.pk, due.reason, "2020-01-01"))
+    svc.set_plan_active(w["plan"], False, actor=w["board"])
+    assert not reminders.needed(needed)

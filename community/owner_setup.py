@@ -276,12 +276,23 @@ def board_rows() -> list[dict]:
     return out
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether this owner still has setup steps left and was not reminded
+    (``core.reminders``)."""
+    with system_access("owner setup: reminder still needed"):
+        return OwnerSetupProgress.objects.filter(
+            pk=args[0], finished_at__isnull=True, reminded_at__isnull=True
+        ).exists()
+
+
 def remind_stalled(now=None) -> int:
     """One reminder email to each owner who stopped partway a week ago or
     more and was not reminded yet. Returns how many."""
     from django.conf import settings
     from django.core.mail import send_mail
     from django.urls import reverse
+
+    from core import reminders
 
     now = now or timezone.now()
     cutoff = now - datetime.timedelta(days=REMIND_AFTER_DAYS)
@@ -296,6 +307,9 @@ def remind_stalled(now=None) -> int:
         user = row.person.user
         # Only someone who may still use the wizard (still an owner on a deed).
         if user is None or not user.is_active or not user.email or not may_use(user):
+            continue
+        # Finished, or reminded by another run, while the others' emails went.
+        if not reminders.needed(reminders.ref("owner_setup", row.pk)):
             continue
         link = settings.PORTAL_BASE_URL + reverse("owner_setup")
         try:

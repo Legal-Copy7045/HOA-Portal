@@ -510,26 +510,46 @@ def _amendment_done_lots(vote) -> set[int] | None:
     return done | set(amendment_paper.waiting_lot_ids(ballot))
 
 
+def _voted_lots(target) -> set[int]:
+    """The homes that have voted (on every question of an amendment ballot)."""
+    if isinstance(target, Vote) and (amended := _amendment_done_lots(target)) is not None:
+        return amended
+    if isinstance(target, Vote):
+        return set(
+            Ballot.objects.unscoped("not voted people: ballots")
+            .filter(vote=target)
+            .values_list("lot_id", flat=True)
+        )
+    with system_access("voted homes"):
+        return set(
+            ElectionParticipation.objects.unscoped("not voted people: election turnout")
+            .filter(election=target)
+            .values_list("lot_id", flat=True)
+        )
+
+
+def reminder_needed(args, user=None) -> bool:
+    """Whether this person's home can still vote and has not (``core.reminders``):
+    ("vote" or "election", id, person id)."""
+    from community.models import Ownership
+
+    kind, pk, person_id = args
+    target = (Election if kind == "election" else Vote).objects.filter(pk=pk).first()
+    if target is None or not casting_open(target):
+        return False
+    voted = _voted_lots(target)
+    with system_access("vote reminder still needed"):
+        return (
+            Ownership.objects.active().filter(person_id=person_id).exclude(lot_id__in=voted)
+        ).exists()
+
+
 def _not_voted_people(target) -> dict[int, str]:
     """Person id -> email of current owners (with a login) of homes that
     have not voted yet."""
     from community.models import Ownership
 
-    if isinstance(target, Vote) and (amended := _amendment_done_lots(target)) is not None:
-        voted = amended
-    elif isinstance(target, Vote):
-        voted = set(
-            Ballot.objects.unscoped("not voted people: ballots")
-            .filter(vote=target)
-            .values_list("lot_id", flat=True)
-        )
-    else:
-        with system_access("voted homes"):
-            voted = set(
-                ElectionParticipation.objects.unscoped("not voted people: election turnout")
-                .filter(election=target)
-                .values_list("lot_id", flat=True)
-            )
+    voted = _voted_lots(target)
     emails = _voter_emails()
     with system_access("homes not voted"):
         people = set(
@@ -591,6 +611,7 @@ def _remind(target) -> int:
     the personal single-use link (D24) only ever travels in this email and
     is created only for an email that is sent; nothing goes to a digest."""
     from comms.notify import send_now
+    from core import reminders
     from governance import ballot_links
 
     people = _not_voted_people(target)
@@ -607,6 +628,10 @@ def _remind(target) -> int:
             title = ballot.title
             not_yet = "your home has not voted on every amendment yet"
     for person_id, email in people.items():
+        # Voted, or the vote closed, while the others' emails went.
+        needed = reminders.ref("vote", _kind(target), target.pk, person_id)
+        if not reminders.still(needed):
+            continue
         link = ballot_links.new_link(target, person_id)
         send_now(
             {email},
@@ -620,6 +645,7 @@ def _remind(target) -> int:
                 f"{settings.SITE_NAME}"
             ),
             about=("vote_reminder", target.pk),
+            reminder=needed,
         )
     return len(people)
 

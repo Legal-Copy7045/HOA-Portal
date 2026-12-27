@@ -270,3 +270,26 @@ def test_bad_values_are_refused(board, bad):
     }
     with pytest.raises(services.OperationsError):
         services.save_compliance_item(actor=board, **values)
+
+
+def test_a_digest_leaves_out_a_deadline_marked_done_since(board):
+    """D-STILL-NEEDED."""
+    from comms import board_digest
+    from comms.models import BoardDigestItem
+    from core import reminders
+
+    item = _item(board, datetime.date(2027, 5, 1))
+    needed = reminders.ref("compliance", f"{item.pk}={item.due_on}")
+    assert reminders.needed(needed)
+    BoardDigestItem.objects.create(user=board, subject="Compliance: x", reminder=needed)
+    BoardDigestItem.objects.create(user=board, subject="Something else")
+    services.complete_compliance_item(item, actor=board)
+    assert not reminders.needed(needed)
+    mail.outbox.clear()
+    with system_access("t"):
+        ContactProfile.objects.update_or_create(
+            person=board.person, defaults={"board_email_mode": "daily"}
+        )
+    board_digest.send_digests("daily")
+    (message,) = mail.outbox
+    assert "Something else" in message.body and "Compliance: x" not in message.body

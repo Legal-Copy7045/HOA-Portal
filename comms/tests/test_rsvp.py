@@ -416,3 +416,41 @@ def test_full_event_says_full_and_offers_no_going(client, world):
     client.force_login(world["owner_a"])
     page = client.get(url).content.decode()
     assert 'data-testid="rsvp-full"' not in page and 'value="going"' in page
+
+
+def test_a_waiting_reminder_goes_only_while_the_event_stands_and_they_are_going(world):
+    """D-STILL-NEEDED."""
+    from comms.models import Event
+    from core import reminders
+
+    e = world["event"]
+    rsvp.save_settings(e, enabled=True, remind=True, actor=world["board"])
+    rsvp.answer(e, answer="going", actor=world["owner_a"])
+    needed = reminders.ref("event", e.pk)
+    assert reminders.needed(needed) and reminders.needed(needed, world["owner_a"])
+    rsvp.answer(e, answer="not_going", actor=world["owner_a"])
+    assert not reminders.needed(needed, world["owner_a"])
+    Event.objects.filter(pk=e.pk).update(cancelled=True)
+    assert not reminders.needed(needed)
+
+
+def test_an_event_canceled_after_the_list_was_read_is_not_reminded_about(world, monkeypatch):
+    from comms.models import Event
+
+    e = world["event"]
+    rsvp.save_settings(e, enabled=True, remind=True, actor=world["board"])
+    rsvp.answer(e, answer="going", actor=world["owner_a"])
+    later = e.starts_at - timedelta(hours=20)
+    real = Event.objects.select_for_update
+
+    def canceled_first(*a, **kw):
+        Event.objects.filter(pk=e.pk).update(cancelled=True)
+        return real(*a, **kw)
+
+    mail.outbox = []
+    with (
+        mock.patch.object(type(Event.objects), "select_for_update", canceled_first, create=True),
+        mock.patch("django.db.transaction.on_commit", side_effect=lambda fn: fn()),
+    ):
+        assert rsvp.send_reminders(now=later) == 0
+    assert not mail.outbox
