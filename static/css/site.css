@@ -1108,6 +1108,40 @@ dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
 @media (prefers-reduced-motion: no-preference) { dialog.ask[open] { animation: ask-in .14s ease-out; } }
 @keyframes ask-in { from { opacity: 0; transform: translateY(8px); } }
 
+/* ---------- Timelines (D-JOB-PLAN): bars on a track, days in a grid ---------- */
+svg.chart.time-lanes { height: 80px; margin-bottom: .25rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+svg.chart.time-track { height: 12px; margin: .4rem 0; border-radius: 3px; }
+.chart .c-upkeep, .chart-key .c-upkeep { fill: var(--muted); }
+.chart .c-ink, .chart-key .c-ink { fill: var(--ink); }
+.chart .c-window, .chart-key .c-window { fill: var(--warning-line); }
+.chart-key .c-in { fill: var(--green-600); }
+.chart-key .c-out { fill: var(--info); }
+.chart-key .c-flow-out { fill: var(--chart-out); }
+.time-axis { display: flex; justify-content: space-between; }
+.job-lines { table-layout: fixed; }
+.job-lines thead th:nth-child(1) { width: 6.5rem; }
+.job-lines thead th:nth-child(3) { width: 8.5rem; }
+.job-lines thead th:nth-child(4) { width: 24%; }
+.job-lines thead th:nth-child(5) { width: 7rem; }
+.job-lines tr.hour th { background: var(--surface-2); font-size: 1rem; }
+.job-lines td { overflow-wrap: anywhere; }
+.job-lines tr.own { background: var(--green-50); }
+.overlap-note { color: var(--warning); font-weight: 600; }
+.day-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
+.day-grid > li { min-width: 0; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.day-grid > li.blank { border-color: transparent; }
+.day-grid > li.today { border-color: var(--green-600); background: var(--green-50); }
+.day-item { margin-top: .4rem; font-size: .87rem; line-height: 1.4; }
+@media (max-width: 1100px) {
+  .day-grid { grid-template-columns: minmax(0, 1fr); }
+  .day-grid > li.blank { display: none; }
+}
+@media (max-width: 640px) {
+  table.job-lines.stack-sm td.track-cell { flex: 1 1 100%; order: 1; }
+  table.job-lines.stack-sm td[data-label] { flex: 1 1 0; }
+  table.job-lines.stack-sm td.actions { flex: 0 0 auto; margin: 0 0 0 auto; }
+}
+
 /* Phones (0.207.0). A list row with a button of its own puts the button under the text, which keeps the full
    width. With very large text the links that never wrap (tabs, home addresses, the switch in the Board Mode
    line) may take two lines instead of widening the page. */

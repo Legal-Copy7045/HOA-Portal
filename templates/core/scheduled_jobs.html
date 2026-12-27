@@ -5,29 +5,25 @@
   <div class="crumbs"><a href="{% sysadmin_url %}">{% if can_run %}System administration{% else %}Task history{% endif %}</a> / Scheduled jobs and restarts</div>
   <div class="page-head"><div><h1>Scheduled jobs and restarts</h1>
     <p class="subtitle">Everything the portal does by itself, and when. No scheduled job falls in the restart window.{% if not can_run %} Sysadmins change it; the board can read it.{% endif %}</p></div>
-    {% if can_run %}<div class="actions"><a class="btn" href="{% url 'restart_window' %}">Change the restart window</a></div>{% endif %}</div>
+    {% if can_run %}<div class="actions"><a class="btn" href="{% url 'autoschedule' %}">Autoschedule</a><a class="btn secondary" href="{% url 'restart_window' %}">Change the restart window</a></div>{% endif %}</div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="Restarts and backups start once it is back." %}{% endif %}
-  <section class="card" id="restarts"><h2>Restarts</h2>
-    <p data-testid="restart-need">{% if need %}<strong>A restart is needed.</strong> {{ need.why }}{% else %}No restart is needed now.{% endif %}</p>
-    <ul class="stat-list">
-      <li><span>Restart window</span><span data-testid="window">{{ window.words }}, next {{ next_window|date:"M j" }}</span></li>
-      <li><span>When a restart is needed</span><span data-testid="when-needed">{% if saved.when_needed %}It happens by itself in the window{% else %}It waits for a sysadmin{% endif %}</span></li>
-      <li><span>Running now</span><span>{% if running %}{{ running|join:"; " }}{% else %}Nothing{% endif %}</span></li>
-      {% for task in waiting %}<li data-testid="restart-waiting"><span>{{ task.get_kind_display }}</span><span>Set for {{ task.run_after|date:"M j, g:i A" }}</span></li>{% endfor %}
-    </ul>
-    <p class="small muted">A restart at any time first lets the jobs that are running finish.</p>
-    {% if can_run %}<div class="actions-row"><a class="btn small secondary" href="{% url 'system_restart' %}">Restart the portal</a><a class="btn small secondary" href="{% url 'server_reboot' %}">Restart the server</a></div>{% endif %}
-  </section>
+  {% if need %}{% include "core/partials/jobs_restarts.html" %}{% endif %}
   {% if is_test %}<p class="small muted">This is a test portal: jobs that write to people are paused here.</p>{% endif %}
-  {% for title, jobs in groups %}<section class="card" id="group-{{ forloop.counter }}"><h2>{{ title }}</h2>
-    <ul class="list">{% for job in jobs %}<li data-testid="job-{{ job.name }}"><div class="grow"><div class="title">{{ job.title }}</div>
-      <div class="small">{{ job.when }}{% if job.coming %}. <strong>{{ job.coming }}</strong>{% endif %}{% if job.usual %} (usually {{ job.usual }}){% endif %}</div>
-      <div class="small muted">Next {{ job.next|date:"M j, g:i A" }}. {% if job.last %}Last {{ job.last|date:"M j, g:i A" }}.{% else %}Not run yet.{% endif %}{% if job.failed %} <a href="{% url 'failed_work' %}">It did not finish: see Failed work</a>.{% endif %}</div></div>
-      {% if can_run %}<a class="btn small secondary" href="{% url 'job_time' job.name %}">Change<span class="sr-only"> the time of {{ job.title }}</span></a>{% endif %}</li>{% endfor %}</ul>
-  </section>{% endfor %}
+  {% if day.overlapping %}<div class="alert warning" data-testid="overlap-count"><div><strong>{{ day.overlapping }} jobs run at the same time as another one.</strong> They still run: the portal does two at a time, and the rest wait their turn.{% if can_run %} Autoschedule gives each its own time.{% endif %}</div></div>{% endif %}
+  <nav class="subnav" aria-label="Timeline"><a href="?view=day"{% if view == "day" %} aria-current="page"{% endif %}>Day</a><a href="?view=week"{% if view == "week" %} aria-current="page"{% endif %}>Week</a><a href="?view=month"{% if view == "month" %} aria-current="page"{% endif %}>Month</a></nav>
+  {% if view == "day" %}{% include "core/partials/jobs_day.html" %}{% elif view == "week" %}
+  <section class="card" id="week"><h2>The next seven days</h2>
+    <p class="small muted">{{ daily }} jobs run every day; the ones that do not are listed on their days.</p>
+    <ol class="day-grid">{% for d in dates %}{% include "core/partials/jobs_date.html" %}{% endfor %}</ol>
+  </section>{% else %}
+  <section class="card" id="month"><div class="card-head"><h2>{{ month.first|date:"F Y" }}</h2><div class="actions"><a class="btn small secondary" href="?view=month&amp;month={{ month.before|date:'Y-m' }}">{{ month.before|date:"F" }}</a><a class="btn small secondary" href="?view=month&amp;month={{ month.after|date:'Y-m' }}">{{ month.after|date:"F" }}</a></div></div>
+    <p class="small muted">{{ daily }} jobs run every day; the ones that do not are counted on their days. <a href="?view=week">Week</a> names them.</p>
+    <ol class="day-grid">{% for b in month.blank %}<li class="blank" aria-hidden="true"></li>{% endfor %}{% for d in month.dates %}{% include "core/partials/jobs_date.html" %}{% endfor %}</ol>
+  </section>{% endif %}
+  {% if not need %}{% include "core/partials/jobs_restarts.html" %}{% endif %}
   <section class="card" id="server-jobs"><h2>The server</h2>
     <ul class="list">
-      <li data-testid="job-backup"><div class="grow"><div class="title">Backup</div><div class="small">{% if backup_next %}Every day at {{ backup.run_at|date:"g:i A" }}{% else %}Off{% endif %}</div>
+      <li data-testid="server-backup"><div class="grow"><div class="title">Backup</div><div class="small">{% if backup_next %}Every day at {{ backup.run_at|date:"g:i A" }}{% else %}Off{% endif %}</div>
         <div class="small muted">{% if backup_next %}Next {{ backup_next|date:"M j, g:i A" }}. {% endif %}{% if backup_last %}Last {{ backup_last.finished_at|date:"M j, g:i A" }}.{% else %}Not run yet.{% endif %}</div></div>
         <a class="btn small secondary" href="{% url 'backup_schedule' %}">{% if can_run %}Change<span class="sr-only"> the backup's time</span>{% else %}Open<span class="sr-only"> the backup schedule</span>{% endif %}</a></li>
       {% if recovery_next %}<li data-testid="job-recovery"><div class="grow"><div class="title">Quarterly recovery test</div><div class="small">Once a quarter, on a Sunday at {{ recovery_next|date:"g:i A" }}</div>

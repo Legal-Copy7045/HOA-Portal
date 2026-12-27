@@ -5920,3 +5920,15 @@ Owner: "fix them", on the list of what a phone tryout of the board's pages found
 8. **Another term, or the same office again, is no first month.** A new office is one.
 
 **Left as they are, on their issues**: points that need an unusual order of events or a second person acting in the same second, wording for people who changed a file by hand, and anything that adds an approval.
+
+## D-JOB-PLAN. The scheduled jobs as a timeline, and Autoschedule (owner, 2026-12-26)
+
+Owner: "can the scheduled jobs piece show a timeline, daily and weekly/monthly? I'd also like it to show the job and the duration, plus if I'm changing something, what it conflicts with - it would be good if there was an "autoschedule" feature that would adjust the schedule to be operable with spacing between jobs, without me having to move each one individually."
+
+**What was built**
+- *Lengths are measured*, from the worker's own record of the last two weeks: the longest run, without the one odd one once there are five, so a single slow night does not push every other job away. Nothing new is stored. A job without a run there counts as one minute and says it is an estimate.
+- *An overlap is advice*. Two jobs at once have always worked: the worker runs two and the rest wait. Refusing them would block changes for no gain. The rules of D-JOB-TIMES still refuse.
+- *Autoschedule moves as few jobs as it can*. A job with room stays, money jobs before the others; each other one goes to the free time nearest its own, those with the least choice first. Every single step keeps the order and the limits, so a job without a free time can stay where it is and is named.
+- *Jobs that run every few minutes or hours are never moved* (owner, 2026-12-27: "make sure it doesn't move anything that is designed to operate every X minutes"). Only a job with one time on its day is known to Autoschedule, and a test holds that.
+- *Shown before it is saved*. The page signs the times it shows, and Apply saves exactly those, all or none, and nothing when a time, the backup or the window changed meanwhile, even when it was changed back. Each moved job has its own line in the activity log.
+- *One press back* to the usual times, also for jobs moved by hand before. No second approval, as for a single time.

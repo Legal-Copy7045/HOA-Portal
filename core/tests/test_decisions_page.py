@@ -360,7 +360,9 @@ def test_invoice_rows_carry_amount_and_who_entered_it(w):
         entered_by=w["manager"],
         state="pending_approval",
     )
-    (item,) = [i for i in my_items.items_for(w["b2"]) if i.url.endswith(f"/{inv.pk}/")]
+    (item,) = [
+        i for i in my_items.items_for(w["b2"]) if i.url.endswith(f"/finance/invoices/{inv.pk}/")
+    ]
     assert "$180.00" in item.detail
     assert "entered by" in item.detail
     assert item.due == inv.due_date

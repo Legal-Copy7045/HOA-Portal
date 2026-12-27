@@ -123,6 +123,7 @@ urlpatterns = [
     # D-JOB-TIMES: every scheduled job, its time, and the restart window.
     path("ops/jobs/", jobs_views.scheduled_jobs, name="scheduled_jobs"),
     path("ops/jobs/restart-window/", jobs_views.restart_window_edit, name="restart_window"),
+    path("ops/jobs/autoschedule/", jobs_views.autoschedule, name="autoschedule"),
     path("ops/jobs/<slug:name>/", jobs_views.job_time, name="job_time"),
     path("ops/failed-work/", failed_work_views.failed_work, name="failed_work"),
     # D-EMERGENCY-SHEET: the printed way back in, and whether the paper is still right.

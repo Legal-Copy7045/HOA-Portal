@@ -3,23 +3,50 @@ restart window and what needs a restart. The board reads it; sysadmins change it
 
 from __future__ import annotations
 
+import datetime
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_time
 
 from core import (
     backup_schedule,
     dr_test,
     environment,
     host_tasks,
+    job_plan,
     job_times,
     policy,
     restart_window,
 )
 
 TIME = {"widget": forms.TimeInput(attrs={"type": "time"}, format="%H:%M")}
+
+
+def _timeline(request) -> dict:
+    """The day, the next seven days, or a month."""
+    view = request.GET.get("view", "day")
+    if view == "week":
+        return {"view": view, "dates": job_plan.week(), "daily": job_plan.daily_count()}
+    if view == "month":
+        today = timezone.localdate()
+        first = parse_first(request.GET.get("month", "")) or today.replace(day=1)
+        return {"view": view, "month": job_plan.month(first), "daily": job_plan.daily_count()}
+    return {"view": "day", "day": job_plan.day()}
+
+
+def parse_first(text: str) -> datetime.date | None:
+    """The 1st of "2027-01", within five years of today."""
+    try:
+        first = parse_date(f"{text}-01")
+    except ValueError:
+        return None
+    near = first and abs((first - timezone.localdate()).days) < 5 * 366
+    return first if near else None
 
 
 @login_required
@@ -38,7 +65,7 @@ def scheduled_jobs(request):
             "need": restart_window.needed(),
             "waiting": restart_window.scheduled(),
             "running": restart_window.running_words(),
-            "groups": job_times.groups(),
+            **_timeline(request),
             "fixed": job_times.fixed(),
             "backup": backup_schedule.BackupSchedule.objects.filter(pk=1).first()
             or backup_schedule.BackupSchedule(),
@@ -63,7 +90,12 @@ def job_time(request, name: str):
     if row is None:
         raise Http404
     job, usual = job_times.JOBS[name], job_times.usual_time(name)
-    form = JobTimeForm(request.POST or None, initial={"run_at": job_times.coming()[name]})
+    asked = _asked(request.GET.get("run_at", ""))
+    if asked and request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        # While the time is being changed (static/js/job-time.js).
+        return render(request, "core/partials/job_check.html", job_plan.check(name, asked))
+    asked = asked or job_times.coming()[name]
+    form = JobTimeForm(request.POST or None, initial={"run_at": asked})
     if request.method == "POST":
         back = request.POST.get("do") == "usual"
         if back or form.is_valid():
@@ -77,6 +109,7 @@ def job_time(request, name: str):
             except job_times.TimeRefused as exc:
                 form.is_valid()
                 form.add_error(None, str(exc))
+                asked = form.cleaned_data.get("run_at") or asked
             else:
                 messages.success(request, f"Saved. {row.title}: the new time counts from tomorrow.")
                 return redirect("scheduled_jobs")
@@ -94,8 +127,53 @@ def job_time(request, name: str):
             "after": [job_times.rows()[n] for n in job.after],
             "window": restart_window.current(),
             "form": form,
+            **job_plan.check(name, asked),
         },
         status=400 if form.errors else 200,
+    )
+
+
+def _asked(text: str) -> datetime.time | None:
+    try:
+        at = parse_time(text)
+    except ValueError:
+        return None
+    return at and at.replace(second=0, microsecond=0, tzinfo=None)
+
+
+@login_required
+def autoschedule(request):
+    """New times for the jobs that overlap or have too little room, shown before they are
+    saved; or every job back to its usual time."""
+    policy.require(request.user, "system.run_task")
+    refused = ""
+    if request.method == "POST":
+        try:
+            moved = job_plan.apply(request.user, request.POST.get("plan", ""), request=request)
+        except job_times.TimeRefused as exc:
+            refused = str(exc)
+        else:
+            messages.success(
+                request, f"Saved. {moved} job{'' if moved == 1 else 's'} moved, from tomorrow on."
+            )
+            return redirect("scheduled_jobs")
+    usual = request.GET.get("to") == "usual"
+    text = request.GET.get("space", "")
+    space = int(text) if text in map(str, job_plan.SPACES) else job_plan.SPACE
+    return render(
+        request,
+        "core/autoschedule.html",
+        {
+            "usual": usual,
+            "often": len(job_times.fixed()),
+            "space": space,
+            "spaces": job_plan.SPACES,
+            "plan": job_plan.propose_usual() if usual else job_plan.propose(space),
+            "changed": job_times.changed(),
+            "window": restart_window.current(),
+            "refused": refused,
+        },
+        status=400 if refused else 200,
     )
 
 
