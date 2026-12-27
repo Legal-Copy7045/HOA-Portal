@@ -29,7 +29,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
-from core import policy
+from core import policy, reminders
 from core.policy import SYSTEM
 from operations.inspection_models import (
     CHECKLIST_MAX,
@@ -922,7 +922,9 @@ def _send_owed(row, tell_rain) -> int:
     return tell_rain(inspection.pk) if what == RAIN else _tell_board_urgent(inspection.pk)
 
 
-def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=False) -> int:
+def _mail_each(
+    mark: dict, emails, *, subject: str, body: str, due=None, urgent=False, reminder=""
+) -> int:
     """One email per person who does not have this one yet (``mark``), each
     remembered as it goes, so a later try mails only those whose email failed
     (catch-up #321). Marked done once everyone has it. Returns how many went.
@@ -945,7 +947,12 @@ def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=
         with transaction.atomic():
             held_before = _marked(mark, InspectionReminderMark.HELD)
             new = hold_for_board_digest(
-                direct - held_before, subject=subject, body=body, area="Inspections", due=due
+                direct - held_before,
+                subject=subject,
+                body=body,
+                area="Inspections",
+                due=due,
+                reminder=reminder,
             )
             if new:
                 _mark(mark, InspectionReminderMark.HELD, new)
@@ -961,6 +968,7 @@ def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=
             due=due,
             urgent=urgent,
             audience=to,
+            reminder=reminder,
         ):
             went += 1
         elif mailhold.active() and not mailhold.address_allowed(address):
@@ -1631,6 +1639,17 @@ def my_items(user, today=None) -> list:
     return out
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the round is still to be filed (``core.reminders``): (plan, reason, day)."""
+    pk, reason, day = args
+    storm = reason == Reason.STORM  # one without a day of its own is due "today"
+    return any(
+        d.reason == reason
+        and (d.when.isoformat() == day or (storm and d.inspection.round_due is None))
+        for d in due_list(InspectionPlan.objects.filter(pk=pk, active=True), window=False)
+    )
+
+
 def send_reminders(on=None) -> int:
     """Email once when a round enters its reminder window and again on the
     due day: to the plan's assignee, else the board; weekly once overdue. A
@@ -1649,6 +1668,9 @@ def send_reminders(on=None) -> int:
         mark = {"plan": due.plan, "reason": due.reason, "due_on": due.when, "sent_on": day}
         if InspectionReminderMark.objects.filter(**mark, kind=InspectionReminderMark.DONE).exists():
             continue  # already sent for that day (the task's lock keeps runs apart)
+        needed = reminders.ref("inspection", due.plan.pk, due.reason, due.when.isoformat())
+        if not reminders.still(needed):
+            continue  # filed, or its plan retired, since the list was read
         to = set()
         if reminder_email(due.plan):
             to.add(reminder_email(due.plan))
@@ -1664,7 +1686,7 @@ def send_reminders(on=None) -> int:
             + f".\n\nWhat to do: open Inspections & upkeep and start it:\n{url}\n\n"
             f"-- \n{settings.SITE_NAME}"
         )
-        sent += _mail_each(mark, to, subject=subject, body=body, due=due.when)
+        sent += _mail_each(mark, to, subject=subject, body=body, due=due.when, reminder=needed)
     return sent
 
 

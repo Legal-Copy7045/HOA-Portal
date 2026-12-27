@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.213.0 — 2026-12-28
+## 0.214.0 — 2026-12-27
 
 The Cloudflare set-up tool knows that the domain is now in the association's own Cloudflare account.
 
@@ -28,6 +28,55 @@ The Cloudflare set-up tool knows that the domain is now in the association's own
 ### Fixed
 
 - A saved Cloudflare state from another account is refused, so it can't put back records that point to that account.
+
+## 0.213.0 — 2026-12-27
+
+A background job that hangs, or that a restart cuts off, now recovers by itself and no longer raises a false health alert.
+
+### Changed
+
+- A background job that hangs is freed by the portal itself. Before, somebody had to restart the portal.
+- The Background jobs health check reports a job that hangs only when the portal could not free it.
+- Reading a long scanned document may take up to 8 hours before it counts as hanging, so a restart waits for it like for any other job.
+
+### Fixed
+
+- A job cut off by a restart is no longer reported as failed for a day. It runs again by itself where that is safe, and Failed work lists it.
+- A weather service that answers very slowly can no longer hold the weather job for ever.
+
+## 0.212.0 — 2026-12-27
+
+A reminder is sent only while it is still needed. Neighbors are no longer reminded to answer a home change request that has already been decided.
+
+### Changed
+
+- Neighbors are not reminded about a home change request once it is approved, denied or withdrawn, whether the reminder would come from the daily job, from the Send button, or in a weekly summary.
+- Every reminder checks right before it goes that what it asks for is still to be done. This covers approvals to acknowledge, reviews and votes, appeals, projects to mark complete, events, volunteer turns and shifts, inspections, deadlines, renewals, refunds and account setup.
+- The weekly summary and the board's daily or weekly digest leave out reminders of things done since.
+- Reminders about tomorrow's event or a volunteer turn, and notices that a turn was missed, are emailed at once, also to people who get the weekly summary, which could name them too late.
+- When mail to the community is opened after the message hold, held automatic reminders about home change requests that are already answered or decided are skipped, and the page says why.
+
+### Maintenance
+
+- A test compares the list of reminders with the portal's code, and fails for a new one without a check.
+
+## 0.211.0 — 2026-12-27
+
+Corrections from a practice year: better limits for regular bills, no second set of statements after a restore, and fewer repeated warnings.
+
+### Changed
+
+- The yearly limit offered for a regular vendor's bills covers a full year of them, plus a tenth. A limit already approved is not changed.
+- After a restore, statements that the portal may have sent before it wait on Failed work until somebody presses Run it again or Dealt with.
+- The email about differences between the portal and the payment processor comes when something is new, and otherwise only on Mondays.
+- The warning that one person set up a vendor and approved its invoice is given once a year for that vendor and person, and again when the vendor's payment details change.
+
+### Fixed
+
+- The portal's own invoices for mailings are no longer reported as possible duplicates of each other.
+- A payment recorded again by hand after a restore, with the reference given, is no longer reported as a difference.
+- A mailing invoice that was never charged no longer stops a later charge for exactly one newer invoice from settling.
+- A mail service is no longer asked for a W-9 or proof of insurance.
 
 ## 0.210.0 — 2026-12-27
 

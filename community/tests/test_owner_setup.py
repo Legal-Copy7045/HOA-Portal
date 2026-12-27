@@ -522,3 +522,24 @@ def test_a_practice_run_offers_texts_as_a_new_owner_would_see_them(rf, monkeypat
     assert owner_setup.texts_offered(request) is False
     monkeypatch.setattr(sms, "can_send", lambda: False)
     assert owner_setup.texts_offered(request, practice=True) is False
+
+
+def test_an_owner_who_finishes_while_the_reminders_go_gets_none(client, owner, monkeypatch):
+    """D-STILL-NEEDED."""
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "skip"})
+    row = _row(owner)
+    with system_access("t"):
+        OwnerSetupProgress.objects.filter(pk=row.pk).update(
+            last_step_at=timezone.now() - datetime.timedelta(days=8)
+        )
+
+    def finishes(user):
+        with system_access("t"):
+            OwnerSetupProgress.objects.filter(pk=row.pk).update(finished_at=timezone.now())
+        return True
+
+    assert owner_setup.reminder_needed([row.pk])
+    monkeypatch.setattr(owner_setup, "may_use", finishes)
+    mail.outbox = []
+    assert owner_setup.remind_stalled() == 0 and not mail.outbox
+    assert not owner_setup.reminder_needed([row.pk])

@@ -2264,6 +2264,15 @@ def due_soon(on=None):
     return out
 
 
+def compliance_reminder_needed(args, user=None) -> bool:
+    """Whether one of these items is still to be done by its date (``core.reminders``):
+    "item=date" each."""
+    items = ComplianceItem.objects.unscoped("compliance reminder still needed").filter(
+        active=True, pk__in=[a.partition("=")[0] for a in args]
+    )
+    return any(f"{i.pk}={i.due_on}" in args for i in items)
+
+
 def _compliance_subject(fresh) -> str:
     first = min(fresh, key=lambda i: i.due_on)
     more = len(fresh) - 1
@@ -2292,6 +2301,7 @@ def send_compliance_reminders(on=None, *, again: bool = False) -> int:
         f"calendar:\n{settings.PORTAL_BASE_URL}/board/compliance/\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board
+    from core import reminders
     from core.email import mail_tried
 
     with mail_tried(again) as counts:
@@ -2301,6 +2311,8 @@ def send_compliance_reminders(on=None, *, again: bool = False) -> int:
             body=body,
             area="Compliance",
             due=min(i.due_on for i in fresh),
+            # Asked again when a digest goes: marked done by then, it isn't listed.
+            reminder=reminders.ref("compliance", *(f"{i.pk}={i.due_on}" for i in fresh)),
         )
     if counts.lost:
         from operations.tasks import MailNotSent

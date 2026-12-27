@@ -65,6 +65,7 @@ def send_digests(mode: str) -> int:
     failed (their items stay for the retry)."""
     from comms.models import BoardDigestItem
     from comms.notify import still_visible
+    from core import reminders
     from core.email import BOARD, mail_kind
 
     if mode not in MODES:
@@ -96,13 +97,15 @@ def send_digests(mode: str) -> int:
             ids = [i.pk for i in items]
             # Board work only: somebody who left the board may still be an owner here.
             works = user.is_active and has_board_work(user)
-            visible = [i for i in items if works and still_visible(user, i.link)]
+            # And no reminder of something done since (core.reminders).
+            needed = [i for i in items if reminders.still(i.reminder, user)]
+            visible = [i for i in needed if works and still_visible(user, i.link)]
             from core import elevation
 
             if user.is_active and elevation.mail_held(user):
                 # D164: the guard holds their role back; the backend swaps
                 # this digest for the content-free notice (core/elevation.py).
-                visible = items
+                visible = needed
             if visible and mailhold.active() and not mailhold.address_allowed(user.email):
                 continue  # the pre-launch hold: the items wait for mail to open
             if visible:

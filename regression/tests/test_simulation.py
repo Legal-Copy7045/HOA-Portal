@@ -678,7 +678,15 @@ def test_job_health_reads_the_queue_on_the_simulated_clock():
                 [task],
             )
             job_id = cur.fetchone()[0]
-            cur.execute("UPDATE procrastinate_jobs SET status = 'doing' WHERE id = %s", [job_id])
+            # A live worker runs it (its heartbeat is ahead of every moment looked at).
+            cur.execute(
+                "INSERT INTO procrastinate_workers (last_heartbeat) VALUES (%s) RETURNING id",
+                [day + datetime.timedelta(days=3)],
+            )
+            cur.execute(
+                "UPDATE procrastinate_jobs SET status = 'doing', worker_id = %s WHERE id = %s",
+                [cur.fetchone()[0], job_id],
+            )
             if finish:
                 cur.execute("SELECT procrastinate_finish_job_v1(%s, 'failed', false)", [job_id])
 

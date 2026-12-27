@@ -55,7 +55,9 @@ RESTORE_PAGE = "backup_restore"
 # Every "running again" email: what the portal can't know after a restore.
 LETTERS_WORDS = (
     "The portal doesn't know which statements, letters and notices went out after that backup, "
-    "so look at the ones waiting on Collections and Paper mail before they go out a second time."
+    "so look at the ones waiting on Collections and Paper mail before they go out a second time. "
+    "A month's statements that may have gone already wait on Failed work until somebody there "
+    "says whether to send them."
 )
 
 

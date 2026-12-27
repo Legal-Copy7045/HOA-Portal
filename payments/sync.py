@@ -877,6 +877,42 @@ def check_payouts_against_bank(payouts: list[StripePayout]) -> list[dict]:
     return problems
 
 
+def _recorded_by_hand() -> dict[str, int]:
+    """Payments the board recorded again after a restore, with the reference it was given
+    (``restore_catchup``; kept in 40 characters): reference -> cents."""
+    from django.db.models import Sum
+
+    from ledger.models import EntryKind, LedgerEntry
+
+    rows = (
+        LedgerEntry.objects.filter(
+            kind=EntryKind.PAYMENT, reference__startswith="pi_", reversed_by__isnull=True
+        )
+        .values_list("reference")
+        .annotate(cents=Sum("amount_cents"))
+        .order_by()
+    )
+    return {reference: -cents for reference, cents in rows}
+
+
+def _matches(bt: StripeBalanceTransaction, by_hand: dict[str, int]) -> bool:
+    """Recorded by hand for its amount, or less a card surcharge, which isn't owed to the
+    home (#808)."""
+    from payments.services import MAX_SURCHARGE_BP
+
+    cents = by_hand.get(bt.payment_intent_id[:40], 0) if bt.payment_intent_id else 0
+    return 0 < cents <= bt.amount_cents <= cents * (10_000 + MAX_SURCHARGE_BP) // 10_000 + 1
+
+
+def _nothing_new(problems: list[dict], before, now) -> bool:
+    """The last check found all of them, and it isn't Monday: the open item says it already
+    (#808: the board got the same email every day for months)."""
+    if before is None or timezone.localdate(now).weekday() == 0 or len(problems) > 200:
+        return False  # only 200 are kept to compare with
+    known = {(p.get("code"), p.get("id")) for p in before.problems}
+    return all((p["code"], p["id"]) in known for p in problems)
+
+
 @internal("payments reconcile")
 def reconcile(now=None) -> StripeReconciliation | None:
     """Daily, after sync_balance: (a) online payments in the ledger against
@@ -899,10 +935,11 @@ def reconcile(now=None) -> StripeReconciliation | None:
     for p in payments:
         if p.recorded_at < cutoff and p.charge_id not in stripe_charges:
             problems.append({"code": "ledger_without_stripe", "id": p.payment_intent_id})
+    by_hand = _recorded_by_hand()
     for bt in StripeBalanceTransaction.objects.filter(
         type__in=PAYMENT_TYPES, livemode=cfg.livemode, created__lt=cutoff
     ):
-        if bt.source_id not in recorded_charges:
+        if bt.source_id not in recorded_charges and not _matches(bt, by_hand):
             problems.append({"code": "stripe_without_ledger", "id": bt.source_id})
     payouts = list(StripePayout.objects.filter(livemode=cfg.livemode))
     for po in payouts:
@@ -940,6 +977,9 @@ def reconcile(now=None) -> StripeReconciliation | None:
         key = f"reconcile-{timezone.localdate(now).isoformat()}"
         # Settled earlier today and back since: a new item (#619), unless one of today's is
         # still open. The day's job run again over the same difference is not new either.
+        open_ = PaymentAlert.objects.filter(kind=AlertKind.RECONCILIATION, resolved_at__isnull=True)
+        if _nothing_new(problems, before, now) and open_.exists():
+            return run
         today = PaymentAlert.objects.filter(key__startswith=key)
         if not told and today.exists() and not today.filter(resolved_at__isnull=True).exists():
             key += f"-{run.pk}"

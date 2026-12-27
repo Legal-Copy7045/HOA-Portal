@@ -1,6 +1,7 @@
 """The background worker, started with each job's time of day already in force
 (D-JOB-TIMES, ``core.schedule.apply``): a job moved to another time never runs at its
-usual one in the first minutes. The container's entrypoint starts this one."""
+usual one in the first minutes. A job that hangs is freed beside it (D-JOB-FREED,
+``core.worker_watch``). The container's entrypoint starts this one."""
 
 from __future__ import annotations
 
@@ -16,10 +17,11 @@ class Command(BaseCommand):
         parser.add_argument("--concurrency", type=int, default=2)
 
     def handle(self, *args, **options):
-        from core import schedule
+        from core import schedule, worker_watch
 
         try:
             schedule.apply()
         except DatabaseError as exc:  # the worker starts all the same; its pulse applies them
             self.stderr.write(f"Job times not read yet: {type(exc).__name__}")
+        worker_watch.start()
         call_command("procrastinate", "worker", "--concurrency", str(options["concurrency"]))

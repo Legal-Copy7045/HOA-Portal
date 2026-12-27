@@ -77,6 +77,7 @@ SIGNIN, KEYS, LARGE, UNKNOWN = "signin", "keys", "large", "unknown"
 # Why a chosen message was skipped (counted; never an address).
 REASONS = {
     "not_on_register": "not on the register now",
+    "not_needed": "a reminder of something already done or decided",
     "not_current": "no longer an owner, contact, board member or staff",
     "address_changed": "the address is no longer theirs",
     "bouncing": "the address is bouncing",
@@ -313,7 +314,7 @@ def keep_text(to: str, body: str, rows, *, signin: bool = False, about: str = ""
         )
 
 
-def keep_push(user_ids, rows, *, title: str, path: str) -> None:
+def keep_push(user_ids, rows, *, title: str, path: str, reminder: str = "") -> None:
     from community.models import Person
 
     with system_access("held push: whose login"):
@@ -323,7 +324,13 @@ def keep_push(user_ids, rows, *, title: str, path: str) -> None:
     for row, user_id in zip(rows, user_ids, strict=False):
         _store(
             row,
-            content={"v": 1, "user_id": int(user_id), "title": title, "path": path},
+            content={
+                "v": 1,
+                "user_id": int(user_id),
+                "title": title,
+                "path": path,
+                "reminder": reminder,
+            },
             summary={"subject": title[:200]},
             person=people.get(int(user_id)),
             user_id=int(user_id),
@@ -452,9 +459,14 @@ def _mailing(pk: int):
         return Mailing.objects.filter(pk=pk).first()
 
 
-def _source_changed(source: str, held_at) -> str:
+def _source_changed(source: str, held_at, person=None) -> str:
     """Words when the record a message is about changed after it was held
-    (a notice withdrawn or canceled, a record gone or edited), else ""."""
+    (a notice withdrawn or canceled, a record gone or edited, what a reminder
+    asks for done), else ""."""
+    from core import reminders
+
+    if reminders.about_done(source, getattr(person, "user", None)):
+        return "It is a reminder of something already done or decided: it would be skipped."
     area, _, pk = (source or "").partition(":")
     pk = pk.partition(".")[0]  # "12.2.10": request 12, round 2 (arc.review_emails)
     if not pk.isdigit():
@@ -559,7 +571,7 @@ def review() -> dict:
                 item.role = "not on the register"
             if now - r.held_at > datetime.timedelta(days=OLD_DAYS):
                 item.warnings.append(f"Held {item.age_days} days ago: it may be out of date.")
-            changed = _source_changed(payload.source, r.held_at)
+            changed = _source_changed(payload.source, r.held_at, _person(payload))
             if changed:
                 item.warnings.append(changed)
             key = (payload.person_id, r.channel, r.kind, r.area)
@@ -1076,10 +1088,13 @@ def _release_one(release, held, payload) -> tuple[str, str]:
     person = _person(payload)
     if held.channel == "email":
         from comms.document_send import Outdated
+        from core import reminders
 
         problem = _recipient_problem(person, content)
         if problem:
             return "skipped", problem
+        if reminders.about_done(payload.source, getattr(person, "user", None)):
+            return "skipped", "not_needed"
         try:
             with transaction.atomic():
                 _paper_for_the_others(payload, content)
@@ -1110,6 +1125,10 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         # An urgent one says so: the month's count of urgent texts goes by it.
         return ("released", "urgent" * urgent) if result.ok else ("skipped", "not_sent")
     if held.channel == "push":
+        from core import reminders
+
+        if not reminders.still(content.get("reminder", ""), getattr(person, "user", None)):
+            return "skipped", "not_needed"
         from comms import push
         from comms.models import PushSubscription
 

@@ -337,6 +337,7 @@ def test_going_without_a_login_is_told_too(
         EventRsvp.objects.create(event=e, person=nora, answer="going", changed_by=h["pat"])
     with django_capture_on_commit_callbacks(execute=True):
         assert rsvp.send_reminders() == 2
+    with django_capture_on_commit_callbacks(execute=True):
         comms.cancel_event(e, actor=h["board"])
     hers = [m for m in mail.outbox if m.to == ["nora@example.com"]]
     assert ["Reminder" in hers[0].subject, "Canceled" in hers[1].subject] == [True, True]

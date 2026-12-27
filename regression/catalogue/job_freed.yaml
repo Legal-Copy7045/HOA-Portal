@@ -1,0 +1,10 @@
+# A background job that hangs or is cut off frees itself, without an alarm (D-JOB-FREED).
+- feature: "A background job that hangs is freed by the portal itself: the worker ends once its other jobs are done and starts again; a long scan has 8 hours"
+  since: "0.213.0"
+  match: ["^unit:core/tests/test_worker_watch.py::", "^unit:core/tests/test_scheduled_jobs.py::"]
+- feature: "The health check reports a hung job only when the portal could not free it, and never a job cut off by a restart"
+  since: "0.213.0"
+  match: ["^unit:core/tests/test_monitoring_d74.py::"]
+- feature: "A weather or radar service that answers very slowly can't hold the weather job"
+  since: "0.213.0"
+  match: ["^unit:core/tests/test_worker_watch.py::test_an_answer", "^unit:community/tests/test_weather_radar.py::"]

@@ -7,7 +7,8 @@ application restart if there's a need for it").
 * **What waits for it**: "in the next restart window" on the restart pages and on Install,
   and the weekly update of the server's own software (the server's agent reads this row).
 * **When a restart is needed** (off until a sysadmin turns it on): the server waits for one
-  after its security updates, or a background job has hung. Then the portal asks for it in
+  after its security updates, or a background job has hung
+  and the worker could not free it by itself (core.worker_watch). Then the portal asks for it in
   the window by itself: once a night, never while a server task runs, a live meeting is on
   or someone used the portal in the last ten minutes.
 * **Any restart, at any time**, first lets the jobs that are running finish
@@ -20,7 +21,7 @@ import datetime
 import logging
 from dataclasses import dataclass
 
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from core import job_health, policy
@@ -223,27 +224,12 @@ def keep_zone() -> None:
 # --- Running jobs ---------------------------------------------------------------------------
 
 
-def _running(now=None) -> list[tuple[str, int]]:
-    """(job, minutes it has run) of each job running now."""
-    now = now or timezone.now()
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT j.task_name, max(e.at) FROM procrastinate_jobs j "
-            "JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'started' "
-            "WHERE j.status = 'doing' GROUP BY j.id, j.task_name ORDER BY max(e.at)"
-        )
-        return [
-            (job_health.short_name(task), max(0, int((now - at).total_seconds() // 60)))
-            for task, at in cur.fetchall()
-        ]
-
-
 def running_words(now=None) -> list[str]:
     """What runs now, hung jobs left out: a restart waits for these."""
     return [
         job_health.what(name)
-        for name, minutes in _running(now)
-        if minutes <= job_health.STUCK_MINUTES
+        for name, minutes in job_health.running(now)
+        if not job_health.is_hung(name, minutes)
     ]
 
 
@@ -251,7 +237,7 @@ def drain_seconds(now=None) -> int:
     """How long the server waits for the background worker to finish before a restart. An
     idle one stops at once, so it gets the whole time too: a job may begin just now. When
     only hung jobs run, five minutes: enough for one that begins beside them just now."""
-    return DRAIN_HUNG if _running(now) and not running_words(now) else DRAIN_MOST
+    return DRAIN_HUNG if job_health.running(now) and not running_words(now) else DRAIN_MOST
 
 
 def note_drain() -> None:
@@ -278,11 +264,14 @@ def needed(now=None) -> Need | None:
         return Need(
             Kind.REBOOT_SERVER, "The server's security updates finish with a restart of the server."
         )
-    hung = [n for n, minutes in _running(now) if minutes > job_health.STUCK_MINUTES]
+    hung = [
+        n for n, m in job_health.running(now) if job_health.is_hung(n, m - job_health.FREED_WITHIN)
+    ]
     if hung:
         return Need(
             Kind.RESTART_APP,
-            f"“{job_health.what(hung[0])}” has run for more than {job_health.STUCK_MINUTES} "
+            f"“{job_health.what(hung[0])}” has run for more than "
+            f"{job_health.limit_minutes(hung[0])} "
             "minutes and seems to have stopped. A restart of the portal clears it.",
         )
     return None

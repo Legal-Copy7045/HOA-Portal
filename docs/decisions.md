@@ -5945,6 +5945,45 @@ A read of every manual, how-to and help page against a running portal found step
 
 *Not chosen*: a search by meaning for the fallback (another service or a larger image for the days the AI is off), and a test of every label on every page in the manuals (it would fail on each wording change).
 
+## D-PRACTICE-YEAR-2. What the practice year on 0.205.0 found (2026-12-27)
+
+A year of an association's life was acted out on 0.205.0. No owner was charged wrongly. Of its ten small points (#808) these are fixed:
+
+1. **The yearly limit offered for a regular vendor is a full year of bills**, reckoned from the pace they came at (weekly at most), plus a tenth. It was the sum of the bills so far, which a new vendor passed within months. The board can still type another.
+2. **Statements posted before a restore wait for a person.** A restored portal has forgotten what it emailed after its backup, and a month's statements went out twice. The run now stands on Failed work, with where to look, until somebody presses Run it again or Dealt with. A month that could not have been posted before the restore goes out as always. *Trade-off*: one press after a restore, which is rare.
+3. **The email about differences with the payment processor** comes when something is new and otherwise on Mondays; the open item stays until they are gone. A payment the board recorded again with the reference it was given counts as the same payment, card surcharge or not.
+4. **The portal's own mailing invoices are not compared with each other** for look-alike numbers: it numbers them in a row. Any a person enters are compared as before.
+5. **A charge that is exactly one invoice from the last days settles**, though an older invoice of that vendor was never charged. Two that fit, or a charge for several letters, still wait for a person.
+6. **A mail service (PostGrid, DocuPost, Click2Mail) is asked for no W-9 or insurance**, whatever kind of work was chosen for it, as other online services are.
+7. **"Set up the vendor and approved its invoice" is said once a year** for a vendor and a person, and again when the vendor's payee details change.
+
+**Left as they are, on the issue**: matching a payment recorded again *without* its reference (it would loosen the check that finds a missing payment), a button that records all such payments at once, and one rare order of events.
+
+## D-STILL-NEEDED. A reminder goes only while it is still needed (owner, 2026-12-27)
+
+"If an ARC has been approved ahead of the neighbors acknowledgement, don't send the reminder - make this a rule for all, before sending reminders, check whether the reminder is needed."
+
+- *One list of reminders* (`core/reminders.py`): who is reminded of what, the functions that send it, and the check, which lives in the module that owns the record and reads it afresh. A test fails for a function that reminds people and is not listed.
+- *Asked at every moment a reminder can wait*: when the job reaches it, after its commit, at each later try of a board notice, when a weekly summary or board digest is put together, and when the message hold is opened. The last two were the real gap: a neighbor on the weekly summary could be reminded days after the approval.
+- *A decided request asks its neighbors nothing*, first request or reminder, and nobody is then recorded as not having answered. While an appeal is open, the committee can still ask by hand.
+- *A check that fails sends the reminder*. One too many does less harm than one that is lost.
+- *Not covered*: an email already handed to the mail service, letters already printed or queued for mailing, a combined email about several deadlines or renewals of which some are still to be done, a weekly summary the message hold already keeps, and, in the message hold, a colleague's request to vote and reminders outside home change requests, because what they are about is not kept with them.
+
+## D-JOB-FREED. A job that hangs or is cut off frees itself, without an alarm (owner, 2026-12-27)
+
+**Asked**: the owner forwarded a health alert from the live portal: the weather job "started 53 minutes ago and has not finished. Restarting the worker (or the server) frees it". His rules: "Any failed process should ... have the ability to cleanly recover" (D-FAILED-WORK) and more automation. That server ran a release from before D-FAILED-WORK, which freed no job at all.
+
+**Before**: since 0.192.0 a job whose worker was gone was freed, but a job that hung in a live worker held one of its two places until a person restarted the portal. And a freed job was then reported as "failed" for a day, though a restart is no fault of the job.
+
+**Decision**:
+
+- The worker watches its own jobs (`core/worker_watch.py`). Past 45 minutes, the limit restarts already used, it takes no new job, lets the others finish for up to five minutes, and ends itself, also when the database stops answering meanwhile. Docker starts it again, and Failed work frees the job and runs it again where that is safe. A thread that waits for ever can be ended no other way.
+- Reading a long scan may take hours, so its limit is 8 hours (`LONG_MINUTES`), also for restarts.
+- The health check says a job hangs only when it is still there 15 minutes later, and does not count a job cut off by a restart as failed; nor do Error reports and the trend of failed jobs. One left from more than a week before, or from before the watch began, that no next run makes good is still reported there. When such a job can't be run again, or keeps being cut off, Failed work tells the board as before.
+- The weather and radar reads end the connection when an answer is not whole after a fixed time. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
+
+**Trade-off**: a job that rightly runs longer than 45 minutes and has no entry in `LONG_MINUTES` is cut off. Nothing else is known to take that long for 44 homes.
+
 ## D-CF-ACCOUNT. The domain moved to the association's own Cloudflare account (owner, 2026-12-27)
 
 The domain, its registration, the tunnels, Access and the off-site backups were in a personal Cloudflare account. The owner chose a direct move between Cloudflare accounts. The new account was built and compared first, and the portal was unreachable for about nine minutes.

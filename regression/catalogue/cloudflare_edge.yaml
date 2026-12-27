@@ -4,7 +4,7 @@
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_"]
 - feature: "A domain that changed Cloudflare accounts (D-CF-ACCOUNT): the plan, the cutover and a rollback use the one live zone, never the one the domain left; two others are refused until --account names one; a rollback file from another account puts nothing back; --leave-dnssec reports DNSSEC without turning it on"
-  since: "0.213.0"
+  since: "0.214.0"
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_cloudflare_account\\.py::test_"]
 - feature: "Cloudflare cutover and rollback: rollback file first (mode 600), DNS and tunnel hostnames moved, rollback puts back the saved records and removes the cutover's records on names that had none before; an older rollback file restores the saved names and says which it cannot tell about (D156, BUG-006 0.56.0 review)"

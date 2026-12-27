@@ -243,6 +243,7 @@ def email_per_day(now=None) -> dict | None:
 def errors_and_jobs(now=None) -> dict | None:
     from django.db import connection
 
+    from core.job_health import CUT_OFF_EVENT
     from core.models import ErrorTally
 
     starts = _day_starts(DAYS, now)
@@ -253,8 +254,10 @@ def errors_and_jobs(now=None) -> dict | None:
     # remove_old_jobs): when each failed, never which task or what it was given.
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT e.at FROM procrastinate_events e WHERE e.type = 'failed' AND e.at >= %s",
-            [starts[0]],
+            "SELECT e.at FROM procrastinate_events e WHERE e.type = 'failed' AND e.at >= %s "
+            "AND NOT EXISTS (SELECT 1 FROM procrastinate_events c "
+            "WHERE c.job_id = e.job_id AND c.type = %s)",
+            [starts[0], CUT_OFF_EVENT],
         )
         jobs = _bucket([(at, 1) for (at,) in cur.fetchall()], starts)
     combined = [e + j for e, j in zip(errors, jobs, strict=True)]

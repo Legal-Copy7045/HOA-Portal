@@ -8,7 +8,7 @@ follows it:
 
 1. A job a dead worker left "running" is ended as failed, so nothing waits behind it.
 2. Every new failure is kept in one ``FailedWork`` row per scheduled job (or single job, page
-   run, server task, check). The arguments of a job are never read.
+   run, server task, check). The arguments of a job are never kept.
 3. Where running it again is safe, the portal does so after ``WAITS``, within the day for
    anything that writes to people, and never by itself for a day after a restore (``held``).
 4. A daily, weekly or monthly run that never started (the server was off) is started late.
@@ -22,7 +22,9 @@ container, so the board still hears. If email is what failed, My items and the p
 
 from __future__ import annotations
 
+import calendar
 import datetime
+import json
 import logging
 from dataclasses import dataclass
 
@@ -42,6 +44,7 @@ from core.failed_work_kinds import (
     SERVER_EFFECTS,
     Work,
 )
+from core.job_health import CUT_OFF_EVENT, WORKER_GONE
 from core.models import FailedWork, Heartbeat
 
 logger = logging.getLogger(__name__)
@@ -50,7 +53,6 @@ Source, State = FailedWork.Source, FailedWork.State
 WAITS = tuple(datetime.timedelta(minutes=m) for m in (10, 30, 90))
 BLOCKED_WAIT = datetime.timedelta(minutes=10)  # another run of it waits already
 BLOCKED_FOR = datetime.timedelta(hours=3)  # then a person looks, whatever is in the way
-WORKER_GONE = datetime.timedelta(minutes=5)  # no heartbeat
 CUT_OFF_AFTER = datetime.timedelta(minutes=10)  # and started at least this long ago
 LATE_AFTER = datetime.timedelta(minutes=15)  # the scheduler itself catches up 10 minutes
 LOOK_BACK = datetime.timedelta(days=7)
@@ -142,7 +144,7 @@ def title(row: FailedWork) -> str:
     if row.source == Source.JOB:
         from core import job_health
 
-        subject = job_health.what(row.name)
+        subject = job_health.what(row.name) + _month(row)
     elif row.source == Source.RUN:
         from core import background
 
@@ -159,6 +161,19 @@ def title(row: FailedWork) -> str:
     if row.how == "late":
         return f"{subject}: ran late"
     return f"{subject}: did not finish"
+
+
+def _month(row: FailedWork) -> str:
+    """Which month a job that ``asks`` is about: more than one may wait."""
+    if not work_of(row).asks:
+        return ""
+    found = _rows("SELECT args FROM procrastinate_jobs WHERE id = %s", [row.ref])
+    args = found[0][0] if found else {}
+    if isinstance(args, str):
+        args = json.loads(args)
+    if not args.get("year") or not args.get("month"):
+        return ""
+    return f", {calendar.month_name[args['month']]} {args['year']}"
 
 
 # --- Reading the job queue ------------------------------------------------------------------
@@ -281,7 +296,7 @@ def _note(
     row.ref, row.last_at, row.count = ref, max(times), row.count + len(times)
     row.next_try_at = None
     tries_left = not row.pressed_at and row.tries < len(WAITS)
-    if work.mode == AGAIN and tries_left and not held(now):
+    if work.mode == AGAIN and tries_left and not work.asks and not held(now):
         row.next_try_at = now if at_once else row.last_at + WAITS[row.tries]
     elif work.mode == NEXT:
         lasting = (
@@ -305,13 +320,16 @@ def _end(row: FailedWork, how: str, now, *, state: str = State.DONE, by=None) ->
 # --- 1 and 2: jobs --------------------------------------------------------------------------
 
 
+def _event(job_id: int, kind: str) -> None:
+    _rows(
+        "INSERT INTO procrastinate_events (job_id, type) VALUES (%s, %s) RETURNING id",
+        [job_id, kind],
+    )
+
+
 def _settled(job_id: int) -> None:
     """So that a failed job isn't counted (again) by ``collect_jobs``."""
-    _rows(
-        "INSERT INTO procrastinate_events (job_id, type) "
-        "VALUES (%s, 'deferred_for_retry') RETURNING id",
-        [job_id],
-    )
+    _event(job_id, "deferred_for_retry")
 
 
 def release_cut_off(now, since) -> set[int]:
@@ -319,7 +337,7 @@ def release_cut_off(now, since) -> set[int]:
     ever, and hold up every later one with the same lock. One from before ``since`` is only
     ended: running it again now could write to people about something long past."""
     gone = _rows(
-        "SELECT j.id, max(e.at) FROM procrastinate_jobs j "
+        "SELECT j.id, j.task_name, max(e.at) FROM procrastinate_jobs j "
         "LEFT JOIN procrastinate_workers w ON w.id = j.worker_id "
         "LEFT JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'started' "
         "WHERE j.status = 'doing' AND (w.id IS NULL OR w.last_heartbeat < %s) GROUP BY j.id "
@@ -327,12 +345,17 @@ def release_cut_off(now, since) -> set[int]:
         [now - WORKER_GONE, now - CUT_OFF_AFTER],
     )
     ended = set()
-    for job_id, started in gone:
+    for job_id, task, started in gone:
         try:
             with transaction.atomic():
                 _rows("SELECT procrastinate_finish_job_v1(%s, 'failed', false)", [job_id])
-                if started is None or started < since:
+                old = started is None or started < since
+                if old:
                     _settled(job_id)
+                # No fault of the job, so the health check is quiet: it is taken up below, or
+                # its next run does it. An old one that nothing takes up is still said there.
+                if not old or JOBS.get(_short(task), UNKNOWN).mode == NEXT:
+                    _event(job_id, CUT_OFF_EVENT)
             ended.add(job_id)
         except DatabaseError as exc:  # finished meanwhile
             logger.info("failed_work.release", extra={"error": type(exc).__name__})
@@ -714,6 +737,12 @@ def press(actor, pk: int, *, request=None) -> FailedWork:
     return row
 
 
+def of_job(name: str, job_id: int) -> FailedWork | None:
+    """What a person decided about this job (for a job that ``asks`` first)."""
+    rows = FailedWork.objects.filter(source=Source.JOB, name=name, ref=job_id)
+    return rows.order_by("-pk").first()
+
+
 def close(actor, pk: int, *, request=None) -> FailedWork:
     """ "Dealt with another way": off the list; the next failure starts a new one."""
     from audit.services import record_event
@@ -738,7 +767,7 @@ def close(actor, pk: int, *, request=None) -> FailedWork:
 
 
 def _step(row: FailedWork, work: Work, runs: bool = True) -> str:
-    if work.do:
+    if work.do and (not work.asks or (runs and not row.pressed_at)):
         return work.do
     if work.mode == AGAIN and not runs:
         if row.source == Source.JOB and _job_status(row.ref) is None:

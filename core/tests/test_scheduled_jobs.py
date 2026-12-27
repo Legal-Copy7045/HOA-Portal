@@ -255,6 +255,8 @@ def test_the_worker_starts_with_the_saved_times_even_without_a_database(monkeypa
     monkeypatch.setattr(
         "core.management.commands.run_worker.call_command", lambda *a, **k: ran.append(a)
     )
+    # Never the real watch: it could end the tests' own process.
+    monkeypatch.setattr("core.worker_watch.start", lambda: None)
     JobTime.objects.create(
         name="monthly_assessments",
         run_at=T(6, 30),
@@ -368,9 +370,11 @@ def _automatic(**changes):
 def _job(minutes: int, task="ledger.tasks.monthly_assessments"):
     with connection.cursor() as cur:
         cur.execute(
-            "INSERT INTO procrastinate_jobs (task_name, queue_name, status) "
-            "VALUES (%s, 'default', 'doing') RETURNING id",
-            [task],
+            "WITH w AS (INSERT INTO procrastinate_workers (last_heartbeat) "
+            "VALUES (%s) RETURNING id) "
+            "INSERT INTO procrastinate_jobs (task_name, queue_name, status, worker_id) "
+            "SELECT %s, 'default', 'doing', id FROM w RETURNING id",
+            [timezone.now(), task],
         )
         pk = cur.fetchone()[0]
         cur.execute(
@@ -429,7 +433,7 @@ def test_a_hung_job_needs_a_restart_of_the_portal(client, admin, monkeypatch):
     UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now())
     _job(20)
     assert restart_window.needed() is None and restart_window.run_if_needed() == ""
-    _job(60, "ledger.tasks.bank_feed_sync")
+    _job(70, "ledger.tasks.bank_feed_sync")
     client.force_login(admin)
     page = html.unescape(client.get(reverse("scheduled_jobs")).content.decode())
     assert "A restart is needed." in page and "“The bank feed” has run for more than 45" in page
@@ -443,7 +447,7 @@ def test_an_automatic_restart_gives_way_and_names_the_portal(client, admin, monk
     _at(monkeypatch, 2027, 3, 10, 1, 5)
     _automatic()
     UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now())
-    _job(60)
+    _job(70)
 
     def taken(need):
         raise IntegrityError

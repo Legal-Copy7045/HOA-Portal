@@ -824,8 +824,11 @@ counts only: never a name, an address, a home or a message. Sysadmins only.
 The checks added with it:
 
 - **Background jobs**: a job that failed in the last day, keeps retrying (more
-  than 3 tries), has hung (running over 45 minutes) or is waiting over 20
-  minutes to start. System administration → Background job problems says which job in
+  than 3 tries), has hung and could not be freed, or is waiting over 20
+  minutes to start. A job that runs over 45 minutes (a long scan: 8 hours) has
+  hung: the worker ends itself and starts again, and Failed work runs the job
+  again where that is safe, so it is reported only after an hour. A job cut off
+  by a restart is no failure. System administration → Background job problems says which job in
   plain words with its task name underneath. A failed job runs again at its
   next time; if one keeps failing, look in the worker's log for the task name
   (`sudo docker compose logs worker --since 24h | grep <task name>`), fix the
