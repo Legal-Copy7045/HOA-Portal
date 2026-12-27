@@ -221,16 +221,16 @@ def _find(cents: int, bills: list[Bill], allowed: Tolerance, day=None) -> _Found
         exact = [r for r in _runs(pool, first=True) if _total(r) == cents]
         if exact:
             return _Found(exact[0])
-    if day is not None:
-        # One invoice of exactly this amount from the days before: an older one that was never
-        # charged doesn't hold up all later charges (#808).
-        # Several others in a row that come to it as well leave it to a person.
-        same = [b for b in ready if b.remaining == cents]
-        more = any(len(r) > 1 and _total(r) == cents for r in _runs(ready[-60:], first=False))
-        close = same and abs((day - same[0].invoice.invoice_date).days) <= CLOSE_DAYS
-        if len(same) == 1 and close:
-            why = "More than one set of invoices fits this charge." if more else ""
-            return _Found(same, why)
+    # One invoice of exactly this amount from the days before settles: an older one that was
+    # never charged doesn't hold up all later charges (#808). Any other set that comes to it
+    # is for a person, before a tolerance is tried.
+    exact = [r for r in _runs(ready[-60:], first=False) if _total(r) == cents]
+    if day is not None and exact:
+        found = min(exact, key=len)
+        close = abs((day - found[0].invoice.invoice_date).days) <= CLOSE_DAYS
+        if len(exact) == 1 and len(found) == 1 and close:
+            return _Found(found)
+        return _Found(found, "It fits these invoices, but an older one is still open.")
     for pool in (ready, bills):
         near = [r for r in _runs(pool, first=True) if allowed.allows(_total(r), cents)]
         near.sort(key=lambda r: abs(_total(r) - cents))

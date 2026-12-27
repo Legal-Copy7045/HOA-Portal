@@ -51,9 +51,10 @@ def test_an_old_invoice_does_not_stop_a_charge_that_is_plainly_another_ones(w):
 
 
 @pytest.mark.usefixtures("fixed_day")
-def test_two_new_invoices_of_the_same_amount_still_wait(w):
+@pytest.mark.parametrize("old", [9_10, 50])
+def test_two_new_invoices_of_the_same_amount_still_wait(w, old):
     on(w, tolerance_cents=1_00)
-    sent(w, 9_10, day=DAY - datetime.timedelta(days=60))
+    sent(w, old, day=DAY - datetime.timedelta(days=60))
     sent(w, 44_00, number="B-2")
     sent(w, 44_00, number="B-3")
     line(w, 44_00, CHARGE)
@@ -61,9 +62,10 @@ def test_two_new_invoices_of_the_same_amount_still_wait(w):
 
 
 @pytest.mark.usefixtures("fixed_day")
-def test_a_late_charge_is_not_taken_for_a_newer_invoice_of_the_same_amount(w):
+@pytest.mark.parametrize("old", [9_10, 50])
+def test_a_late_charge_is_not_taken_for_a_newer_invoice_of_the_same_amount(w, old):
     on(w, tolerance_cents=1_00)
-    sent(w, 9_10, day=DAY - datetime.timedelta(days=60))
+    sent(w, old, day=DAY - datetime.timedelta(days=60))
     sent(w, 44_00, number="B-2", day=DAY - datetime.timedelta(days=12))
     sent(w, 44_00, number="B-3")
     line(w, 44_00, CHARGE)
@@ -79,7 +81,7 @@ def test_a_charge_that_several_invoices_also_come_to_waits(w, old):
         sent(w, cents, number=f"C-{n}")
     line(w, 44_00, CHARGE)
     assert use_charges.settle_waiting() == 0
-    assert "More than one set" in only().why
+    assert "older one is still open" in only().why
 
 
 def _send(w, vendor, number, *, linked=True):

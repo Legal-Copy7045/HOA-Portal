@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-64012
+# highest issued: UNIT-64014
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29207,7 +29207,7 @@ UNIT-56175: "operations/tests/test_practice_year_1227.py::test_the_yearly_limit_
 UNIT-56176: "operations/tests/test_practice_year_1227.py::test_the_yearly_limit_offered_covers_a_full_year_of_bills[days3-53]"
 UNIT-56177: "operations/tests/test_practice_year_1227.py::test_the_yearly_limit_offered_covers_a_full_year_of_bills[days5-3]"
 UNIT-56178: "operations/tests/test_practice_year_1227.py::test_an_old_invoice_does_not_stop_a_charge_that_is_plainly_another_ones"
-UNIT-56179: "operations/tests/test_practice_year_1227.py::test_two_new_invoices_of_the_same_amount_still_wait"
+UNIT-56179: "operations/tests/test_practice_year_1227.py::test_two_new_invoices_of_the_same_amount_still_wait[910]"
 UNIT-56180: "operations/tests/test_practice_year_1227.py::test_the_portals_own_mailings_are_no_duplicates_of_each_other"
 UNIT-64001: "operations/tests/test_practice_year_1227.py::test_the_mail_service_is_asked_for_no_documents"
 UNIT-64002: "operations/tests/test_practice_year_1227.py::test_who_set_up_the_vendor_and_approves_is_said_once_a_year"
@@ -29218,6 +29218,8 @@ UNIT-64006: "payments/tests/test_catch_up_part36.py::test_a_payment_recorded_aga
 UNIT-64007: "payments/tests/test_catch_up_part36.py::test_a_payment_recorded_again_by_hand_is_no_difference[9000-False]"
 UNIT-64008: "payments/tests/test_catch_up_part36.py::test_a_payment_recorded_again_by_hand_is_no_difference[10100-False]"
 UNIT-64009: "operations/tests/test_practice_year_1227.py::test_the_yearly_limit_offered_covers_a_full_year_of_bills[days4-24]"
-UNIT-64010: "operations/tests/test_practice_year_1227.py::test_a_late_charge_is_not_taken_for_a_newer_invoice_of_the_same_amount"
+UNIT-64010: "operations/tests/test_practice_year_1227.py::test_a_late_charge_is_not_taken_for_a_newer_invoice_of_the_same_amount[910]"
 UNIT-64011: "operations/tests/test_practice_year_1227.py::test_a_charge_that_several_invoices_also_come_to_waits[910]"
 UNIT-64012: "operations/tests/test_practice_year_1227.py::test_a_charge_that_several_invoices_also_come_to_waits[50]"
+UNIT-64013: "operations/tests/test_practice_year_1227.py::test_two_new_invoices_of_the_same_amount_still_wait[50]"
+UNIT-64014: "operations/tests/test_practice_year_1227.py::test_a_late_charge_is_not_taken_for_a_newer_invoice_of_the_same_amount[50]"
