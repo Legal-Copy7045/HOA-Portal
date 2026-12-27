@@ -8,6 +8,8 @@ is told to every email on file, whatever the session's second factor."""
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from allauth.mfa.models import Authenticator
 from django.core import mail
@@ -138,6 +140,7 @@ def test_a_notice_the_mail_service_did_not_take_is_sent_later(monkeypatch, by_ph
         from accounts import new_methods
 
         monkeypatch.setattr(new_methods, "notify", _hold_notice)
+        monkeypatch.setattr(new_methods, "wait_for", lambda user: datetime.timedelta(hours=24))
         new_methods.hold(owner, key)
     else:
         signals.authenticator_added.send(
@@ -149,6 +152,9 @@ def test_a_notice_the_mail_service_did_not_take_is_sent_later(monkeypatch, by_ph
         tasks.send_method_notice(**args)
     down[0] = False
     tasks.send_method_notice(**args)
+    if by_phone_code:  # the wait left, whatever kind of code
+        assert "an emailed or texted code" in mail.outbox[0].body
+        assert "starts working in" in mail.outbox[0].body
     assert mail.outbox and all("passkey was added to your sign-in" in m.body for m in mail.outbox)
     mail.outbox.clear()
     key.delete()  # removed meanwhile: its removal has its own email

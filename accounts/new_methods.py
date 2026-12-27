@@ -347,6 +347,7 @@ def _mail_change(user, authenticator, words: str, *, held: bool, at) -> bool:
     pk = getattr(authenticator, "pk", None)  # none once it is removed
     row = _holds().filter(authenticator_id=pk).first() if pk else None
     waits = held and (row.active_from > timezone.now() if row is not None else bool(wait_for(user)))
+    left = row.active_from - timezone.now() if row is not None else wait_for(user)
     if authenticator is None:
         kind = "A new set of recovery codes"
     else:
@@ -364,8 +365,8 @@ def _mail_change(user, authenticator, words: str, *, held: bool, at) -> bool:
                 f"{kind[0].lower()}{kind[1:]} was {words} your sign-in"
                 f"{' (the old codes no longer work)' if authenticator is None else ''}.\n\n"
                 + (
-                    "It was added right after a sign-in with only the emailed code, so it "
-                    f"starts working in {hours_words(wait_for(user))}. Until then, "
+                    "It was added right after a sign-in with only an emailed or texted code, so "
+                    f"it starts working in {hours_words(left)}. Until then, "
                     "sign in as before. To cancel it, open: "
                     f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}\n\n"
                     if waits  # no wait: nothing to wait for or cancel (SIR-901)

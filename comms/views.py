@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import drafts, event_types, services
+from comms import drafts, event_types, owner_comms, services
 from comms.models import Announcement, AnnouncementRead, Audience, Event, SavedDraft
 from core import policy
 
@@ -538,9 +538,16 @@ def announcement_take_down(request, pk):
             words += "is wrong."
     else:
         words = "Put back. Owners see it again."
-        if announcement.communication_id:
-            words += " Emails stopped while it was down are not sent by themselves: if some were "
-            words += "still waiting, post it again as a new announcement."
+        left = (
+            owner_comms.emails_left(announcement.communication)
+            if (announcement.communication_id)
+            else ""
+        )
+        if left == "waiting":
+            words += " Its emails that had not gone out yet are sent after all."
+        elif left == "stopped":
+            words += " Some of its emails were stopped while it was down and are not sent by "
+            words += "themselves: to send them, post it again as a new announcement."
     messages.success(request, words)
     return redirect("announcement_detail", pk=announcement.pk)
 

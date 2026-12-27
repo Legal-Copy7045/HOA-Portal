@@ -1233,6 +1233,7 @@ def deliver_emails(
     only=None,
     failed=None,
     passed=None,
+    stopped=None,
 ) -> int:
     """One email per person to their notice addresses now, marked as an
     official notice (a hard bounce sends a paper copy, D74) and as about
@@ -1241,7 +1242,8 @@ def deliver_emails(
     earlier try did not reach; ``failed`` is told each person whose email
     the service did not take. An owner who withdrew consent or removed the
     address since the notice was released gets it on paper; ``passed`` is
-    told each person it no longer emails (they or a seller). Returns how many
+    told each person it no longer emails (they or a seller), and ``stopped``
+    the people left when the announcement was withdrawn. Returns how many
     people were emailed (held on purpose counts, D173)."""
     from django.core.mail import send_mail
 
@@ -1249,8 +1251,6 @@ def deliver_emails(
     from community.services import owner_notice_plan
     from core.email import NOTICE, mail_about, mail_kind
 
-    if withdrawn(comm):
-        return 0
     subject, body = email_text(comm)
     people = email_people(comm)
     if only is not None:
@@ -1268,8 +1268,10 @@ def deliver_emails(
     for index, person_id in enumerate(people):
         if index < skip:
             continue
-        if withdrawn(comm):  # while these go out
-            break
+        if withdrawn(comm):  # before or while these go out
+            if stopped is not None:
+                stopped(people[index:])
+            return reached
         if progress:
             progress(index, total, f"Emailing owner {index + 1} of {total}")
         row = rows.get(person_id)
@@ -1849,17 +1851,32 @@ def one_owner_words(release: CommunicationRelease) -> str:
     return f"Emailed to one owner (rule {citation})" if citation else "Emailed to one owner (rule)"
 
 
+def emails_left(comm: OwnerCommunication) -> str:
+    """For a mailed announcement put back: "waiting" while its emails are still being
+    sent or tried again, "stopped" when some were stopped, else ""."""
+    from core.models import BackgroundRun
+
+    run = _email_run(comm)
+    if run is None:
+        return ""
+    if run.state in (BackgroundRun.State.QUEUED, BackgroundRun.State.RUNNING):
+        return "waiting"
+    return "stopped" if run.params.get("stopped") else ""
+
+
+def _email_run(comm: OwnerCommunication):
+    from core.models import BackgroundRun
+
+    return BackgroundRun.objects.filter(key=f"{RUN}:{comm.pk}").order_by("-pk").first()
+
+
 def _not_emailed_yet(comm: OwnerCommunication) -> set[int]:
     """The people the notice's unfinished run has not emailed: the ones the
     email service did not take are tried again for some hours."""
     from core.models import BackgroundRun
 
-    run = (
-        BackgroundRun.objects.filter(key=f"{RUN}:{comm.pk}")
-        .exclude(state=BackgroundRun.State.DONE)
-        .first()
-    )
-    if run is None:
+    run = _email_run(comm)
+    if run is None or run.state == BackgroundRun.State.DONE:
         return set()
     people = email_people(comm)
     left = run.params.get("left")
@@ -1894,6 +1911,8 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
             ).values_list("person_id", flat=True)
         )
     unsent = _not_emailed_yet(comm)
+    run = _email_run(comm)
+    stopped = set(run.params.get("stopped") or []) if run is not None else set()
     states: dict[int, str] = {}
     homes: dict[int, dict] = {}
     on_paper = {
@@ -1913,6 +1932,8 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
                 words = "not reached by email"
                 if on_paper[r.lot_id, r.person_id]:
                     words += ": on paper instead"
+            elif r.person_id in stopped:
+                words = "not emailed: taken down or corrected first"
             elif r.person_id in unsent:
                 words = "not emailed yet"
             else:

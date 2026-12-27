@@ -208,13 +208,12 @@ def test_a_kept_email_of_a_mailed_announcement_says_so_too(w):
 
 
 @pytest.mark.parametrize("change", ["taken down", "corrected", "none"])
-def test_waiting_emails_of_a_mailed_announcement_stop_when_it_changes(w, change):
-    from types import SimpleNamespace
-
+def test_waiting_emails_of_a_mailed_announcement_stop_when_it_changes(client, w, change):
     from django.utils import timezone
 
     from comms import background_kinds, owner_comms
     from comms.models import CommunicationKind, OwnerCommunication
+    from core.models import BackgroundRun
     from core.scoping import system_access
 
     with system_access("t"):
@@ -233,11 +232,37 @@ def test_waiting_emails_of_a_mailed_announcement_stop_when_it_changes(w, change)
         services.correct_announcement(both, title="Pool", body="May 8", actor=w["board"])
     stopped = change != "none"
     assert owner_comms.withdrawn(comm) is stopped
-    if stopped:
-        run = SimpleNamespace(params={"communication_id": comm.pk, "left": [1]}, done=0)
-        with mock.patch.object(owner_comms, "release_of", lambda c: object()):
-            words, _url = background_kinds.owner_communication(run, None)
-        assert "were not sent" in words and owner_comms.deliver_emails(comm) == 0
+    if not stopped:
+        return
+    # One of three had been emailed; the other two are shown as not emailed.
+    run = BackgroundRun.objects.create(
+        kind=owner_comms.RUN,
+        key=f"{owner_comms.RUN}:{comm.pk}",
+        params={"communication_id": comm.pk},
+        state=BackgroundRun.State.RUNNING,
+        done=1,
+        total=3,
+    )
+    with (
+        mock.patch.object(owner_comms, "release_of", lambda c: object()),
+        mock.patch.object(owner_comms, "email_people", lambda c: [1, 2, 3]),
+        mock.patch.object(owner_comms, "email_text", lambda c: ("Pool", "x")),
+        mock.patch.object(owner_comms, "paper_instead") as paper,
+    ):
+        words, _url = background_kinds.owner_communication(run, None)
+    assert "1 owner(s) had been emailed, 2 were not" in words and not paper.called
+    run.refresh_from_db()
+    assert run.params["stopped"] == [2, 3]
+    # Put back while the emails still wait they go; once stopped they don't.
+    assert owner_comms.emails_left(comm) == "waiting"
+    BackgroundRun.objects.filter(pk=run.pk).update(state=BackgroundRun.State.DONE)
+    assert owner_comms.emails_left(comm) == "stopped"
+    if change == "taken down":
+        client.force_login(w["board"])
+        page = client.post(
+            reverse("announcement_take_down", args=[both.pk]), {"action": "put_back"}, follow=True
+        ).content.decode()
+        assert "Some of its emails were stopped" in page
 
 
 def test_a_kept_message_says_its_notice_was_withdrawn_or_its_mailing_closed(w):

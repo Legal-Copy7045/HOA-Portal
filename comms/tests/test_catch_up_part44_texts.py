@@ -225,6 +225,7 @@ def test_an_event_moved_after_its_reminder_is_told_and_reminded_again(
     with django_capture_on_commit_callbacks(execute=True):
         assert rsvp.send_reminders() == 1
         _move(e, h["board"], starts_at=new)  # it was tonight: told at once
+    with django_capture_on_commit_callbacks(execute=True):
         assert rsvp.send_reminders() == 0  # not yet
         assert rsvp.send_reminders(now=new - timedelta(hours=12)) == 1
     first, told, again = mail.outbox
@@ -275,6 +276,26 @@ def test_moved_to_tomorrow_by_mistake_and_put_back_they_hear_both(
         _move(e, h["board"], starts_at=start)
     assert not _waits(e) and rsvp.when_words(e) in mail.outbox[-1].body
     assert len(mail.outbox) == 2
+
+
+def test_a_move_to_tomorrow_the_mail_service_refused_is_tried_again(
+    h,  # noqa: F811
+    django_capture_on_commit_callbacks,
+    monkeypatch,
+):
+    e = _going(h, timedelta(days=9))
+    monkeypatch.setattr("core.email.Tried.lost", property(lambda self: True))
+    with django_capture_on_commit_callbacks(execute=True):
+        _move(e, h["board"], starts_at=timezone.now() + timedelta(hours=20), location="1 Pond Rd")
+    assert _waits(e)
+    with connection.cursor() as cur:  # an address never travels in the job
+        cur.execute("SELECT count(*) FROM procrastinate_jobs WHERE args::text LIKE '%Pond%'")
+        assert cur.fetchone() == (0,)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _told_later(e)
+    (told,) = mail.outbox
+    assert "New time and place" in told.subject and "1 Pond Rd" in told.body
 
 
 def test_a_move_to_tomorrow_is_its_own_reminder(

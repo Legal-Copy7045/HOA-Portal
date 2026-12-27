@@ -28,6 +28,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from audit.services import record_event
 from comms.models import (
@@ -1203,10 +1204,20 @@ def tell_going_changed(event: Event, changed, was) -> bool:
         return False
     if soon or was[0] <= tomorrow:  # people may be about to set out
         _forget_waiting(event)  # they are told what is true now
-        _email_change(event, changed, emails, no_login)
+        transaction.on_commit(lambda: _tell_now(event, changed, was, emails, no_login))
     else:
         _tell_later(event, was)
     return True
+
+
+def _tell_now(event: Event, changed, was, emails, no_login) -> None:
+    """At once; the worker tries again when the mail service took none of it."""
+    from core.email import mail_tried
+
+    with mail_tried() as counts:
+        _email_change(event, changed, emails, no_login)
+    if counts.lost:
+        _tell_later(event, was)
 
 
 def _forget_waiting(event: Event) -> None:
@@ -1223,6 +1234,12 @@ def _waiting(event: Event) -> str:
     return f"event-changed-{event.pk}"
 
 
+def _place_mark(place: str) -> str:
+    """Tells whether the place changed; the place itself (a home, at times) stays out of the
+    job, whose arguments the server's log shows when it fails."""
+    return salted_hmac("comms.rsvp.place", place or "").hexdigest()
+
+
 def _tell_later(event: Event, was) -> None:
     from procrastinate.exceptions import AlreadyEnqueued
 
@@ -1234,7 +1251,7 @@ def _tell_later(event: Event, was) -> None:
         queueing_lock=_waiting(event), schedule_in={"seconds": seconds}
     )
     with contextlib.suppress(AlreadyEnqueued), transaction.atomic():  # one waits already
-        job.defer(event_id=event.pk, was=[starts_at.isoformat(), place])
+        job.defer(event_id=event.pk, was=[starts_at.isoformat(), _place_mark(place)])
 
 
 def tell_changed_since(event_id: int, was: list) -> bool:
@@ -1246,7 +1263,7 @@ def tell_changed_since(event_id: int, was: list) -> bool:
         name
         for name, before, now in (
             ("starts_at", datetime.datetime.fromisoformat(was[0]), event.starts_at),
-            ("location", was[1], event.location),
+            ("location", was[1], _place_mark(event.location)),
         )
         if before != now
     }
