@@ -25,7 +25,7 @@ from django.utils import timezone
 
 from community.rules import rule
 from core import needs
-from core.scoping import internal
+from core.scoping import internal, system_access
 
 NONE_RULE = "golive.no_opening_balances"
 WARN_DAYS = 14
@@ -50,6 +50,47 @@ def _to_load() -> datetime.date | None:
     if first is None or rule(NONE_RULE) is True or opening_import.loaded_lot_ids():
         return None
     return first
+
+
+def refuse_none(actor) -> str:
+    """Why "there are none to load" can't be recorded now, or "" (#744)."""
+    from core.policy import SYSTEM
+    from ledger import opening_import
+
+    if actor is SYSTEM or opening_import.pending() is None:
+        return ""
+    return (
+        "A file of opening balances is waiting for a second board member on Finance → Opening "
+        "balances. Agree to it or cancel it there first."
+    )
+
+
+def tell_none_recorded() -> None:
+    """The whole board hears that one member recorded it: automatic payments go by it."""
+    from core import delayed
+
+    delayed.tell_board(
+        "Recorded: there are no opening balances to load",
+        "A board member recorded in Community settings that no home owes or has paid ahead "
+        "anything from before the portal. Automatic payments start on the first charge day "
+        "without waiting for opening balances. If a home does have a balance to carry over, "
+        "change the setting back before that day.",
+        reverse("ledger_opening_import"),
+    )
+
+
+def _all_reversed() -> str:
+    """A sentence for the board when balances were loaded and every one was reversed (#744)."""
+    from ledger import opening_import
+    from ledger.models import LedgerEntry
+
+    with system_access("opening balances: loaded before"):
+        loaded = LedgerEntry.objects.filter(
+            reference__startswith=opening_import.REF_PREFIX
+        ).exists()
+    if not loaded or opening_import.loaded_lot_ids():
+        return ""
+    return "Every opening balance loaded before was reversed, so all homes wait again. "
 
 
 def held(on: datetime.date | None = None) -> bool:
@@ -107,7 +148,7 @@ def board_words() -> str:
             "opening balance. Another board member loads the same file again on Finance → Opening "
             "balances."
         )
-    return needs.rule(
+    return _all_reversed() + needs.rule(
         "Automatic payments wait: the opening balances aren't loaded yet, so an owner who paid "
         "ahead would be charged for nothing. Load them on Finance → Opening balances (a second "
         "board member agrees), or record in Community settings that there are none to load.",
@@ -155,6 +196,7 @@ def my_items(user) -> list:
         else f"The portal's first charge is on {_day(first)}. Automatic payments wait until "
         "they are loaded, so nobody who paid ahead is charged. "
     )
+    detail = _all_reversed() + detail
     detail += (
         "They are waiting for a second board member to agree."
         if sent

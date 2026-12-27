@@ -293,11 +293,13 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
     part = [b.invoice.number for b in found.bills if b.remaining != b.invoice.amount_cents]
     if row.ready and part and row.cents < total:
         row.why = f"{part[0]} is part paid, so the portal can't lower it to what was charged."
-    if row.ready and total != row.cents and (other := _twice(found.bills, bills)):
-        row.why = row.blocked = (
+    if total != row.cents and (other := _twice(found.bills, bills)):
+        # Also when it waits for another reason: nothing is offered that is refused (#786).
+        row.blocked = (
             f"{other.number} already holds a difference for these invoices. Once a board member "
             "voids it, this charge settles with its own."
         )
+        row.why = row.why or row.blocked
     if row.ready and not _carried(st, found.bills, abs(total - row.cents)):
         row.why = "The difference needs a board member's approval."
     if row.ready:

@@ -566,6 +566,11 @@ def _owed_a_letter(account: Account, send) -> set[int]:
         profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=owners)}
         signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
         returned = statement_again.returned(marker) & went if marker is not None else set()
+        if returned and (
+            account.pk != current_account_id(account.lot_id)
+            or StatementEmail.objects.filter(account=account, period__gt=marker.period).exists()
+        ):
+            returned = set()  # sold, or a newer statement followed, while this letter waited (#766)
         have_it = statement_again.on_paper_already(marker) if marker is not None else set()
     missed = marker is None or len(went) < marker.recipients
     blocked = Blocked()

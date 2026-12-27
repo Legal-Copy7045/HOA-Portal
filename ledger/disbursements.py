@@ -785,11 +785,23 @@ def recent_returnable(account_ids, on: datetime.date | None = None) -> list[Ledg
         .select_related("lot")
         .order_by("-posted_on", "-pk")
     )
-    online = set(
-        StripePayment.objects.filter(entry__in=rows, method=Method.BANK).values_list(
-            "entry_id", flat=True
+    # A payment moved to another account is on Stripe's record by its first entry (#744).
+    firsts = {e.pk: e.pk for e in rows}
+    moved = {e.pk: e.moved_from_id for e in rows if e.moved_from_id}
+    while moved:
+        firsts |= moved
+        earlier = dict(
+            LedgerEntry.objects.filter(pk__in=moved.values(), moved_from__isnull=False).values_list(
+                "pk", "moved_from_id"
+            )
         )
+        moved = {pk: earlier[first] for pk, first in moved.items() if first in earlier}
+    paid_by_bank = set(
+        StripePayment.objects.filter(
+            entry__in=set(firsts.values()), method=Method.BANK
+        ).values_list("entry_id", flat=True)
     )
+    online = {pk for pk, first in firsts.items() if first in paid_by_bank}
     for e in rows:
         e.paid_cents = -e.amount_cents
     return [e for e in rows if e.pk in online or method_of(e) in RETURNABLE]

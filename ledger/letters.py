@@ -466,6 +466,11 @@ def statement_paragraphs(
         later, plan_words = payment_plans.statement_words(lot.pk, account, as_of)
         plan = payment_plans.kept_plan(lot.pk, account, as_of)
         in_plan = frozenset(int(pk) for pk in plan.charge_ids) if plan is not None else in_plan
+    # What a raise left open may wait for the home's yearly automatic payment, which takes it
+    # (#674, #806): the portal asks for it nowhere else either.
+    takes = _yearly_takes(lot.pk, account) if balance > 0 and ours and not certificate else set()
+    raised = [c for c in due_rows if c.entry.pk in takes]
+    in_plan |= {c.entry.pk for c in raised}
     overdue = [c.due_on for c in open_rows if c.due_on < as_of and c.entry.pk not in in_plan]
     past_due_since = min(overdue) if balance > 0 and overdue else None
     others = [c.due_on for c in due_rows if c.entry.pk not in in_plan]
@@ -518,8 +523,16 @@ def statement_paragraphs(
         paras.append(("big", f"Amount due: {format_cents(amount)}"))
         if plan_words:
             paras.append(("normal", f"**{pdf.plain(plan_words)}**"))
-        if later >= balance or (plan_words and not later and not others):
-            pass  # the plan's sentence says it all
+        if raised:
+            paras.append(
+                (
+                    "normal",
+                    f"The {format_cents(sum(c.open_cents for c in raised))} the amount rose by "
+                    "can wait: your yearly automatic payment takes it.",
+                )
+            )
+        if later >= balance or ((plan_words or raised) and not later and not others):
+            pass  # the sentence above says it all
         elif past_due_since:
             paras.append(
                 (
@@ -555,6 +568,7 @@ def statement_paragraphs(
             text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
     past_due_amount = _past_due(lot, as_of) if ours else 0
+    past_due_amount -= sum(c.open_cents for c in raised if c.due_on < as_of)
     if past_due_amount > 0 and not (balance > 0 and plan_words):
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
@@ -929,6 +943,13 @@ def _account_owners(account_id, lot: Lot) -> tuple[str, str]:
 
 def _statement_letterhead(profile) -> list[tuple[str, str]]:
     return pdf.letterhead()
+
+
+def _yearly_takes(lot_id: int, account) -> set[int]:
+    """The charges the home's yearly automatic payment takes (``autopay.yearly_collects``)."""
+    from payments.autopay import yearly_collects
+
+    return yearly_collects(lot_id, account)
 
 
 def _past_due(lot: Lot, on=None) -> int:

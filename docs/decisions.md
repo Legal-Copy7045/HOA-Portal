@@ -5994,3 +5994,17 @@ The domain, its registration, the tunnels, Access and the off-site backups were 
 - *A rollback file from another account puts nothing back*: its tunnel and records are that account's.
 
 *Not chosen*: a default account in `policy.json` (the live zone is found without it), and turning DNSSEC on by itself some days after a move (someone must first see that the old nameservers are no longer in use).
+
+## D-SWEEP-MONEY-1228. Small faults in payments, late fees and the books (2026-12-28)
+
+Points left on the issues of earlier reviews, each checked against today's code. All were rare; none charged an owner twice.
+
+- *Refunds*: a refund of another amount than the approved one keeps its credit until the board records it or closes its item, because that money has left. A surcharge given back by itself no longer stops the approved refund, and an item about a payment already reversed says there is nothing to record.
+- *A month posted late* is charged only when the person who pays was reached; a co-owner's email isn't enough, also after the board approved the amount. After seven refusals the board gets one item and the payer is asked to pay that month themselves.
+- *Late fees*: a payment the bank refuses months later brings its month back to Late this month for two months (looking four months further back), and is judged by the account as it stood on the last day in time. *Trade-off*: a refusal later than that is left to the board.
+- *Opening balances*: "there are none to load" is refused while a file waits for its second board member, and the board is told when it is recorded. It still needs one board member: a new approval step was not worth it for a setting used once.
+- *Recorded by hand after a restore*: a bank payment recorded with its Stripe reference while it was on its way is asked about daily for 30 days, and reversed when Stripe itself says it failed. Nothing else is taken off an account this way.
+- *What a raise left open* for the yearly automatic payment is no longer called past due on the printed statement, as My account and the reminders already had it.
+- *Authorized costs*: an invoice that waited for its vendor is approved only while the automation or person behind it still could; else it needs the usual approvals.
+
+**Left, and why**: a late fee typed for a month also spares the home's late installments (it favors the owner, and the board can post that fee on the assessment); PDF files of a meeting packet that was rolled back (a few files, no harm); a statement cut off in the second between its mark and its email; interest of a few cents after a yearly payment cleared; which charges a card payment pays while a bank payment is on its way (the page says so now); a "Record all" button after a restore (the homes and surcharges would be guesses).

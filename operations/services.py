@@ -383,6 +383,11 @@ def _first_bill_only(invoice: Invoice) -> bool:
 
 def approvals_required(invoice: Invoice) -> int:
     if invoice.required_approvals is not None:
+        if invoice.required_approvals == 0 and invoice.state == "pending_approval":
+            from operations import authorize
+
+            if authorize.no_longer(invoice):  # its cost was authorized once (#786)
+                return _approvals_by_rule(invoice)
         return invoice.required_approvals
     return _approvals_by_rule(invoice)
 

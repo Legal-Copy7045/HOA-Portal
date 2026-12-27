@@ -24,12 +24,12 @@
     <ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'reimbursement_file' claim.pk f.file.pk %}">{{ f.file.original_filename }}</a><span class="muted">{{ f.scan }}</span></li>{% empty %}<li>No receipt.</li>{% endfor %}</ul>
   </section>
   {% if own_claim_words %}<p class="board-note" data-testid="own-home-note">{{ own_claim_words }}</p>{% endif %}
-  {% if can_decide %}<section class="card"><h2>Decision</h2>
-    {% if not clean_receipt %}<p class="alert warning">{% icon "alert" %}<span>No receipt has passed the malware scan yet; the claim can be approved once one has.</span></p>{% endif %}
+  {% if can_decline %}<section class="card"><h2>Decision</h2>
+    {% if can_decide %}{% if not clean_receipt %}<p class="alert warning">{% icon "alert" %}<span>No receipt has passed the malware scan yet; the claim can be approved once one has.</span></p>{% endif %}
     {% for d in topups_alike %}<p class="alert warning" data-testid="claim-topup">{% icon "alert" %}<span>{{ d.text }} Check that the claimant paid this one themselves.</span></p>{% endfor %}
-    {% include "operations/_claim_line.html" %}
+    {% include "operations/_claim_line.html" %}{% endif %}
     <div class="actions decide-row">
-      {% if clean_receipt %}<form method="post" action="{% url 'reimbursement_action' claim.pk 'approve' %}" class="inline-form" data-confirm="{% acting_confirm "Approve paying this claim?" %}">{% csrf_token %}<input type="hidden" name="line_seen" value="{{ line.pk }}"><div><label for="approve-note">Note{% if not budget.warning %} (optional){% endif %}</label><input id="approve-note" name="note" maxlength="500"{% if budget.warning %} required{% endif %}></div><button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></form>{% endif %}
+      {% if can_decide and clean_receipt %}<form method="post" action="{% url 'reimbursement_action' claim.pk 'approve' %}" class="inline-form" data-confirm="{% acting_confirm "Approve paying this claim?" %}">{% csrf_token %}<input type="hidden" name="line_seen" value="{{ line.pk }}"><div><label for="approve-note">Note{% if not budget.warning %} (optional){% endif %}</label><input id="approve-note" name="note" maxlength="500"{% if budget.warning %} required{% endif %}></div><button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></form>{% endif %}
       <form method="post" action="{% url 'reimbursement_action' claim.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this claim? It will not be paid; the claimant sees the reason." %}">{% csrf_token %}<div><label for="decline-note">Reason</label><input id="decline-note" name="note" maxlength="500" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form>
     </div></section>{% endif %}
   {% if can_withdraw %}<form method="post" action="{% url 'reimbursement_action' claim.pk 'withdraw' %}" data-confirm="Withdraw this claim? It will not be paid.">{% csrf_token %}<button type="submit" class="secondary">Withdraw my claim</button></form>{% endif %}

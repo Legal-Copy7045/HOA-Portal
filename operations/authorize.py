@@ -126,8 +126,38 @@ def finish_waiting() -> int:
     done = 0
     for row in SpendAuthorization.objects.filter(invoice__state="pending_approval"):
         with transaction.atomic():
-            done += _finish(row).state == "approved"
+            if _stands(row):
+                done += _finish(row).state == "approved"
+            else:
+                _leave_to_people(row)
     return done
+
+
+def _stands(row: SpendAuthorization) -> bool:
+    """Whether what authorized it still carries it (#786): the automation is on with the
+    same people behind it, and nobody behind it took an interest in the vendor since."""
+    from operations import services
+    from operations.standing import still
+
+    if row.standing_id is not None:
+        return still(row.standing_id) and approval_carries(row.standing, row.invoice)
+    return not services.own_interest(row.person, row.invoice)
+
+
+def no_longer(invoice: Invoice) -> bool:
+    """Whether an authorization of this invoice is on record that doesn't stand any more:
+    the board approves it, with as many members as any invoice of its amount needs."""
+    row = SpendAuthorization.objects.filter(invoice=invoice).first()
+    return row is not None and not _stands(row)
+
+
+def _leave_to_people(row: SpendAuthorization) -> None:
+    """Give the invoice the page an approver needs, once."""
+    from documents.attachments import attachments_for
+
+    if not attachments_for(row.invoice):
+        day = timezone.localdate(row.at)
+        _attach_page(row.invoice, f"Sent on {day:%B} {day.day}, {day.year}", None)
 
 
 def after_send(
@@ -168,9 +198,8 @@ def _say_it_waits(invoice: Invoice) -> None:
         logger.warning("operations.authorize_unsaid", extra={"exc_type": type(exc).__name__})
 
 
-def _ask_the_board(invoice: Invoice, what: str, request) -> None:
+def _attach_page(invoice: Invoice, what: str, request) -> None:
     from documents.attachments import attach
-    from operations import services
 
     attach(
         invoice,
@@ -182,6 +211,12 @@ def _ask_the_board(invoice: Invoice, what: str, request) -> None:
         allowed={"pdf"},
         request=request,
     )
+
+
+def _ask_the_board(invoice: Invoice, what: str, request) -> None:
+    from operations import services
+
+    _attach_page(invoice, what, request)
     services.INVOICE.apply(invoice, "submit", actor=SYSTEM)
 
 
@@ -218,6 +253,8 @@ def shown(invoice: Invoice) -> dict | None:
         .select_related("person", "standing__proposed_by", "standing__vendor", "standing__category")
         .first()
     )
-    if row is None:
+    if row is None or invoice.approvals.exists():
         return None
+    if invoice.state == "pending_approval" and no_longer(invoice):
+        return None  # people approve it now
     return {"row": row, "state": standing.state(row.standing) if row.standing_id else None}

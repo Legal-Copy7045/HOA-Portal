@@ -110,6 +110,8 @@ CHARGE_WINDOW_DAYS = 7  # a run missed on the due day still charges within a wee
 NOTICE_DAYS = 3  # a month posted late is charged this long after the payers are told
 POSTED_LATE_DAYS = 30  # and only one posted this recently is asked for by itself
 POSTED_LATE_ABOUT = "autopay_late"
+LATE_TRIES = 7  # days the email about it is tried; 3 when a co-owner got each of them
+LATE_TRIES_REACHED = 3
 RECHECK_HOURS = 6  # a bank payment still processing is asked about this often
 AMBIGUOUS_MINUTES = 10  # Stripe did not answer: ask again after this long
 REPOST_HOURS = 20  # Stripe keeps idempotency keys at least 24 hours
@@ -2707,6 +2709,7 @@ def _posted_late(account, st: State, today: datetime.date) -> list[tuple[str, da
             or covered_by_annual(account.pk, entry.period, st)
             or AutopayAttempt.objects.filter(account=account, period=entry.period).exists()
             or autopay_review.standing(account, entry.period) is not None
+            or PaymentAlert.objects.filter(key=_late_key(account, st, entry.period)).exists()
         ):
             continue
         out[entry.period] = due_on
@@ -2725,12 +2728,69 @@ def _late_notice(account, period: str) -> AutopayEvent | None:
     )
 
 
-def _was_told(notice: AutopayEvent) -> bool:
-    """An email about it went out (not one refused, held back or never sent)."""
+def _was_told(notice: AutopayEvent, payer=None) -> bool:
+    """An email about it went out (not one refused, held back or never sent); with
+    ``payer``, one to the person whose account or card pays (#744)."""
+    from comms import bounces
     from comms.models import OutgoingEmail
 
     sent = OutgoingEmail.objects.filter(about=f"{POSTED_LATE_ABOUT}:{notice.pk}")
-    return sent.exclude(provider="held").exists()
+    hashes = list(sent.exclude(provider="held").values_list("address_hashes", flat=True))
+    email = (getattr(payer, "email", "") or "").strip()
+    if not hashes or not email:
+        return bool(hashes)
+    theirs = bounces.address_hash(email)
+    return any(not row or theirs in row.split() for row in hashes)
+
+
+def _paying(account, st: State):
+    """Whoever's card or bank account pays, while they may still pay for the home."""
+    user = st.method.user if st.method else None
+    if user is None or user.email not in payer_emails(account.pk, still_pays=True):
+        return None
+    return user
+
+
+def _late_key(account, st: State, period: str) -> str:
+    """The board's item once the payers of this month could not be told; another card or
+    bank account set up since starts afresh."""
+    return f"late-not-told-{account.pk}-{period}-{st.method.pk if st.method else 0}"
+
+
+def _late_given_up(account, st: State, period: str) -> bool:
+    """Whether the mail service refused the email about this month so often that the board
+    is told instead, once (#744). One the message hold keeps is not refused."""
+    from comms.models import OutgoingEmail
+
+    notices = AutopayEvent.objects.filter(
+        account=account,
+        kind=AutopayEventKind.LATE,
+        code=period,
+        created_at__gte=st.method.created_at,
+    )
+    refused = reached = 0
+    for notice in notices.order_by("-created_at", "-id"):
+        about = f"{POSTED_LATE_ABOUT}:{notice.pk}"
+        if (
+            _was_told(notice, _paying(account, st))
+            or OutgoingEmail.objects.filter(about=about, provider="held").exists()
+        ):
+            break
+        refused += 1
+        reached += _was_told(notice)
+    if refused < LATE_TRIES and reached < LATE_TRIES_REACHED:
+        return False
+    flow._alert(
+        AlertKind.AUTOPAY,
+        _late_key(account, st, period),
+        lot_id=account.lot_id,
+        amount=sum(_late_cost(account, st, period)),
+        detail=f"The automatic payment of {account.lot.label} for {_month_text(period)} is not "
+        "made: the month was posted late, and the email that must go to the payer first was "
+        f"refused {refused} times. Check their email address and ask them to pay this month "
+        "themselves.",
+    )
+    return True
 
 
 def _late_cost(account, st: State, period: str) -> tuple[int, int]:
@@ -2758,15 +2818,32 @@ def _charge_posted_late(account, st: State, today: datetime.date) -> bool:
             continue  # told today
         stands = (
             notice is not None
-            and _was_told(notice)
+            and _was_told(notice, _paying(account, st))
             and notice.created_at >= st.method.created_at  # a card set up since: told again
             and today <= notice.charge_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
             and base + surcharge <= notice.amount_cents
         )
         if not stands:
-            _tell_posted_late(account, st, period, today, base, surcharge)
+            if not _late_given_up(account, st, period):
+                _tell_posted_late(account, st, period, today, base, surcharge)
         elif today >= notice.charge_on and _charge(account, st, period, try_number=1) is not None:
             return True  # one a run: it may have paused or canceled them
+    return False
+
+
+def _approved_may_go(account, st: State, period: str, today: datetime.date) -> bool:
+    """A month posted late that the board approved: whether the payers' email still stands.
+    Another card or bank account set up since, or an email that never reached its owner:
+    they are told again first (#744)."""
+    notice = _late_notice(account, period)
+    if notice is None:
+        return True
+    if notice.created_at >= st.method.created_at and _was_told(notice, _paying(account, st)):
+        return today >= notice.charge_on
+    if today > timezone.localdate(notice.created_at) or notice.created_at < st.method.created_at:
+        base, surcharge = _late_cost(account, st, period)
+        if base >= flow.MIN_CENTS and not _late_given_up(account, st, period):
+            _tell_posted_late(account, st, period, today, base, surcharge)
     return False
 
 
@@ -2923,7 +3000,10 @@ def charge_approved(now=None) -> int:
             or (st.schedule_since is not None and review.created_at < st.schedule_since)
         ):
             continue
-        if review.schedule == MONTHLY and covered_by_annual(account.pk, review.period, st):
+        if review.schedule == MONTHLY and (
+            covered_by_annual(account.pk, review.period, st)
+            or not _approved_may_go(account, st, review.period, _today())
+        ):
             continue
         if (
             _charge(
@@ -3318,6 +3398,7 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int, datetime
     """``_next_usual``, or a month posted late when that is charged first."""
     usual = _next_usual(account, st)
     today = _from_day()
+    late = []
     for period, due_on in _posted_late(account, st, today):
         base, surcharge = _late_cost(account, st, period)
         if base < flow.MIN_CENTS:
@@ -3328,9 +3409,10 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int, datetime
             days=CHARGE_WINDOW_DAYS
         ):
             when = max(notice.charge_on, today)
-        if usual is None or when <= usual[0]:
-            return when, base, surcharge, due_on
-        break
+        late.append((when, base, surcharge, due_on))
+    first = min(late, default=None, key=lambda row: row[0])  # not always the older month
+    if first is not None and (usual is None or first[0] <= usual[0]):
+        return first
     return usual
 
 

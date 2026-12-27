@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 
 from django.utils import timezone
 
@@ -26,6 +27,7 @@ from ledger.models_statement_send import StatementSend
 from ledger.statement_send import summary_year
 
 logger = logging.getLogger(__name__)
+_MONTH = re.compile(r"\d{4}-\d{2}")
 
 GIVE_UP = datetime.timedelta(days=6)  # as held mail (comms.mailhold_release)
 TOLD_WITHIN = datetime.timedelta(days=3)  # a worker that was off still tells the board
@@ -99,10 +101,12 @@ def _corrected(marker, people: list) -> list:
 
 
 def _sent_by_hand(marker) -> bool:
-    """Whether the board has emailed this home's statement since."""
+    """Whether the board has emailed this home's statement since: not one of an earlier
+    month, which doesn't show this one (#766)."""
     with system_access("statement emails refused"):
         return any(
             summary_year(period) is None
+            and not (_MONTH.fullmatch(period) and period < marker.period)
             for period in StatementSend.objects.filter(
                 account_id=marker.account_id, emailed__gt=0, sent_at__gte=marker.sent_at
             ).values_list("period", flat=True)

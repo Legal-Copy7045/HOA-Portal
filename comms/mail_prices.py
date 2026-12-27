@@ -71,11 +71,22 @@ def _learns() -> bool:
 
 
 def _rules_set_at() -> dict[str, datetime.datetime]:
+    """When each price's own value last changed: saving it unchanged, or only its note,
+    keeps what the charges taught (#786)."""
     from community.models import GoverningRule
 
     names = {_rule_key(k): k for k in KEYS}
-    rows = GoverningRule.objects.filter(key__in=names).values_list("key", "updated_at")
-    return {names[k]: at for k, at in rows}
+    out, value = {}, {}
+    kept = GoverningRule.history.filter(key__in=names).order_by("history_date", "history_id")
+    for key, now, at in kept.values_list("key", "value", "history_date"):
+        if key not in value or value[key] != now:
+            out[names[key]], value[key] = at, now
+    for key, now, at in GoverningRule.objects.filter(key__in=names).values_list(
+        "key", "value", "updated_at"
+    ):
+        if value.get(key) != now:  # kept without its history (a reseeded server)
+            out[names[key]] = at
+    return out
 
 
 def _rows() -> list[MailPrice]:

@@ -178,18 +178,40 @@ def _open_on_account(account_id, *, exclude=None) -> int:
 
 def held_by_account(lot_id) -> dict[int, int]:
     """Account -> cents of the home's approved requests whose refund is still to come:
-    on the account the payment is on now, and not one the board finishes by hand since a
-    refund of another amount was seen."""
+    on the account the payment is on now. Where a refund of another amount was seen, that
+    amount until the board recorded it (#744): the money has left the association."""
     held: dict[int, int] = {}
     for req in _approved_open(lot_id=lot_id):
         account_id = _account_now(req.payment)
         if account_id is None or _taken_back(req.payment):
             continue
-        rows = steps(req)
-        if any(s.kind == RefundStepKind.MISMATCH for s in rows) or _made_by_hand(req):
+        cents = req.account_cents
+        if any(s.kind == RefundStepKind.MISMATCH for s in steps(req)) and _made(req):
+            cents = _seen_not_recorded(req)
+        elif _made_by_hand(req):
             continue
-        held[account_id] = held.get(account_id, 0) + req.account_cents
+        if cents > 0:
+            held[account_id] = held.get(account_id, 0) + cents
     return held
+
+
+def _seen_not_recorded(req) -> int:
+    """Cents off the account of the refunds Stripe shows since the request was made that
+    the board has not recorded (or closed with a note) yet."""
+    from payments.services import refund_portions
+
+    with system_access("refund request: seen, not recorded"):
+        parts = {
+            event.stripe_id: base
+            for event, _surcharge, base in refund_portions(req.payment)
+            if base and event.seen_at >= req.proposed_at
+        }
+        done = PaymentAlert.objects.filter(
+            kind=AlertKind.REFUND, key__in=parts, resolved_at__isnull=False
+        ).values_list("key", flat=True)
+        for key in done:
+            parts.pop(key, None)
+    return sum(parts.values())
 
 
 def _made_by_hand(req) -> bool:
@@ -742,6 +764,7 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
     account, ``{"note": words}`` to add to the board's "Refund to record"
     item, or ``{}``."""
     from ledger import allocation
+    from payments.services import refund_portions
 
     approved = _approved_open(payment)
     if not approved:
@@ -751,6 +774,18 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
             }
         return {}
     req = approved[0]
+    if _taken_back(payment):  # nothing left to record, whatever the amount (#744)
+        return {"note": " Cancel its approved refund request too."}
+    with system_access("refund request: what the refund was for"):
+        off_account = next(
+            (base for ev, _s, base in refund_portions(payment) if ev.stripe_id == refund_id), None
+        )
+    if off_account == 0:
+        # The card surcharge alone, its item closed by hand before: the approved refund is
+        # still to come and is recorded by itself (#796).
+        return {
+            "recorded": "The refund was only the card surcharge; nothing to record on the account."
+        }
     earlier_mismatch = any(s.kind == RefundStepKind.MISMATCH for s in steps(req))
     if amount != req.stripe_cents or earlier_mismatch:
         with transaction.atomic():
@@ -761,7 +796,7 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
                 stripe_id=refund_id[:255],
                 amount_cents=amount,
             )
-            allocation.release_held(req.lot_id)  # no credit is kept for it any more
+            allocation.release_held(req.lot_id)  # only this amount is kept from now on
             _audit("payments.refund_request_mismatch", req, amount_cents=amount)
         # Once a refund of another amount is seen, nothing more on this request
         # is recorded by itself (release 0.137.0 review BUG-005, Aikido): the
@@ -779,9 +814,6 @@ def on_refund_seen(payment, refund_id: str, amount: int) -> dict:
         from ledger.services import LedgerError
 
         if isinstance(exc, (LedgerError, RefundRequestError)):
-            # A payment that no longer stands, or a refund that failed, has nothing to record.
-            if _taken_back(payment):
-                return {"note": " Cancel its approved refund request too."}
             made = _made(req)
             then = BY_HAND if made else "Make it again, or cancel the request."
             why = str(exc).rstrip(".")

@@ -690,16 +690,23 @@ def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, st
         return 0, ""
     later, nxt = not_due_yet(plan, on)
     if not later or nxt is None:
-        # The last installment, due and within its grace days.
-        rest = plan.total_cents - paid_cents(plan, on)
+        # The last installment, due and within its grace days, less what waits until the
+        # plan's end because a fee took that much of the installments (#763).
+        rest = plan.total_cents - paid_cents(plan, on) - later
         rows = schedule(plan, on)
-        if rest <= 0 or not rows or rows[-1]["status"] != "due":
-            return 0, ""
-        day = rows[-1]["installment"].due_on
-        return 0, (
-            f"{format_cents(rest)} of this is the last installment of your payment plan, due "
-            f"{day:%B} {day.day}, {day.year}. Please pay it now."
+        waits = (
+            f"{format_cents(later)} of this is in your payment plan and not due yet: a fee took "
+            "that much of your installments."
+            if later
+            else ""
         )
+        if rest <= 0 or not rows or rows[-1]["status"] != "due":
+            return later, waits
+        day = rows[-1]["installment"].due_on
+        return later, (
+            f"{format_cents(rest)} of this is the last installment of your payment plan, due "
+            f"{day:%B} {day.day}, {day.year}. Please pay it now. {waits}"
+        ).strip()
     day = nxt["installment"].due_on
     return later, (
         f"{format_cents(later)} of this is in your payment plan and not due yet. The next "

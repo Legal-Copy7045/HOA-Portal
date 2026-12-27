@@ -1,0 +1,36 @@
+# Small faults in payments, late fees and the books (issues #744, #759, #760, #763, #766, #786, #796, #806, #808; D-SWEEP-MONEY-1228).
+- feature: "A refund of another amount keeps its credit until the board records it, a surcharge given back alone changes nothing about an approved refund, and a refund of a reversed payment asks for nothing to record"
+  since: "0.217.0"
+  match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(a_refund_|closing_a_refund|a_surcharge_given|credit_kept_)"]
+- feature: "The daily check of refunds and disputes is not called done while a payment could not be read, and a bank's question answered in the association's favor closes its item"
+  since: "0.217.0"
+  match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(a_day_with|a_banks_question)"]
+- feature: "A month posted late is charged only once the person who pays was told; after a week of refused emails the board is asked to collect it"
+  since: "0.217.0"
+  match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(an_email_refused|the_one_who_pays|an_approved_month|the_next_charge)"]
+- feature: "No opening balances to load is refused while a file waits for its second board member and told to the board; the board reads why homes wait again after a reversal"
+  since: "0.217.0"
+  match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(none_to_load|the_board_)"]
+- feature: "A bank payment recorded by hand after a restore comes off the account when Stripe says it failed"
+  since: "0.217.0"
+  match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(a_bank_payment_recorded|nothing_else_recorded)"]
+- feature: "Late fees after a refused bank payment go by the day it was sent, also months later, and a home behind when the monthly amount goes down is late as before"
+  since: "0.217.0"
+  match: ["^unit:ledger/tests/test_catch_up_money_1228.py::test_(a_payment_refused|a_failed_payment|a_payment_after_the_amount)"]
+- feature: "Statements, the paid-ahead note and Send reminder now ask only for what is due: not for what a raise left to the yearly payment or what a payment plan covers"
+  since: "0.217.0"
+  match: ["^unit:ledger/tests/test_catch_up_money_1228.py::test_(a_raise_that|a_payment_made_after|the_paper_statement|send_reminder_now)"]
+- feature: "A refused or bounced statement is sent again or mailed for its own month only"
+  since: "0.217.0"
+  match: ["^unit:ledger/tests/test_catch_up_money_1228.py::test_(an_older_statement|a_letter_still)"]
+- feature: "A payment for a payoff page is recorded as the closing's and says so; interest posts by the 27th; an undone reserve transfer goes back month by month; a moved bank payment still counts as one that may come back"
+  since: "0.217.0"
+  match:
+    - "^unit:ledger/tests/test_catch_up_money_1228.py::test_(an_own_payoff|the_treasurer_reads|a_posting_day|undoing_a_transfer)"
+    - "^unit:payments/tests/test_catch_up_money_1228.py::test_a_moved_bank_payment"
+- feature: "A co-owner of the claimant sees Decline when only the approval waits for another member, and a reimbursement check is voided only with the email to its holder"
+  since: "0.217.0"
+  match: ["^unit:operations/tests/test_catch_up_money_1228.py::test_(a_co_owner|a_check_is_not)"]
+- feature: "A cost authorized while its vendor waited is approved only while that authorization stands; a mailing price saved unchanged keeps what was learned; a difference already held is not offered; a tax number behind a shortened name is recognized"
+  since: "0.217.0"
+  match: ["^unit:operations/tests/test_catch_up_money_1228.py::test_(a_tax_number|a_price_rule|an_interest_in|an_automation_turned|a_difference_already)"]

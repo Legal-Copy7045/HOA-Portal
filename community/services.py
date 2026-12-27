@@ -3150,6 +3150,11 @@ def set_rule(
             raise CommunityError(str(exc)) from exc
         over_limit = str(exc)
     problem = citation_problem(key, value, citation)
+    none_to_load = key == "golive.no_opening_balances" and value.lower() in ("true", "yes", "1")
+    if not problem and none_to_load:
+        from payments.opening_hold import refuse_none
+
+        problem = refuse_none(actor)
     if problem:
         raise CommunityError(problem)
     with transaction.atomic():
@@ -3225,6 +3230,10 @@ def set_rule(
             _board_notice("prorate_changed")  # D175 addendum: the board is told
         if key == "requests.household_staff_see_private" and actor is not SYSTEM:
             _board_notice("household_private_changed")  # D184 follow-up
+        if none_to_load and actor is not SYSTEM and now[0] != value:
+            from payments.opening_hold import tell_none_recorded
+
+            tell_none_recorded()  # #744
     return row
 
 

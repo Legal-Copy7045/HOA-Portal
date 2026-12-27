@@ -213,24 +213,46 @@ def _late_charges(lot_id: int, today: datetime.date) -> dict[int, tuple[int, dat
     }
 
 
+def _to_ask_for(lot_id: int, today: datetime.date) -> dict[int, tuple[int, datetime.date]]:
+    """``_late_charges`` without an agreed payment plan's and those the yearly automatic
+    payment takes."""
+    from ledger import payment_plans
+    from ledger.accounts import current_account_id
+    from payments import autopay
+
+    late = _late_charges(lot_id, today)
+    plan = payment_plans.kept_plan(lot_id, current_account_id(lot_id), today) if late else None
+    if plan is not None:
+        for pk in plan.charge_ids:
+            late.pop(int(pk), None)
+    if late:  # the yearly automatic payment takes these (#674)
+        for pk in autopay.yearly_collects(lot_id):
+            late.pop(pk, None)
+    return late
+
+
+def _still_asked(lot_id: int, late: dict[int, tuple[int, datetime.date]]) -> int:
+    """What stays of ``late`` after bank payments on their way and what an automatic payment
+    is about to pay."""
+    from payments import autopay
+
+    open_cents = {pk: cents for pk, (cents, _posted_on) in late.items()}
+    owed = sum(open_cents.values()) - _on_the_way(lot_id, open_cents)
+    if owed <= 0:
+        return 0
+    coming = autopay.retry_pays(lot_id, open_cents) + autopay.posted_late_pays(lot_id, open_cents)
+    return max(owed - coming, 0)
+
+
 def reminder_asks(lot_id: int, today: datetime.date) -> int:
     """What the month's friendly reminder asks this home for: what is past due and not
     held at go-live, less an agreed payment plan's charges, bank payments on their way and
     what an automatic payment is about to pay (a failed one's second try, a month posted
     late). When one of those fails, the next day's run asks for it. 0 once a formal notice
     went out for debt that is still open."""
-    from ledger import carried_stage, payment_plans
-    from ledger.accounts import current_account_id
-    from payments import autopay
+    from ledger import carried_stage
 
-    late = _late_charges(lot_id, today)
-    plan = payment_plans.kept_plan(lot_id, current_account_id(lot_id), today) if late else None
-    if plan is not None:  # first: a plan always has a case, often with a notice
-        for pk in plan.charge_ids:
-            late.pop(int(pk), None)
-    if late:  # the yearly automatic payment takes these (#674)
-        for pk in autopay.yearly_collects(lot_id):
-            late.pop(pk, None)
+    late = _to_ask_for(lot_id, today)  # first: a plan always has a case, often with a notice
     if not late:
         return 0
     with system_access("reminder: notices sent"):
@@ -242,12 +264,7 @@ def reminder_asks(lot_id: int, today: datetime.date) -> int:
         last = max(letters.values())
         if any(posted_on <= last for _cents, posted_on in late.values()):
             return 0
-    open_cents = {pk: cents for pk, (cents, _posted_on) in late.items()}
-    owed = sum(open_cents.values()) - _on_the_way(lot_id, open_cents)
-    if owed <= 0:
-        return 0
-    coming = autopay.retry_pays(lot_id, open_cents) + autopay.posted_late_pays(lot_id, open_cents)
-    return max(owed - coming, 0)
+    return _still_asked(lot_id, late)
 
 
 def _on_the_way(lot_id: int, charges) -> int:
@@ -613,6 +630,13 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
     if owed <= 0:
         raise CollectionPolicyError(
             "A bank payment on its way covers what is past due. No reminder is needed now."
+        )
+    # As the automatic reminder: never what is agreed or about to be paid (#760).
+    owed = min(owed, _still_asked(lot.pk, _to_ask_for(lot.pk, today)))
+    if owed <= 0:
+        raise CollectionPolicyError(
+            "A payment plan or an automatic payment covers what is past due. No reminder is "
+            "needed now."
         )
 
     if carried_stage.with_attorney(lot.pk, today):

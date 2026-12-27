@@ -54,15 +54,16 @@ def daily_sync(timestamp: int) -> int:
         sync.reconcile()
         return count
 
-    ended, polled, _reminded, refunds = run_all(
+    ended, polled, by_hand, _reminded, refunds = run_all(
         (
             services.end_sold_accounts,
             sync.poll_recorded,
+            sync.poll_recorded_by_hand,
             refund_requests.remind,  # approved refunds not made (D-REFUND-REQUEST)
             balance_refunds_and_reconcile,
         )
     )
-    return ended + polled + refunds
+    return ended + polled + by_hand + refunds
 
 
 @app.periodic(cron="13 * * * *")  # hourly; charges only on the dues due day

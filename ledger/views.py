@@ -934,16 +934,24 @@ def lot_ledger_action(request, pk, action):
             request.POST, open_charges=allocation.open_charges(lot.pk), accounts=lot_accounts
         )
         if form.is_valid():
+            from ledger import payoff as payoffs
+
+            closing = _closing_payment(request, lot).get("request")
+            pays_closing = closing is not None and payoffs.pays(
+                closing, lot.pk, form.cleaned_data.get("account_id") or closing.account_id
+            )
             _flash(
                 request,
                 lambda: services.record_payment(
                     lot=lot,
-                    closing=_closing_payment(request, lot).get("request"),
+                    closing=closing,
                     actor=actor,
                     request=request,
                     **form.cleaned_data,
                 ),
-                "Payment recorded.",
+                "Payment recorded as the closing's payment, so its payoff page counts as paid."
+                if pays_closing
+                else "Payment recorded.",
             )
     elif action == "charge":
         form = ChargeForm(request.POST, accounts=lot_accounts)

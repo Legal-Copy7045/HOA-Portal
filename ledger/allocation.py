@@ -348,22 +348,35 @@ def load_book(lot_id: int, *, exclude: int | None = None, holding: bool = False)
 
 
 @internal("allocation")
-def open_after(lot_id: int, on: datetime.date, payments: list, *, account=ALL) -> dict[int, int]:
+def open_after(
+    lot_id: int, on: datetime.date, payments: list, *, account=ALL, known: bool = False
+) -> dict[int, int]:
     """What would have been open of each charge on ``on`` ({charge id: cents}) had
     ``payments`` (a list of (cents, the charge ids chosen)) arrived that day: posted one
     after another on the account as it stood then, so nothing paid later counts for or
-    against them (#650)."""
+    against them (#650). ``known``: only the entries on the books by then, not one posted
+    since with an earlier date."""
     from ledger.models import LedgerEntry, PaymentApplication
 
     book = _new_book()
-    for e in LedgerEntry.objects.filter(lot_id=lot_id, posted_on__lte=on).order_by("id"):
-        book.load_entry(e)
+    entries = LedgerEntry.objects.filter(lot_id=lot_id, posted_on__lte=on)
     rows = PaymentApplication.objects.filter(lot_id=lot_id, effective_on__lte=on)
+    if known:
+        entries = entries.filter(created_at__date__lte=on)
+        rows = rows.filter(created_at__date__lte=on)
+    for e in entries.order_by("id"):
+        book.load_entry(e)
     for s, c, cents in rows.values_list("source_id", "charge_id", "amount_cents"):
         if s in book.entries and c in book.entries:
             book.load_application(s, c, cents)
     charges = [pk for pk, e in book.entries.items() if e.amount > 0]
     kept = None if account == ALL else resolve(lot_id, account)
+    # Credit kept for an approved refund, as far as it was there that day: it is on its way
+    # back, so it pays nothing here either (#744).
+    book.held = {
+        owner: min(cents, book.unapplied(owner))
+        for owner, cents in _held_for_refunds(lot_id).items()
+    }
     for n, (cents, chosen) in enumerate(payments):
         if cents > 0:
             fake = _Entry(-(n + 1), "payment", -cents, on, None, kept)
@@ -371,9 +384,11 @@ def open_after(lot_id: int, on: datetime.date, payments: list, *, account=ALL) -
     return {pk: book.remaining(pk) for pk in charges}
 
 
-def covered_by(charge, on: datetime.date, payments: list, *, account=ALL) -> bool:
+def covered_by(
+    charge, on: datetime.date, payments: list, *, account=ALL, known: bool = False
+) -> bool:
     """Whether ``payments`` would have paid what was open of ``charge`` on ``on``."""
-    left = open_after(charge.lot_id, on, payments, account=account)
+    left = open_after(charge.lot_id, on, payments, account=account, known=known)
     return left.get(charge.pk, 1) <= 0
 
 

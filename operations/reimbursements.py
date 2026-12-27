@@ -499,6 +499,13 @@ def co_owner_waits(actor, claim, may=None) -> bool:
     return is_co_owner(actor, claim) and _another_can(claim, may or _may_decide(claim))
 
 
+def may_decline(actor, claim) -> bool:
+    """For the page: whether ``actor`` may decline the claim, also when its approval waits
+    for another member (a first approver can't be the one who declines)."""
+    may = _may_decide(claim, approving=False)
+    return may(actor) and not co_owner_waits(actor, claim, may)
+
+
 def _refuse_own(actor, claim, action: str, request=None, *, whole: bool = False) -> None:
     """``whole``: one item of a request; who else could decide it was judged for
     the request, before this decision's first item was recorded."""
