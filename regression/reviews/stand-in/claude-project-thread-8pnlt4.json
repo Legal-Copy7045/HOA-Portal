@@ -168,7 +168,7 @@
       "severity": "info",
       "title": "The Vendors list still shows 'Not recorded' for a mail service that is asked for nothing",
       "file": "operations/finance_views.py",
-      "line": "342",
+      "line": 342,
       "outcome": "catch-up",
       "note": "Its own page and the reminders ask for nothing.",
       "issue": "808"
@@ -178,7 +178,7 @@
       "severity": "info",
       "title": "On a test portal, statements run by hand after a restore send nothing and say nothing",
       "file": "ledger/tasks.py",
-      "line": "156",
+      "line": 156,
       "outcome": "catch-up",
       "note": "Test portals only.",
       "issue": "808"
