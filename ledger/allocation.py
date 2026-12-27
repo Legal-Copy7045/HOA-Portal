@@ -1095,7 +1095,9 @@ def credit_pays(
             fake = _Entry(-(n + 1), "payment", -cents, day, None, unposted[0].account_id)
             for source, charge, paid, _kind in book.post(fake, [int(c) for c in (chosen or [])]):
                 if charge in months:
-                    out.append((source, day, charge, months[charge], paid))
+                    # An older credit it lets go keeps its own day.
+                    on = book.entries[source].posted_on
+                    out.append((source, on, charge, months[charge], paid))
     for e in sorted(unposted, key=lambda e: (e.posted_on, e.kind != "assessment", -e.pk)):
         for source, charge, cents, _kind in book.post(e):
             if charge in months:

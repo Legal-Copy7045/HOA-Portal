@@ -1168,7 +1168,7 @@
   "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
   "letters_for": {uses: 1, reason: "which letters the signed-in owner may open: their own person id against the addressees at the time"}
   "notice_letter": {uses: 1, reason: "violation notice letter"}
-  "notice_went_out": {uses: 1, reason: "the one notice whose letter just went out; its sender was checked by the page that sends it"}
+  "notice_went_out": {uses: 1, reason: "the one notice whose letter just went out; its sender was checked by the page that sends it, or the pre-launch hold let it go, or Paper mail recorded it mailed"}
   "respond": {uses: 3, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
   "set_follow_up": {uses: 1, reason: "follow-up"}
   "waiting_on_board": {uses: 1, reason: "the board agenda lists violations waiting on the board (D204)"}
@@ -2527,7 +2527,7 @@
   "statement_line": {uses: 1, reason: "the statement email's own account: what its automatic payment covers of the amount due"}
   "status_line": {uses: 1, reason: "autopay status line"}
   "will_pay": {uses: 1, reason: "whether the board turned down the yearly payment a month belongs to, for one account the dues reminder job names"}
-  "yearly_collects": {uses: 1, reason: "open charges of the home's present account, for the daily jobs"}
+  "yearly_collects": {uses: 1, reason: "open charges of the home's present account, for the daily jobs, the collection steps and the payoff figures, whose callers check access; charge ids only"}
 "payments/autopay_review.py":
   "_payer": {uses: 1, reason: "the login that set up the automatic payment a review was made for, only to tell them it was not made"}
   "approve": {uses: 1, reason: "autopay review decide"}
