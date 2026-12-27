@@ -93,6 +93,28 @@ def _all_reversed() -> str:
     return "Every opening balance loaded before was reversed, so all homes wait again. "
 
 
+# On a statement made meanwhile (D-BALANCE-UNKNOWN).
+STATEMENT_NOTE = (
+    "The balances from before the portal aren't loaded yet. This statement shows only what was "
+    "charged and paid through the portal, not everything that may be owed."
+)
+
+
+def balance_unknown(lot_id: int) -> bool:
+    """Whether what this home owes isn't in the portal yet: the balances kept by whoever
+    managed the accounts before are neither loaded nor recorded as none. Then nobody is
+    told, in writing, that nothing is owed (D-BALANCE-UNKNOWN). On the live portal
+    whether or not the first charge date is recorded or a month was charged."""
+    from comms import mailhold
+    from ledger import opening_import
+
+    if rule(NONE_RULE) is True:
+        return False
+    if opening_import.loaded_lot_ids():
+        return lot_id in _left_out_lot_ids()
+    return _to_load() is not None or mailhold.applies()
+
+
 def held(on: datetime.date | None = None) -> bool:
     """Whether every home's automatic payments wait on ``on`` (default today)."""
     first = _to_load()
@@ -103,12 +125,19 @@ def held(on: datetime.date | None = None) -> bool:
 def waiting_lot_ids() -> set[int]:
     """Homes in a posted file whose own balance was left out, because a board
     member never posts their own home's, and that nobody loaded since."""
-    from core.models import DelayedActionEvent
-    from ledger import go_live, opening_import
-    from ledger.models import LedgerEntry
+    from ledger import go_live
 
     if go_live.first_charge_on() is None or rule(NONE_RULE) is True:
         return set()
+    return _left_out_lot_ids()
+
+
+@internal("opening balances: homes in a posted file still without theirs")
+def _left_out_lot_ids() -> set[int]:
+    from core.models import DelayedActionEvent
+    from ledger import opening_import
+    from ledger.models import LedgerEntry
+
     listed: set[int] = set()
     for event in DelayedActionEvent.objects.filter(
         kind=DelayedActionEvent.Kind.APPLIED, action__kind=opening_import.KIND

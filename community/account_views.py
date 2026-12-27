@@ -614,6 +614,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
     My history and its statement PDF, so both show the same figures)."""
     from ledger.accounts import ALL
     from ledger.services import period_statement
+    from payments import opening_hold
 
     with system_access("my history"):
         # The account of this period (someone who sold, bought back and
@@ -658,6 +659,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
         "sold_balance": sold.balance,
         "credit_owed": -statement.balance if dormant and statement.balance < 0 else 0,
         "dormant": dormant,
+        "balance_unknown": opening_hold.balance_unknown(lot_id),
     }
 
 

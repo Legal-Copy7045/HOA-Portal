@@ -6004,6 +6004,13 @@ The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from
 - *Two owners, one inbox* (D-SHARED-INBOX): a login belongs to one person and one address, so the second owner needs an address of their own. The page behind the emailed link says so. Only whoever reads that inbox sees it, so it tells no stranger who has an account. A printed letter lets the owner type another address, so the board is offered one: D151's rule for letters (no login, and no email or a bouncing one) now also covers an email that signs in to another account. Its other limits are unchanged.
 - *The reminder to finish the setup is account mail while sign-ups are open*, like the invitation before it (D-GOLIVE-SIGNUP).
 
+## D-BALANCE-UNKNOWN. No balance is stated before the old ones are loaded (2026-12-27)
+
+In the second go-live rehearsal a home was sold in March, before the balances from the earlier records were loaded. The portal wrote to the seller that nothing was owed, with a settlement statement to match. It could not know that.
+
+- *Until the opening balances are loaded, or the board records that there are none*, the notice to previous owners states no balance and has no settlement statement, and a resale certificate or payoff page can't be issued. An account statement and My history say that the older balances aren't loaded yet. A month posted in the meantime changes nothing about that. A certificate that says nothing is owed can bind the association (68 Pa.C.S. § 5407(c)).
+- *Not chosen*: a warning only. The person who reads the certificate never sees the board's warning.
+
 ## D-SWEEP-MONEY-1228. Small faults in payments, late fees and the books (2026-12-28)
 
 Points left on the issues of earlier reviews, each checked against today's code. All were rare; none charged an owner twice.
