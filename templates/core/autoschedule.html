@@ -11,7 +11,7 @@
   {% if plan.stuck %}<div class="alert warning" data-testid="plan-stuck"><div><strong>No free time was found for:</strong><ul>{% for slot in plan.stuck %}<li>{{ slot.title }} ({{ slot.at }})</li>{% endfor %}</ul>They stay where they are. Try less space between jobs.</div></div>{% endif %}
   {% if not usual %}<section class="card"><h2>Space between jobs</h2>
     <nav class="subnav" aria-label="Space between jobs">{% for minutes in spaces %}<a href="?space={{ minutes }}"{% if minutes == space %} aria-current="page"{% endif %}>{{ minutes }} minutes</a>{% endfor %}</nav>
-    <p class="small muted">Always kept: the order jobs depend on (the bank feed before late fees), emails and texts in the daytime, the assessment before 8:00 AM, and nothing in the restart window ({{ window.words }}) or during the backup. Jobs that never run on the same day may share a time.</p>
+    <p class="small muted">Always kept: the order jobs depend on (the bank feed before late fees), emails and texts in the daytime, the assessment before 8:00 AM, and nothing in the restart window ({{ window.words }}) or during the backup. Jobs that never run on the same day may share a time. The {{ often }} jobs that run every few minutes or hours are never moved.</p>
     {% if changed %}<p class="small"><a href="?to=usual">Put every job back to its usual time</a></p>{% endif %}
   </section>{% endif %}
   {% if plan.moves %}<section class="card"><h2>The jobs that would move</h2>

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-63737
+# highest issued: UNIT-63738
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29089,3 +29089,4 @@ UNIT-63733: "core/tests/test_job_plan.py::test_an_overlap_over_midnight_is_seen"
 UNIT-63735: "core/tests/test_job_plan.py::test_a_proposal_from_before_anything_around_it_changed_saves_nothing[backup]"
 UNIT-63736: "core/tests/test_job_plan.py::test_a_proposal_from_before_anything_around_it_changed_saves_nothing[window]"
 UNIT-63737: "core/tests/test_job_plan.py::test_a_proposal_from_before_anything_around_it_changed_saves_nothing[there and back]"
+UNIT-63738: "core/tests/test_job_plan.py::test_autoschedule_never_moves_a_job_that_runs_every_few_minutes_or_hours"

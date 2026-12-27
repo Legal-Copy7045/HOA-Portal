@@ -165,6 +165,7 @@ def autoschedule(request):
         "core/autoschedule.html",
         {
             "usual": usual,
+            "often": len(job_times.fixed()),
             "space": space,
             "spaces": job_plan.SPACES,
             "plan": job_plan.propose_usual() if usual else job_plan.propose(space),

@@ -263,6 +263,38 @@ def test_autoschedule_gives_every_job_room_and_keeps_every_rule(client, admin, s
     assert "Nothing to move." in _text(client.get(reverse("autoschedule"), {"space": space}))
 
 
+def test_autoschedule_never_moves_a_job_that_runs_every_few_minutes_or_hours(client, admin):
+    """Owner 2026-12-27: "make sure it doesn't move anything that is designed to operate every X
+    minutes, to make it not follow the pattern"."""
+    from procrastinate.contrib.django import app
+
+    from core import job_health, schedule
+
+    before = {key: pt.cron for key, pt in app.periodic_registry.periodic_tasks.items()}
+    many = {
+        key
+        for key, cron in before.items()
+        if len(job_times._fires(schedule.LOCAL.get(key, cron))) > 1
+    }
+    names = {job_health.short_name(task) for task, _pid in many}
+    assert len(names) > 5
+    assert not names & set(job_plan.slots())  # so it is in no proposal, whatever the space
+    for space in job_plan.SPACES:
+        assert not names & {m.slot.name for m in job_plan.propose(space).moves}
+    client.force_login(admin)
+    page = client.get(reverse("autoschedule"))
+    assert f"The {len(job_times.fixed())} jobs that run every few minutes or hours" in _text(page)
+    # A proposal that names one anyway saves nothing, and an applied one leaves them as they are.
+    now = job_times.coming()
+    name = sorted(names)[0]
+    with pytest.raises(job_times.TimeRefused):
+        job_times.save_all(admin, {name: T(3, 0)}, now)
+    assert not JobTime.objects.exists()
+    assert job_plan.apply(admin, job_plan.propose().token) > 0
+    assert not names & set(JobTime.objects.values_list("name", flat=True))
+    assert not many & set(job_times.crons())
+
+
 def test_autoschedule_leaves_money_jobs_alone_when_another_can_move():
     _set("growth_snapshot", T(11, 31))
     plan = job_plan.propose()
