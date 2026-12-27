@@ -5983,3 +5983,14 @@ A year of an association's life was acted out on 0.205.0. No owner was charged w
 - The weather and radar reads end the connection when an answer is not whole after a fixed time. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
 
 **Trade-off**: a job that rightly runs longer than 45 minutes and has no entry in `LONG_MINUTES` is cut off. Nothing else is known to take that long for 44 homes.
+
+## D-CF-ACCOUNT. The domain moved to the association's own Cloudflare account (owner, 2026-12-27)
+
+The domain, its registration, the tunnels, Access and the off-site backups were in a personal Cloudflare account. The owner chose a direct move between Cloudflare accounts. The new account was built and compared first, and the portal was unreachable for about nine minutes.
+
+- *`apply.py` picks the zone by account.* After a move the domain is listed once in each account, and the tool took the first one. Now the zone the domain left is never used, and two others are refused until `--account` names one. The account's id is not kept in the repository.
+- *DNSSEC stays part of the plan, and leaving it alone is a choice for one run* (`--leave-dnssec`). The default did not change: without the option the plan still turns it on.
+- *The test site's Access application has a new id* (`policy.json` `access.test_site_app_id`), because Access applications don't move between accounts.
+- *A rollback file from another account puts nothing back*: its tunnel and records are that account's.
+
+*Not chosen*: a default account in `policy.json` (the live zone is found without it), and turning DNSSEC on by itself some days after a move (someone must first see that the old nameservers are no longer in use).

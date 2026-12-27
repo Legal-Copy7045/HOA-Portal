@@ -1174,8 +1174,18 @@ Checklist:
 1. Run the plan without changing anything and read it: every line says OK, CHANGE, CAN'T READ (with the permission missing), NOTE or NEEDS.
 2. Write the board members' and sysadmins' sign-in addresses, one a line, in a file kept off the repository (it controls who may open the operations area).
 3. Run it again with the apply option; it stops at the first error and says what was already done. If any line said CAN'T READ, the run ends with a warning instead of success: add the missing permission to the token and run it again.
-4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
+4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar. Cloudflare adds it by itself for a domain registered with it.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
+
+If the domain ever moves to another Cloudflare account or registrar:
+
+1. Build the new account first: the records, tunnels, settings and rules. The sign-in locks (Cloudflare Access) can only be added once the domain is active there.
+2. Turn DNSSEC off at the registrar page, and wait until the domain's registry no longer lists the DS record and then 24 hours more. In December 2026 the registry took almost three days, and Cloudflare's support had to help. Until the move is over, run the plan with the option that leaves DNSSEC alone.
+3. Accept the move only after comparing both accounts. There is no way back.
+4. Once the domain is active in the new account, add the sign-in locks, and then give each server the new account's tunnel token at its console.
+5. Turn DNSSEC back on about three days later.
+
+Before the move, while both accounts list the domain, the plan stops and asks for the account's id. After the move it ignores the account the domain left.
 
 Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it. It does block AI crawlers, turns on Cloudflare's leaked-password check (a sign-in with a password found in known leaks gets a one-click browser check first) and continuous script monitoring (a report-only list of the scripts the pages load; it never blocks anything).
 
