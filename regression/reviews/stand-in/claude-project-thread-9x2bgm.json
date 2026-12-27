@@ -1,0 +1,55 @@
+{
+ "branch": "claude/project-thread-9x2bgm",
+ "reviewed_commit": "879fe75b8baa3be73bc64e7d0e7b19f7fdb2be8f",
+ "reviewed_at": "2026-12-27 20:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The report says CI's weekly run has the missing results without knowing that it does",
+   "file": "regression/report.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The report says CI's weekly run \"has their results\" without checking that the run exists, passed or tested this commit",
+   "file": "regression/report.py",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The run summary now reports thousands of features \"without an automatic check\" because the unit and page results are missing",
+   "file": ".github/workflows/full-check.yml",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The logged full-check row can say no failures while CI's Sunday run is red, and the full check's documented steps never read that run",
+   "file": "docs/claude/development.md",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "info",
+   "title": "Two descriptions of the weekly run no longer read correctly after the edit",
+   "file": "docs/claude/development.md",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  }
+ ]
+}
