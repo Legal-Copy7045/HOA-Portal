@@ -3140,6 +3140,7 @@ def set_rule(
         # privacy setting: a fresh passkey or app check (as its approval rule
         # "requests.household_private" says, D181), and the board told.
         _require_fresh(actor, request, "requests.household_private")
+    over_limit = ""
     try:
         value = validate_value(key, value)
     except ValueError as exc:
@@ -3147,6 +3148,7 @@ def set_rule(
         kept = key in LOWERED_LIMITS and value
         if not (kept and GoverningRule.objects.filter(key=key, value=value).exists()):
             raise CommunityError(str(exc)) from exc
+        over_limit = str(exc)
     problem = citation_problem(key, value, citation)
     if problem:
         raise CommunityError(problem)
@@ -3158,6 +3160,8 @@ def set_rule(
         now = [locked.value, locked.citation] if locked is not None else ["", ""]
         if expected is not None and now != list(expected):
             raise CommunityError("Changed by someone since the preview: upload the workbook again.")
+        if over_limit and value != now[0]:  # changed since the look above (#796)
+            raise CommunityError(over_limit)
         if not _agreed:
             # Control thresholds and the confirm window (owner 2026-12-02, D168
             # addendum, core.rule_guard): tightening is one board member's at

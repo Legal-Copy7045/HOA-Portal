@@ -12,7 +12,9 @@ from django.urls import reverse
 from comms import drafts
 from comms.models import Announcement, SavedDraft, ThreadMessage, UrgentNotice
 from comms.tests.test_announcement_preview import FORM, _no_worker  # noqa: F401
+from comms.tests.test_sms import fake  # noqa: F401
 from community.tests.factories import LotFactory, make_member
+from core.models import FeatureSetting
 from operations import services as operations
 
 pytestmark = pytest.mark.django_db
@@ -353,3 +355,42 @@ def test_an_older_reply_goes_below_the_newer_one_and_stays_internal(board):
         keep(body="x" * drafts.MAX_CHARS)
     drafts.done(board, drafts.REPLY, "request-7", drafts.ref(SavedDraft.objects.get()))
     assert not SavedDraft.objects.exists()
+
+
+def test_a_refused_urgent_text_keeps_its_words_as_a_draft(client, board, fake, monkeypatch):  # noqa: F811
+    """#789: the announcement is out and its draft gone, so the text's words are kept."""
+    from comms import sms
+
+    def refuse(**kwargs):
+        raise sms.SmsError("Nobody has opted in.")
+
+    monkeypatch.setattr(sms, "send_urgent_notice", refuse)
+    monkeypatch.setattr("community.services.sms_recipients", lambda: ["+12155550123"])
+    FeatureSetting.objects.create(key="sms", enabled=True)
+    client.force_login(board)
+    data = {k: v for k, v in FORM.items() if k != "also_mail"}
+    data |= {"urgent": "on", "send_text": "on", "text_message": "Water off tonight"}
+    page = client.post(reverse("announcements"), data, follow=True).content.decode()
+    kept = SavedDraft.objects.get()
+    assert (kept.kind, kept.data["message"]) == (drafts.URGENT_TEXT, "Water off tonight")
+    assert kept.data["link"] == f"announcement:{Announcement.objects.get().pk}"
+    assert "no text was sent" in page and "kept as a draft" in page
+
+
+def test_a_reply_that_is_refused_is_given_back(client, monkeypatch):
+    from comms import threads
+
+    owner = make_member(lots=[lot := LotFactory()])
+    req = operations.submit_request(
+        lot=lot, request_type="maintenance", subject="Gate", description="Stuck",
+        share_with_household=False, actor=owner,
+    )  # fmt: skip
+
+    def refuse(*args, **kwargs):
+        raise threads.ThreadError("This request is closed.")
+
+    monkeypatch.setattr(threads, "post", refuse)
+    client.force_login(owner)
+    url = reverse("thread_post", args=["request", req.pk])
+    page = client.post(url, {"body": "It sticks <again>"}, follow=True).content.decode()
+    assert "This request is closed. You wrote: It sticks &lt;again&gt;" in page

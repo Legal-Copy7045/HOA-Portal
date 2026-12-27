@@ -68,7 +68,8 @@ def _set_cure_by(obj, actor):
 def _tell_owners(event: str):
     """After a step: the home's owners with a login are emailed at once (#682;
     the letter from the page reaches the others). Written after the commit, so
-    the email has the hearing's date and place."""
+    the email has the hearing's date and place. Those the mail service failed for
+    are emailed by the worker later (#765)."""
 
     def after(obj, actor):
         if obj.noticed_at is None:
@@ -76,14 +77,43 @@ def _tell_owners(event: str):
 
         def tell():
             from comms import threads
+            from comms.tasks import send_violation_email
 
             with system_access("violation: tell the owners"):
                 fresh = Violation.objects.select_related("lot").get(pk=obj.pk)
-            threads.notify_owner_side("violation", fresh, event=event)
+            for address in threads.owner_side_hashes("violation", fresh):
+                if not email_owner(fresh, event, address):
+                    send_violation_email.configure(schedule_in={"minutes": 5}).defer(
+                        violation_id=obj.pk, event=event, address=address
+                    )
 
         transaction.on_commit(tell)
 
     return after
+
+
+# The states in which each email is still true: a hearing decided meanwhile isn't announced.
+_STILL = {"hearing": {S.HEARING}, "decision": {S.CURED, S.UPHELD, S.DISMISSED, S.CLOSED}}
+
+
+def email_owner(violation: Violation, event: str, address: str, again: bool = False) -> bool:
+    """Tell one of the home's owners, by the keyed hash of their address, of a step.
+    False: the mail service did not take the email."""
+    from comms import threads
+    from core.email import mail_tried
+
+    with mail_tried(again=again) as counts:
+        threads.notify_owner_side("violation", violation, event=event, only=address)
+    return not counts.failed
+
+
+def email_owner_again(violation_id: int, event: str, address: str) -> bool:
+    """The worker's try, while the step still stands and they may still see it."""
+    with system_access("violation: tell the owners"):
+        fresh = Violation.objects.select_related("lot").filter(pk=violation_id).first()
+    if fresh is None or fresh.state not in _STILL[event]:
+        return True
+    return email_owner(fresh, event, address, again=True)
 
 
 def _hearing_set(obj, actor):

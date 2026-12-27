@@ -19,6 +19,8 @@ checks permission itself and locks what it changes.
 
 from __future__ import annotations
 
+import contextlib
+import datetime
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -26,6 +28,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from audit.services import record_event
 from comms.models import (
@@ -1178,23 +1181,102 @@ def at_place(event: Event) -> str:
     return f", at {place}" if place else ""
 
 
-def tell_going_changed(event: Event, changed) -> bool:
+TELL_AFTER = datetime.timedelta(minutes=10)
+
+
+def tell_going_changed(event: Event, changed, was) -> bool:
     """Email those going that the event's time or place changed (#687: they
     were only told of a cancellation). An event already reminded about, moved
     to later, is reminded about again; a move to within the next day is its
-    own reminder. The caller holds the event's row."""
-    from comms.notify import send_update
-
+    own reminder. The caller holds the event's row. ``was``: its time and place before.
+    An event that was and is more than a day away is told ``TELL_AFTER`` the first
+    change, once: whoever corrects it five times sends one email (#777)."""
     if not {"starts_at", "location"} & set(changed):
         return False
     emails, no_login = _going(event)
-    soon = event.starts_at <= timezone.now() + timezone.timedelta(days=1)
+    tomorrow = timezone.now() + timezone.timedelta(days=1)
+    soon = event.starts_at <= tomorrow
     if "starts_at" in changed:
         told = soon and bool(emails or no_login)
         event.rsvp_reminded_at = timezone.now() if told else None
         event.save(update_fields=["rsvp_reminded_at"])
     if not emails and not no_login:
         return False
+    if soon or was[0] <= tomorrow:  # people may be about to set out
+        _forget_waiting(event)  # they are told what is true now
+        transaction.on_commit(lambda: _tell_now(event, changed, was, emails, no_login))
+    else:
+        _tell_later(event, was)
+    return True
+
+
+def _tell_now(event: Event, changed, was, emails, no_login) -> None:
+    """At once; the worker tries again when the mail service took none of it."""
+    from core.email import mail_tried
+
+    with mail_tried() as counts:
+        _email_change(event, changed, emails, no_login)
+    if counts.lost:
+        _tell_later(event, was)
+
+
+def _forget_waiting(event: Event) -> None:
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM procrastinate_jobs WHERE status = 'todo' AND queueing_lock = %s",
+            [_waiting(event)],
+        )
+
+
+def _waiting(event: Event) -> str:
+    return f"event-changed-{event.pk}"
+
+
+def _place_mark(place: str) -> str:
+    """Tells whether the place changed; the place itself (a home, at times) stays out of the
+    job, whose arguments the server's log shows when it fails."""
+    return salted_hmac("comms.rsvp.place", place or "").hexdigest()
+
+
+def _tell_later(event: Event, was) -> None:
+    from procrastinate.exceptions import AlreadyEnqueued
+
+    from comms.tasks import tell_event_changed
+
+    starts_at, place = was
+    seconds = int(TELL_AFTER.total_seconds())
+    job = tell_event_changed.configure(
+        queueing_lock=_waiting(event), schedule_in={"seconds": seconds}
+    )
+    with contextlib.suppress(AlreadyEnqueued), transaction.atomic():  # one waits already
+        job.defer(event_id=event.pk, was=[starts_at.isoformat(), _place_mark(place)])
+
+
+def tell_changed_since(event_id: int, was: list) -> bool:
+    """The worker's part of ``_tell_later``: what differs from before the first change."""
+    event = Event.objects.filter(pk=event_id, cancelled=False).first()
+    if event is None or event.starts_at <= timezone.now():
+        return False
+    changed = {
+        name
+        for name, before, now in (
+            ("starts_at", datetime.datetime.fromisoformat(was[0]), event.starts_at),
+            ("location", was[1], _place_mark(event.location)),
+        )
+        if before != now
+    }
+    emails, no_login = _going(event)
+    if not changed or not (emails or no_login):
+        return False
+    _email_change(event, changed, emails, no_login)
+    return True
+
+
+def _email_change(event: Event, changed, emails: list[str], no_login: list[str]) -> None:
+    from comms.notify import send_update
+
     link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
     title = single_line(event.title)
     what = "time" if "starts_at" in changed else "place"
@@ -1224,7 +1306,6 @@ def tell_going_changed(event: Event, changed) -> bool:
         link=link,
         time_bound=True,
     )
-    return True
 
 
 def _going(event: Event) -> tuple[list[str], list[str]]:

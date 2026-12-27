@@ -265,6 +265,7 @@ def _events(workflow, start, end):
     pdf=PdfSpec(summary=_events_summary("Requests", 2, 5), group=1, group_month=True),
 )
 def arc_report(start, end):
+    from arc import shown
     from arc.models import ArcRequest
 
     with system_access("report"):
@@ -280,8 +281,8 @@ def arc_report(start, end):
                     r.pk,
                     r.title,
                     _step("arc", e.action),
-                    r.get_state_display(),
-                    r.review_due_on or "",
+                    shown.label(r),
+                    shown.decision_due(r) or "",
                 ]
             )
     return [

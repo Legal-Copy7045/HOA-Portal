@@ -134,6 +134,22 @@ def test_an_automation_turned_off_while_it_sends_approves_nothing(w, charged):
     assert invoice.state == "pending_approval"
 
 
+def test_an_invoice_that_stays_a_draft_is_told_to_the_board(w, settings, monkeypatch):
+    """#786: the letters went; an invoice nobody was asked about is failed work."""
+    from core import failed_work
+    from core.models import FailedWork
+
+    def broken(*args, **kwargs):
+        raise OSError("the file store is down")
+
+    monkeypatch.setattr(authorize, "allows", broken)
+    invoice = _sent(w, settings).invoice
+    row = FailedWork.objects.get()
+    assert (row.name, row.count) == ("mailing_invoice", 1) and row.key.endswith(f":{invoice.pk}")
+    assert failed_work.title(row) == "The cost of 1 mailing was not sent on for approval"
+    assert "Invoices" in failed_work.work_of(row).do
+
+
 def test_nobody_changes_an_invoice_the_send_approved(w, settings):
     Vendor.objects.create(name="PostGrid", active=False)
     invoice = _sent(w, settings).invoice

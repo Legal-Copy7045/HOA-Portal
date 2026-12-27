@@ -5908,3 +5908,15 @@ Owner: "fix them", on the list of what a phone tryout of the board's pages found
 - *A new person or committee that isn't saved* comes back with what was typed.
 
 *Left as it is*: the board permissions grid scrolls sideways on a phone (a wide table, rarely changed), and the reminder to add a backup sign-in stays its full size on the first day.
+## D-SWEEP-LEFT-1227. The best of the small points left in 0.189 to 0.204 (owner, 2026-12-26)
+
+1. **A hearing or decision email is tried again** by the worker, for the owners the mail service failed, while the step still stands. A hearing decided meanwhile is not announced.
+2. **A changed event is told once, ten minutes after the first change**, with its final time and place; put back in that time, nobody is told. An event within a day is told at once, as before.
+3. **Taking down or correcting a mailed announcement stops its emails that still wait.** Its letters stay on Paper mail for a person to cancel, because one may already be in an envelope. A correction is sent as its own.
+4. **A statement refused at an old address goes to the corrected one**, within the same six days. Its pay link opens the amount the statement asks for, not the whole balance.
+5. **After a sale, a seller's bankruptcy hold still stops their letter**; the new owners' hold says nothing about it.
+6. **The email with "This wasn't me" is tried again** when nobody on file got it: without it nobody could undo a sign-in method they did not add.
+7. **A refused urgent text is kept as a draft** and a refused reply is given back on the page: what someone wrote is never lost to a refusal.
+8. **Another term, or the same office again, is no first month.** A new office is one.
+
+**Left as they are, on their issues**: points that need an unusual order of events or a second person acting in the same second, wording for people who changed a file by hand, and anything that adds an approval.

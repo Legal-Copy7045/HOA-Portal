@@ -1011,3 +1011,21 @@ def test_a_card_surcharge_that_went_through_does_not_keep_the_request_waiting(r)
         payment=req.payment, kind=EventKind.REFUND_SEEN, stripe_id="re_test_fee", amount_cents=150
     )
     assert refund_requests.on_its_way(req) is None and not refund_requests.waits_for_bank(req)
+
+
+def test_a_pending_refund_is_noted_once_also_when_it_was_recorded_by_hand(r):
+    """#796 point 2: each check wrote another "on its way" until the bank confirmed it."""
+    from payments.models import EventKind, StripeEvent
+
+    req = _ask(r)
+    refund_requests.approve(req, actor=r["board2"])
+    r["fake"].refunds[r["payment"].charge_id] = [
+        {"id": "re_test_fee2", "amount": 150, "status": "pending"}
+    ]
+    sync.poll_recent_refunds()
+    StripeEvent.objects.create(
+        payment=req.payment, kind=EventKind.REFUND_SEEN, stripe_id="re_test_fee2", amount_cents=150
+    )
+    before = len(refund_requests.steps(req))
+    refund_requests.note_pending(req.payment, [("re_test_fee2", 150, "pending", 0)])
+    assert len(refund_requests.steps(req)) == before

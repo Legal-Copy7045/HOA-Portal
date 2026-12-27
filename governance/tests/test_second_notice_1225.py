@@ -148,7 +148,8 @@ def test_an_owners_notice_waits_for_the_sixtieth_day(w):
     comm = gov.draft_notice(m, actor=w["board"][0])
     with pytest.raises(owner_comms.CommunicationError, match="at most 60 days"):
         owner_comms.approve(comm, actor=w["board"][1])
-    with time_machine.travel(m.starts_at - 60 * DAY, tick=False):
+    # An hour later: 60 days back over a clock change can be the evening before.
+    with time_machine.travel(m.starts_at - 60 * DAY + DAY / 24, tick=False):
         owner_comms.approve(comm, actor=w["board"][1])
     m.refresh_from_db()
     assert m.notice_sent_at is not None

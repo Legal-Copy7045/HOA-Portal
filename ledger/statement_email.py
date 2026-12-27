@@ -422,7 +422,7 @@ def send_for_account(
                 except IntegrityError:
                     return 0  # another run got here first
         line = month_line(account, year=year, month=month, term=term)
-        pay_url = _pay_url(account) if line.to_pay_cents > 0 else ""
+        pay_url = _pay_url(account, line.to_pay_cents) if line.to_pay_cents > 0 else ""
         pdf = services.statement_pdf(account.lot)
         # Never to someone who may only view the account.
         gets_code = any(p.may_pay and not p.has_login for p in people)
@@ -611,13 +611,19 @@ def deliver_mail_fallback(send) -> None:
     from core.locks import lock
     from core.policy import SYSTEM
     from ledger import collection_holds, statement_send
-    from ledger.accounts import no_sale_meanwhile
+    from ledger.accounts import current_account_id, no_sale_meanwhile
     from ledger.models_auto import HoldReason
 
     with system_access("statement mailed after a failed email"):
         account = Account.objects.select_related("lot").get(pk=send.target_id)
         hold = collection_holds.in_force(account.lot_id)
-    if account.closed_on is None and hold is not None and hold.reason == HoldReason.BANKRUPTCY:
+        # Sold since: today's owners' hold says nothing about this account, its own does (#766).
+        sold = account.pk != current_account_id(account.lot_id)
+    if (
+        collection_holds.bankrupt(account.pk)
+        if sold
+        else hold is not None and hold.reason == HoldReason.BANKRUPTCY
+    ):
         return  # placed while the letter waited: no bill by itself
     with no_sale_meanwhile(account.lot_id):  # the locks of ``statement_send.send``, in its order
         lock("ledger_statement_send", account.pk)  # two bounces at once: one letter each
@@ -635,15 +641,21 @@ def deliver_mail_fallback(send) -> None:
         )
 
 
-def _pay_url(account) -> str:
-    """The signed-in pay page, when online payments work (no tokens)."""
+def _pay_url(account, to_pay_cents: int) -> str:
+    """The signed-in pay page, when online payments work (no tokens), for what the
+    statement asks: less than the whole balance beside a payment plan, a payment on its
+    way or an automatic payment (#760)."""
     try:
-        from ledger import go_live
+        from ledger import go_live, services
+        from payments import hub
         from payments.services import online_payments_enabled
 
         # Not before the portal's first charge: the page takes nothing yet.
         if not online_payments_enabled() or go_live.before_first_charge() is not None:
             return ""
+        if to_pay_cents < services.balance(account.lot_id, account=account.pk):
+            amount = format_cents(to_pay_cents).lstrip("$").replace(",", "")
+            return hub.option_url(account.lot_id, hub.PAY, amount=amount)
         return reverse("pay_online", args=[account.lot_id]) + "?all=1"
     except Exception:
         return ""
