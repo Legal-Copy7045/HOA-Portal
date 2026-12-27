@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-prs538",
- "reviewed_commit": "5e07ade14d994bafe2432999f6eba721e31caa6d",
- "reviewed_at": "2026-12-27 04:58 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "f17fab24a48061c090aa329f289d5cae0c73d42e",
+ "reviewed_at": "2026-12-27 06:20 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 2,
+ "passes": 3,
  "findings": [
   {
    "id": "SIR-701",
@@ -77,6 +77,42 @@
    "line": 439,
    "outcome": "fixed",
    "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Autoschedule with 10 minutes of space puts the ARC sweep after the meeting preparation that uses its result",
+   "file": "core/job_times.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Autoschedule with 10 minutes of space moves the nightly records integrity check into the afternoon, and can raise a false alarm once",
+   "file": "core/job_times.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "The two-hour view draws an overlap over midnight outside its track and misses near jobs across midnight",
+   "file": "core/job_plan.py",
+   "line": 487,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "'today at the earlier time' can read as the wrong time",
+   "file": "templates/core/partials/jobs_day.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
   }
  ]
 }
