@@ -31,7 +31,7 @@ The board's pages are easier to use on a phone and with large text. The vendors'
 - Adding a person or a committee kept nothing of what was typed when one box was wrong.
 - Boxes on a person's page, a home's account, My profile and an insurance policy have names of their own, so a screen reader and voice control find the right one.
 
-## 0.206.0 — 2026-12-26
+## 0.206.0 — 2026-12-27
 
 The days to fix a violation count from the day the letter goes out, a raise no longer leaves a small amount for yearly payers to pay by hand, and small points from earlier releases are put right.
 
