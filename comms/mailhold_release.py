@@ -999,6 +999,8 @@ def _send_document(release, held, content: dict) -> bool:
     first and taken back when the email doesn't go: neither ever happens alone."""
     from comms import document_send
 
+    if not (content.get("about") or "").startswith(document_send.ABOUT_PREFIX):
+        return _send_email(content)
     with transaction.atomic():
         try:
             with transaction.atomic():

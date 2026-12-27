@@ -1779,9 +1779,10 @@ def yearly_collects(lot_id: int, account_id: int | None = None) -> set[int]:
     """The charges still open only because the amount rose, which the home's next yearly
     automatic payment takes with its own months: their owner may leave them for it, so
     nothing the portal does by itself (reminder, collection step, interest) counts them. None
-    of them while that payment may not come: a failed one, automatic payments off or on
+    of them while that payment may not come: a failed or declined one, automatic payments off or on
     hold, a sale ahead."""
     from ledger import allocation, prepaid_gap
+    from payments import autopay_review
 
     account = _current_account(lot_id) if autopay_enabled() else None
     if account is None or (account_id is not None and account_id != account.pk):
@@ -1793,6 +1794,13 @@ def yearly_collects(lot_id: int, account_id: int | None = None) -> set[int]:
         return set()
     due_on = _next_annual_due(account, st)
     if due_on is None:
+        return set()
+    # This year's payment that the board declined or let expire, or that was closed, leaves
+    # what a raise left for a year more: the owner is asked for it.
+    last = f"{due_on.year - 1:04d}"
+    if last in autopay_review.stopped_years(account.pk) or autopay_review.status(
+        autopay_review.standing(account, last)
+    ) in (autopay_review.DECLINED, autopay_review.EXPIRED):
         return set()
     views = allocation.open_charges(lot_id, account=account.pk)
     left = prepaid_gap.left_by_a_rise(account.pk, views, _period(due_on))

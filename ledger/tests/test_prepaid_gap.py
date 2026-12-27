@@ -211,6 +211,11 @@ def test_what_the_yearly_payment_takes_draws_no_reminder_step_or_interest(w, mon
     assert asked() == (300, 300, 300)  # nothing collects it
     st = _yearly(monkeypatch, D(2028, 12, 1))
     assert asked() == (0, 0, 0)
+    from payments import autopay_review
+
+    with monkeypatch.context() as m:  # the board declined this year's: a year more to wait
+        m.setattr(autopay_review, "status", lambda review: autopay_review.DECLINED)
+        assert asked() == (300, 300, 300)
     _post((2028, 4))  # a whole month nobody paid ahead: still asked for
     assert asked() == (4100, 4100, 4100)
     st.schedule = "monthly"
