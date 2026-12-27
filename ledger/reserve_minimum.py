@@ -103,7 +103,7 @@ def balance(as_of: datetime.date | None = None) -> tuple[int, str, datetime.date
 def status() -> dict | None:
     """The minimum, the balance and the difference, for the Reserve page and
     the Finance overview; None without a minimum."""
-    minimum = current()
+    minimum = in_force(timezone.localdate())
     if minimum is None:
         return None
     from ledger import money

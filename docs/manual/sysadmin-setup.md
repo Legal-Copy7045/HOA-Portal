@@ -853,7 +853,7 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 - **Jobs that run all day long** (every few minutes or hours) are listed at the bottom and have no time to set: one that meets a restart runs a few minutes later.
 - **Change the restart window**: the part of the night for restarts and updates (starting value 1:00 AM to 2:00 AM). A window with a job or the backup in it is refused, and the page names the job; a job or the backup can't be moved into the window either. Install tonight, a restart set for the window, and the weekly update of the server's own software (choose the night) all start in it. A restart or an update whose window went by, because the server was off, waits for the next one.
 - **Restart in the window by itself when a restart is needed** (off until you turn it on): when security updates wait for a restart of the server, or a background job has hung for more than 45 minutes, the portal asks for the restart in the window. At most once a night, and only when nobody used the portal in the last 10 minutes, no live meeting is on and no backup, update or other server task runs. The sysadmins are emailed the result.
-- **A restart at any time** first lets the background jobs that are running finish (up to 20 minutes; one that has hung is not waited for). What comes due meanwhile runs right after.
+- **A restart at any time** first lets the background jobs that are running finish (up to 20 minutes; 5 when the only one has hung). What comes due meanwhile runs right after.
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 

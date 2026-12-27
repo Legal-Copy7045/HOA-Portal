@@ -31,6 +31,7 @@ from community.rules import (
     BOOL,
     CENTS,
     DATE,
+    LOWERED_LIMITS,
     TEXT,
     choice_values,
     citation_problem,
@@ -240,7 +241,9 @@ class RuleStepForm(djforms.Form):
                     and not (row and row.value != "")
                 ):
                     raw = default_of(spec) or ""
-                value = validate_value(spec.key, raw)
+                # A value saved before its limit was lowered stays until it is changed.
+                kept = spec.key in LOWERED_LIMITS and raw != "" and row and raw == row.value
+                value = raw if kept else validate_value(spec.key, raw)
             except ValueError as exc:
                 self.add_error(f"{slug}__value", str(exc))
                 continue

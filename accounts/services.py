@@ -12,6 +12,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
+from django.db.models import Q
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
@@ -92,7 +93,8 @@ def stuck_logins(older_than_days: int = STUCK_WITHOUT_AUTHENTICATOR_DAYS) -> lis
 
     from accounts.models import MfaReset
 
-    cutoff = timezone.now() - timedelta(days=older_than_days)
+    now = timezone.now()
+    cutoff = now - timedelta(days=older_than_days)
     with system_access("stuck logins"):
         enrolled = Authenticator.objects.filter(
             type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
@@ -104,6 +106,11 @@ def stuck_logins(older_than_days: int = STUCK_WITHOUT_AUTHENTICATOR_DAYS) -> lis
         open_resets = (
             MfaReset.objects.unscoped("stuck logins")
             .filter(cancelled_at__isnull=True, code_used_at__isnull=True)
+            # One that ran out unused helps nobody: still waiting, or its code still works.
+            .filter(
+                Q(code_expires_at__gt=now)
+                | Q(code_expires_at__isnull=True, request_expires_at__gt=now)
+            )
             .values("subject_id")
         )
         found = list(

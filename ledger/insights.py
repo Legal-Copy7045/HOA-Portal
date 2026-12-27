@@ -359,7 +359,7 @@ def budget(fiscal_year: int) -> dict:
     monthly figures come from ``BudgetLine.monthly_cents()``, where the
     monthly phasing lands; when budgets gain versions, read the adopted
     version here."""
-    from ledger.books.statements import _budget_account
+    from ledger.books.statements import _budget_account, is_reserve_contribution
     from ledger.models import AccountingSetup, Budget, BudgetStatus
 
     out = {
@@ -371,6 +371,8 @@ def budget(fiscal_year: int) -> dict:
     if live is not None:
         gl = AccountingSetup.get().accounts()
         for line in live.lines.select_related("category"):
+            if is_reserve_contribution(line):
+                continue  # shown as money moved to the reserve, never as spending
             account = _budget_account(line, gl) or line.name
             monthly = list(line.monthly_cents())[:12]
             row = out[line.kind][account]

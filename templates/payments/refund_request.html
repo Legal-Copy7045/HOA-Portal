@@ -26,10 +26,10 @@
       {% if r.can_withdraw %}<form method="post" action="{% url 'refund_request_decide' r.req.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="decision" value="refuse"><button type="submit" class="small secondary" data-testid="refund-withdraw">Withdraw</button></form>{% endif %}
     </section>
   {% elif r.status == "approved" %}
-    <section class="card" data-testid="refund-stripe-steps"><h2>{% if r.stop %}Cancel this refund{% else %}Make the refund in the Stripe Dashboard{% endif %}</h2>
+    <section class="card" data-testid="refund-stripe-steps"><h2>{% if r.stop %}Cancel this refund{% elif r.on_its_way %}Waiting for the bank{% else %}Make the refund in the Stripe Dashboard{% endif %}</h2>
       <ol>{% for step in r.stripe_steps %}<li>{{ step }}</li>{% endfor %}</ol>
-      <p><a class="btn{% if r.stop %} secondary{% endif %}" href="{{ r.dashboard_url }}" target="_blank" rel="noopener noreferrer" data-testid="refund-dashboard-link">Open this payment in Stripe</a></p>
-      {% if not r.stop %}<p class="small muted">Not made within {{ remind_days }} days, it is emailed to the board and shows to every board member in My items.</p>{% endif %}
+      <p><a class="btn{% if r.stop or r.on_its_way %} secondary{% endif %}" href="{{ r.dashboard_url }}" target="_blank" rel="noopener noreferrer" data-testid="refund-dashboard-link">Open this payment in Stripe</a></p>
+      {% if not r.stop and not r.on_its_way %}<p class="small muted">Not made within {{ remind_days }} days, it is emailed to the board and shows to every board member in My items.</p>{% endif %}
       {% if r.can_cancel %}<details><summary>Cancel this refund</summary><form method="post" action="{% url 'refund_request_decide' r.req.pk %}" class="inline-form" data-confirm="Cancel this refund? Nothing is refunded for this request; the record stays.">{% csrf_token %}<input type="hidden" name="decision" value="cancel"><label class="sr-only" for="cancel-note">Why it is canceled</label><input id="cancel-note" name="note" maxlength="500" required minlength="3" placeholder="Why it is canceled"><button type="submit" class="secondary small" data-testid="refund-cancel">Cancel the refund</button></form></details>{% endif %}
     </section>
   {% endif %}

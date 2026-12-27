@@ -1,4 +1,5 @@
 from django.utils import timezone
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from community.rules import rule
@@ -176,8 +177,11 @@ def books_auto_close(timestamp: int) -> int:
     """Code new bank lines by the rules, confirm unambiguous matches, and
     close every due month (and fiscal year) whose checks pass (D70, D71)."""
     from ledger.books.close import run
+    from ledger.books.filing import file_missing
 
-    return len(run()["closed"])
+    closed = len(run()["closed"])
+    file_missing()
+    return closed
 
 
 @schedule.local("47 7 * * *")  # daily; only with "overdue_interest" on (D80) (community time)
@@ -221,7 +225,12 @@ def payment_plans(timestamp: int) -> dict:
 # --- Release 0.49.0 (D105, D106, D115) ------------------------------------------------------
 
 
-@app.task(queue="maintenance", lock="file_month_statements")
+# Tried again after about a minute, 5 minutes and half an hour (the virus scanner restarts);
+# after that the daily close files it (``filing.file_missing``).
+FILE_RETRY = RetryStrategy(max_attempts=4, wait=60, exponential_wait=6)
+
+
+@app.task(queue="maintenance", lock="file_month_statements", retry=FILE_RETRY)
 def file_month_statements(period: str) -> int:
     """File a closed month's financial statements in Documents (owner
     2026-12-12); queued by the month's close."""

@@ -573,7 +573,8 @@ def my_items(user) -> list:
     what = (
         f"operating cash {format_cents(first.operating_close)}"
         if first.operating_low
-        else f"reserve {format_cents(first.reserve_close)} below the plan"
+        else f"reserve {format_cents(first.reserve_close)}, "
+        f"{format_cents(first.reserve_target - first.reserve_close)} below the plan"
     )
     return [
         Item(

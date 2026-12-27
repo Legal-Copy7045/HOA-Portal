@@ -242,7 +242,16 @@ REGISTRY: dict[str, RuleSpec] = {
             "Dues",
             "Charged on the 1st of each month to every home's account.",
         ),
-        RuleSpec("dues.due_day", "Day of the month the {term} is due", DAYS, "1", "Dues"),
+        RuleSpec(
+            "dues.due_day",
+            "Day of the month the {term} is due",
+            DAYS,
+            "1",
+            "Dues",
+            "From 1 to 28, so it is the same day in every month.",
+            minimum=1,
+            maximum=28,
+        ),
         RuleSpec(
             "dues.auto_post",
             "Post the monthly {term} automatically on the 1st",
@@ -2094,7 +2103,8 @@ REGISTRY.update(
                 DAYS,
                 "15",
                 INTEREST_GROUP,
-                maximum=28,
+                "It is posted the day after, so 27 is the latest that is still in the same month.",
+                maximum=27,
                 minimum=1,
             ),
             RuleSpec(
@@ -3093,6 +3103,11 @@ def _parse(spec: RuleSpec, raw: str | None):
 # duties and the tax lists were refused by the word check).
 TERM_RULES = frozenset({"charge.term", "charge.everyday_term"})
 TEXT_MAX = 200  # GoverningRule.value's length
+
+
+# Settings whose highest value was lowered (0.204.0). A later day already saved stays until it
+# is changed; a choice that no longer exists is refused as always.
+LOWERED_LIMITS = {"dues.due_day": 28, "interest.posting_day": 27}
 
 
 def validate_value(key: str, raw: str) -> str:
