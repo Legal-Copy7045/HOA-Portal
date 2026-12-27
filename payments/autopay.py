@@ -1775,13 +1775,11 @@ def _rise_to_come(account, st, first: str) -> int:
 
 
 def yearly_refused(account, due_on: datetime.date) -> bool:
-    """This year's yearly payment was declined, expired or closed, and the next one
-    (``due_on``) is a year later: what a raise left is asked for, not left waiting for it."""
+    """The yearly payment before the next one (``due_on``) was declined, expired or closed:
+    what a raise left is asked for until then, not left waiting for a year more."""
     from payments import autopay_review
 
-    year = f"{_from_day().year:04d}"
-    if due_on.year <= int(year):
-        return False
+    year = f"{due_on.year - 1:04d}"
     return year in autopay_review.stopped_years(account.pk) or autopay_review.status(
         autopay_review.standing(account, year)
     ) in (autopay_review.DECLINED, autopay_review.EXPIRED)

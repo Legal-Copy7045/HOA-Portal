@@ -210,12 +210,15 @@ def test_what_the_yearly_payment_takes_draws_no_reminder_step_or_interest(w, mon
 
     monkeypatch.setattr("django.utils.timezone.localdate", lambda *a, **k: day)
     assert asked() == (300, 300, 300)  # nothing collects it
-    monkeypatch.setattr(autopay, "_from_day", lambda: day)
     st = _yearly(monkeypatch, D(2029, 1, 1))
     assert asked() == (0, 0, 0)
     with monkeypatch.context() as m:  # the board declined this year's: a year more to wait
         m.setattr(autopay_review, "status", lambda review: autopay_review.DECLINED)
         assert asked() == (300, 300, 300)
+        # The same after New Year, until that payment.
+        assert autopay.yearly_refused(w["account"], D(2028, 12, 1))
+        m.setattr(autopay, "_from_day", lambda: D(2029, 1, 2))
+        assert autopay.yearly_refused(w["account"], D(2029, 12, 1))
     _post((2028, 4))  # a whole month nobody paid ahead: still asked for
     assert asked() == (4100, 4100, 4100)
     st.schedule = "monthly"
