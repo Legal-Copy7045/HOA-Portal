@@ -503,6 +503,7 @@ def plan(lot, data: dict) -> dict:
                 "name": o.person.display_name,
                 "person": o.person,
                 "has_login": bool(o.person.user_id),
+                "holds": services.positions_held(o.person),
                 **options,
             }
         )
@@ -697,7 +698,8 @@ def complete(
         continuing=bool(continuing),
         choices=choices,
     )
-    agent_sent = agent["copy"] and tell and bool(leaving)
+    agent_wanted = agent["copy"] and tell and bool(leaving)
+    agent_sent = agent_wanted and bool(agent.get("sent"))
     return {
         "lot_id": lot.pk,
         "transfer_date": on.isoformat(),
@@ -714,8 +716,9 @@ def complete(
         # The forwarding addresses now on their records (the finish page).
         "addresses": kept,
         "agent_copy": agent_sent,
+        "agent_failed": agent_wanted and not agent_sent,
         # Shown on the finish page only (kept in the session, never audited).
-        "agent_email": agent["email"] if agent_sent else "",
+        "agent_email": agent["email"] if agent_wanted else "",
         "confirm_ref": ref,
     }
 
@@ -895,6 +898,7 @@ def _settlement_args(lot, account, statement, on, names: str, *, transfer_on=Non
         "end": on,
         "statement": statement,
         "totals": True,
+        "former": True,
         "note": " ".join(x for x in (later, note) if x),
         "heading": f"Settlement statement: your account from {_long(account.opened_on)} to "
         f"{_long(on)}",
@@ -999,12 +1003,12 @@ def _balance_words(balance_cents: int | None, on, *, has_login: bool | None) -> 
             f"{_long(on)}. The board will refund it to you."
         )
     if balance_cents > 0:
-        from payments.services import checks_accepted
+        from payments.services import former_owner_checks
 
         # Former owners keep read-only access and cannot pay in the portal, so
-        # by check only while checks are accepted (D161); otherwise the board
+        # by check unless the board said no checks (D161); then the board
         # arranges it.
-        if checks_accepted():
+        if former_owner_checks():
             q = balance_questions()
             where = ", ".join(q["remit_lines"])
             pay = f"Please pay it by check payable to {q['payable_to']}" + (
@@ -1225,7 +1229,7 @@ def _tell(
     if agent["copy"]:
         try:
             _agent_copy(agent, lot, copy, data)
-            agent_sent = True
+            agent_sent = agent["sent"] = True
         except Exception as exc:  # mail trouble never undoes the sale
             logger.warning("transfer.agent_copy_failed", extra={"exc_type": type(exc).__name__})
     domain, ref = agent_reference(agent["email"]) if agent_sent else ("", "")
@@ -1459,9 +1463,11 @@ def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int
         return 0
     with system_access("queued transfer invitations"):
         owners = set(
-            Ownership.objects.filter(
-                lot_id=lot_id, person_id__in=ids, end_date__isnull=True
-            ).values_list("person_id", flat=True)
+            # Still an owner, also with a later sale already on record; or one from a
+            # date still to come.
+            Ownership.objects.exclude(end_date__lte=timezone.localdate())
+            .filter(lot_id=lot_id, person_id__in=ids)
+            .values_list("person_id", flat=True)
         )
         waiting = set(
             Invitation.objects.pending()
@@ -1566,6 +1572,7 @@ def summary(result: dict, *, actor) -> dict:
             (h for r in sellers for h in r["hows"] if h in ("paper", *SERVICE_OUTCOMES)), ""
         ),
         "agent_copy": bool(result.get("agent_copy")),
+        "agent_failed": bool(result.get("agent_failed")),
         "agent_email": result.get("agent_email") or "",
         "no_address": [s for s in sellers if "no_address" in s["hows"]],
         "continuing": bool(result.get("continuing")),

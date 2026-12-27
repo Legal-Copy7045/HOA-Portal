@@ -39,6 +39,7 @@ from core import needs, pdf
 from core.needs import Need
 from core.policy import SYSTEM
 from core.scoping import internal, system_access
+from ledger.models import EntryKind
 
 # --- The community-wide answers (governing rules) -----------------------------------------
 
@@ -420,7 +421,7 @@ def _local_day(moment) -> str:
     return _day(timezone.localtime(moment).date())
 
 
-ASSESSMENT_KINDS = ("assessment", "special_assessment")
+ASSESSMENT_KINDS = (EntryKind.ASSESSMENT, EntryKind.SPECIAL_ASSESSMENT)
 
 
 def _due_now(lot, account, today) -> tuple[int, list[tuple[str, int]]]:

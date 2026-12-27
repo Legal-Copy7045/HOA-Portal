@@ -105,29 +105,24 @@ class Violation(ScopedModel):
         # the sale was recorded with an earlier date, so the home's present
         # owners see it only once they are sent one of their own (never when
         # the board withdraws it instead).
+        shared, sellers = cls._decided_matters(roles)
         return (
             queryset.filter(noticed_at__isnull=False)
             .exclude(lot_id__in=roles.account_lot_ids, pk__in=cls._set_aside())
+            .exclude(pk__in=sellers)
             .filter(
                 owner_era_q(roles, created_field="noticed_at")
                 | unresolved
-                | models.Q(pk__in=cls._decided_in_their_time(roles))
+                | models.Q(pk__in=shared)
                 | models.Q(pk__in=cls.noticed_in_former_time(roles))
             )
         )
 
     @classmethod
-    def _decided_in_their_time(cls, roles) -> list[int]:
-        """Matters the board decided while this person owned the home beside an
-        owner the notice was sent to. By the decision that ended the open
-        matter, never a later step: an upheld one marked cured or closed after
-        a sale stays the seller's (0.191.0 review)."""
-        lots = {*roles.account_lot_ids, *(period[0] for period in roles.former_periods)}
-        if not lots:
-            return []
-        from community.services import owners_all_left
+    def _decided(cls, lots):
+        """The noticed matters of these homes the board has decided, each with the
+        moment of the decision that ended the open matter (never a later step)."""
         from core.models import WorkflowEvent
-        from core.scoping import owner_era_q
 
         decision = (
             WorkflowEvent.objects.filter(
@@ -143,28 +138,90 @@ class Violation(ScopedModel):
             .order_by("-created_at", "-pk")
             .values("created_at")[:1]
         )
-        rows = (
-            cls._base_manager.filter(
-                lot_id__in=lots,
-                noticed_at__isnull=False,
-                state__in=(
-                    ViolationState.CURED,
-                    ViolationState.UPHELD,
-                    ViolationState.DISMISSED,
-                    ViolationState.CLOSED,
-                ),
+        return cls._base_manager.filter(
+            lot_id__in=lots,
+            noticed_at__isnull=False,
+            state__in=(
+                ViolationState.CURED,
+                ViolationState.UPHELD,
+                ViolationState.DISMISSED,
+                ViolationState.CLOSED,
+            ),
+        ).annotate(decided_at=models.Subquery(decision))
+
+    @staticmethod
+    def _recorded_late():
+        """A sale recorded only after the decision, with a deed from before the notice."""
+        from community.models import Ownership
+
+        return models.Exists(
+            Ownership.objects.filter(
+                lot_id=models.OuterRef("lot_id"),
+                created_at__gt=models.OuterRef("decided_at"),
+                start_date__lte=models.OuterRef("noticed_at__date"),
             )
-            .annotate(decided_at=models.Subquery(decision))
-            .filter(owner_era_q(roles, created_field="decided_at"))
-            .exclude(owner_era_q(roles, created_field="noticed_at"))
-            .values_list("pk", "lot_id", "noticed_at", "decided_at")
         )
-        out = []
-        for pk, lot_id, noticed_at, decided_at in rows:
+
+    @staticmethod
+    def _only_the_sellers(lot_id: int, noticed_at, decided_at) -> bool:
+        """Whether all the owners on record at the decision had sold by the notice
+        (one who left later still owned the home then)."""
+        from community.services import owners_all_left
+
+        left = owners_all_left(lot_id, decided_at)
+        return left is not None and left <= timezone.localdate(noticed_at)
+
+    @classmethod
+    def sellers_matters(cls, lots) -> list[int]:
+        """Matters of these homes that the dates give to the buyer but that were the
+        seller's: decided before anybody recorded the sale (#765)."""
+        from core.scoping import system_access
+
+        with system_access("violations: decided before the sale was recorded"):
+            rows = list(
+                cls._decided(lots)
+                .filter(cls._recorded_late())
+                .values_list("pk", "lot_id", "noticed_at", "decided_at")
+            )
+        return [pk for pk, *row in rows if cls._only_the_sellers(*row)]
+
+    @classmethod
+    def _decided_matters(cls, roles) -> tuple[list[int], list[int]]:
+        """(shared, sellers), in one read. Shared: the board decided them while this
+        person owned the home beside an owner the notice was sent to; an upheld one
+        marked cured or closed after a sale stays the seller's (0.191.0 review).
+        Sellers: ``sellers_matters`` of the homes they have now."""
+        lots = {*roles.account_lot_ids, *(period[0] for period in roles.former_periods)}
+        if not lots:
+            return [], []
+        from community.services import owners_all_left
+        from core.scoping import owner_era_q, system_access
+
+        in_time = models.Case(
+            models.When(owner_era_q(roles, created_field="noticed_at"), then=True),
+            default=False,
+            output_field=models.BooleanField(),
+        )
+        with system_access("violations: whose the decision was"):
+            rows = list(
+                cls._decided(lots)
+                .annotate(in_time=in_time)
+                .filter(
+                    models.Q(owner_era_q(roles, created_field="decided_at"), in_time=False)
+                    | models.Q(cls._recorded_late(), in_time=True, lot_id__in=roles.account_lot_ids)
+                )
+                .values_list("pk", "lot_id", "noticed_at", "decided_at", "in_time")
+            )
+        shared, sellers = [], []
+        for pk, lot_id, noticed_at, decided_at, in_time in rows:
+            if in_time:
+                if cls._only_the_sellers(lot_id, noticed_at, decided_at):
+                    sellers.append(pk)
+                continue
             left = owners_all_left(lot_id, noticed_at)
             if left is None or before_sale(lot_id, decided_at, left):
-                out.append(pk)
-        return out
+                shared.append(pk)
+        return shared, sellers
 
     @classmethod
     def _set_aside(cls):

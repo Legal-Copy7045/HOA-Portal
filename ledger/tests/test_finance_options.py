@@ -751,3 +751,22 @@ def test_budget_vs_actual_counts_only_finished_months(w):
     assert line.actual_ytd == 4500 * 3 * len(billed)  # three homes billed
     funds = owner_finance.fund_balances()
     assert funds.closed is False
+
+
+def test_the_lien_release_reads_the_cases_own_account_after_a_sale(w):
+    """#394: the buyers' debt hid that the sellers had paid, and the buyers' credit
+    asked for the release of a lien nobody had paid."""
+    _on("collections_legal")
+    case = _referred_case(w)
+    legal.record(case, kind="referral", firm="Example LLP", actor=w["board"])
+    legal.record(case, kind="lien", lien_filing="statement", reference="LN-2", actor=w["board"])
+    community.transfer_lot(
+        w["lot_b"],
+        new_owners=[make_member().person],
+        transfer_date=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    ledger.record_payment(
+        lot=w["lot_b"], amount_cents=9_999_00, received_on=timezone.localdate(), actor=w["board"]
+    )
+    assert ledger.balance(w["lot_b"].pk) < 0 and not legal.release_due(case)

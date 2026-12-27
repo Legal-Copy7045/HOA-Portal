@@ -31,6 +31,7 @@ Every row is append-only; a plan's status is derived from its events.
 
 from __future__ import annotations
 
+import calendar
 import datetime
 import itertools
 
@@ -244,7 +245,7 @@ def even_installments(total_cents: int, count: int, first_due: datetime.date) ->
         month = first_due.month - 1 + i
         year = first_due.year + month // 12
         month = month % 12 + 1
-        day = min(first_due.day, 28)
+        day = min(first_due.day, calendar.monthrange(year, month)[1])
         out.append((datetime.date(year, month, day), cents))
     return out
 

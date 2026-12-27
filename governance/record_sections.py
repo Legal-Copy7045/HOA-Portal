@@ -88,7 +88,7 @@ def _violation(item, ctx):
         return _nothing()
     out = [("normal", "**The violation**")]
     with system_access("packet: the violation's home"):
-        home = v.lot.street_address.splitlines()[0]
+        home = (v.lot.street_address.splitlines() or [v.lot.label])[0]
     out.append(("normal", pdf.plain(f"Violation #{v.pk}, {home}: {v.get_category_display()}")))
     out.append(("normal", pdf.plain(v.description)))
     out.append(_row("Observed", _day(v.observed_on)))

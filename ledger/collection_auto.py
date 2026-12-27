@@ -22,6 +22,7 @@ Everything that is a person's to judge waits and shows on My items:
 from __future__ import annotations
 
 import datetime
+import re
 from itertools import accumulate
 
 from django.conf import settings
@@ -325,6 +326,11 @@ def _from(lines) -> dict[int, datetime.date]:
 # --- The run ------------------------------------------------------------------------------
 
 
+def _same_reason(before: str, now: str) -> bool:
+    """The same stop, whatever number it counts today: 3 homes, then 4, is not news (#702)."""
+    return re.sub(r"[0-9]+", "#", before) == re.sub(r"[0-9]+", "#", now)
+
+
 def record(row, outcome: str, *, lot=None, step: str = "", reason: str = "", **fields) -> bool:
     """Keep what happened; False when it only repeats what was said last."""
     from audit.services import record_event
@@ -343,7 +349,8 @@ def record(row, outcome: str, *, lot=None, step: str = "", reason: str = "", **f
         if (
             last is not None
             and not sent_since
-            and (last.outcome, last.reason, last.standing_id) == (outcome, reason[:300], row.pk)
+            and (last.outcome, last.standing_id) == (outcome, row.pk)
+            and _same_reason(last.reason, reason[:300])
             and timezone.localdate(last.at)
             > timezone.localdate() - datetime.timedelta(days=SAY_AGAIN)
         ):

@@ -31,7 +31,7 @@ pytestmark = pytest.mark.django_db
 
 # Five words, fictional.
 PASSPHRASE = "maple willow harbor lantern quiet"  # nosec B105 B106 - fictional test value
-SMTP2GO_KEY = "api-TESTONLYconfigexport0000111"  # fictional, never a real key
+SMTP2GO_KEY = "api-TESTONLYconfigexport0000xyz"  # fictional; ends in letters no hex mark can hold
 SENDER = "Maple Run Test <portal@example.org>"
 FRESH = {"method": "mfa", "type": "totp", "reauthenticated": True}
 

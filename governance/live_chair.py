@@ -739,6 +739,7 @@ def move_tabled(meeting, *, actor, request=None) -> int:
         if blank:
             where += ", its motion still has a blank to fill in"
         agenda._set_state(item, state, f"Tabled at the meeting of {when}; {where}")
+        agenda.topic_moves(item, actor, nxt)
         LiveItemWork.objects.filter(pk=work.pk).update(tabled_to=nxt)
         record_event(
             "agenda.moved_to_meeting",

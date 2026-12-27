@@ -214,6 +214,7 @@ def household_autopay(user, lot) -> dict | None:
     kind of method only ("bank account", "card"), and who (their name), so
     the step says "you're covered" instead of offering a second set-up."""
     from payments import autopay as auto
+    from payments.models import AutopayType
 
     try:
         info = auto.for_payer(user, lot)
@@ -232,7 +233,7 @@ def household_autopay(user, lot) -> dict | None:
             who = payer.display_name
     kind = ""
     if st.method is not None:
-        kind = "bank account" if st.method.method_type == "bank" else "card"
+        kind = "bank account" if st.method.method_type == AutopayType.BANK else "card"
     return {"who": who, "kind": kind, "schedule": info.get("schedule_text", "")}
 
 

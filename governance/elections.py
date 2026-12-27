@@ -1071,8 +1071,9 @@ def live_proxies(queryset, on=None):
 
 
 def revoke_proxy(proxy: Proxy, *, actor, request=None) -> None:
-    roles = policy.roles_for(actor)
-    if proxy.lot_id not in roles.owned_lot_ids and not can(actor, "meeting.manage"):
+    """The home's owners only: the board and the manager never end another
+    home's vote (#765)."""
+    if proxy.lot_id not in policy.roles_for(actor).owned_lot_ids:
         raise PermissionDenied("proxy")
     _refuse_if_locked(actor, "proxy")
     with system_access("revoke proxy"):

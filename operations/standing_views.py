@@ -11,7 +11,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.module_loading import import_string
 
-from core import features, policy
+from core import approval_rules, features, policy
 from core.money import parse_cents
 from operations import standing, standing_start, standing_together
 from operations.models import ExpenseCategory, Vendor
@@ -62,6 +62,10 @@ def _change(request) -> tuple[str, str]:
         )
         if standing.state(row).status == standing.IN_FORCE:
             return "Saved. It is on.", spec.kind
+        if approval_rules.starter_could_finish(
+            spec.rule, request.user, started_at=row.proposed_at
+        ):  # the only board member, or setup mode
+            return "Proposed. It counts once it is approved: you can press Approve here.", spec.kind
         return "Proposed. It counts once another board member approves it.", spec.kind
     pk = _pk(post.get("approval", ""))
     if action == "approve":

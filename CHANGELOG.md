@@ -11,6 +11,42 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.204.0 — 2026-12-26
+
+Refunds on their way, home sales, interest dates and payment plans behave as people expect, along with smaller corrections.
+
+### Added
+
+- Sign-in and security has a Sign out my other devices button for a lost or sold phone. Every other device is signed out and forgotten; the one in use stays signed in.
+- The review of a home sale says when a seller also holds a board seat, an office or a role, because the sale does not end it.
+
+### Changed
+
+- A refund that Stripe still shows as pending is marked "Made, waiting for the bank". Nobody is asked to make it again unless it fails, and the request can't be canceled while the bank has it.
+- Interest is posted from the day after the posting day, by hand as well, so a payment made on the posting day counts in time. The posting day can be 27 at the latest, and assessments are due on a day from 1 to 28. A later day already saved stays until it is changed.
+- Payment plans and special assessments that start on the 29th, 30th or 31st fall on the same day each month, or the month's last day, instead of the 28th.
+- Money set aside for the reserve has its own heading in the budget's wording and charts and is not counted as spending.
+- Only a home's own owners can take back its proxy.
+- An owner's agenda topic that is taken off a meeting is considered again, and the owner hears the new date.
+
+### Fixed
+
+- After a home is sold, payment plan letters, lien releases, the amounts owed to the association and moved entries go by each owner's own account.
+- A bank line that already cleared a check can no longer be given a category or matched to another payment.
+- An entry moved to another account no longer lands in a closed month.
+- The statements of a closed month whose filing failed are filed by the daily check.
+- A former owner's statement gives the address for checks unless the board accepts no checks.
+- Taking a common area out of use from its form is refused while it has upcoming bookings, and a booking past midnight names the day it ends.
+- Every kind of welcome letter moves to a new portal, and merging two records keeps the choice of mail to the home.
+- Vote records' emails and citations give the day a meeting was held when it started on a later day than planned.
+- The finish page of a home sale says when the closing agent's copy could not be sent.
+- Adding lines from the base calendar keeps a board member in Board Mode.
+
+### Security
+
+- A sale recorded late no longer shows the buyer what was decided about the seller's violation, on the page or in the yearly summary.
+- An agenda item no longer links the manager to a tax page that refuses them.
+
 ## 0.203.0 — 2026-12-26
 
 What you write can be saved as a draft and finished later.

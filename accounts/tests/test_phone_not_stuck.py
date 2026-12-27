@@ -272,3 +272,61 @@ def test_the_latest_refusal_outlives_the_two_day_clean_up(board, fake, feature_o
         kept = list(PhoneCodeEvent.objects.filter(user=user))
     assert [(e.kind, e.ip_hash) for e in kept] == [(PhoneCodeEventKind.REFUSED, "")]
     assert user.pk in _stuck_ids()
+
+
+def test_a_sign_in_reset_that_ran_out_hides_nobody(board):
+    """#401: only a reset that still works counts as help on its way."""
+    from accounts.models import MfaReset
+
+    owner = make_member(lots=[LotFactory()], mfa=False)
+    _week_old(owner)
+    now = timezone.now()
+    with system_access("test"):
+        reset = MfaReset.objects.create(
+            subject=owner,
+            started_by=board,
+            request_expires_at=now + datetime.timedelta(hours=1),
+        )
+        assert owner.person not in services.stuck_logins()
+        MfaReset.objects.filter(pk=reset.pk).update(
+            request_expires_at=now - datetime.timedelta(hours=1)
+        )
+        assert owner.person in services.stuck_logins()
+
+
+def test_signing_out_the_other_devices_keeps_this_one(client):
+    """#676: a lost phone stayed signed in until the password changed."""
+    from django.test import Client
+    from django.urls import reverse
+
+    from audit.models import AuditEvent
+
+    owner = make_member(lots=[LotFactory()])
+    phone = Client()
+    phone.force_login(owner)
+    client.force_login(owner)
+    home = reverse("my_profile")
+    assert phone.get(home).status_code == client.get(home).status_code == 200
+    assert client.get(reverse("sign_out_others")).status_code == 405
+    page = client.post(reverse("sign_out_others"), follow=True)
+    assert page.status_code == 200 and "other devices are signed out" in page.content.decode()
+    assert client.get(home).status_code == 200
+    assert phone.get(home).status_code == 302
+    assert AuditEvent.objects.filter(action="auth.other_devices_signed_out").count() == 1
+
+
+def test_signing_out_the_other_devices_leaves_the_this_was_not_me_link(client):
+    """Whoever set up a login with somebody else's letter could end the owner's link."""
+    from django.urls import reverse
+
+    from accounts import home_signup
+
+    owner = make_member(lots=[LotFactory()])
+    token = home_signup.not_me_token(owner)
+    client.force_login(owner)
+    client.post(reverse("sign_out_others"))
+    assert home_signup.user_for_not_me(token) == owner
+    owner.refresh_from_db()
+    owner.session_generation += 1  # a reset by the board
+    owner.save(update_fields=["session_generation"])
+    assert home_signup.user_for_not_me(token) is None

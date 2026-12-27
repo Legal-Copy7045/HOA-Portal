@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from comms import document_send
 from community import services as community
-from community.models import ContactProfile, Person, Role
+from community.models import Account, ContactProfile, Person, Role
 from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
 from compliance import services
 from compliance.models import Violation
@@ -22,6 +22,7 @@ from core.policy import SYSTEM
 from core.scoping import system_access
 from core.tests.pdftext import pdf_text
 from core.workflow import WorkflowError
+from ledger import yearly_summary
 
 pytestmark = pytest.mark.django_db
 W = services.VIOLATION
@@ -523,3 +524,50 @@ def test_without_the_script_the_server_asks_before_a_decision_goes_out(w, client
     client.post(url, data | {"send_asked": "1", "send_word": "SEND"})
     v.refresh_from_db()
     assert v.state != "responded"
+
+
+def test_a_sale_recorded_after_the_notice_and_the_decision_shows_the_buyer_neither(
+    w, client, time_machine
+):
+    """The deed is from before the notice, and nobody had told the board (#765)."""
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=10))
+    v = _hearing(w)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
+    v = W.apply(v, "uphold", actor=w["board"], note="Upheld")
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=2))
+    buyer = make_member()
+    community.transfer_lot(
+        lot=w["lot"], new_owners=[buyer.person], transfer_date=days_ago(9), actor=SYSTEM
+    )
+    client.force_login(buyer)
+    assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 404
+    with system_access("t"):
+        account = Account.objects.get(lot=w["lot"], closed_on__isnull=True)
+        summary = yearly_summary.current_era(w["lot"], account, timezone.localdate().year)
+    assert summary.violations == []  # nor in the summary that is sent to them
+    client.force_login(w["board"])
+    assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 200
+
+
+def test_a_co_owner_recorded_late_still_reads_what_was_decided(w, client, time_machine):
+    """One of the owners the notice went to stays: it is the new co-owner's home's too."""
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=10))
+    v = _hearing(w)
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=5))
+    v = W.apply(v, "uphold", actor=w["board"], note="Upheld")
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=2))
+    new = make_member()
+    community.transfer_lot(
+        lot=w["lot"],
+        new_owners=[w["own"].person, new.person],
+        transfer_date=days_ago(9),
+        actor=SYSTEM,
+    )
+    for user in (new, w["own"]):
+        client.force_login(user)
+        assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 200
+    # The one who was on record then sells their share a while later.
+    time_machine.move_to(timezone.now() + datetime.timedelta(days=60))
+    community.transfer_lot(lot=w["lot"], new_owners=[new.person], actor=SYSTEM)
+    client.force_login(new)
+    assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 200

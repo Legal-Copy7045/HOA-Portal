@@ -490,7 +490,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "transfer.sale",
         "People",
         "Sale: leaving owner told by email or a Paper mail letter to the forwarding address, then read-only; buyer sees only their time; only another board member transfers",
-        ("transfer_flow_058.yaml", "rest_review_1225.yaml"),
+        ("transfer_flow_058.yaml", "rest_review_1225.yaml", "leftovers_1226.yaml"),
         ("sole_owner", "paper_owner", "buyer", "manager", "sysadmin", "president"),
     ),
     # Finance, second batch (test_finance_more.py)
