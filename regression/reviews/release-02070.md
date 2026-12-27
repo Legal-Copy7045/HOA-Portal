@@ -10,3 +10,5 @@ The review ran on 2026-12-26, scoped to this release's own changes. Three indepe
 
 - **BUG-001 (low):** the address for mailing Pennsylvania's copy of the 1099s was only in a deadline that existing portals already have. The checklist, worked out on every view, now says the copy may be mailed, and the release note names the checklist.
 - **BUG-002 (low):** filing by mail was offered without its condition. The texts now say it is for an association that doesn't have to file electronically. No address is given: the department's own papers give different ones.
+
+Two fresh reviewers (design and line by line) read the joined version on 2026-12-27 (UTC): nothing new.
