@@ -97,6 +97,6 @@
     <div class="form-actions"><form method="post" action="{% url 'sign_out_others' %}" data-confirm="Sign out all your other devices?">{% csrf_token %}<button type="submit" class="secondary">Sign out my other devices</button></form></div>
   </section>
   <p class="small"><strong>Keep a backup:</strong> two passkeys (say, your phone and your computer), or a passkey and an authenticator app, so losing one device never locks you out.</p>
-  <p class="small muted">Lost your phone and your recovery codes? Homeowners and residents can recover their sign-in after a waiting period; board members and staff ask two board members for a reset. <a href="{% url 'signin_help' %}">How sign-in help works</a></p>
+  <p class="small muted">Lost your phone and your recovery codes? Homeowners and residents can recover their sign-in after a waiting period; board members and staff ask the board for a reset. <a href="{% url 'signin_help' %}">How sign-in help works</a></p>
 {% endif %}
 {% endblock content %}

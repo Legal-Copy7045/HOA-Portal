@@ -793,7 +793,7 @@ def test_signin_help_explains_recovery_and_the_board_reset(client):
     response = client.get(reverse("signin_help_device"), {"have": "no"})
     assert response["Location"] == reverse("recovery_request")
     page = client.get(reverse("recovery_request")).content.decode()
-    assert "24 hours" in page and "two board members" in page
+    assert "24 hours" in page and "ask the board to reset your sign-in" in page
 
 
 def test_recovery_request_page_is_a_sign_in_step(client):

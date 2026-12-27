@@ -311,7 +311,7 @@ def test_a_board_login_is_never_signed_out_to_a_recovery_it_cannot_use(client, f
     assert not recovery.eligible(user)
     client.force_login(user)
     page = client.get(reverse(RECHECK)).content.decode()
-    assert "ask two board members" in page and "Sign out and recover" not in page
+    assert "ask the board for a sign-in reset" in page and "Sign out and recover" not in page
 
 
 def test_try_again_after_the_second_code_keeps_the_new_number(client, owner, fake):

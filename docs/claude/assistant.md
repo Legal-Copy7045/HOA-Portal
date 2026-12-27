@@ -487,13 +487,17 @@ who may do it (`for:`), its page (`page:`), its switch, search words, numbered s
 - Fallback: when the AI picks none for a how question, fails, or can't be asked,
   `assistant.search_howtos` finds the closest by words in memory (rare words count most;
   `howtos.SAME` everyday words, `FILLER`, misspellings; each task in the question on its own).
+  When none covers enough of a question told as a story, the best one that shares two of its
+  words (`howtos.CLOSE`) is offered.
   They show as "this looks close" (`Answer.near`), still counted as unanswered.
 - Scoring: `community/assistant_questions.json` holds realistic questions with the guides, or the
   manuals' sections, each should bring. Before a change to the helper, and after it is installed on
   the test site, run `python manage.py score_helper` there (score, tokens, seconds; `--misses`
-  lists what it got wrong; about five minutes, a cent or a few). It uses the portal's own key,
+  lists what it got wrong; about ten minutes, a few cents). It uses the portal's own key,
   counts against the month's AI limit and is refused on a live portal. `--search` scores the word
   search and needs no key.
+- The manuals and how-tos are held to the portal by `community/tests/test_manuals_match.py`
+  (features, setup steps, menu sections, links): change the text when it fails (D-MANUALS-MATCH).
 - Steps state no figure or approver that the board can change: they point to the page instead.
 - Showing: `Answer.steps`, drawn by `templates/community/assistant/steps.html` from the file's own
   words with a button to the page. The portal writes the line above ("Here's how."; for "Can I

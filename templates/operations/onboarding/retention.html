@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'vendors' %}">Vendors</a> / W-9 retention</div>
-  <div class="page-head"><div><h1>W-9 retention</h1><div class="meta"><span>W-9s are kept {{ years }} years after the last 1099 year they support, then two board members dispose of them.</span></div></div></div>
+  <div class="page-head"><div><h1>W-9 retention</h1><div class="meta"><span>W-9s are kept {{ years }} years after the last 1099 year they support, then the board disposes of them.</span></div></div></div>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th><th>Last 1099 year</th><th>Kept until</th><th></th></tr></thead><tbody>
     {% for r in due %}<tr><td class="cell-title">{{ r.vendor.name }}</td><td data-label="Last 1099 year">{{ r.support_year }}</td><td data-label="Kept until">{{ r.keep_until|date:"M j, Y" }}</td>
       <td>{% if r.proposal %}<form method="post" action="{% url 'vendor_w9_disposal' r.file.pk 'confirm' %}">{% csrf_token %}<span class="small muted">Proposed {{ r.proposal.created_at|date:"M j" }}.</span> <button type="submit" class="danger">Confirm disposal</button></form>

@@ -185,7 +185,7 @@ HUBS = {
             "records_retention",
             "clock",
             "records_retention.manage",
-            "How long each type of document is kept, disposal by two board members, legal holds.",
+            "How long each type of document is kept, disposal by the board, legal holds.",
         ),
         (
             "Export configuration",

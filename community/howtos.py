@@ -257,18 +257,32 @@ def has_two_sides(user) -> bool:
 
 # "How do I...", "where can I...", "walk me through...": what the how-tos are for.
 ASKS_HOW = re.compile(
-    r"\b(?:how (?:do|can|to|would|should|does|might)|where (?:do|can|is|are|would|to)|where's|"
-    r"walk me|show me|steps?|guide me|help me|teach me|what do i (?:press|click|do)|"
-    r"which (?:page|button|menu)|way to|process (?:for|to)|"
+    r"\b(?:how (?:do|can|to|would|should|does|might)|"
+    r"where (?:do|does|can|is|are|would|to)|where'?s|walk me|show me|steps?|guide me|help me|"
+    r"teach me|what do i (?:press|click|do|need to do|have to do)|which (?:page|button|menu)|"
+    r"way to|process (?:for|to)|"
     # "I need to", never "do I need to": that asks about a rule or a date.
     r"(?<!do )(?<!did )(?<!should )i(?: want| need| would like|'d like) to)\b",
     re.I,
 )
 _WORD = re.compile(r"[a-z0-9]+")
+# "Log in" as signing in: never "log in a payment" or "the activity log on my phone".
+LOG_IN = re.compile(
+    r"\blog(?:ged|ging)? (?:back )?into(?= (?:the|my|our|this) (?:portal|site|website|account)\b)"
+    r"|(?:(?<=\bto )|(?<=\bi )|(?<=\bwe )|(?<=\bthey )|(?<=\bcannot )|(?<=\bcan['\u2019]t ))login\b"
+    r"|(?<!audit )(?<!activity )\blog(?:ged|ging)? (?:back )?(?:in|on)\b"
+    r"(?=\s*(?:$|[^\w\s])|\s+(?:to|with|without|because|again|anymore|and|or|if|when|as|after|"
+    r"since|the (?:portal|site|website))\b)",
+    re.I,
+)
 _ENDING = re.compile(r"(?:ations?|ments?|ings?|ed|es|s|e|y|ies)$")
 TITLE_WEIGHT, NAME_WEIGHT, TEXT_WEIGHT, EXTRA_WEIGHT = 3.0, 1.0, 1.0, 0.3
 # How much of what was asked the title and search words must cover for a how-to to be offered.
 COVERS = 0.45
+# When no how-to covers that much (the question tells a story: "cars speed down my street, how do I
+# get it on the next meeting's agenda"), the best one is still offered if it shares two of the
+# words asked and this much of the question.
+CLOSE = 0.25
 # Words of the asking, not of the task (owner's question 2026-12-23: "How do I process an invoice
 # from a vendor that isn't in the portal?" found nothing).
 _YEAR = re.compile(r"20\d\d")
@@ -279,7 +293,9 @@ FILLER = frozenset(
     just really actually best right correct proper properly first last every everyone
     isn aren wasn weren don doesn didn haven hadn can couldn won wouldn shouldn t s re ve ll d
     im ive id dont doesnt isnt arent cant wont havent didnt whats hows wheres
-    hi hello hey thanks thank duncan acorn mine own use used using let lets""".split()  # noqa: SIM905
+    hi hello hey thanks thank duncan acorn mine own use used using let lets m d us place press click
+    show january february march april may june july august september october november december
+    monday tuesday wednesday thursday friday saturday sunday""".split()  # noqa: SIM905
 )
 # Everyday words and the how-tos' own word for the same thing: as good as the word itself.
 SAME = {
@@ -371,6 +387,7 @@ def _asked(words: list[str]) -> list[frozenset[str]]:
 class Found:
     howto: HowTo
     good: bool  # covers enough of what was asked to be offered
+    close: bool  # shares at least two of the words asked, and a fair part of the question
 
 
 def search(words: list[str], keys: list[str], *, extra: list[str] = (), limit: int) -> list[Found]:
@@ -408,7 +425,8 @@ def search(words: list[str], keys: list[str], *, extra: list[str] = (), limit: i
             _WORD.findall(howto.words.lower())
         )
         score += TITLE_WEIGHT * len(pairs & beside)
-        found.append((-score, n, Found(howto, near >= COVERS * whole)))
+        close = sum(bool(roots & title) for roots in asked) >= 2 and near >= CLOSE * whole
+        found.append((-score, n, Found(howto, near >= COVERS * whole, close)))
     return [f for _score, _n, f in sorted(found, key=lambda x: x[:2])[:limit]]
 
 

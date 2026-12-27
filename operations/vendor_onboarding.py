@@ -3443,7 +3443,7 @@ def my_items(user) -> list:
                     "Vendors",
                     f"{len(due)} W-9{'s' if len(due) != 1 else ''} past retention to review for "
                     "disposal",
-                    "Two board members dispose of each",
+                    "The board disposes of each",
                     reverse("vendor_w9_retention"),
                     "info",
                 )

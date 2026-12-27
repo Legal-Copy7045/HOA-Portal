@@ -71,14 +71,10 @@ def setup_again_refusal(person: Person) -> str | None:
                 action__in=("mfa.authenticator_added", "phone_signin.number_set"), actor=user
             ).exists()
         ):
-            return (
-                "This login has had a passkey or app before. Start a sign-in reset "
-                "instead (two board members)."
-            )
+            return "This login has had a passkey or app before. Start a sign-in reset instead."
         if normalize_email_address(person.email or "") != user.email:
             return (
-                "The login's email differs from the person's record. Start a sign-in "
-                "reset instead (two board members)."
+                "The login's email differs from the person's record. Start a sign-in reset instead."
             )
     return None
 
