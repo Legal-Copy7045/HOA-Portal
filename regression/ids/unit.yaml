@@ -28974,5 +28974,5 @@ UNIT-62506: "payments/tests/test_refund_requests.py::test_a_card_surcharge_that_
 UNIT-62507: "governance/tests/test_agenda_public_on_executive.py::test_a_topic_sent_for_a_written_consent_is_considered_again"
 UNIT-62508: "community/tests/test_catch_up_760.py::test_a_later_day_saved_before_the_limit_stays_until_it_is_changed"
 UNIT-62509: "ledger/tests/test_catch_up_760.py::test_a_former_owner_reads_one_way_to_pay"
-UNIT-56083: "ledger/tests/test_catch_up_760.py::test_only_a_sale_that_took_place_makes_a_former_owners_statement[sold0-False]"
-UNIT-56084: "ledger/tests/test_catch_up_760.py::test_only_a_sale_that_took_place_makes_a_former_owners_statement[sold1-True]"
+UNIT-56062: "ledger/tests/test_catch_up_760.py::test_only_a_sale_that_took_place_makes_a_former_owners_statement[sold0-False]"
+UNIT-56063: "ledger/tests/test_catch_up_760.py::test_only_a_sale_that_took_place_makes_a_former_owners_statement[sold1-True]"
