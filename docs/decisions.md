@@ -6005,6 +6005,7 @@ The domain, its registration, the tunnels, Access and the off-site backups were 
 
 - *The tests and the page crawl are not run twice* (D-RETIRE-REPEATS, the weekly check's half of it): CI's Sunday run does both on main the same day. The simulation, the walk, the quick checks and the reviewers' briefs stay, and the report says which stages ran elsewhere.
 - *The walk reads pages in Liberation Sans* (`regression/fonts.conf`), which has Arial's widths. GitHub's machine answers "the reader's own font" with DejaVu Sans, wider than any reader's.
+- *What the walk found once its font was right* (0.217.0): on a phone, the Scheduled jobs page and each job's page squeezed "Takes" into what the job's title left free. The title keeps its own line now. Three smaller points went with it: a long status on Keys and connections wraps, the email limits keep each label over its box, and a yearly limit has its own row on Automations.
 - *In the simulation a job runs at most 8 times a day, not 24* (owner, 2026-12-27: "Yes, 8 times a day"). 35 jobs fire every hour or oftener: 840 of a day's 940 runs. Repeats of such a job are tested less often; the events and the checks after each day stay.
 - *The two commits are named in `.gitleaks.toml`*, as one was before; no pattern is allowed and main builds such values from parts.
 
