@@ -29109,3 +29109,5 @@ UNIT-63736: "compliance/tests/test_notice_goes_out_1226.py::test_a_held_letter_f
 UNIT-63737: "comms/tests/test_board_digest.py::test_somebody_who_left_the_board_gets_nothing_that_still_waited"
 UNIT-63738: "core/tests/test_subject_timeline.py::test_an_ownership_taken_back_the_day_it_began_opens_nothing"
 UNIT-63739: "compliance/tests/test_notice_goes_out_1226.py::test_a_refused_letter_stays_on_the_list_of_failed_email"
+UNIT-63740: "compliance/tests/test_notice_goes_out_1226.py::test_a_letter_that_cannot_be_recorded_is_never_sent[0]"
+UNIT-63741: "compliance/tests/test_notice_goes_out_1226.py::test_a_letter_that_cannot_be_recorded_is_never_sent[30]"

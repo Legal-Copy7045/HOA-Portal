@@ -1012,7 +1012,7 @@ def _send_document(release, held, content: dict) -> bool:
         logger.error("mailhold.document_not_recorded", extra={"exc_type": type(exc).__name__})
         if timezone.now() <= release.decided_at + GIVE_UP:
             raise NotNow from exc
-        recorded = False
+        raise  # given up: skipped, and the letter goes on paper where it may
     sent = _send_email(content)
     if sent and recorded:
         with transaction.atomic():

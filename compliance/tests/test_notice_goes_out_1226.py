@@ -262,3 +262,23 @@ def test_a_refused_letter_stays_on_the_list_of_failed_email(w, v, monkeypatch): 
     with system_access("t"):
         assert ContactProfile.objects.filter(mail_city="Refused").count() == 1
     assert _fresh(v).sent_on is None
+
+
+@pytest.mark.parametrize("days", [0, 30])
+def test_a_letter_that_cannot_be_recorded_is_never_sent(w, v, monkeypatch, days):  # noqa: F811
+    """Tried again for some days, then given up: never sent with its old dates."""
+    from types import SimpleNamespace
+
+    from comms import mailhold_release
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the record can't be saved")
+
+    sent = []
+    monkeypatch.setattr(services, "notice_went_out", broken)
+    monkeypatch.setattr(mailhold_release, "_send_email", sent.append)
+    now = timezone.now()
+    release = SimpleNamespace(decided_at=now - datetime.timedelta(days=days))
+    with pytest.raises(RuntimeError if days else mailhold_release.NotNow):
+        mailhold_release._send_document(release, SimpleNamespace(held_at=now), _held(v))
+    assert sent == [] and _fresh(v).sent_on is None
