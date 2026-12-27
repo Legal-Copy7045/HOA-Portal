@@ -1,10 +1,10 @@
 {
  "branch": "rel211",
  "reviewed_commit": "97811787f0e6003a3978622133f5c30e6e9812b9",
- "reviewed_at": "2026-12-27 06:07 UTC",
+ "reviewed_at": "2026-12-27 08:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -125,6 +125,43 @@
    "line": 103,
    "outcome": "fixed",
    "note": "By the pace of the bills, several on one day included; test."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A failure after Run it again on the held statements is no longer reported anywhere by email",
+   "file": "core/job_health.py",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "Once a person pressed, a failed run is a fault again and its words say to press once more; test."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "DocuPost's own invoices are still reported as duplicates of each other",
+   "file": "ledger/anomalies.py",
+   "line": 187,
+   "outcome": "fixed",
+   "note": "They count as the portal's own."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A month posted ahead still sends twice if automatic posting is turned on after the restore",
+   "file": "core/restored.py",
+   "line": 182,
+   "outcome": "catch-up",
+   "note": "Needs a restore, a month posted ahead by hand and automatic posting turned on in between.",
+   "issue": "808"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "info",
+   "title": "The suggested yearly limit can double for a monthly vendor with one extra bill",
+   "file": "operations/standing_together.py",
+   "line": 103,
+   "outcome": "not-real",
+   "note": "Only the figure offered, which the board reads and can change; more bills in a year than usual need more room."
   }
  ]
 }
