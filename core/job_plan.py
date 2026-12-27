@@ -268,17 +268,25 @@ def _spread(
     waiting = []
     for slot in sorted(by_time, key=lambda s: job_times.JOBS[s.name].group != "money"):
         (placed if fits(slot) else waiting).append(slot)
-    new, stuck, before = {}, [], dict(times)
-    # The jobs with the least choice of times first, or the others take it.
-    for slot in sorted(waiting, key=lambda s: (_choice(s.name, before), s.start, s.name)):
-        at = _nearest(slot, fits)
-        if at is None:
-            stuck.append(slot)
-            placed.append(slot)
-            continue
-        new[slot.name], times[slot.name] = at, _time(at)
-        placed.append(_moved(slot, at))
-    return new, stuck
+    new, before = {}, dict(times)
+
+    def place(slots: list[Slot]) -> list[Slot]:
+        """Moves each one it can and returns the rest, which stay where they are."""
+        stuck = []
+        for slot in slots:
+            at = _nearest(slot, fits)
+            if at is None:
+                stuck.append(slot)
+            elif at != slot.start:
+                new[slot.name], times[slot.name] = at, _time(at)
+            placed[:] = [s for s in placed if s.name != slot.name]
+            placed.append(slot if at is None else _moved(slot, at))
+        return stuck
+
+    # The jobs with the least choice of times first, or the others take it. One that waited for
+    # a job that has moved since gets another try.
+    waiting.sort(key=lambda s: (_choice(s.name, before), s.start, s.name))
+    return new, place(place(waiting))
 
 
 def propose(space: int = SPACE) -> Proposal:

@@ -314,6 +314,15 @@ def test_autoschedule_never_moves_a_job_that_runs_every_few_minutes_or_hours(cli
     assert not many & set(job_times.crons())
 
 
+def test_a_job_waiting_for_one_that_moves_is_not_named_as_stuck(admin):
+    _set("payment_plans", T(14, 0))  # after the fees that count on it, as 0.205.0 allowed
+    plan = job_plan.propose()
+    assert not plan.stuck
+    job_plan.apply(admin, plan.token)
+    times = job_times.coming()
+    assert times["payment_plans"] < times["late_fees"] < times["collection_notices"]
+
+
 def test_autoschedule_leaves_money_jobs_alone_when_another_can_move():
     _set("growth_snapshot", T(11, 31))
     plan = job_plan.propose()

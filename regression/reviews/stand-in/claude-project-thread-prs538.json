@@ -113,6 +113,15 @@
    "line": 17,
    "outcome": "fixed",
    "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "info",
+   "title": "Autoschedule can name late fees as having no free time although the same proposal solves it",
+   "file": "core/job_plan.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "each stuck job is tried once more, with a test"
   }
  ]
 }
