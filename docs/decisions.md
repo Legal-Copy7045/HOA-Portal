@@ -5994,3 +5994,38 @@ The domain, its registration, the tunnels, Access and the off-site backups were 
 - *A rollback file from another account puts nothing back*: its tunnel and records are that account's.
 
 *Not chosen*: a default account in `policy.json` (the live zone is found without it), and turning DNSSEC on by itself some days after a move (someone must first see that the old nameservers are no longer in use).
+
+## D-SWEEP-RECORDS-1228. Catch-up: records, minutes, home sales and backups (0.218.0, issues #513, #640, #706, #746, #756, #765, #768, #771, #773, #775, #788)
+
+**Privacy first**
+
+- A private written consent stays withheld from the member whose own matter it is once an earlier meeting is marked held. The consents the minutes are about are now also read from the minutes as written (`agenda.private_consents_listed`), so no new field was needed. The title is matched as the minutes wrote it; a line the chair rewrote falls back to today's reckoning, as before.
+- No log line holds an exception's own words; a test reads every log call. Four kinds of the portal's own errors are allowed by name.
+
+**Home sales**
+
+- A seller reads their notice as it stood: their own date to fix it by (kept in the sale's history note), the letters of their own time, and the Open and Closed lists and yearly summary by the status when they left. A notice sent after the deed's date, before anybody recorded the sale, stays the seller's.
+- The board can't send the letter of a notice that was set aside at the sale; the buyer gets one of their own.
+- The sellers' waiting requests to add, remove or rename someone close as declined with the sale, and the owner who asked is told. Approving them was already impossible.
+- An owner who stays is never sent the letter for new owners.
+
+**Votes, budget and minutes**
+
+- A home that got its first owner between Open voting and a later start counts on both sides of an election's quorum. The moment is the audit record of the press, not a new field.
+- A proxy is locked with the ballot it casts. The base calendar follows the day the budget was adopted. A certified copy's "Office on" heading names the day its offices are of; the text approved then doesn't change.
+- "Approve and publish" is not offered while a phone vote is disputed, and a page that said the approval waits never publishes once the dispute is settled.
+
+**Files, backups and the server**
+
+- A form that fails removes the file it stored, also one stored a step further down (`core/leftover_files.py`). A flagged file is on record whichever form it came through, once.
+- Word files are read in a process of their own with time and memory limits (`community/docx_text.py`), as PDFs are. *Trade-off*: a file it can't finish in 20 seconds has no text; before, it could hold the worker.
+- Backups leave out the rows that say who was using the portal at that moment. The table itself is kept, so a restore needs nothing.
+- Owner setup reminders, signature reminders and new board members' standing acknowledgments wait after a restore and on the test portal, like the other people-facing jobs. Finishing what everybody signed does not wait.
+
+**Left, and why**
+
+- #746 point 4 (same household as a trust): the portal can't tell that from a sale; the board opens the request again. Point 8 (collection notices after a restore): feature-sized, and the board is told to look. Point 10: needs two sales and a late record. Point 16: the restored records don't know of the later key change, so the mark has to live outside the database. Point 21: ledger wording, in work elsewhere.
+- #771 points 5, 6 and 7: each needs two things in the same second and heals at the next page or build.
+- #768 point 3: the 15-second limit contains it. #793 points 2 and 3: a pause of at most 20 minutes, and one friendly reminder too many.
+- #706 point 10: a certificate for a sale is meant for the buyer too, so it can still be sent after the closing. Bookings: there is no bookable place today.
+- #612 SEC-003: nothing recorded says whether a failed import's file had left before it failed. #710: voiding a secret vote is a feature of its own.

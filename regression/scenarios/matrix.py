@@ -498,6 +498,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "final_fixes_1226.yaml",
             "leftovers_1227.yaml",
             "practice_year_1227.yaml",
+            "catch_up_records_1228.yaml",
             "reminders_needed_1227.yaml",
             "job_freed.yaml",
         ),
