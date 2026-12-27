@@ -199,7 +199,7 @@ def main(argv=None) -> int:
         keep_going=args.keep_going,
         snapshots=() if args.smoke else engine.SNAPSHOT_MONTHS,
         database=args.db,
-        max_per_day=engine.FAST_RUNS_PER_DAY if args.fast else engine.RUNS_PER_DAY,
+        max_per_day=6 if args.fast else 24,
         days=args.days,
         packs=args.scenario,
     )
