@@ -37,6 +37,12 @@ GROUPS = (
 )
 
 
+CHANGED = (
+    "The times, the backup or the restart window changed since this page was opened, so "
+    "nothing was saved. Look at the new proposal below."
+)
+
+
 class TimeRefused(ValueError):
     """Why a time can't be saved, in words for the person."""
 
@@ -349,7 +355,7 @@ def save(actor, name: str, run_at: datetime.time, *, request=None) -> JobTime:
         times = coming()
         if why := problem(name, run_at, times, window):
             raise TimeRefused(why)
-        return _write(actor, name, run_at, times[name], request=request)
+        return _write(actor, name, run_at, times[name], timezone.localdate(), request=request)
 
 
 def save_all(
@@ -369,25 +375,22 @@ def save_all(
         window = restart_window.locked()
         times = coming()
         if times != before or not set(new) <= set(times):
-            raise TimeRefused(
-                "The times were changed since this page was opened, so nothing was saved. "
-                "Look at the new proposal below."
-            )
+            raise TimeRefused(CHANGED)
         after = {**times, **new}
         moved = [name for name in new if new[name] != times[name]]
         for name in moved:
             if why := problem(name, new[name], after, window):
                 raise TimeRefused(f"{job_health.what(name)}: {why}")
+        today = timezone.localdate()  # one day for all, also when midnight passes meanwhile
         for name in moved:
-            _write(actor, name, new[name], times[name], request=request, auto=True)
+            _write(actor, name, new[name], times[name], today, request=request, auto=True)
     return len(moved)
 
 
-def _write(actor, name, run_at, was, *, request, auto=False) -> JobTime:
+def _write(actor, name, run_at, was, today, *, request, auto=False) -> JobTime:
     """Save one checked time; the caller holds ``restart_window.locked``."""
     from audit.services import record_event
 
-    today = timezone.localdate()
     before = in_force(on=today)[name]
     old = JobTime.objects.filter(name=name).first()
     earlier = list(old.earlier) if old else []

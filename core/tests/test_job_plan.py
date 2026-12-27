@@ -31,9 +31,9 @@ def admin():
     return make_member(roles=[Role.SYSADMIN])
 
 
-def _ran(task: str, *seconds: float, status="succeeded") -> None:
+def _ran(task: str, *seconds: float, status="succeeded", days_ago=0) -> None:
     """Runs of ``task`` that took this long, in the worker's own tables."""
-    end = timezone.now() - datetime.timedelta(hours=1)
+    end = timezone.now() - datetime.timedelta(days=days_ago, hours=1)
     with connection.cursor() as cur:
         for took in seconds:
             cur.execute(
@@ -65,7 +65,9 @@ def test_a_length_is_the_longest_run_without_the_one_odd_one():
     _ran("ledger.tasks.late_fees", 61, 20)
     _ran("ledger.tasks.overdue_interest", 10, 10, 130, 10, 4000)
     _ran("ledger.tasks.monthly_assessments", 900, status="failed")
+    _ran(job_times._usual()["reserve_year_end"][0], 500, days_ago=15)
     now = job_plan.slots()
+    assert now["reserve_year_end"].estimate  # too long ago
     assert (now["late_fees"].length, now["late_fees"].estimate) == (2, False)
     assert now["overdue_interest"].length == 3
     assert (now["monthly_assessments"].length, now["monthly_assessments"].estimate) == (1, True)
@@ -304,12 +306,20 @@ def test_a_proposal_from_before_another_change_saves_nothing(client, admin):
     assert JobTime.objects.count() == 1
 
 
-def test_a_proposal_from_before_the_backup_moved_saves_nothing(admin):
+@pytest.mark.parametrize("what", ["backup", "window", "there and back"])
+def test_a_proposal_from_before_anything_around_it_changed_saves_nothing(admin, what):
     token = job_plan.propose().token
-    BackupSchedule.objects.update_or_create(pk=1, defaults={"run_at": T(4, 0)})
-    with pytest.raises(job_times.TimeRefused, match="The backup's time was changed"):
+    if what == "backup":
+        BackupSchedule.objects.update_or_create(pk=1, defaults={"run_at": T(4, 0)})
+    elif what == "window":
+        restart_window.save(admin, **_window(start=T(1, 0), end=T(2, 10)))
+    else:
+        job_times.save(admin, "late_fees", T(11, 40))
+        job_times.save(admin, "late_fees", T(11, 31))
+    before = job_times.coming()
+    with pytest.raises(job_times.TimeRefused, match="nothing was saved"):
         job_plan.apply(admin, token)
-    assert not JobTime.objects.exists()
+    assert job_times.coming() == before
 
 
 def test_the_usual_times_are_refused_when_the_window_is_over_one(admin):

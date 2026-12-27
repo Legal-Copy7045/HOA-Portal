@@ -10,8 +10,7 @@
   var timer = null, asked = 0;
 
   function check() {
-    var value = input.value, mine = ++asked;
-    if (!value) { return; }
+    var value = input.value, mine = asked;
     fetch(form.getAttribute("data-job-time") + "?run_at=" + encodeURIComponent(value), {
       credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" }
     }).then(function (r) { return r.ok && !r.redirected ? r.text() : null; })
@@ -21,7 +20,9 @@
 
   input.addEventListener("input", function () {
     window.clearTimeout(timer);
-    timer = window.setTimeout(check, 250);
+    asked += 1;  // an answer still on its way is for the time before
+    box.textContent = input.value ? "Checking this time…" : "";
+    if (input.value) { timer = window.setTimeout(check, 250); }
   });
   box.addEventListener("click", function (e) {
     var link = e.target.closest("[data-set-time]");

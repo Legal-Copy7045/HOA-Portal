@@ -22,10 +22,11 @@ from dataclasses import dataclass
 
 from django.core import signing
 from django.db import connection, transaction
+from django.db.models import Max
 from django.utils import timezone
 
 from core import job_health, job_times, policy, restart_window
-from core.models import BackupSchedule, HostTask
+from core.models import BackupSchedule, HostTask, JobTime
 
 GUESS = 1  # minutes, for a job without a run in the last two weeks
 GUESS_BACKUP = 15
@@ -89,7 +90,8 @@ def _length(seconds: list[float]) -> int:
 
 
 def lengths() -> dict[str, int]:
-    """Minutes of each job that finished in the last two weeks (the worker keeps no more)."""
+    """Minutes of each job that finished in the last two weeks (the worker keeps little more)."""
+    since = timezone.now() - datetime.timedelta(days=14)
     with connection.cursor() as cur:
         cur.execute(
             "SELECT task_name, array_agg(seconds) FROM ("
@@ -97,8 +99,10 @@ def lengths() -> dict[str, int]:
             "- max(e.at) FILTER (WHERE e.type = 'started'))::float8 AS seconds "
             "FROM procrastinate_jobs j JOIN procrastinate_events e ON e.job_id = j.id "
             "WHERE j.status = 'succeeded' AND j.task_name = ANY(%s) "
-            "GROUP BY j.id, j.task_name) runs WHERE seconds >= 0 GROUP BY task_name",
-            [[task for task, _pid, _cron in job_times._usual().values()]],
+            "GROUP BY j.id, j.task_name "
+            "HAVING max(e.at) FILTER (WHERE e.type = 'succeeded') >= %s) runs "
+            "WHERE seconds >= 0 GROUP BY task_name",
+            [[task for task, _pid, _cron in job_times._usual().values()], since],
         )
         return {job_health.short_name(task): _length(runs) for task, runs in cur.fetchall()}
 
@@ -299,11 +303,24 @@ def _proposal(
             {
                 "new": new,
                 "now": {name: slot.start for name, slot in now.items()},
-                "backup": fixed.start if fixed else None,
+                "around": _around(fixed),
             },
             salt=SALT,
         ),
     )
+
+
+def _around(fixed: Slot | None) -> list:
+    """What a proposal was made around: the backup, the window and the last change of a time.
+    Times moved and moved back look the same, so the change itself counts."""
+    window = restart_window.current()
+    last = JobTime.objects.aggregate(at=Max("updated_at"))["at"]
+    return [
+        fixed.start if fixed else None,
+        _minute(window.start),
+        _minute(window.end),
+        last.isoformat() if last else None,
+    ]
 
 
 def apply(actor, token: str, *, request=None) -> int:
@@ -319,12 +336,8 @@ def apply(actor, token: str, *, request=None) -> int:
     policy.require(actor, job_times.PERMISSION)
     with transaction.atomic():
         restart_window.locked()  # the backup's time is changed under it too
-        fixed = backup()
-        if (fixed.start if fixed else None) != shown["backup"]:
-            raise job_times.TimeRefused(
-                "The backup's time was changed since this page was opened, so nothing was "
-                "saved. Look at the new proposal below."
-            )
+        if _around(backup()) != shown["around"]:
+            raise job_times.TimeRefused(job_times.CHANGED)
         return job_times.save_all(actor, new, now, request=request)
 
 
@@ -389,12 +402,12 @@ def _dates(days: list[datetime.date], *, brief: bool = False) -> list[dict]:
 
     crons = {name: cron for name, (_task, _pid, cron) in job_times._usual().items()}
     rare = {name for name, cron in crons.items() if cron.split()[2:] != ["*", "*", "*"]}
-    saved = list(job_times.JobTime.objects.all())
+    saved = list(JobTime.objects.all())
     base, window = slots(), restart_window.row()
     middle = restart_window.current()
     # A window over midnight: its second half belongs to the next day.
     software = (window.software_day + (middle.middle < middle.start)) % 7
-    recovery = timezone.localtime(dr_test.next_slot()) if dr_test.enabled() else None
+    tests = dr_test.enabled()
     out = []
     for date in days:
         times = job_times.in_force(saved, date)
@@ -404,14 +417,17 @@ def _dates(days: list[datetime.date], *, brief: bool = False) -> list[dict]:
         weekly = sum(len(s.days) == 1 for s in found) if brief else 0
         weekday = sum(1 < len(s.days) < 7 for s in found) if brief else 0
         items = [
-            (s.start, s.title, s.takes, s.fill) for s in found if not brief or len(s.days) == 7
+            (s.start, s.title, s.takes + (" (estimate)" if s.estimate else ""), s.fill)
+            for s in found
+            if not brief or len(s.days) == 7
         ]
         if date.weekday() == software:
             title = "Updates of the server's own software"
             items.append((_minute(middle.middle), title, "", "c-ink"))
-        if recovery and recovery.date() == date:
-            at = _minute(recovery.time())
-            items.append((at, "The quarterly recovery test", "", "c-ink"))
+        noon = timezone.make_aware(datetime.datetime.combine(date, datetime.time(12)))
+        slot = dr_test.quarter_slot(noon)
+        if tests and slot.date() == date:
+            items.append((_minute(slot.time()), "The quarterly recovery test", "", "c-ink"))
         out.append(
             {
                 "date": date,
