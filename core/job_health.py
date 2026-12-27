@@ -258,13 +258,12 @@ def problems(now=None) -> list[Problem]:
             "GROUP BY j.task_name ORDER BY count(DISTINCT j.id) DESC, j.task_name LIMIT 10",
             [since],
         )
+        failed = [(short_name(t), n) for t, n in cur.fetchall()]
         # Waiting for a person is no fault; failing after they pressed is.
-        waits = {name for name, work in JOBS.items() if work.asks} - _pressed()
-        out += [
-            Problem("failed", name, n)
-            for t, n in cur.fetchall()
-            if (name := short_name(t)) not in waits
-        ]
+        waits = {name for name, _n in failed if name in JOBS and JOBS[name].asks}
+        if waits:
+            waits -= _pressed()
+        out += [Problem("failed", name, n) for name, n in failed if name not in waits]
         cur.execute(
             "SELECT task_name, max(attempts) FROM procrastinate_jobs "
             "WHERE status IN ('todo', 'doing') AND attempts > %s "
