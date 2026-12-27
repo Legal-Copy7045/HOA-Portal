@@ -459,6 +459,7 @@ def plan(lot, data: dict) -> dict:
     Nothing is recorded."""
     from accounts import rollout
     from community import welcome_letter
+    from payments import opening_hold
 
     on = _date(data)
     current = _current(lot, on)
@@ -530,6 +531,7 @@ def plan(lot, data: dict) -> dict:
         "agent_email": data["sale"].get("agent_email") or "",
         "as_of": min(on, today()),
         "post_service": post_service() if sellers else None,
+        "balance_unknown": opening_hold.balance_unknown(lot.pk),
     }
 
 
@@ -974,6 +976,14 @@ def later_charges_sentence(as_of, transfer_on) -> str:
     )
 
 
+# D-BALANCE-UNKNOWN: before the opening balances are loaded.
+BALANCE_UNKNOWN = (
+    "This notice doesn't state your balance: the accounts from before this portal haven't been "
+    "carried over yet. Anything you owe, or any credit, through the transfer date is settled "
+    "from the association's earlier records."
+)
+
+
 def _association() -> str:
     from community.models import CommunityProfile
 
@@ -1038,6 +1048,7 @@ def notice_paragraphs(
     continuing: bool = False,
     as_of: datetime.date | None = None,
     copy: bool = False,
+    unknown: bool = False,
 ) -> list[str]:
     """The previous owners' notice, in plain words (``has_login`` None: a
     letter that may reach either; ``copy``: the board's and the closing
@@ -1045,7 +1056,8 @@ def notice_paragraphs(
     the household carries on (BUG-003): their name comes off the home, the
     account continues with the remaining owners, and nothing is said about a
     balance, a refund, autopay or a settlement statement. ``as_of``: the day
-    the balance is stated for (today for a future transfer, BUG-004)."""
+    the balance is stated for (today for a future transfer, BUG-004). ``unknown``:
+    the balances from before the portal aren't loaded, so none is stated."""
     contact = pdf.letter_contact()
     if continuing:
         return _removed_paragraphs(lot, on, has_login=has_login, contact=contact)
@@ -1059,7 +1071,9 @@ def notice_paragraphs(
         "automatically.",
     ]
     balance = balance_paragraph(balance_cents, as_of, has_login=has_login, transfer_on=on)
-    if balance:
+    if unknown:
+        paras.append(BALANCE_UNKNOWN)
+    elif balance:
         paras.append(balance)
     if statement:
         through = "the transfer date" if as_of >= on else _long(as_of)
@@ -1132,6 +1146,16 @@ def notice_facts(lot, on, seller_account_id, leaving, *, continuing: bool) -> di
     as_of = min(on, today())
     if continuing:
         return {"as_of": as_of, "balance": None, "pdf": None, "continuing": True}
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(lot.pk):  # D-BALANCE-UNKNOWN: never "nothing is owed"
+        return {
+            "as_of": as_of,
+            "balance": None,
+            "pdf": None,
+            "continuing": False,
+            "unknown": True,
+        }
     account, statement = settlement(lot, seller_account_id, as_of)
     balance = statement.balance if statement is not None else None
     names = services._names([p.display_name for p in leaving])
@@ -1153,6 +1177,7 @@ def _paras(lot, on, facts: dict, *, has_login: bool | None, copy: bool = False) 
         statement=facts["pdf"] is not None,
         continuing=facts["continuing"],
         as_of=facts["as_of"],
+        unknown=facts.get("unknown", False),
     )
 
 
@@ -1522,6 +1547,8 @@ def summary(result: dict, *, actor) -> dict:
         account_id = result["account_id"]
         account = Account.objects.filter(pk=account_id).first() if account_id else None
 
+    from payments import opening_hold
+
     service = (result.get("post_service") or {}).get("name") or "the print-and-mail service"
 
     def rows(items, words):
@@ -1557,6 +1584,7 @@ def summary(result: dict, *, actor) -> dict:
         "letter_ids": [b["person"].pk for b in buyers if b["how"] == "letter"],
         "rollout_url": reverse("rollout"),
         "seller_account_id": result.get("seller_account_id"),
+        "balance_unknown": opening_hold.balance_unknown(lot.pk),
         "seller_credit": _refundable(actor, result.get("seller_account_id")),
         "told": any(
             set(r.get("hows") or [r["how"]]) & {"email", "paper", *SERVICE_OUTCOMES}

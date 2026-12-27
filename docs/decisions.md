@@ -6003,3 +6003,10 @@ The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from
 - *Not chosen*: tying it to the pre-launch message hold (opening mail, or switching the hold on later, would have changed what is charged), or refusing to switch automatic posting on (the order of two settings should not matter). *Trade-off*: a live community that has never posted a charge records one date more.
 - *Two owners, one inbox* (D-SHARED-INBOX): a login belongs to one person and one address, so the second owner needs an address of their own. The page behind the emailed link says so. Only whoever reads that inbox sees it, so it tells no stranger who has an account. A printed letter lets the owner type another address, so the board is offered one.
 - *The reminder to finish the setup is account mail while sign-ups are open*, like the invitation before it (D-GOLIVE-SIGNUP).
+
+## D-BALANCE-UNKNOWN. No balance is stated before the old ones are loaded (2026-12-27)
+
+In the second go-live rehearsal a home was sold in March, before the balances from the earlier records were loaded. The portal wrote to the seller that nothing was owed, with a settlement statement to match. It could not know that.
+
+- *Until the opening balances are loaded, or the board records that there are none*, the notice to previous owners states no balance and has no settlement statement, and a resale certificate or payoff page can't be issued. A certificate that says nothing is owed can bind the association (68 Pa.C.S. § 5407(c)).
+- *Not chosen*: a warning only. The person who reads the certificate never sees the board's warning.

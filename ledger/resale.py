@@ -61,6 +61,14 @@ RENEWALS_FIRST = Need(
     action="Add it",
 )
 ALTERATIONS = ("unapproved", "structure")  # item 10: alterations and improvements
+# D-BALANCE-UNKNOWN: a certificate or payoff page would say that nothing is owed.
+BALANCE_FIRST = Need(
+    "The balances from before the portal aren't loaded yet, so this would say that nothing is "
+    "owed: load the opening balances, or say on Community settings that there are none. Until "
+    "then, whoever keeps the earlier accounts states the balance.",
+    "opening_balances",
+    action="Load them",
+)
 CHANGED_HANDS = "The home has changed hands; a new owner must request their own certificate"
 RESERVE_FIRST = Need(
     "Item 5 needs the reserve balance: start the books, or record the reserve's starting "
@@ -911,6 +919,10 @@ def issue_problems(obj, actor=None) -> list[str | Need]:
     out = []
     if obj.account_id and obj.account_id != current_account_id(obj.lot_id):
         out.append(CHANGED_HANDS)  # C-1: the sellers' account is no longer the open one
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(obj.lot_id):
+        out.append(BALANCE_FIRST)
     if obj.payoff_only:
         return out + _payoff_problems(actor)
     for key, needs_details, details in CHOICE_RULES:

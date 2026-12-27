@@ -52,6 +52,20 @@ def _to_load() -> datetime.date | None:
     return first
 
 
+def balance_unknown(lot_id: int) -> bool:
+    """Whether what this home owes isn't in the portal yet: the balances kept by whoever
+    managed the accounts before are neither loaded nor recorded as none. Then nobody is
+    told, in writing, that nothing is owed (D-BALANCE-UNKNOWN). On the live portal also
+    before the first charge date is recorded."""
+    from ledger import go_live, opening_import
+
+    if _to_load() is not None or lot_id in waiting_lot_ids():
+        return True
+    if rule(NONE_RULE) is True or opening_import.loaded_lot_ids():
+        return False
+    return go_live.awaiting_first_charge_date(timezone.localdate().replace(day=1))
+
+
 def held(on: datetime.date | None = None) -> bool:
     """Whether every home's automatic payments wait on ``on`` (default today)."""
     first = _to_load()

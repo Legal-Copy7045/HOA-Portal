@@ -394,6 +394,7 @@ def lot_transfer_statement(request, pk):
     from community.models import Person
     from community.services import _names
     from documents.attachments import pdf_response
+    from payments import opening_hold
 
     lot, refused = _lot(request, pk)
     if refused:
@@ -402,7 +403,7 @@ def lot_transfer_statement(request, pk):
     # The statement through the day the notice states (today for a future
     # transfer, BUG-004).
     on = result.get("as_of") or result.get("transfer_date")
-    if not result.get("seller_account_id") or not on:
+    if not result.get("seller_account_id") or not on or opening_hold.balance_unknown(lot.pk):
         raise Http404
     import datetime
 

@@ -29357,3 +29357,7 @@ UNIT-64513: "ledger/tests/test_first_charge_posting.py::test_a_month_posted_and_
 UNIT-64514: "ledger/tests/test_first_charge_posting.py::test_a_portal_that_is_not_live_posts_as_before"
 UNIT-64515: "ledger/tests/test_first_charge_posting.py::test_an_earlier_month_posted_by_hand_starts_the_next_1st_not_this_month"
 UNIT-64516: "ledger/tests/test_first_charge_posting.py::test_a_first_charge_date_in_a_past_month_names_the_month_left_out"
+UNIT-64517: "payments/tests/test_balance_unknown.py::test_the_balance_is_unknown_until_loaded_or_recorded_as_none"
+UNIT-64518: "payments/tests/test_balance_unknown.py::test_a_live_portal_without_a_first_charge_date_does_not_know_it"
+UNIT-64519: "payments/tests/test_balance_unknown.py::test_the_sellers_notice_states_no_balance"
+UNIT-64520: "payments/tests/test_balance_unknown.py::test_no_payoff_page_or_certificate_says_nothing_is_owed"

@@ -23,3 +23,7 @@
   since: "0.215.0"
   docs: docs/decisions.md
   match: ["^unit:accounts/tests/test_golive_rehearsal_1227\\.py::test_the_setup_reminder"]
+- feature: "Until the opening balances are loaded or recorded as none, the notice to previous owners states no balance and no resale certificate or payoff page can be issued"
+  since: "0.216.0"
+  docs: docs/decisions.md
+  match: ["^unit:payments/tests/test_balance_unknown\\.py::"]
