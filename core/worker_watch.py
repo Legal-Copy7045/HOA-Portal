@@ -55,13 +55,14 @@ def look() -> bool:
     hung, _running = hung_and_running()
     if not hung:
         return False
-    logger.warning("worker_watch.hung", extra={"jobs": sorted(set(hung))})
     # Ends the process on time even when a question to the database below never returns. The
     # wait is far shorter than the silence the worker's health check allows, so it needs no
     # ``note_drain``, which would also hide for longer that the worker did not come back.
     guard = threading.Timer(restart_window.DRAIN_HUNG, os._exit, [1])
     guard.daemon = True
     guard.start()
+    for name in sorted(set(hung)):  # after the timer: Error reports are kept in the database
+        logger.warning("worker_watch.hung", extra={"action": name})
     os.kill(os.getpid(), signal.SIGTERM)
     until = time.monotonic() + restart_window.DRAIN_HUNG
     while time.monotonic() < until:

@@ -3,12 +3,12 @@ that hangs is freed by the portal itself, and a service that trickles its answer
 
 from __future__ import annotations
 
+import http.client
 import http.server
 import io
 import signal
 import threading
 import time
-import urllib.request
 from unittest import mock
 
 import pytest
@@ -49,10 +49,11 @@ def test_jobs_within_their_limit_are_left_alone(ended):
 
 
 @pytest.mark.django_db
-def test_a_hung_job_ends_the_worker_once_the_others_are_done(ended):
+def test_a_hung_job_ends_the_worker_once_the_others_are_done(ended, caplog):
     hung = ("helper_weather", 46)
     with _runs([hung, ("late_fees", 1)], [hung, ("late_fees", 1)], [hung]):
         assert worker_watch.look() is True
+    assert [r.action for r in caplog.records if r.message == "worker_watch.hung"] == [hung[0]]
     # Asked to stop first, so that no new job starts; then two waits, then the end.
     assert ended == [signal.SIGTERM, "wait", "wait", 1]
     # The worker's health check says it at the usual time if the worker does not come back.
@@ -148,9 +149,11 @@ def test_a_chunked_answer_that_trickles_is_ended(drip):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     began = time.monotonic()
     try:
-        url = f"http://127.0.0.1:{server.server_port}/"
-        with urllib.request.urlopen(url, timeout=5) as answer, pytest.raises(TimeoutError):
+        line = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        line.request("GET", "/")
+        with line.getresponse() as answer, pytest.raises(TimeoutError):
             outbound.read_within(answer, 1000, time.monotonic() + 0.6)
+        line.close()
         assert time.monotonic() - began < 4
     finally:
         stop.set()

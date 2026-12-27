@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-rrx0ov",
- "reviewed_commit": "bb88317b7bebb97bee0a157cce237499dcce3d4c",
- "reviewed_at": "2026-12-27 15:45 UTC",
+ "reviewed_commit": "65815095bff31678da70a9dbd0c625a047e2c793",
+ "reviewed_at": "2026-12-27 17:00 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -86,6 +86,30 @@
    "line": 43,
    "outcome": "fixed",
    "note": "The watch reads its own process's jobs whatever the heartbeat says; test."
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The name of the hung job is lost from the logs",
+   "file": "core/worker_watch.py",
+   "line": 58,
+   "outcome": "fixed",
+   "history": [
+    "fixed: One line per job with its name; test."
+   ],
+   "note": "One line per job with its name; test."
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "Two database calls run before the end timer is set",
+   "file": "core/worker_watch.py",
+   "line": 55,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The timer is set before the log line; the decision says what is bounded."
+   ],
+   "note": "The timer is set before the log line; the decision says what is bounded."
   }
  ]
 }

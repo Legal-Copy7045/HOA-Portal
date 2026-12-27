@@ -4,7 +4,7 @@ A background job that hangs or is cut off frees itself (D-JOB-FREED). No migrati
 
 Two independent read-only reviewers (design and line by line) read the first version on 2026-12-27.
 
-**Counts:** critical 0, high 0, medium 3, low 6, info 0. Two of the mediums are one fault, found by both reviewers.
+**Counts:** critical 0, high 0, medium 3, low 8, info 0. Two of the mediums are one fault, found by both reviewers.
 
 ## Fixed in 0.213.0
 
@@ -22,5 +22,10 @@ A second round by a fresh reader found every earlier fix holds.
 - **Minor, fixed:** the sysadmin manual says that not every cut-off job runs again.
 - **Minor, not changed:** a cut-off job is not shown by the health check in the minutes before Failed work frees it. A sweep that fails or is late is reported in its own right (failed, or waiting over 20 minutes).
 - **Minor, not changed:** an old cut-off job whose next scheduled run does the work is quiet. If that run fails, it is reported itself.
+
+## Third round (fresh reader, the final version)
+
+- **SIR-701 (low), fixed:** the log and Error reports name the job that hung.
+- **SIR-702 (low), fixed:** nothing is written to the database before the timer is set. If the database stops answering during the watch's own first question, the watch waits with it; the health checks then report the database.
 
 Nothing is left open.
