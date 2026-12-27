@@ -494,6 +494,8 @@ FUNCTIONS: tuple[Function, ...] = (
             "transfer_flow_058.yaml",
             "rest_review_1225.yaml",
             "leftovers_1226.yaml",
+            "leftovers_small_1226.yaml",
+            "final_fixes_1226.yaml",
             "leftovers_1227.yaml",
         ),
         ("sole_owner", "paper_owner", "buyer", "manager", "sysadmin", "president"),

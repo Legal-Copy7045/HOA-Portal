@@ -737,3 +737,16 @@ def test_the_line_of_a_check_ticked_on_a_statement_gets_no_category(w):
     )
     assert line.pk in coding.handled_line_ids()
     assert bank_day() == line.posted_on  # the books count it as cleared, not in transit
+
+
+def test_a_check_cleared_by_a_bank_line_has_the_banks_date(w):
+    """#397: it was dated the day somebody confirmed it, after the month's close."""
+    from operations.models import VendorCheckEvent
+
+    inv = _approved_invoice(w)
+    issued = TODAY - datetime.timedelta(days=5)
+    (check,) = vc.issue([inv.pk], first_number="4501", issued_on=issued, actor=w["manager"])
+    day = TODAY - datetime.timedelta(days=2)
+    line = _bank_line(w, -30000, "4501", on=day)
+    vc.mark_cleared(check, bank_transaction=line, actor=w["manager"])
+    assert VendorCheckEvent.objects.get(check_record=check, kind="cleared").on == day

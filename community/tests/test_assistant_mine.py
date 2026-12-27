@@ -167,3 +167,96 @@ def test_send_me_my_statement_offers_a_download_the_person_taps(on, owner, lot):
     stranger = make_member(lots=[LotFactory()])
     other, _ = _ask("Send me my latest statement", stranger, "statement")
     assert all(str(lot.pk) + "/" not in (x.url or "") for x in other.mine.lines)
+
+
+def test_my_address_says_where_letters_go_too(owner):
+    """#386: the home's address was the answer to "what mailing address do you have"."""
+    from community.models import ContactProfile
+
+    intent = assistant_mine.quick_intent("What is my mailing address on file?")
+    assert intent == "my_home"
+
+    def words():
+        return " ".join(line.text for line in assistant_mine.answer("my_home", owner).lines)
+
+    assert "7 Lakeview Court" in words() and "go to your home's address" in words()
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=owner.person,
+            defaults={
+                "mail_to_home": False,
+                "mail_street": "PO Box 9",
+                "mail_city": "Hillcrest",
+                "mail_state": "PA",
+                "mail_zip": "19000",
+            },
+        )
+    assert "7 Lakeview Court" in words() and "PO Box 9" in words()
+
+
+def test_the_next_annual_meeting_is_an_annual_one(owner):
+    from governance.models import Meeting
+
+    question = "When is the next annual meeting?"
+    assert assistant_mine.quick_intent(question) == "next_meeting"
+
+    def words():
+        found = assistant_mine.answer("next_meeting", owner, question=question)
+        return " ".join(line.text for line in found.lines)
+
+    soon = timezone.now() + datetime.timedelta(days=5)
+    with system_access("test"):
+        Meeting.objects.create(title="June board", kind="board", starts_at=soon, created_by=owner)
+    assert words() == "No annual meeting is on the calendar yet."
+    with system_access("test"):
+        Meeting.objects.create(
+            title="Yearly",
+            kind="annual",
+            starts_at=soon + datetime.timedelta(days=30),
+            created_by=owner,
+        )
+    assert "Yearly" in words() and "June board" not in words()
+    question = "Will the annual budget be discussed at the next meeting?"
+    assert "June board" in words()
+
+
+@pytest.mark.parametrize(
+    "words, title",
+    [
+        ("the next annual owners' meeting", "Yearly"),
+        ("the next annual home owners\u2019 meeting", "Yearly"),
+        ("the next special meeting", "Extra"),
+        ("the next committee meeting", "Garden"),
+        ("the next board meeting", "June board"),
+        ("the next executive session", "June board"),  # nobody tells an owner about those
+        ("the special assessment next meeting", "June board"),
+        ("the next meeting", "June board"),
+    ],
+    ids=[
+        "annual_owners",
+        "annual_home_owners",
+        "special",
+        "committee",
+        "board",
+        "executive",
+        "assessment",
+        "any",
+    ],
+)
+def test_the_next_meeting_is_of_the_kind_asked_for(owner, words, title):
+    from governance.models import Meeting
+
+    with system_access("test"):
+        for n, (kind, name) in enumerate(
+            [
+                ("executive", "Closed"),
+                ("board", "June board"),
+                ("committee", "Garden"),
+                ("special", "Extra"),
+                ("annual", "Yearly"),
+            ]
+        ):
+            starts = timezone.now() + datetime.timedelta(days=5 + n)
+            Meeting.objects.create(title=name, kind=kind, starts_at=starts, created_by=owner)
+    found = assistant_mine.answer("next_meeting", owner, question=f"When is {words}?")
+    assert found.lines[0].text.startswith(f"{title}: ")

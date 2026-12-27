@@ -1323,3 +1323,21 @@ def test_a1_keeps_why_it_is_unknown_when_a_deductible_is_recorded(board):
     assert "a limit printed as text only" in a1.found and "Confirm with your agent" in a1.found
     assert "after the largest recorded deductible ($10,000.00)" in a1.found
     assert "percentage deductible" in a1.needed
+
+
+@pytest.mark.parametrize(("recorded", "rows"), [(0, 2), (10, 12), (11, 12), (12, 12)])
+def test_a_policy_with_many_parts_can_still_be_saved(recorded, rows):
+    """#406: two blank rows more than the form allows, and it refused every save."""
+    from documents.renewal_views import _coverage_initial
+
+    parts, _lines = _coverage_initial(
+        reading_rows=([{"name": f"Part {n}"} for n in range(recorded)], [])
+    )
+    assert len(parts) == rows
+
+
+def test_a_part_named_only_on_a_line_counts_toward_the_limit():
+    parts = [{"name": f"Part {n}", "premium_cents": None} for n in range(insurance.MAX_PARTS)]
+    line = {"kind": "other", "name": "Extra", "limit_cents": 100, "part": "One more"}
+    with pytest.raises(insurance.InsuranceError, match="coverage parts"):
+        insurance.clean_coverage(parts, [line])
