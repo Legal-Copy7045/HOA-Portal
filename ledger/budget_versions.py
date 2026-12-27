@@ -85,7 +85,7 @@ def placement_text(p: dict) -> str:
     from core.money import format_cents
 
     if p["state"] == "even":
-        return "No months entered: the year is spread evenly."
+        return "Spread evenly over the year"
     if p["state"] == "total":
         return f"Months add up to {format_cents(p['placed'])}"
     head = f"Placed {format_cents(p['placed'])} of {format_cents(p['annual'])}"

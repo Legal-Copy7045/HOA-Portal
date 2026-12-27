@@ -155,6 +155,17 @@ def after_send(
                 _ask_the_board(invoice, what, request)
     except Exception as exc:  # the letters went: the invoice waits as a draft
         logger.warning("operations.authorize_failed", extra={"exc_type": type(exc).__name__})
+        _say_it_waits(invoice)
+
+
+def _say_it_waits(invoice: Invoice) -> None:
+    """The board hears of an invoice left as a draft (#786)."""
+    from core import failed_work
+
+    try:
+        failed_work.report("mailing_invoice", str(invoice.pk), 1)
+    except Exception as exc:  # never in the way of the letters
+        logger.warning("operations.authorize_unsaid", extra={"exc_type": type(exc).__name__})
 
 
 def _ask_the_board(invoice: Invoice, what: str, request) -> None:

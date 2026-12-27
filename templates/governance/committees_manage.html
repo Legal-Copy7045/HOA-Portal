@@ -17,9 +17,9 @@
     </div>
     <aside><section class="card" id="new-committee"><h2>New committee</h2>
       <form method="post">{% csrf_token %}
-        <p><label>Name <input type="text" name="name" maxlength="120" required></label></p>
-        <p><label>Purpose <textarea name="purpose" rows="3"></textarea></label></p>
-        <p><label>Created by <input type="text" name="citation" maxlength="200" placeholder="Board resolution 2027-06"></label></p>
+        <p><label>Name <input type="text" name="name" maxlength="120" value="{{ typed.name }}" required></label></p>
+        <p><label>Purpose <textarea name="purpose" rows="3">{{ typed.purpose }}</textarea></label></p>
+        <p><label>Created by <input type="text" name="citation" maxlength="200" value="{{ typed.citation }}" placeholder="Board resolution 2027-06"></label></p>
         <div class="form-actions"><button type="submit">Create committee</button></div>
       </form></section></aside>
   </div>

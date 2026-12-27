@@ -8,6 +8,8 @@ is told to every email on file, whatever the session's second factor."""
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from allauth.mfa.models import Authenticator
 from django.core import mail
@@ -98,6 +100,66 @@ def test_a_second_method_added_or_one_removed_is_told_by_email(django_capture_on
             sender=Authenticator, request=None, user=owner, authenticator=key
         )
     assert mail.outbox and all("passkey was removed from" in m.body for m in mail.outbox)
+
+
+def _hold_notice(user, row):
+    from comms.notify import send_now
+
+    send_now([user.email], subject="Changed", body="A passkey was added")
+
+
+@pytest.mark.parametrize("by_phone_code", [False, True])
+def test_a_notice_the_mail_service_did_not_take_is_sent_later(monkeypatch, by_phone_code):
+    """#780: without the email nobody has the "This wasn't me" link."""
+    from unittest import mock
+
+    from allauth.mfa import signals
+
+    from accounts import tasks
+    from core.email import EmailUnavailable
+
+    owner = make_member(lots=[LotFactory()], email="casey.test@example.com")
+    key = Authenticator.objects.create(
+        user=owner, type=Authenticator.Type.WEBAUTHN, data={"name": "Phone"}
+    )
+    monkeypatch.setattr("django.db.transaction.on_commit", lambda fn, *a, **k: fn())
+    jobs, down = [], [True]
+    job = mock.Mock(defer=lambda **kw: jobs.append(kw))
+    monkeypatch.setattr(tasks.send_method_notice, "configure", lambda **kw: job)
+    real = mail.backends.locmem.EmailBackend.send_messages
+
+    def send(self, messages):
+        if down[0]:
+            raise OSError("down")
+        return real(self, messages)
+
+    monkeypatch.setattr("django.core.mail.backends.locmem.EmailBackend.send_messages", send)
+    monkeypatch.setattr("django.conf.settings.EMAIL_BACKEND", "core.email.RedirectingBackend")
+    mail.outbox.clear()
+    if by_phone_code:  # its own notice, of the hold
+        from accounts import new_methods
+
+        monkeypatch.setattr(new_methods, "notify", _hold_notice)
+        monkeypatch.setattr(new_methods, "wait_for", lambda user: datetime.timedelta(hours=24))
+        new_methods.hold(owner, key)
+    else:
+        signals.authenticator_added.send(
+            sender=Authenticator, request=None, user=owner, authenticator=key
+        )
+    (args,) = jobs
+    assert mail.outbox == []
+    with pytest.raises(EmailUnavailable):
+        tasks.send_method_notice(**args)
+    down[0] = False
+    tasks.send_method_notice(**args)
+    if by_phone_code:  # the wait left, whatever kind of code
+        assert "an emailed or texted code" in mail.outbox[0].body
+        assert "starts working in" in mail.outbox[0].body
+    assert mail.outbox and all("passkey was added to your sign-in" in m.body for m in mail.outbox)
+    mail.outbox.clear()
+    key.delete()  # removed meanwhile: its removal has its own email
+    tasks.send_method_notice(**args)
+    assert mail.outbox == []
 
 
 def test_the_first_method_set_up_sends_no_notice(django_capture_on_commit_callbacks):

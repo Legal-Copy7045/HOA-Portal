@@ -1,5 +1,5 @@
 """Money paid ahead that runs short when the monthly amount rises (#674 points 2 and 3):
-the owner reads how much, for which month and that no automatic payment collects it.
+the owner reads how much, for which month and who collects it.
 Fictional data only."""
 
 from __future__ import annotations
@@ -123,7 +123,7 @@ def test_a_monthly_automatic_payment_collects_it_so_nothing_is_said(w, monkeypat
 
 
 @pytest.mark.parametrize("covered", [True, False])
-def test_a_yearly_payer_reads_that_the_yearly_payment_leaves_it_out(w, monkeypatch, covered):
+def test_a_yearly_payer_reads_that_the_yearly_payment_includes_it(w, monkeypatch, covered):
     from payments import autopay
 
     _pay_ahead(w, 12000)
@@ -138,9 +138,91 @@ def test_a_yearly_payer_reads_that_the_yearly_payment_leaves_it_out(w, monkeypat
     if not covered:  # those months are still charged one by one
         assert gap is None
         return
-    assert "Your yearly automatic payment on April 1, 2028 doesn't include it" in gap.text()
+    text = gap.text()
+    assert "$3.00 is left to pay. You can pay it by March 1, 2028, or leave it: your yearly" in text
+    assert "automatic payment on April 1, 2028 includes whatever the change left open" in text
     monkeypatch.setattr(autopay, "next_annual_date", lambda account, st: D(2028, 3, 1))
     assert _gap(w) is None  # the yearly payment starts with that month
+
+
+def _yearly(monkeypatch, next_on):
+    from payments import autopay
+
+    st = autopay.State(status=autopay.ON, schedule=autopay.ANNUAL, method=object())
+    monkeypatch.setattr(autopay, "state", lambda pk: st)
+    monkeypatch.setattr(autopay, "autopay_enabled", lambda: True)
+    monkeypatch.setattr(autopay, "on_hold", lambda lot_id: False)
+    monkeypatch.setattr(autopay, "next_annual_date", lambda account, st: next_on)
+    monkeypatch.setattr(autopay, "_next_annual_due", lambda account, st: next_on)
+    monkeypatch.setattr(autopay, "covered_by_annual", lambda pk, period, st=None: True)
+    return st
+
+
+def test_a_yearly_payer_pays_the_part_a_raise_did_not_leave(w, monkeypatch):
+    """An installment took part of the credit: the yearly payment won't collect that."""
+    from types import SimpleNamespace
+
+    from payments import autopay
+
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 1, 1))
+    row = SimpleNamespace(due_on=D(2028, 1, 15), amount_cents=500)
+    monkeypatch.setattr(services, "_upcoming_specials", lambda *a: [row])
+    st = _yearly(monkeypatch, D(2028, 4, 1))
+    gap = _gap(w)
+    assert (gap.short_cents, gap.collected) == (800, False)
+    assert "$8.00 is left to pay by March 1, 2028." in gap.text()
+    assert "doesn't include it, so please pay it yourself" in gap.text()
+    assert autopay._rise_to_come(w["account"], st, "2028-04") == 0
+
+
+def test_a_bank_payment_on_its_way_counts_for_the_yearly_amount(w, monkeypatch):
+    """SIR-703: $120.00 paid ahead and $41.00 on its way: April is $3.00 short."""
+    from payments import autopay, bank_status
+
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 1, 1))
+    monkeypatch.setattr(bank_status, "all_on_the_way", lambda lot_id: [(4100, [])])
+    monkeypatch.setattr(bank_status, "all_processing_cents", lambda lot_id: 4100)
+    st = _yearly(monkeypatch, D(2028, 5, 1))
+    gap = _gap(w)
+    assert (gap.due_on, gap.short_cents, gap.collected) == (D(2028, 4, 1), 300, True)
+    assert autopay._rise_to_come(w["account"], st, "2028-05") == 300
+
+
+def test_what_the_yearly_payment_takes_draws_no_reminder_step_or_interest(w, monkeypatch):
+    """The owner reads that it may wait for that payment (stand-in SIR-002)."""
+    from ledger import collection_policy, interest
+    from payments import autopay, autopay_review
+
+    _pay_ahead(w, 12000)
+    _amount(4100, D(2028, 1, 1))
+    _post((2028, 1), (2028, 2), (2028, 3))
+    day, policy = D(2028, 5, 20), interest.current_policy()
+    lot, account = w["lot"].pk, w["account"].pk
+
+    def asked():
+        return (
+            collection_policy.reminder_asks(lot, day),
+            collection_policy._past_due(lot, day)[0],
+            interest.principal_for(lot, account, day, policy),
+        )
+
+    monkeypatch.setattr("django.utils.timezone.localdate", lambda *a, **k: day)
+    assert asked() == (300, 300, 300)  # nothing collects it
+    st = _yearly(monkeypatch, D(2029, 1, 1))
+    assert asked() == (0, 0, 0)
+    with monkeypatch.context() as m:  # the board declined this year's: a year more to wait
+        m.setattr(autopay_review, "status", lambda review: autopay_review.DECLINED)
+        assert asked() == (300, 300, 300)
+        # The same after New Year, until that payment.
+        assert autopay.yearly_refused(w["account"], D(2028, 12, 1))
+        m.setattr(autopay, "_from_day", lambda: D(2029, 1, 2))
+        assert autopay.yearly_refused(w["account"], D(2029, 12, 1))
+    _post((2028, 4))  # a whole month nobody paid ahead: still asked for
+    assert asked() == (4100, 4100, 4100)
+    st.schedule = "monthly"
+    assert asked() == (4400, 4400, 4400)
 
 
 def test_email_paper_and_my_account_say_it(client, w):

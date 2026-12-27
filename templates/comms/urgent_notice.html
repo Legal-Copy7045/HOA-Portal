@@ -28,7 +28,7 @@
     </section>
     <section class="card"><h3>Sent</h3>
       {% if notices %}<ul class="list">{% for n in notices %}<li><div class="grow"><div>{{ n.message }}</div>
-        <div class="small muted">{{ n.created_at|date:"M j, Y g:i A" }} · {{ n.recipients }} opted in{% if n.finished_at %} · {{ n.sent_count }} sent{% if n.failed_count %}, {{ n.failed_count }} failed{% endif %}{% else %} · sending{% endif %}</div></div></li>{% endfor %}</ul>
+        <div class="small muted">{{ n.created_at|date:"M j, Y g:i A" }} · {{ n.recipients }} opted in{% if n.withdrawn %} · not sent: its announcement was taken down first{% elif n.finished_at %} · {{ n.sent_count }} sent{% if n.failed_count %}, {{ n.failed_count }} failed{% endif %}{% else %} · sending{% endif %}</div></div></li>{% endfor %}</ul>
       {% else %}{% include "partials/empty.html" with icon="megaphone" title="No urgent texts yet" %}{% endif %}
     </section></aside>
   </div>

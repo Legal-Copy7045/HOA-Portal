@@ -75,3 +75,39 @@ def test_arc_detail_page_loads_the_script_and_has_the_file_form(client):
     assert "js/upload-progress.js" in page
     assert re.search(r'<form[^>]*enctype="multipart/form-data"[^>]*>', page)
     assert 'type="file"' in page
+
+
+@pytest.mark.django_db
+def test_a_file_over_the_limit_gets_the_page_that_says_so(client, settings):
+    """#406: under the limit for a whole request, over the one for a file: the browser
+    only showed a broken connection."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.urls import reverse
+
+    settings.DOCUMENT_MAX_BYTES = 2000
+    big = SimpleUploadedFile("plan.pdf", b"x" * 5000, content_type="application/pdf")
+    client.force_login(make_member())
+    page = client.post(reverse("my_profile"), {"photo": big})
+    assert page.status_code == 413 and "too large" in page.content.decode().lower()
+
+
+def test_a_button_with_its_own_address_sends_there():
+    script = (settings.BASE_DIR / "static/js/upload-progress.js").read_text()
+    assert 'submitter.hasAttribute("formaction") ? submitter.formAction : ""' in script
+    assert "own || form.action" in script
+
+
+@pytest.mark.django_db
+def test_a_page_with_a_smaller_limit_keeps_its_own_message(client, settings):
+    """The W-9 form takes 10 MB: its page says so, not the site's own limit."""
+    from django.http import HttpResponse
+    from django.test import RequestFactory
+
+    from core.uploads import RequestSizeLimitMiddleware
+
+    def own_page(request):
+        request.upload_too_large = True
+        return HttpResponse("Files must be 10 MB or smaller.", status=400)
+
+    page = RequestSizeLimitMiddleware(own_page)(RequestFactory().post("/x/", {"a": "b"}))
+    assert page.status_code == 400 and b"10 MB" in page.content

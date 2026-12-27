@@ -928,6 +928,7 @@ class ImportResult:
     # Not saved: the provider test failed or could not run here (SEC-001).
     keys_failed: list[str] = field(default_factory=list)
     security_level: str = ""
+    auto_post_note: str = ""  # what a first charge date turned on or off
     # The books' structure (format 2; all zero for a format 1 file).
     books: bool = False
     accounts: int = 0  # chart accounts added or changed
@@ -1135,6 +1136,7 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         result.rules += 1
         if row.__class__.__name__ != "GoverningRule":
             result.waiting += 1  # a loosening waiting for the board (core.rule_guard)
+        result.auto_post_note = getattr(row, "auto_post_note", "") or result.auto_post_note
     states = features.states(request)
     for key, on in sorted(payload["features"].items()):
         if states.get(key, features.BY_KEY[key].default) != on:

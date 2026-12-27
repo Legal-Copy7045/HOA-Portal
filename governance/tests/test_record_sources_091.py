@@ -315,7 +315,8 @@ def test_each_section_carries_its_details_in_the_board_packet_only(w):
         # The violation: rule and citation, notices, history, the owner's response.
         "Rule and citation",
         "Days to cure",
-        "Notice sent",
+        "Notice recorded",
+        "Letter sent none recorded",
         RESPONSE,
         "9 Willow Bend",
         # The invoice: vendor, amount, budget line, approvals, documents.

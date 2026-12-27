@@ -43,7 +43,7 @@
         <form method="post" action="{% url 'work_order_send' obj.pk %}" data-confirm="Email the {% if send_plan.authorized %}authorized work order{% else %}request for quote{% endif %} WO-{{ obj.pk }} to {{ obj.vendor.name }} with the PDF attached?">{% csrf_token %}{% if added %}<input type="hidden" name="added" value="{{ added.pk }}">{% endif %}
           {% if obj.vendor.email %}<p class="small">To <strong>{{ obj.vendor.email }}</strong> (on the vendor's record).</p>
           <details><summary class="small">Send to a different address</summary><div class="field"><label for="wo-to">Email for this send only</label><input type="email" id="wo-to" name="to_address" maxlength="254" autocomplete="off"></div></details>
-          {% else %}<p class="small"><span class="badge tone-warning" data-testid="no-vendor-email">No email on record for {{ obj.vendor.name }}</span></p>
+          {% else %}<p class="small" data-testid="no-vendor-email"><span class="badge tone-warning">No email</span> No email on record for {{ obj.vendor.name }}</p>
           <div class="field"><label for="wo-to">Send to</label><input type="email" id="wo-to" name="to_address" maxlength="254" required autocomplete="off"></div>
           {% if may_save_email %}<div class="field"><label><input type="checkbox" name="save_email" value="1" checked data-testid="save-email"> Save this email on the vendor's record</label></div>{% endif %}{% endif %}
           <div class="field"><label><input type="checkbox" name="include_owner" value="1"> Include the homeowner's name and phone for access</label></div>

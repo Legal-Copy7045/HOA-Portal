@@ -27,7 +27,7 @@
             <input type="text" name="code" id="id_code" class="code-input"{% if ways.app %} autocomplete="one-time-code"{% else %} autocomplete="off" autocapitalize="off" spellcheck="false"{% endif %} maxlength="40" required{% if form.code.errors %} aria-invalid="true" aria-describedby="id_code_errors"{% endif %}>
             {% if form.code.errors %}<div id="id_code_errors" role="alert"><ul class="errorlist">{% for e in form.code.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
         </div>
-        {% remember_device_days as remember_days %}{% if remember_days %}<p class="small"><label><input type="checkbox" name="remember_device" checked data-testid="remember-device"> Remember this device for {{ remember_days }} days (next time the emailed code is enough)</label></p>{% endif %}
+        {% remember_device_days as remember_days %}{% if remember_days %}<p class="small"><label><input type="checkbox" name="remember_device" checked data-testid="remember-device"> Remember this device for {{ remember_days }} days (next time the emailed code is enough). Not on a shared computer.</label></p>{% endif %}
         <div class="form-actions"><button type="submit" class="block{% if not ways.app and ways.passkey %} secondary{% endif %}">{% if ways.app %}{% trans "Sign In" %}{% else %}Sign in with a recovery code{% endif %}</button></div>
     </form>
     {% endif %}

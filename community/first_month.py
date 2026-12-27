@@ -19,6 +19,7 @@ from django.utils import timezone
 from community import checklist
 from community.models import Office
 from core import features, policy
+from core.scoping import system_access
 
 BOARD, ARC = "board", "arc"
 DASHBOARD_DAYS = 45  # the dashboard's line, counted from the day the office began
@@ -342,6 +343,43 @@ def lists(user, request=None) -> list[FirstMonth]:
     return out
 
 
+def _something_new(user) -> bool:
+    """Whether a seat, office or ARC reviewer role of theirs began lately that they did not
+    hold until then: another term, or the same office again, is no first month."""
+    from community.models import BoardSeat, OfficeHolding, Role, RoleAssignment
+
+    person_id = policy.roles_for(user).person_id
+    today, day = timezone.localdate(), datetime.timedelta(days=1)
+    with system_access("first month: what they held until now"):
+        held = [
+            *(
+                ("seat", *row)
+                for row in BoardSeat.objects.filter(person_id=person_id).values_list(
+                    "term_start", "ended_on"
+                )
+            ),
+            *(
+                ("arc", *row)
+                for row in RoleAssignment.objects.filter(
+                    person_id=person_id, role=Role.ARC_REVIEWER
+                ).values_list("start_date", "end_date")
+            ),
+            *OfficeHolding.objects.filter(person_id=person_id).values_list(
+                "office", "start_date", "end_date"
+            ),
+        ]
+    return any(
+        start <= today
+        and today - start <= DASHBOARD_DAYS * day
+        and (end is None or end > today)
+        and not any(
+            other == what and before < start and until is not None and until >= start - day
+            for other, before, until in held
+        )
+        for what, start, end in held
+    )
+
+
 def dashboard_line(user, request=None) -> dict | None:
     """One line on the dashboard while the office is new: its title, how far along, the page."""
     from community.models import HelpMark
@@ -354,7 +392,7 @@ def dashboard_line(user, request=None) -> dict | None:
     if began is None or timezone.localdate() - began > datetime.timedelta(days=DASHBOARD_DAYS):
         return None
     found = lists(user, request)
-    if not found:
+    if not found or not _something_new(user):
         return None
     return {
         "title": found[0].title if len(found) == 1 else "Your first month in your new roles",

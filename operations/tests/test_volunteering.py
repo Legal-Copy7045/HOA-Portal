@@ -241,6 +241,30 @@ def test_a_trade_swaps_both_turns_when_accepted(activity, owner, neighbor):
     assert swap.state == SwapState.ACCEPTED
 
 
+def test_a_trade_for_an_earlier_turn_says_until_when_it_can_be_accepted(
+    activity, owner, neighbor, client, django_capture_on_commit_callbacks
+):
+    """#755: the asked person's own turn comes first, so accepting closes earlier."""
+    _ready(owner, neighbor)
+    theirs, mine = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        swap = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    until = vol.starts_at(theirs) - datetime.timedelta(hours=24)
+    assert vol.answer_until(swap) == until < swap.ends_at
+    told = next(m for m in mail.outbox if neighbor.email in m.to)
+    local = timezone.localtime(until)
+    assert f"Accept by {local:%a} {local:%b} {local.day}, " in told.body
+    client.force_login(neighbor)
+    url = reverse("volunteer_swap", args=[swap.pk])
+    assert 'value="accept"' in client.get(url).content.decode()
+    with time_machine.travel(until + datetime.timedelta(hours=1), tick=False):
+        client.force_login(neighbor)
+        assert 'value="accept"' not in client.get(url).content.decode()
+
+
 def test_a_declined_trade_changes_nothing(activity, owner, neighbor):
     _ready(owner, neighbor)
     mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]

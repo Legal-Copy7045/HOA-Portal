@@ -639,7 +639,7 @@ def update_committee_event(event: Event, *, actor, request=None, **fields) -> Ev
             raise CommsError("This event was canceled.")
         if event.starts_at <= timezone.now():
             raise CommsError("This event has started; it can no longer be changed.")
-        clean = {}
+        clean, was = {}, (event.starts_at, event.location)
         for name, value in fields.items():
             if name == "title":
                 value = single_line(value)[:200]
@@ -673,7 +673,7 @@ def update_committee_event(event: Event, *, actor, request=None, **fields) -> Ev
             )
             from comms.rsvp import tell_going_changed
 
-            tell_going_changed(event, changed)
+            tell_going_changed(event, changed, was)
     return event
 
 

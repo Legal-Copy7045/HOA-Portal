@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from community import checklist, first_month, howtos, services
-from community.models import HelpMark, Office, Person, Role
+from community.models import BoardSeat, HelpMark, Office, Person, Role
 from community.tests.factories import LotFactory, days_ago, make_member
 from core import policy, search
 from core.policy import SYSTEM
@@ -104,6 +104,34 @@ def test_the_dashboard_says_so_while_the_office_is_new_and_can_be_hidden(client)
     client.post(reverse("getting_started"), {"action": "hide_first_month"})
     assert 'data-testid="first-month-line"' not in client.get("/").content.decode()
     assert first_month.lists(user)  # still on Getting started
+
+
+def _term(user, start, end=None):
+    with system_access("t"):
+        person = Person.objects.get(user=user)
+        BoardSeat.objects.create(
+            person=person, seat_type="owner_elected", term_start=start, ended_on=end,
+            end_reason="term_expired" if end else "",
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize("gap", [1, 40])
+def test_another_term_right_after_the_last_is_no_first_month(gap):
+    """#785: re-elected, they are not new; back after a break, they are."""
+    user = make_member(lots=[LotFactory()])
+    _term(user, days_ago(700), days_ago(5 + gap))
+    _term(user, days_ago(5))
+    line = first_month.dashboard_line(type(user).objects.get(pk=user.pk))
+    assert (line is None) is (gap == 1)
+
+
+def test_a_new_role_shows_its_first_month_also_when_the_seat_was_renewed_since():
+    user = make_member(lots=[LotFactory()])
+    _term(user, days_ago(700), days_ago(5))
+    _term(user, days_ago(5))
+    _office(user, Office.TREASURER, since=days_ago(20))
+    line = first_month.dashboard_line(type(user).objects.get(pk=user.pk))
+    assert line["title"] == "Your first month as treasurer"
 
 
 # --- How-tos in Search ---------------------------------------------------------------------------

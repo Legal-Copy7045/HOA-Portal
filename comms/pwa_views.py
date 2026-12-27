@@ -369,6 +369,11 @@ def urgent_notice(request):
     from comms import texts
     from community.services import sms_recipients, text_choice_counts
 
+    notices = list(UrgentNotice.objects.select_related("sent_by")[:20])
+    for n in notices:  # nobody got it: say why (#785)
+        n.withdrawn = bool(n.finished_at and not n.sent_count + n.failed_count) and (
+            sms.link_withdrawn(n.link_path)
+        )
     return render(
         request,
         "comms/urgent_notice.html",
@@ -380,7 +385,7 @@ def urgent_notice(request):
             "opted_in": len(sms_recipients()),
             "can_send": sms.can_send(),
             "text_need": sms.setup_need(),
-            "notices": UrgentNotice.objects.select_related("sent_by")[:20],
+            "notices": notices,
             "stop_note": sms.STOP_NOTE,
             "chosen": text_choice_counts(),
             "sent": texts.sent_this_month(),

@@ -34,5 +34,5 @@
   {% if page.has_other_pages %}<p class="small muted" data-testid="people-range">{{ page.start_index }} to {{ page.end_index }} of {{ matched }}</p>{% endif %}
   {% include "partials/pager.html" %}
   </div>
-  <details class="panel" id="add-person"{% if request.GET.add %} open{% endif %}><summary>Add a person</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Add person</button></div></form></div></details>
+  <details class="panel" id="add-person"{% if request.GET.add or form.errors %} open{% endif %}><summary>Add a person</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Add person</button></div></form></div></details>
 {% endblock %}

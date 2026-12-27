@@ -389,8 +389,14 @@ def note_pending(payment, refunds: list[tuple[str, int, str, int]]) -> None:
                 )
                 _audit("payments.refund_request_not_sent", req)
             asked = req.proposed_at.timestamp()
+            before = {s.stripe_id for s in rows if s.kind == RefundStepKind.ON_ITS_WAY}
             pending = [
-                r for r in refunds if r[0] and r[2] == "pending" and (not r[3] or r[3] >= asked)
+                r
+                for r in refunds
+                if r[0]
+                and r[0][:255] not in before  # noted once, however long the bank takes (#796)
+                and r[2] == "pending"
+                and (not r[3] or r[3] >= asked)
             ]
             if pending:
                 refund_id, amount, _state, _made = pending[-1]
