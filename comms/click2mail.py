@@ -122,7 +122,8 @@ MAIL_CLASS = {
 }
 BILLING_TYPE = "User Credit"
 ADDRESS_MAPPING_ID = "1"  # Click2Mail's standard address list layout
-TRACKING_IMB, TRACKING_CERTIFIED = "IMB", "Certified"
+# Certified letters carry the package barcode; the service knows IMB, IMPB and IMPBR.
+TRACKING_IMB, TRACKING_CERTIFIED = "IMB", "IMPB"
 
 # --- Statuses: the portal's own words for what Click2Mail reports ----------------------
 CREATED, SUBMITTED, PRINTING, MAILED, CANCELLED = (

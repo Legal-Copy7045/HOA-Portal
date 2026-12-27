@@ -16,7 +16,7 @@
   {% if running and live.executive and m.kind != "executive" %}<p class="alert warning small" data-testid="live-executive">Board only. Owners watching see "Executive session: confidential matters".</p>{% endif %}
   {% if decision and not is_chair %}{% include "governance/live/_vote_card.html" %}{% endif %}
   <div class="live-grid">
-  {# On a phone the item being discussed, its vote and the chair's Next button come before the agenda (0.206.0); a computer keeps the agenda in its own column at the left. #}
+  {# On a phone the item being discussed, its vote and the chair's Next button come before the agenda (0.207.0); a computer keeps the agenda in its own column at the left. #}
   <div class="stack live-now">
   {% if running and live.current_item %}{% with item=live.current_item %}
     {% if is_chair and not own_current %}

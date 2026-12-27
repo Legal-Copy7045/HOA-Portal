@@ -1538,6 +1538,12 @@ _GOVCAL_LAW = {
         f"Records the Act requires are kept ({ACT} § 5316); the board "
         "reviews what is past its retention period.",
     ),
+    "county_sales": (
+        BOARD,
+        f"A board practice, not the Act: a seller has to give the buyer a resale certificate "
+        f"({ACT} § 5407), so most sales reach the board that way. A look at the county's deed "
+        "records once a year finds the ones that didn't.",
+    ),
     "year_end_reserve": (
         BOARD,
         f"A board policy: the coming year's reserve target and operating minimum, and each "

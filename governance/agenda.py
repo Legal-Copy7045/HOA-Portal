@@ -200,6 +200,12 @@ def recusal_check(meeting_id, *, made_private: bool = False) -> None:
     transaction.on_commit(_check)
 
 
+def _meetings_showing(item_id: int) -> set[int]:
+    from governance import packets
+
+    return packets.meetings_showing(item_id)
+
+
 # --- Rules ---------------------------------------------------------------------------------
 
 
@@ -619,8 +625,18 @@ def update_item(
             publish_outcome=item.publish_outcome and private,
         )
         _set_documents(item, document_ids, actor)
+        made_private = private and not locked.private
         if locked.meeting_id:  # a paper added here can be closed to a packet's reader
-            recusal_check(locked.meeting_id, made_private=private and not locked.private)
+            recusal_check(locked.meeting_id, made_private=made_private)
+        if made_private:  # taken off a meeting first: that one's packets still show it
+            here = locked.meeting_id
+
+            def taken_off_first():
+                # Looked up once this commits, so that a packet saved meanwhile is found too.
+                for meeting_id in _meetings_showing(item.pk) - {here}:
+                    recusal_check(meeting_id, made_private=True)
+
+            transaction.on_commit(taken_off_first)
         record_event(
             "agenda.item_changed",
             actor=_user(actor),

@@ -2790,6 +2790,7 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("pa_annual_report", "PA Department of State annual report", "45"),
     ("conflict_of_interest", "Board conflict-of-interest acknowledgments", "30"),
     ("records_retention", "Yearly records retention review", "30"),
+    ("county_sales", "Yearly check of the county's records for sales nobody reported", "45"),
     # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
     ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),
     # 0.54.0: a CD or Treasury maturing (also My items' reminder lead time).

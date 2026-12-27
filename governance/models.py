@@ -1094,6 +1094,9 @@ class MeetingPacket(AppendOnlyModel):
     # ARC request's plans and photos, clean scan only): [{"item": number,
     # "attachment": id}]; checked again when downloaded.
     item_files = models.JSONField(default=list, blank=True)
+    # The public agenda items this build shows (ids): one taken off the meeting and then
+    # made private is still in it. None: built before they were kept.
+    agenda_items = models.JSONField(null=True, blank=True)
 
     class Meta:
         ordering = ["-built_at", "-id"]

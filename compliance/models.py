@@ -67,6 +67,9 @@ class Violation(ScopedModel):
     state_changed_at = models.DateTimeField(default=timezone.now)
     noticed_at = models.DateTimeField(null=True, blank=True)
     cure_by = models.DateField(null=True, blank=True)
+    # The day its letter first went out, by email or mail: the days to fix it count from
+    # then (``services.notice_went_out``). None: only recorded so far.
+    sent_on = models.DateField(null=True, blank=True)
     # The rules' own words when the notice went out (#682): a later change of the
     # rule never rewrites a notice already given. ``notice_words_kept`` False:
     # sent before they were kept.
@@ -82,6 +85,13 @@ class Violation(ScopedModel):
     objects = ScopedQuerySet.as_manager()
     scope_lot_path = "lot"
     conflict_noun = "violation"  # own matters (D65)
+
+    @property
+    def notice_on(self) -> datetime.date | None:
+        """The day of the notice: when its letter went out, else when it was recorded."""
+        if self.sent_on is not None or self.noticed_at is None:
+            return self.sent_on
+        return timezone.localdate(self.noticed_at)
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):

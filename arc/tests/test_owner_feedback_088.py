@@ -408,7 +408,7 @@ def test_the_acknowledgment_actions_are_one_row(client, nw):  # noqa: F811
 
 def test_status_chips_never_wrap():
     css = Path("static/css/site.css").read_text()
-    # One exception: a phone whose reader set the browser's text to about double (0.206.0).
+    # One exception: a phone whose reader set the browser's text to about double (0.207.0).
     start = css.index("@media (max-width: 17rem) {")
     css = css[:start] + css[css.index("\n}\n", start) :]
     for line in css.splitlines():

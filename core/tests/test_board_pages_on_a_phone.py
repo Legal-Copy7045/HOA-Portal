@@ -1,4 +1,4 @@
-"""The board's pages on a phone (0.206.0): every board page was opened at 320 and 390 px wide,
+"""The board's pages on a phone (0.207.0): every board page was opened at 320 and 390 px wide,
 light and dark, and with text at twice the size. What was wrong, and stays fixed:
 
 * My items: the text of an item was squeezed beside its button; the button is under it.
@@ -139,7 +139,7 @@ def test_each_reports_download_says_which_report(client, board):
 
 
 def test_an_items_button_is_under_its_text_on_a_phone():
-    phone = CSS.split("/* Phones (0.206.0).", 1)[1].split("\n}\n", 1)[0]
+    phone = CSS.split("/* Phones (0.207.0).", 1)[1].split("\n}\n", 1)[0]
     assert ".list > li.todo:has(> .todo-action) { flex-wrap: wrap; }" in phone
     # At about double text a label may take two lines; the later "never wraps" rules lose.
     large = CSS.split("@media (max-width: 17rem) {", 1)[1].split("\n}\n", 1)[0]

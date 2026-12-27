@@ -42,7 +42,7 @@ from audit.services import record_event
 from core import pdf
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
-from core.scoping import system_access
+from core.scoping import internal, system_access
 from documents.models import (
     Category,
     Document,
@@ -835,6 +835,7 @@ def build_packet(
             actor=actor,
             request=request,
             files=_item_files(sections),
+            sections=sections,
         )
         if board:
             _recused_copies(
@@ -871,7 +872,15 @@ def build_packet(
                 counts=counts,
                 sections=(sections[0], []),
             )
-            _save(meeting, PacketVariant.AUDITOR, copy, kept, actor=actor, request=request)
+            _save(
+                meeting,
+                PacketVariant.AUDITOR,
+                copy,
+                kept,
+                actor=actor,
+                request=request,
+                sections=sections,
+            )
         # And after the save: a change that commits later is later than ``built_at`` too, so
         # a build saved since a change (``_rebuild_owners``) never shows what it closed.
         _refuse_made_private_since(sections)
@@ -989,6 +998,7 @@ def _recused_copies(
             request=request,
             member=member,
             files=_item_files(mine),
+            sections=mine,
         )
         built += 1
     return built
@@ -1033,6 +1043,25 @@ def rebuild_for_new_recusals(meeting_id, *, made_private: bool = False, since=No
             _try_again(meeting_id, start)
         return False
     return done
+
+
+@internal("packets: meetings whose newest packets show an item")
+def meetings_showing(item_id: int) -> set[int]:
+    """The meetings whose newest board or owners' packet still shows this item as public,
+    though it was taken off or moved since: only these are built again when it is made
+    private, never every open meeting's, which would publish changes nobody chose to yet."""
+    shown = [PacketVariant.BOARD, PacketVariant.OWNER]
+    found = set(
+        MeetingPacket.objects.filter(
+            variant__in=shown, agenda_items__contains=[item_id]
+        ).values_list("meeting_id", "variant")
+    )
+    out = set()
+    for meeting_id, variant in found:
+        latest = MeetingPacket.objects.filter(meeting_id=meeting_id, variant=variant).first()
+        if item_id in (latest.agenda_items or ()):
+            out.add(meeting_id)
+    return out
 
 
 def _latest(meeting_id, variant) -> MeetingPacket | None:
@@ -1209,7 +1238,9 @@ def _item_files(sections) -> list[dict]:
     ]
 
 
-def _save(meeting, variant, data, items, *, actor, request, member=None, files=()) -> MeetingPacket:
+def _save(
+    meeting, variant, data, items, *, actor, request, member=None, files=(), sections
+) -> MeetingPacket:
     """File the PDF as a new version of the meeting's document of this variant
     and record the build (inside the caller's transaction)."""
     from documents import services as documents
@@ -1252,6 +1283,7 @@ def _save(meeting, variant, data, items, *, actor, request, member=None, files=(
         built_by=_user(actor),
         member=member,
         item_files=list(files),
+        agenda_items=[x.item.pk for x in sections[0]],
     )
     MeetingPacketItem.objects.bulk_create(
         MeetingPacketItem(

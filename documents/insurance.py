@@ -344,6 +344,8 @@ def clean_coverage(parts: list[dict], lines: list[dict]) -> tuple[list[dict], li
         if line["part"] and line["part"].casefold() not in names:
             cleaned_parts.append({"name": line["part"], "premium_cents": None})
             names.add(line["part"].casefold())
+    if len(cleaned_parts) > MAX_PARTS:
+        raise InsuranceError(f"At most {MAX_PARTS} coverage parts, those named on a line included.")
     return cleaned_parts, cleaned_lines
 
 

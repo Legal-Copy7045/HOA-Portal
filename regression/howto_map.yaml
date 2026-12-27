@@ -115,6 +115,8 @@ features:
   paid_checks_figures.yaml@0.189.3: nothing_to_do
   messages_reach_1225.yaml@0.189.3: nothing_to_do
   leftovers_1226.yaml@0.204.0: nothing_to_do
+  leftovers_small_1226.yaml@0.206.0: nothing_to_do
+  final_fixes_1226.yaml@0.206.0: ["Report a violation and send the notice"]
   recovery_728.yaml@0.189.3: nothing_to_do
   first_day_1225.yaml@0.189.6: ["Print invitation letters with an activation code"]
   leftovers_0188.yaml@0.189.8: nothing_to_do
@@ -136,4 +138,4 @@ features:
   drafts_1225.yaml@0.203.0: ["Post an announcement"]
   use_charges_1225.yaml@0.201.0: ["Send letters through PostGrid", "Let the portal settle a vendor that charges as you use it", "Check what PostGrid charges for letters"]
   scheduled_jobs_1226.yaml@0.205.0: ["Change when a scheduled job runs", "Set the restart window"]
-  board_phone_1226.yaml@0.206.0: nothing_to_do
+  board_phone_1226.yaml@0.207.0: nothing_to_do

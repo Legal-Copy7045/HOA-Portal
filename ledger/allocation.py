@@ -1073,6 +1073,37 @@ def preview(lot_id: int, cents: int, chosen, *, account, coming=()) -> tuple[lis
 
 
 @internal("allocation")
+def credit_pays(
+    lot_id: int, unposted, arriving=()
+) -> list[tuple[int, datetime.date, int, str, int]]:
+    """What the credit there is today will pay of the monthly charges among ``unposted``
+    (unsaved entries), posted one after another: (payment, its day, charge, period, cents).
+    ``arriving``: bank payments on their way (``bank_status.all_on_the_way``), posted first."""
+    from ledger.models import LedgerEntry
+
+    book = load_book(lot_id, holding=True)
+    months = {e.pk: e.period for e in unposted if e.kind == "assessment"}
+    out = []
+    if arriving and unposted:  # what they pay of the months already charged counts too
+        months |= dict(
+            LedgerEntry.objects.filter(lot_id=lot_id, kind="assessment").values_list("pk", "period")
+        )
+        for n, (cents, chosen) in enumerate(arriving):
+            if cents <= 0:
+                continue
+            day = timezone.localdate()
+            fake = _Entry(-(n + 1), "payment", -cents, day, None, unposted[0].account_id)
+            for source, charge, paid, _kind in book.post(fake, [int(c) for c in (chosen or [])]):
+                if charge in months:
+                    out.append((source, day, charge, months[charge], paid))
+    for e in sorted(unposted, key=lambda e: (e.posted_on, e.kind != "assessment", -e.pk)):
+        for source, charge, cents, _kind in book.post(e):
+            if charge in months:
+                out.append((source, book.entries[source].posted_on, charge, months[charge], cents))
+    return out
+
+
+@internal("allocation")
 def on_the_way_to(lot_id: int, payments: list, targets, *, account=ALL) -> int:
     """How much of ``payments`` still on their way (a list of (cents, the
     charge ids chosen)) will pay the charges ``targets`` or stay as credit,

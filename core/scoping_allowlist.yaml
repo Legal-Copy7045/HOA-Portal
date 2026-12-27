@@ -387,6 +387,7 @@
   "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
   "mailings_state": {uses: 1, reason: "whether this document already went to a home by paper mail, for the sender's repeat warning"}
   "record_of": {uses: 1, reason: "Whose matter a document already sent is about, read only to check the viewer's recusal; the row loses its details when it is theirs"}
+  "release_held": {uses: 1, reason: "the violation letter drawn again as the pre-launch hold lets it go, after the release checked its recipient"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
 "comms/email_backup.py":
   "used": {uses: 1, reason: "The backup email service's allowance: sums of recipients only, no person or home"}
@@ -1167,6 +1168,7 @@
   "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
   "letters_for": {uses: 1, reason: "which letters the signed-in owner may open: their own person id against the addressees at the time"}
   "notice_letter": {uses: 1, reason: "violation notice letter"}
+  "notice_went_out": {uses: 1, reason: "the one notice whose letter just went out; its sender was checked by the page that sends it"}
   "respond": {uses: 3, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
   "set_follow_up": {uses: 1, reason: "follow-up"}
   "waiting_on_board": {uses: 1, reason: "the board agenda lists violations waiting on the board (D204)"}
@@ -1211,6 +1213,8 @@
   "uses_phone_codes": {uses: 1, reason: "elevation guard"}
 "core/emergency_sheet.py":
   "sysadmins": {uses: 1, reason: "printed emergency sheet: the sysadmins' names and sign-in emails, printed by a sysadmin and compared by the daily reminder (no actor)"}
+"core/exports.py":
+  "_community": {uses: 1, reason: "The person's own record of every home they owned, sold ones included; filtered to the signed-in person, whose list of present homes would leave those out"}
 "core/growth.py":
   "files_total": {uses: 1, reason: "uploaded file sizes"}
 "core/keep_config.py":
@@ -1259,6 +1263,7 @@
   "_lot_number": {uses: 1, reason: "sole board: lot number"}
   "board_people_now": {uses: 1, reason: "sole board: members"}
 "core/subject_timeline.py":
+  "_account": {uses: 1, reason: "The account was opened above only for staff, its present owner or its own former owner; the entries of that one account follow, for a former owner only those of their own time"}
   "_election": {uses: 2, reason: "SEC-002: an election's candidates on the board's subject timeline; timeline: ballots cast per day, counts only"}
   "_files": {uses: 1, reason: "timeline: files of a subject already in scope"}
   "_own_accounts": {uses: 1, reason: "timeline: the viewer's own former accounts, to keep their history"}
@@ -1583,6 +1588,7 @@
   "agenda_document_ids": {uses: 1, reason: "packet: the agenda's documents"}
   "approved_minutes": {uses: 1, reason: "packet: approved minutes"}
   "financial_summary": {uses: 1, reason: "packet: receivables totals"}
+  "meetings_showing": {uses: 1, reason: "which meetings' packets show one agenda item; only their ids, to build them again"}
   "minutes_label.label": {uses: 1, reason: "packet: the date and kind of the meeting whose minutes a document holds, for its title in a packet the caller may build"}
   "open_items": {uses: 1, reason: "packet: open-item counts"}
   "rebuild_coming": {uses: 1, reason: "nightly, no actor: the coming meetings whose board packet names a paper withheld since; rebuilds with the first builder's choices, shows nothing"}
@@ -1735,6 +1741,7 @@
   "apply": {uses: 1, reason: "allocation"}
   "charge_status": {uses: 1, reason: "allocation"}
   "charges": {uses: 1, reason: "allocation"}
+  "credit_pays": {uses: 1, reason: "allocation of one home's credit, worked out and never saved"}
   "free_credit": {uses: 1, reason: "allocation: autopay sees the credit that will pay later charges, a sum only"}
   "left_of_next": {uses: 1, reason: "allocation: autopay sees what the next charge will cost, a sum only"}
   "load_book": {uses: 1, reason: "allocation"}
@@ -2124,6 +2131,8 @@
   "download": {uses: 1, reason: "period statement account"}
 "ledger/prepaid_gap.py":
   "gap_for": {uses: 1, reason: "an account the caller already read: its own credit and posted months, for its statement and My account"}
+  "left_by_a_rise": {uses: 1, reason: "open charges of the one account the yearly payment is worked out for"}
+  "left_to_come": {uses: 1, reason: "the months already charged of the one account the yearly payment is worked out for"}
   "line_for_account": {uses: 1, reason: "the statement being made: its own account by id, one sentence printed on it"}
   "line_for_home": {uses: 1, reason: "My account calls it for a home in the viewer's own scope: the open account's one sentence"}
   "only_the_rise_is_open": {uses: 1, reason: "late fees read one charge's own home and account: which payments paid its months"}
@@ -2518,6 +2527,7 @@
   "statement_line": {uses: 1, reason: "the statement email's own account: what its automatic payment covers of the amount due"}
   "status_line": {uses: 1, reason: "autopay status line"}
   "will_pay": {uses: 1, reason: "whether the board turned down the yearly payment a month belongs to, for one account the dues reminder job names"}
+  "yearly_collects": {uses: 1, reason: "open charges of the home's present account, for the daily jobs"}
 "payments/autopay_review.py":
   "_payer": {uses: 1, reason: "the login that set up the automatic payment a review was made for, only to tell them it was not made"}
   "approve": {uses: 1, reason: "autopay review decide"}
