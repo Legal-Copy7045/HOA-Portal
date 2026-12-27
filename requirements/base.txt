@@ -400,9 +400,9 @@ django==5.2.20 \
     #   django-simple-history
     #   django-storages
     #   procrastinate
-django-allauth==65.23.1 \
-    --hash=sha256:58388ee5b48b35f55c1cee975ca29056f0566fad91713ed07a2ed9a1016694cd \
-    --hash=sha256:b85dbf022452243caa888fd3cae2e03d651f4270b751fe93f2e1bac9bfaed1e6
+django-allauth==65.23.2 \
+    --hash=sha256:cd5be8fee121e25c67646cbf2ea1bfe4dde44553977829c1881087b65ed05c5f \
+    --hash=sha256:e2e4d20f5a177772bf3f79955c722b7ac64b956946396b792a7b2e09eafe99a4
     # via -r base.in
 django-axes==9.1.0 \
     --hash=sha256:45898b0ab88b8a429d8cca0fac72fd3b000bd53989a4ee41e62fa9350fea2045 \
@@ -1295,9 +1295,9 @@ psycopg-pool==3.3.3 \
     --hash=sha256:9b9cd6a4fcec47a410f7e82d408540e7f77b478509e91b44c1a5457a13e5ff37 \
     --hash=sha256:df87b5d9d0ad7db37f6cdad4fa8ce113d250f5997f6db38e9a99192fb67f9e1d
     # via psycopg
-publicsuffixlist==1.1.2.20261212 \
-    --hash=sha256:aa6cdd789040ad5b8abd1e3e64409c22f987bf0614310be1c59b8d4ffca5a561 \
-    --hash=sha256:e44906035f79225df1024dab70462d80902db01c8bfd7bf08cac296e24754e51
+publicsuffixlist==1.1.2.20261218 \
+    --hash=sha256:28dc8b8d181b326841ed56a287915834c4ba091e36771361218d382d40fb8f45 \
+    --hash=sha256:b9cc4f82613be77c89b4f1ca3c53e255d29192e57e362b2fe7bdd8aeffdf469a
     # via -r base.in
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
@@ -1311,9 +1311,9 @@ pyhanko-certvalidator==0.33.1 \
     --hash=sha256:25e40350a8a1d00ccc634038f243e894735009d9a8b0ad1d83e48db877799631 \
     --hash=sha256:b393848acd48e4727b4a8cd3fdc168afcea169b5d3b13781947034de0fac848e
     # via pyhanko
-pypdf==7.4.0 \
-    --hash=sha256:3a424a03c8eb7fee05a7224b74db97f117b2fadb1627bfdee0cf5b27561492e9 \
-    --hash=sha256:dc7965d25055a11ede1fc1ea5c2a737505c46eb747f702f45b2c696eeaa524ec
+pypdf==7.4.2 \
+    --hash=sha256:50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7 \
+    --hash=sha256:f1051628b0743fbbb547b7d2a2cfac8a66dafd038605502b8a0f5fd815ce9f59
     # via -r base.in
 python-dateutil==2.9.0.post0 \
     --hash=sha256:37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3 \
