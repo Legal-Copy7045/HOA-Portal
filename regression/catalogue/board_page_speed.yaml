@@ -13,7 +13,7 @@
   since: "0.127"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_query_budget\\.py::test_(noting_a_dashboard_visit|no_remembered_value_is_made)"]
-- feature: "Page speed with every automation on: My items and the front page stay within their read budget for each role, owners included, with the very items worked out without sharing anything"
+- feature: "Page speed with every community-wide automation on (not those set per vendor): My items for eleven people and the front page for the president, treasurer, manager, an ARC reviewer and an owner stay within their read budgets; My items lists the very items worked out without sharing anything"
   since: "0.215.0"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_page_reads\\.py::test_(every_automation_is_on|my_items_with|the_front_page_with)"]

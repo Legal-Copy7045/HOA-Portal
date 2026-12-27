@@ -193,8 +193,10 @@ def owner_statement(lot_id: int, since: datetime.date | None, *, account=CURRENT
     nor an entry moved to another account with its reversal (D34-fixmoney-1).
     A home with no account today shows nothing: its money is no owner's
     (D-OWN-ERA; 0.117 review EXP-002, the owner preview)."""
-    if account == CURRENT and accounts.current_account_id(lot_id) is None:
-        return OwnerStatement(0, [], 0)
+    if account == CURRENT:
+        account = accounts.current_account_id(lot_id)
+        if account is None:
+            return OwnerStatement(0, [], 0)
     since = since or datetime.date(1900, 1, 1)
 
     def read() -> tuple[int, list]:

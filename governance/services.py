@@ -1783,7 +1783,7 @@ def ballot_choices_for(vote: Vote, user) -> dict:
 
 def _voted_lots(vote: Vote, lot_ids: set[int]) -> set[int]:
     """Which of these homes have voted. A page that is only read lists several open votes,
-    and reads the homes' ballots on all of them once (D-SPEED-SHARED); casting always
+    and reads the homes' ballots on every vote once (D-SPEED-SHARED); casting always
     reads its own vote afresh."""
     ballots = Ballot.objects.unscoped("ballot choices for: ballots").filter(lot_id__in=lot_ids)
     if not request_cache.active():
@@ -1791,9 +1791,7 @@ def _voted_lots(vote: Vote, lot_ids: set[int]) -> set[int]:
 
     def read() -> dict[int, set[int]]:
         out: dict[int, set[int]] = {}
-        for vote_id, lot_id in ballots.filter(vote__status=VoteStatus.OPEN).values_list(
-            "vote_id", "lot_id"
-        ):
+        for vote_id, lot_id in ballots.values_list("vote_id", "lot_id"):
             out.setdefault(vote_id, set()).add(lot_id)
         return out
 

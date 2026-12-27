@@ -5997,7 +5997,7 @@ The domain, its registration, the tunnels, Access and the off-site backups were 
 
 ## D-SPEED-SHARED. Pages with every automation on read each thing once (coordinator, for the owner, 2026-12-27)
 
-**Asked**: make the most-used pages quicker without changing what they show. With every automation on, the treasurer's front page took 715 database reads and My items 621, on every page a board member opens, because the menu counts My items.
+**Asked**: make the most-used pages quicker without changing what they show. With every community-wide automation on, the treasurer's front page took 715 database reads and My items 621, on every page a board member opens, because the menu counts My items.
 
 **Before**: D-SPEED-NAV brought My items down by sharing the budget and the books. Since then each new part of the page read for itself what another part had read: the journal once per card, the automations' approvals once per automation, the homes recused from an ARC request once per request, a vendor or a name once per row.
 
@@ -6008,7 +6008,7 @@ The domain, its registration, the tunnels, Access and the off-site backups were 
 - The files and bill readings of the invoices waiting for approval, and the recused homes of the open ARC requests, are read together.
 - Which feature an address belongs to is worked out once per process: only the fixed list of addresses decides it. Whether the feature is on is still read on every page.
 
-Nothing is kept between pages or shared between people. A form that is sent and the worker still read everything afresh, and any write on the way drops what the page has read, so no permission, approval or limit is ever decided on an older value.
+Nothing is kept between pages or shared between people. A form that is sent and the worker still read everything afresh, and a record saved or deleted on the way drops what the page has read (except the note of a dashboard visit, which nothing shared is made from; a bulk update sends no signal, so a page read that makes one calls `forget_all()`), so no permission, approval or limit is ever decided on an older value.
 
 **Checked**: the same My items for all 20 people of the demo before and after. `core/tests/test_page_reads.py` holds the reads per role with every automation on, and compares what is shared with what is read afresh.
 

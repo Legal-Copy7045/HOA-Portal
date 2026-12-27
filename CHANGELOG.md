@@ -21,7 +21,7 @@ Pages open faster, above all for the board and the manager. Nothing on them has 
 
 ### Maintenance
 
-- Tests hold how much each role's front page and My items may read with every automation on, and check that a page shows the same as when everything is read afresh.
+- Tests hold how much the front page and My items may read with the automations on, and check that My items and the shared figures are the same as when everything is read afresh.
 
 ## 0.214.0 — 2026-12-27
 
