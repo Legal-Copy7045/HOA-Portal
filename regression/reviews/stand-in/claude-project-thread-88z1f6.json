@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-88z1f6",
- "reviewed_commit": "9c2eae9c5765dced1eaa8d085dc58224d5f8615b",
- "reviewed_at": "2026-12-26 22:28 UTC",
+ "reviewed_commit": "532dd6e2ea949deabacb777ae19fbdf078eefd9e",
+ "reviewed_at": "2026-12-27 00:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -231,6 +231,24 @@
    "title": "A corrected citation for an old due day is still refused from the settings workbook",
    "file": "community/rules_workbook.py",
    "line": 436,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The two new test IDs are already in use by other tests",
+   "file": "regression/ids/unit.yaml",
+   "line": 28977,
+   "outcome": "fixed",
+   "note": "681cd0303: UNIT-56062 and 56063"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "info",
+   "title": "A co-owner who left earlier gets the present-owner wording on a chosen-period statement, but the former-owner wording on the plain one",
+   "file": "ledger/period_statements.py",
+   "line": 148,
    "outcome": "catch-up",
    "issue": "#796"
   }

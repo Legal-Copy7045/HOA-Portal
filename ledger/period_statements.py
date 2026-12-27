@@ -145,7 +145,7 @@ def pdf(*, lot, account, name: str, period: Period, clipped_from: Period | None 
         totals=True,
         note=note,
         portal=True,
-        former=account.closed_on is not None,
+        former=not account.is_active,  # a sale planned for later has not ended it
     )
 
 
