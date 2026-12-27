@@ -22,6 +22,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from core import request_cache
 from core.locks import lock
 from core.policy import SYSTEM, require
 from ledger.books import periods
@@ -71,6 +72,13 @@ def _agreed():
 
 
 def official_basis(fiscal_year: int) -> str:
+    """The basis the year's statements are on (worked out once while a page is only read)."""
+    return request_cache.remember(
+        f"books.official_basis:{fiscal_year}", lambda: _official_basis(fiscal_year)
+    )
+
+
+def _official_basis(fiscal_year: int) -> str:
     close = periods.standing_closes(PeriodKind.YEAR).get(periods.year_key(fiscal_year))
     if close is not None:
         # Closed before D138: the statements then were on modified cash.

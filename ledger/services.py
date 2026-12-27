@@ -164,11 +164,17 @@ def past_due(lot_id: int, today: datetime.date | None = None, *, account=ALL) ->
 
 @internal("ledger service")
 def balances() -> dict[int, int]:
-    return dict(
-        LedgerEntry.objects.values_list("lot_id")
-        .annotate(s=Sum("amount_cents"))
-        .values_list("lot_id", "s")
-    )
+    """Every home's balance (read once while a page is only read)."""
+    from core import request_cache
+
+    def read() -> dict[int, int]:
+        return dict(
+            LedgerEntry.objects.values_list("lot_id")
+            .annotate(s=Sum("amount_cents"))
+            .values_list("lot_id", "s")
+        )
+
+    return dict(request_cache.remember("ledger.balances", read))
 
 
 @dataclass
@@ -189,15 +195,24 @@ def owner_statement(lot_id: int, since: datetime.date | None, *, account=CURRENT
     (D-OWN-ERA; 0.117 review EXP-002, the owner preview)."""
     if account == CURRENT and accounts.current_account_id(lot_id) is None:
         return OwnerStatement(0, [], 0)
-    qs = (
-        LedgerEntry.objects.filter(lot_id=lot_id)
-        .filter(account_q(lot_id, account))
-        .exclude(MOVED_AWAY)
-    )
     since = since or datetime.date(1900, 1, 1)
-    forward = qs.filter(posted_on__lt=since).aggregate(s=Sum("amount_cents"))["s"] or 0
-    entries = list(qs.filter(posted_on__gte=since))
-    return OwnerStatement(forward, entries, forward + sum(e.amount_cents for e in entries))
+
+    def read() -> tuple[int, list]:
+        qs = (
+            LedgerEntry.objects.filter(lot_id=lot_id)
+            .filter(account_q(lot_id, account))
+            .exclude(MOVED_AWAY)
+        )
+        forward = qs.filter(posted_on__lt=since).aggregate(s=Sum("amount_cents"))["s"] or 0
+        return forward, list(qs.filter(posted_on__gte=since))
+
+    # The front page shows it, and My items on it asks for the same one (D-SPEED-SHARED).
+    from core import request_cache
+
+    forward, entries = request_cache.remember(
+        f"ledger.owner_statement:{lot_id}:{account}:{since}", read
+    )
+    return OwnerStatement(forward, list(entries), forward + sum(e.amount_cents for e in entries))
 
 
 @internal("ledger service")

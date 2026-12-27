@@ -9,8 +9,10 @@ switched off.
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.urls import Resolver404, resolve
@@ -1076,12 +1078,19 @@ def url_name_enabled(url_name: str | None, request=None) -> bool:
     return key is None or enabled(key, request)
 
 
-def path_enabled(path: str, request=None, states_: dict | None = None) -> bool:
+@functools.lru_cache(maxsize=4096)
+def _feature_of_path(path: str, urlconf: str) -> str | None:
+    """The feature an address belongs to. Only the portal's fixed list of addresses decides
+    it, so it is worked out once per address and not once per page (D-SPEED-SHARED)."""
     try:
-        match = resolve(path.split("?", 1)[0])
+        match = resolve(path, urlconf)
     except Resolver404:
-        return True
-    key = BY_URL.get(match.url_name or "")
+        return None
+    return BY_URL.get(match.url_name or "")
+
+
+def path_enabled(path: str, request=None, states_: dict | None = None) -> bool:
+    key = _feature_of_path(path.split("?", 1)[0], settings.ROOT_URLCONF)
     if key is None:
         return True
     return (states_ if states_ is not None else states(request)).get(key, True)

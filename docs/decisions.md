@@ -5983,3 +5983,22 @@ A year of an association's life was acted out on 0.205.0. No owner was charged w
 - The weather and radar reads end the connection when an answer is not whole after a fixed time. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
 
 **Trade-off**: a job that rightly runs longer than 45 minutes and has no entry in `LONG_MINUTES` is cut off. Nothing else is known to take that long for 44 homes.
+
+## D-SPEED-SHARED. Pages with every automation on read each thing once (coordinator, for the owner, 2026-12-27)
+
+**Asked**: make the most-used pages quicker without changing what they show. With every automation on, the treasurer's front page took 715 database reads and My items 621, on every page a board member opens, because the menu counts My items.
+
+**Before**: D-SPEED-NAV brought My items down by sharing the budget and the books. Since then each new part of the page read for itself what another part had read: the journal once per card, the automations' approvals once per automation, the homes recused from an ARC request once per request, a vendor or a name once per row.
+
+**Decision**: while a page is only read, what two parts of it both need is read once (`core.request_cache`), and rows of a list are read together where each asked for itself:
+
+- The journal is read once per basis, from the start of the books to the end of the year, and each card takes the lines of its days (`ledger.books.journal`).
+- The approvals of the automations, names, vendors and their papers, statement clearing, home balances, the official basis, the votes a home has cast and the accounting setup are each read once.
+- The files and bill readings of the invoices waiting for approval, and the recused homes of the open ARC requests, are read together.
+- Which feature an address belongs to is worked out once per process: only the fixed list of addresses decides it. Whether the feature is on is still read on every page.
+
+Nothing is kept between pages or shared between people. A form that is sent and the worker still read everything afresh, and any write on the way drops what the page has read, so no permission, approval or limit is ever decided on an older value.
+
+**Checked**: the same My items for all 20 people of the demo before and after. `core/tests/test_page_reads.py` holds the reads per role with every automation on, and compares what is shared with what is read afresh.
+
+**Not done**: about half of the reads that are left return nothing, because each kind of waiting work is asked for by itself. One question for all of them would save more, but every kind would then have its rule in two places.

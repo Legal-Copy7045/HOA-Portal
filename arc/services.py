@@ -73,6 +73,40 @@ def recusal_lots(req: ArcRequest) -> set[int]:
     return set(request_cache.remember(f"arc.recusal_lots:{req.pk}", lambda: _recusal_lots(req)))
 
 
+def read_recusal_lots_together() -> None:
+    """For My items: ``recusal_lots`` of every open request at once, three reads in all
+    instead of three a request (D-SPEED-SHARED). Only while a page is read."""
+    from arc.models import OPEN_STATES, LotNeighbor, SignoffRequest, SignoffState
+
+    if not request_cache.active():
+        return
+    with system_access("recusal check: open requests"):
+        rows = ArcRequest.objects.filter(state__in=OPEN_STATES).values_list("pk", "lot_id")
+        own = dict(rows)
+        if not own:
+            return
+        neighbors: dict[int, set[int]] = {}
+        for lot_id, neighbor_id in LotNeighbor.objects.unscoped(
+            "is recused: neighbors"
+        ).values_list("lot_id", "neighbor_id"):
+            neighbors.setdefault(lot_id, set()).add(neighbor_id)
+        lots = {pk: {lot_id} | neighbors.get(lot_id, set()) for pk, lot_id in own.items()}
+        for pk, lot_id in ArcRequest.affected_lots.through.objects.filter(
+            arcrequest_id__in=lots
+        ).values_list("arcrequest_id", "lot_id"):
+            lots[pk].add(lot_id)
+        for pk, lot_id in (
+            SignoffRequest.objects.filter(
+                arc_request_id__in=lots, lot__isnull=False, committee_added=True
+            )
+            .exclude(state=SignoffState.WITHDRAWN)
+            .values_list("arc_request_id", "lot_id")
+        ):
+            lots[pk].add(lot_id)
+    for pk, homes in lots.items():
+        request_cache.remember(f"arc.recusal_lots:{pk}", lambda homes=homes: frozenset(homes))
+
+
 def _recusal_lots(req: ArcRequest) -> frozenset[int]:
     from arc.models import LotNeighbor
 
@@ -530,7 +564,10 @@ def _made_by_staff(req) -> bool:
     from comms.inbox_ui import made_from_email
     from documents.add_document import made
 
-    return made_from_email("arc", req.pk) or made("arc.arcrequest", req.pk)
+    return request_cache.remember(
+        f"arc.made_by_staff:{req.pk}",
+        lambda: made_from_email("arc", req.pk) or made("arc.arcrequest", req.pk),
+    )
 
 
 def _reviews(user) -> bool:

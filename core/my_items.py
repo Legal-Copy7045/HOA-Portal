@@ -353,13 +353,16 @@ def items_for(user) -> list[Item]:
 
         done = InvoiceApproval.objects.filter(approver=user).values_list("invoice_id", flat=True)
         # One page's budget and books, shared by every invoice (D-SPEED-NAV).
-        budget_memo: dict = {}
-        for inv in (
+        from operations import spending
+
+        pending = list(
             Invoice.objects.filter(state="pending_approval")
             .exclude(pk__in=done)
             .annotate(mine=Case(When(Q(entered_by=user) | sent_by(user), then=True), default=False))
             .select_related("vendor", "entered_by", "category")
-        ):
+        )
+        budget_memo = spending.read_together(pending)
+        for inv in pending:
             # Their own only up to the amount, or as the only board member (D-OWN-BILL).
             if inv.mine and not may_approve_own(user, inv):
                 continue
@@ -367,8 +370,6 @@ def items_for(user) -> list[Item]:
                 continue
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.
-            from operations import spending
-
             check = spending.approval_view(inv, budget_memo)
             detail = (
                 "Needs your approval"
@@ -624,9 +625,11 @@ def items_for(user) -> list[Item]:
         from django.db.models import Q
 
         from arc.models import ArcRequest, DecisionVote
-        from arc.services import is_recused
+        from arc.services import is_recused, read_recusal_lots_together
         from arc.signoffs import objection_words, open_objections
 
+        if can(user, "arc.intake") or can(user, "arc.decide") or can(user, "arc.appeal_decide"):
+            read_recusal_lots_together()
         arc = ArcRequest.objects.for_user(user)
         # BUG-005: requests referred to a board meeting, for the board's vote
         # (read with the intake query when both apply: one query, not two), and
@@ -2057,7 +2060,8 @@ def _vendor_review_items(user) -> list[Item]:
     for review in vendor_reviews.awaiting_decision(user):
         if conflicts.own_matter(user, review):
             continue
-        if not vendor_reviews.text_waiting(review):
+        text_waits = vendor_reviews.text_waiting(review)
+        if not text_waits:
             title = f"New photo on a review of {review.vendor.name}"
         elif vendor_reviews.is_new_business(review):
             title = f"New business and review: {review.vendor.name}"
@@ -2073,9 +2077,7 @@ def _vendor_review_items(user) -> list[Item]:
                 url,
                 "warning",
                 # Photos are decided on the page, one by one; the list decides text.
-                decision=("vendor_review", review.pk)
-                if vendor_reviews.text_waiting(review)
-                else (),
+                decision=("vendor_review", review.pk) if text_waits else (),
                 seen=str(review.latest_revision_id or ""),
             )
         )

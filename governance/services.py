@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import datetime
 
 from django.conf import settings
@@ -12,7 +13,7 @@ from audit.services import record_event
 from community import services as community_services
 from community.models import Lot, Ownership, Person
 from community.rules import rule, rule_with_citation
-from core import pdf
+from core import pdf, request_cache
 from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.policy import invalidate_roles as _invalidate_roles
@@ -814,10 +815,17 @@ def minutes_approval(meeting):
     """The board's approval of the meeting's minutes as they stand now (the
     attached document's current version), or None while they are a draft. A
     corrected version published after approval is a draft again."""
-    from governance.models import MinutesApproval
-
     if not meeting.minutes_document_id:
         return None
+    return request_cache.remember(
+        f"minutes.approval:{meeting.pk}:{meeting.minutes_document_id}",
+        lambda: _minutes_approval(meeting),
+    )
+
+
+def _minutes_approval(meeting):
+    from governance.models import MinutesApproval
+
     with system_access("minutes approval status"):
         from documents.models import Document
 
@@ -1764,19 +1772,44 @@ def ballot_choices_for(vote: Vote, user) -> dict:
     held = _proxy_lot_ids(vote.meeting_id, roles.person_id) - own
     if not own | held:
         return {"can_vote": False, "lots": []}
-    voted_lots = set(
-        Ballot.objects.unscoped("ballot choices for: ballots")
-        .filter(vote=vote, lot_id__in=own | held)
-        .values_list("lot_id", flat=True)
-    )
-    remaining = (own | held) - voted_lots
+    remaining = (own | held) - _voted_lots(vote, own | held)
     if not remaining:
         return {"can_vote": False, "lots": []}
-    with system_access("lots for ballot"):
-        lots = list(Lot.objects.filter(pk__in=remaining))
+    lots = _ballot_lots(remaining)
     for lot in lots:
         lot.by_proxy = lot.pk in held
     return {"can_vote": bool(lots), "lots": lots}
+
+
+def _voted_lots(vote: Vote, lot_ids: set[int]) -> set[int]:
+    """Which of these homes have voted. A page that is only read lists several open votes,
+    and reads the homes' ballots on all of them once (D-SPEED-SHARED); casting always
+    reads its own vote afresh."""
+    ballots = Ballot.objects.unscoped("ballot choices for: ballots").filter(lot_id__in=lot_ids)
+    if not request_cache.active():
+        return set(ballots.filter(vote=vote).values_list("lot_id", flat=True))
+
+    def read() -> dict[int, set[int]]:
+        out: dict[int, set[int]] = {}
+        for vote_id, lot_id in ballots.filter(vote__status=VoteStatus.OPEN).values_list(
+            "vote_id", "lot_id"
+        ):
+            out.setdefault(vote_id, set()).add(lot_id)
+        return out
+
+    key = ",".join(str(pk) for pk in sorted(lot_ids))
+    return request_cache.remember(f"votes.voted_lots:{key}", read).get(vote.pk, set())
+
+
+def _ballot_lots(lot_ids: set[int]) -> list[Lot]:
+    """The homes still to vote, each a copy of its own: the caller marks them for one vote."""
+
+    def read() -> list[Lot]:
+        with system_access("lots for ballot"):
+            return list(Lot.objects.filter(pk__in=lot_ids))
+
+    key = ",".join(str(pk) for pk in sorted(lot_ids))
+    return [copy.copy(lot) for lot in request_cache.remember(f"votes.lots:{key}", read)]
 
 
 def _proxy_lot_ids(meeting_id, person_id) -> set[int]:
