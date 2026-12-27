@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-rrx0ov",
- "reviewed_commit": "f093531bf3778fe08b4cb195da8d250536ab88e4",
- "reviewed_at": "2026-12-27 15:40 UTC",
+ "reviewed_commit": "bb88317b7bebb97bee0a157cce237499dcce3d4c",
+ "reviewed_at": "2026-12-27 15:45 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -77,6 +77,15 @@
    "line": 294,
    "outcome": "fixed",
    "note": "As SIR-002; System status keeps the queue's raw counts."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "After a database outage stops the worker's heartbeat, the watch no longer sees a hung job and the worker stays down",
+   "file": "core/worker_watch.py",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "The watch reads its own process's jobs whatever the heartbeat says; test."
   }
  ]
 }

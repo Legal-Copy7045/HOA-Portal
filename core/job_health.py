@@ -243,17 +243,19 @@ def is_hung(name: str, minutes: int) -> bool:
     return minutes > limit_minutes(name)
 
 
-def running(now=None) -> list[tuple[str, int]]:
+def running(now=None, *, silent_too: bool = False) -> list[tuple[str, int]]:
     """(job, minutes it has run) of each job a live worker runs now, the longest first. One
-    whose worker is gone runs no more: ``failed_work`` frees it within minutes."""
+    whose worker is gone runs no more: ``failed_work`` frees it within minutes. ``silent_too``:
+    also those whose worker gives no heartbeat (the worker's own watch, core.worker_watch)."""
     now = now or timezone.now()
     with connection.cursor() as cur:
         cur.execute(
             "SELECT j.task_name, max(e.at) FROM procrastinate_jobs j "
-            "JOIN procrastinate_workers w ON w.id = j.worker_id AND w.last_heartbeat >= %s "
+            "JOIN procrastinate_workers w ON w.id = j.worker_id "
+            "AND (%s OR w.last_heartbeat >= %s) "
             "JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'started' "
             "WHERE j.status = 'doing' GROUP BY j.id, j.task_name ORDER BY max(e.at)",
-            [now - WORKER_GONE],
+            [silent_too, now - WORKER_GONE],
         )
         return [
             (short_name(task), max(0, int((now - at).total_seconds() // 60)))

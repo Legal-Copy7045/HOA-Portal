@@ -3,6 +3,7 @@ the database connections check, and that each reaches System status and the
 alert email without personal data."""
 
 import datetime
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -13,7 +14,16 @@ from django.utils import timezone
 
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import failed_work, growth, health, issue_log, job_health, ops_timeline, ops_trends
+from core import (
+    failed_work,
+    growth,
+    health,
+    issue_log,
+    job_health,
+    ops_timeline,
+    ops_trends,
+    worker_watch,
+)
 from core.models import ErrorSignature, GrowthSnapshot, HostTask, OpsEvent
 from core.tests.ops_pages import ops_page
 
@@ -157,6 +167,16 @@ def test_a_hung_job_is_said_only_when_the_portal_could_not_free_it():
         )
     (problem,) = job_health.problems()
     assert problem.kind == "stuck" and "Server tasks" in problem.plain
+
+
+def test_the_watch_sees_its_job_without_a_heartbeat():
+    """A database outage ends the heartbeat; the worker then waits for ever for the hung job."""
+    started = [("started", _ago(minutes=50))]
+    silent = _worker(_ago(minutes=40))
+    _job("community.tasks.helper_weather", "doing", events=started, worker=silent)
+    assert job_health.running() == []
+    with mock.patch.object(worker_watch, "_up_minutes", return_value=100):
+        assert worker_watch.hung_and_running() == (["helper_weather"], [])
 
 
 def test_a_long_scan_is_not_hung():

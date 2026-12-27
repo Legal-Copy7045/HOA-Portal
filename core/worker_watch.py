@@ -35,12 +35,13 @@ def _up_minutes() -> int:
 def hung_and_running() -> tuple[list[str], list[str]]:
     """The names of this worker's jobs past their limit, and of the others running now. One
     that began before this process is the ended worker's, whose last heartbeat may still be
-    fresh: counting it would end the new worker as well."""
+    fresh: counting it would end the new worker as well. This worker's own heartbeat is not
+    asked for: a database outage ends it, and the worker then waits for the hung job to stop."""
     from core import job_health
 
     up = _up_minutes()
     hung, running = [], []
-    for name, minutes in job_health.running():
+    for name, minutes in job_health.running(silent_too=True):
         if minutes > up:
             continue
         (hung if job_health.is_hung(name, minutes) else running).append(name)
