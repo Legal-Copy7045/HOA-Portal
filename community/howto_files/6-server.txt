@@ -90,7 +90,7 @@ words: autoschedule auto schedule jobs overlap conflict at the same time spacing
 1. Open [[System administration]] (under Server) and choose [[Scheduled jobs and restarts]].
 2. Choose [[Autoschedule]]. It shows each job that would move, with its time now and its new time. Nothing has changed yet.
 3. Choose how much space to leave between jobs, then press Apply. The new times count from tomorrow.
-To undo it, open [[Autoschedule]] again and choose Put every job back to its usual time.
+To go back to the usual times, open [[Autoschedule]] again and choose Put every job back to its usual time. That also puts back jobs you moved by hand.
 
 ### Set the restart window
 for: system.run_task

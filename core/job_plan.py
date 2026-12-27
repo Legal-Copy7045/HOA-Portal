@@ -21,10 +21,10 @@ import math
 from dataclasses import dataclass
 
 from django.core import signing
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
 
-from core import job_health, job_times, restart_window
+from core import job_health, job_times, policy, restart_window
 from core.models import BackupSchedule, HostTask
 
 GUESS = 1  # minutes, for a job without a run in the last two weeks
@@ -159,12 +159,15 @@ def backup() -> Slot | None:
 
 
 def _meet(a: Slot, b: Slot, space: int = 0) -> bool:
-    return (
-        a.name != b.name
-        and bool(a.days & b.days)
-        and a.start < b.end + space
-        and b.start < a.end + space
-    )
+    """Also over midnight: ``later`` is how many days after ``a``'s day ``b`` starts."""
+    if a.name == b.name:
+        return False
+    for later in (-1, 0, 1):
+        start = b.start + 1440 * later
+        near = a.start < start + b.length + space and start < a.end + space
+        if near and any((day + later) % 7 in b.days for day in a.days):
+            return True
+    return False
 
 
 def overlaps(slot: Slot, others) -> list[Slot]:
@@ -239,9 +242,11 @@ def _choice(name: str) -> int:
     return _minute(job.latest) - _minute(job.earliest)
 
 
-def _spread(now: dict[str, Slot], space: int) -> tuple[dict[str, int], list[Slot]]:
+def _spread(
+    now: dict[str, Slot], space: int, fixed: Slot | None
+) -> tuple[dict[str, int], list[Slot]]:
     """The new start of each job that moves, and the jobs left without room."""
-    window, fixed = restart_window.current(), backup()
+    window = restart_window.current()
     times = {name: _time(slot.start) for name, slot in now.items()}
     placed: list[Slot] = [fixed] if fixed else []
 
@@ -270,26 +275,33 @@ def _spread(now: dict[str, Slot], space: int) -> tuple[dict[str, int], list[Slot
 
 
 def propose(space: int = SPACE) -> Proposal:
-    now = slots()
-    new, stuck = _spread(now, space)
-    return _proposal(now, new, stuck)
+    now, fixed = slots(), backup()
+    new, stuck = _spread(now, space, fixed)
+    return _proposal(now, new, stuck, fixed)
 
 
 def propose_usual() -> Proposal:
     """Every changed job back to the time it is written with."""
     now = slots()
     new = {name: _minute(job_times.usual_time(name)) for name in now}
-    return _proposal(now, {n: at for n, at in new.items() if at != now[n].start}, [])
+    return _proposal(now, {n: at for n, at in new.items() if at != now[n].start}, [], backup())
 
 
-def _proposal(now: dict[str, Slot], new: dict[str, int], stuck: list[Slot]) -> Proposal:
+def _proposal(
+    now: dict[str, Slot], new: dict[str, int], stuck: list[Slot], fixed: Slot | None
+) -> Proposal:
     moves = [Move(now[name], at) for name, at in new.items()]
     return Proposal(
         moves=sorted(moves, key=lambda m: (m.slot.start, m.slot.title)),
         stay=len(now) - len(moves),
         stuck=stuck,
         token=signing.dumps(
-            {"new": new, "now": {name: slot.start for name, slot in now.items()}}, salt=SALT
+            {
+                "new": new,
+                "now": {name: slot.start for name, slot in now.items()},
+                "backup": fixed.start if fixed else None,
+            },
+            salt=SALT,
         ),
     )
 
@@ -304,7 +316,16 @@ def apply(actor, token: str, *, request=None) -> int:
             "Look at the new one below."
         ) from None
     new, now = ({name: _time(at) for name, at in shown[key].items()} for key in ("new", "now"))
-    return job_times.save_all(actor, new, now, request=request)
+    policy.require(actor, job_times.PERMISSION)
+    with transaction.atomic():
+        restart_window.locked()  # the backup's time is changed under it too
+        fixed = backup()
+        if (fixed.start if fixed else None) != shown["backup"]:
+            raise job_times.TimeRefused(
+                "The backup's time was changed since this page was opened, so nothing was "
+                "saved. Look at the new proposal below."
+            )
+        return job_times.save_all(actor, new, now, request=request)
 
 
 # --- What the pages show --------------------------------------------------------------------
@@ -436,7 +457,9 @@ def check(name: str, run_at: datetime.time) -> dict:
     meets = overlaps(slot, others)
     late = not refused and _into_window(slot, window)
     free = nearest_free(slot, others) if refused or meets or late else None
-    near = [s for s in others if s.days & slot.days and abs(s.start - slot.start) <= 60]
+    near = [
+        s for s in others if s in meets or (s.days & slot.days and abs(s.start - slot.start) <= 60)
+    ]
     lines = sorted([*near, slot], key=lambda s: (s.start, s.title))
     return {
         "slot": slot,

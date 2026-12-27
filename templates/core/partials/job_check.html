@@ -3,7 +3,7 @@
     <ul>{% for other in meets %}<li>{{ other.title }}, {{ other.at }} to {{ other.until }}</li>{% endfor %}</ul>{% endif %}
     {% if late %}<p>It may still be running when the restart window begins. A restart waits for it.</p>{% endif %}
     You can still save it.{% if free %} The nearest free time is <a href="?run_at={{ free.1 }}" data-set-time="{{ free.1 }}">{{ free.0 }}</a>.{% endif %}</div></div>
-{% else %}<div class="alert" data-testid="check-free"><div><strong>Nothing else runs at this time.</strong></div></div>{% endif %}
+{% else %}<div class="alert" data-testid="check-free"><div><strong>No overlap.</strong> No other job on the timeline runs then.</div></div>{% endif %}
 <h3>What runs around {{ slot.at }}</h3>
 <table class="stack-sm job-lines"><thead><tr><th scope="col">Starts</th><th scope="col">Job</th><th scope="col">Takes</th><th scope="col">Two hours</th></tr></thead><tbody>
   {% for line in around %}<tr{% if line.own %} class="own"{% endif %}><td class="nowrap"><strong>{{ line.slot.at }}</strong></td>

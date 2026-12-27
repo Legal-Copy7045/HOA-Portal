@@ -22,7 +22,7 @@
 - feature: "Scheduled jobs as a timeline by day, week and month, each with how long it takes (from its own runs, or marked as an estimate) and what it overlaps"
   since: "0.209.0"
   docs: docs/claude/operations.md
-  match: ["^unit:core/tests/test_job_plan\\.py::test_(a_length|the_backup_takes|the_day_lists|jobs_on_different|the_week_and|a_month_that|a_window_over)"]
+  match: ["^unit:core/tests/test_job_plan\\.py::test_(a_length|the_backup_takes|the_day_lists|an_overlap_over|jobs_on_different|the_week_and|a_month_that|a_window_over)"]
 - feature: "While a job's time is changed, the page names what else runs then, refuses what a rule forbids and offers the nearest free time"
   since: "0.209.0"
   docs: docs/claude/operations.md

@@ -116,6 +116,17 @@ def test_jobs_on_different_days_do_not_overlap():
     assert not job_plan._meet(sunday, now["vendor_reminders"])
 
 
+def test_an_overlap_over_midnight_is_seen():
+    now = job_plan.slots()
+    late = job_plan.Slot(**{**now["growth_snapshot"].__dict__, "start": 1430, "length": 40})
+    early = job_plan.Slot(**{**now["weekly_digest"].__dict__, "start": 15, "days": frozenset({0})})
+    assert job_plan._meet(late, early) and job_plan._meet(early, late)
+    friday = job_plan.Slot(**{**late.__dict__, "days": frozenset({4})})
+    assert not job_plan._meet(friday, early) and not job_plan._meet(early, friday)
+    sunday = job_plan.Slot(**{**late.__dict__, "days": frozenset({6})})
+    assert job_plan._meet(sunday, early)
+
+
 def test_the_week_and_the_month_show_what_does_not_run_every_day(client, admin, monkeypatch):
     _at(monkeypatch, 2027, 1, 28)  # a Thursday
     JobTime.objects.create(
@@ -267,6 +278,8 @@ def test_a_job_without_free_time_stays_and_is_named(client, admin):
     page = _text(client.get(reverse("autoschedule")))
     assert "No free time was found for:" in page
     job_plan.apply(admin, plan.token)
+    page = _text(client.get(reverse("autoschedule")))
+    assert "No free time was found for:" in page and "Nothing to move." not in page
     times, window = job_times.coming(), restart_window.current()
     assert not [n for n, at in times.items() if job_times.problem(n, at, times, window)]
 
@@ -289,6 +302,14 @@ def test_a_proposal_from_before_another_change_saves_nothing(client, admin):
     page = client.post(reverse("autoschedule"), {"plan": token})
     assert page.status_code == 400 and "nothing was saved" in _text(page)
     assert JobTime.objects.count() == 1
+
+
+def test_a_proposal_from_before_the_backup_moved_saves_nothing(admin):
+    token = job_plan.propose().token
+    BackupSchedule.objects.update_or_create(pk=1, defaults={"run_at": T(4, 0)})
+    with pytest.raises(job_times.TimeRefused, match="The backup's time was changed"):
+        job_plan.apply(admin, token)
+    assert not JobTime.objects.exists()
 
 
 def test_the_usual_times_are_refused_when_the_window_is_over_one(admin):

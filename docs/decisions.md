@@ -5890,4 +5890,4 @@ Owner: "can the scheduled jobs piece show a timeline, daily and weekly/monthly? 
 - *An overlap is advice*. Two jobs at once have always worked: the worker runs two and the rest wait. Refusing them would block changes for no gain. The rules of D-JOB-TIMES still refuse.
 - *Autoschedule moves as few jobs as it can*. A job with room stays, money jobs before the others; each other one goes to the free time nearest its own, those with the least choice first. Every single step keeps the order and the limits, so a job without a free time can stay where it is and is named.
 - *Shown before it is saved*. The page signs the times it shows, and Apply saves exactly those, all or none, and nothing when another change came between. Each moved job has its own line in the activity log.
-- *One press back* to the usual times, so trying it costs nothing. No second approval, as for a single time.
+- *One press back* to the usual times, also for jobs moved by hand before. No second approval, as for a single time.
