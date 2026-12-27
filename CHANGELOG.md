@@ -22,7 +22,7 @@ The Cloudflare set-up tool knows that the domain is now in the association's own
 
 ### Changed
 
-- The Cloudflare plan uses the domain's live entry and ignores the one in the account it left. When it can't tell which is live, it stops and asks for the account.
+- The Cloudflare plan ignores the account the domain left. While two accounts list the domain before a move, it stops and asks for the account.
 - The plan names the test site's new sign-in lock.
 
 ### Fixed

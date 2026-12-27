@@ -1185,7 +1185,7 @@ If the domain ever moves to another Cloudflare account or registrar:
 4. Once the domain is active in the new account, add the sign-in locks, and then give each server the new account's tunnel token at its console.
 5. Turn DNSSEC back on about three days later.
 
-While the token can see the domain in two accounts, the plan uses the live one. If it can't tell which that is, it stops and asks for the account's id.
+Before the move, while both accounts list the domain, the plan stops and asks for the account's id. After the move it ignores the account the domain left.
 
 Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it. It does block AI crawlers, turns on Cloudflare's leaked-password check (a sign-in with a password found in known leaks gets a one-click browser check first) and continuous script monitoring (a report-only list of the scripts the pages load; it never blocks anything).
 

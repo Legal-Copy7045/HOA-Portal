@@ -482,6 +482,13 @@ def dnssec_item(cf, zone_id, leave: bool = False) -> Item:
             return item
         raise
     status = current.get("status")
+    if leave and status in ("active", "pending"):
+        item.status = "note"
+        item.lines.append(
+            f"{status}; left as it is (--leave-dnssec): before a move, turn it off and wait "
+            "until the registry no longer lists its DS record"
+        )
+        return item
     if status in ("active", "pending"):
         item.lines.append(status)
         if current.get("ds"):
@@ -934,14 +941,18 @@ def pick_zone(cf, args) -> tuple[dict | None, Item | None]:
             item.status = "unreadable"
             return None, item
         raise
+    live = [z for z in zones if z.get("status") != "moved"]
     if args.account:
         zones = [z for z in zones if z["account"]["id"] == args.account]
-    here = [z for z in zones if z.get("status") != "moved"]
+    here = [z for z in live if z in zones]
     if len(here) == 1:
         return here[0], None
     if here:
         item.lines.append("in more than one Cloudflare account: name one with --account")
         item.lines += [f"account {z['account']['id']}: {z.get('status')}" for z in here]
+    elif zones and live:
+        item.lines.append("it left that account: leave out --account, or name the one it is in")
+        item.lines += [f"account {z['account']['id']}: {z.get('status')}" for z in live]
     elif zones:
         item.lines.append("it moved to another Cloudflare account, which this token can't see")
     else:
@@ -1377,8 +1388,8 @@ def rollback_plan(cf, args) -> list[Item]:
         return [problem]
     zone_id, account_id, tid = data["zone_id"], data["account_id"], data.get("tunnel_id")
     if (zone_id, account_id) != (zone["id"], zone["account"]["id"]):
-        # Its tunnel and records are the old account's: there is nothing to go back to.
-        line = "it was written before the domain changed accounts: nothing is put back"
+        # Its tunnel and records belong there: there is nothing to go back to here.
+        line = f"written for another zone or account (account {account_id}): nothing is put back"
         return [Item(f"Rollback file {args.rollback}", "", status="refused", lines=[line])]
     created = data.get("created")  # None: an older rollback file (before 0.56.1)
     hosts = sorted({r["name"] for r in data.get("records", [])} | set(created or []))

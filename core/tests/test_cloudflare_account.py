@@ -69,8 +69,8 @@ def test_two_live_accounts_are_refused_until_one_is_named(capsys):
     ("zones", "account", "words"),
     [
         ([NEW], "a9", "not found in that account"),
-        ([OLD, NEW], "a0", "it moved to another Cloudflare account"),
-        ([OLD], None, "it moved to another Cloudflare account"),
+        ([OLD, NEW], "a0", "it left that account: leave out --account"),
+        ([OLD], None, "which this token can't see"),
         ([], None, "not found"),
     ],
     ids=["other-account", "left-account-named", "only-the-left-one", "none"],
@@ -103,7 +103,7 @@ def test_a_rollback_file_from_the_old_account_puts_nothing_back(tmp_path, capsys
     )
     fake = TwoAccounts([OLD, NEW])
     assert run(fake, "--rollback", str(saved), "--apply") == 1
-    assert "before the domain changed accounts" in capsys.readouterr().out
+    assert "written for another zone or account (account a0)" in capsys.readouterr().out
     assert fake.writes() == []
 
 
@@ -119,6 +119,16 @@ def test_dnssec_is_left_alone_only_when_asked(capsys):
     assert run(fake, "--check") == 1
     assert run(fake, "--apply") == 0
     assert fake.dnssec == "pending"
+
+
+@pytest.mark.parametrize("status", ["active", "pending"])
+def test_dnssec_still_on_before_a_move_is_said(status, capsys):
+    fake = FakeCloudflare(dnssec=status)
+    assert run(fake, "--leave-dnssec") == 0
+    out = capsys.readouterr().out
+    assert f"{status}; left as it is (--leave-dnssec): before a move, turn it off" in out
+    assert "DS record for the registrar" not in out
+    assert fake.writes() == []
 
 
 def test_turning_dnssec_on_during_its_removal_is_said(capsys):
