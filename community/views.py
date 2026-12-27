@@ -361,30 +361,30 @@ PEOPLE_PAGE_SIZE = 25
 def people(request):
     policy.require(request.user, "person.manage")
     form = forms.PersonForm(request.POST or None)
-    if request.method == "POST":
-        if form.is_valid():
-            # Owner 2026-12-02: warn before adding someone who may already be
-            # recorded (same email, or the same name); "Add anyway" goes on.
-            if request.POST.get("confirm_duplicate") != "1":
-                matches = services.similar_people(actor=request.user, **form.cleaned_data)
-                if matches:
-                    return render(
-                        request,
-                        "community/person_duplicate.html",
-                        {
-                            "matches": matches,
-                            "data": form.cleaned_data,
-                            "merge_pairs": _merge_pairs(request.user, matches),
-                        },
-                    )
-            try:
-                person = services.record_person(
-                    actor=request.user, request=request, **form.cleaned_data
+    if request.method == "POST" and form.is_valid():
+        # Owner 2026-12-02: warn before adding someone who may already be
+        # recorded (same email, or the same name); "Add anyway" goes on.
+        if request.POST.get("confirm_duplicate") != "1":
+            matches = services.similar_people(actor=request.user, **form.cleaned_data)
+            if matches:
+                return render(
+                    request,
+                    "community/person_duplicate.html",
+                    {
+                        "matches": matches,
+                        "data": form.cleaned_data,
+                        "merge_pairs": _merge_pairs(request.user, matches),
+                    },
                 )
-            except CommunityError as exc:
-                return _failed(request, exc, reverse("people"))
+        try:
+            person = services.record_person(
+                actor=request.user, request=request, **form.cleaned_data
+            )
+        except CommunityError as exc:
+            form.add_error(None, str(exc))
+        else:
             return _done(request, "Person added.", reverse("person_detail", args=[person.pk]))
-        return _invalid(request, form, reverse("people"))
+        # Not saved: the page again below, the form open with what was typed.
     # A record merged into another is hidden from the list (D-MERGE).
     people_ = (
         Person.objects.for_user(request.user)
@@ -560,11 +560,13 @@ def person_detail(request, pk):
             "roles": RoleAssignment.objects.for_user(user).filter(person=person),
             "invitations": Invitation.objects.for_user(user).filter(person=person)[:5],
             "ownership_form": forms.LotOwnershipForm(user=user),
-            "seat_form": forms.SeatForm(),
-            "end_seat_form": forms.EndSeatForm(),
+            # Ids of their own: the page has several forms with a "Start date" and a "Citation" box,
+            # and one "End seat" per seat, and a label only reaches the first box with its id.
+            "seat_form": forms.SeatForm(auto_id="seat-%s"),
+            "end_seat_form": forms.EndSeatForm(auto_id=False),
             "end_seat_after": timezone.localdate(),
-            "office_form": forms.OfficeForm(),
-            "role_form": forms.RoleForm(),
+            "office_form": forms.OfficeForm(auto_id="office-%s"),
+            "role_form": forms.RoleForm(auto_id="role-%s"),
             "end_form": forms.EndDateForm(),
             "reset_form": StartResetForm(),
             "contact": _person_contact(user, person),

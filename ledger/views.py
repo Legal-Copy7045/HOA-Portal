@@ -879,8 +879,9 @@ def lot_ledger(request, pk):
                 initial=(closing := _closing_payment(request, lot)),
             ),
             "closing_payment": closing,
-            "charge_form": ChargeForm(accounts=lot_accounts),
-            "credit_form": CreditForm(accounts=lot_accounts),
+            # Ids of their own: each has an Amount and a Description box on the same page.
+            "charge_form": ChargeForm(accounts=lot_accounts, auto_id="charge-%s"),
+            "credit_form": CreditForm(accounts=lot_accounts, auto_id="credit-%s"),
             "move_notices": services.open_move_notices(lot.pk, user=request.user),
             "open_case": CollectionCase.objects.for_user(request.user)
             .filter(lot=lot)

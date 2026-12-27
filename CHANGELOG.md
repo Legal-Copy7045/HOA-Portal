@@ -11,6 +11,26 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.207.0 — 2026-12-27
+
+The board's pages are easier to use on a phone and with large text. The vendors' 1099 checklist also covers tax withheld for Pennsylvania.
+
+### Changed
+
+- On a phone, the button of an item in My items, on the agenda and in similar lists is under its text instead of squeezing it into a narrow column.
+- The live meeting page starts with what is happening now: the current item, the vote and the next step. The agenda and the notes follow.
+- Reports show each row as a card on a phone, with the name of every figure beside it.
+- The list of ARC requests says "Permit sometimes needed". The full advice is on the request.
+- The checklist for vendors' 1099s asks whether Pennsylvania income tax was withheld from individuals and single-member LLCs outside the state. It is optional below $5,000 a year, and the portal does not withhold it.
+- The 1099 checklist says that an association that doesn't have to file electronically may mail Pennsylvania's copy.
+
+### Fixed
+
+- The activity log, budgets, vendor onboarding, work orders, notices and several other pages were wider than a phone's screen.
+- With very large text, labels and boxes ran past the edge of the page, and the link to Homeowner Mode covered the text beside it.
+- Adding a person or a committee kept nothing of what was typed when one box was wrong.
+- Boxes on a person's page, a home's account, My profile and an insurance policy have names of their own, so a screen reader and voice control find the right one.
+
 ## 0.206.0 — 2026-12-27
 
 The days to fix a violation count from the day the letter goes out, a raise no longer leaves a small amount for yearly payers to pay by hand, and small points from earlier releases are put right.

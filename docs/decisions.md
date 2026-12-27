@@ -5165,6 +5165,8 @@ Owner: "Make the resale cert remain as is, and make a sub page which is the payo
 
 The portal said 1099s are federal only. Payors who must file a federal 1099-NEC or 1099-MISC for Pennsylvania income of an individual, a partnership or a single-member LLC also file a copy with the PA Department of Revenue by January 31 (Personal Income Tax Bulletin 2023-01). The checklist, the deadlines and the settings' help say so. An IRIS access code can take 45 days (IRS Publication 5718), so it is on the agenda in November. In the books' first calendar year the checklist asks for what the previous manager paid, because those payments count toward the same forms and are not in the portal.
 
+Checked against the bulletin itself on 2026-12-26: the January 31 date and who must file are confirmed, and a payer not required to file electronically may mail the copy. The department's own papers give different addresses for it (PO Box 280412 in the bulletin; 280509 and 280904 in its withholding guide, REV-415), so the portal names none and says to ask. The bulletin also has payers withhold Pennsylvania income tax from nonresident individuals and single-member LLCs they own (optional below $5,000 a year), so the checklist, the how-to and the law notes say so. The portal only reminds: it does not work out or withhold the tax.
+
 ## D-HANDOVER. A short list when an office changes hands (owner, 2026-12-25)
 
 For 60 days after an office starts, the officer's page lists what to change outside the portal, each with its link: IRS Form 8822-B (due within 60 days), the bank's signers, the card processor's contact, the state's annual report, outside logins, the emergency sheet.
@@ -5890,3 +5892,19 @@ Owner: "Can we have a feature that allows the sysadmin to set the restart window
 3. **After a raise, the yearly automatic payment collects what is left** of the months paid ahead at the old amount, with its own twelve months and nothing else: no fee, fine or month the owner simply didn't pay. The amount named on My account and the statement includes it from the day the new amount is adopted, and the authorization says so. No owner had set up automatic payments on the live portal when this wording changed. The board's review limit applies to the whole amount. Until then no reminder, collection step or interest the portal does by itself counts what is left, because My account says the owner may leave it for that payment; a failed, declined or paused automatic payment ends that. What a board member sends by hand still names everything open.
 4. **The payoff page lists no late fee the daily job won't post** for a month still to come that is short only by the raise.
 5. **Each October the board is reminded to compare the owners on record with the county's deed records.** A sale without a resale certificate (68 Pa.C.S. § 5407) reaches the board only when somebody says so. It is on the agenda 45 days before October 31; 0 days switches it off.
+
+## D-BOARD-PHONE. The board's pages on a phone (owner, 2026-12-26)
+
+Owner: "fix them", on the list of what a phone tryout of the board's pages found.
+
+**What was tried**: over 500 board pages at 320 and 390 px wide, light and dark, and with text at twice the size, and 13 jobs acted out from start to end on a phone (a bill and its approval, an ARC request, a claim, a records request, the Inbox, a home sale, statements, a vote and a live meeting among them).
+
+**What was decided**
+- *A row's button goes under its text* on a phone (My items). Beside it, the text was left a column one word wide.
+- *A report is a list of cards on a phone*, each figure with its column's name. Before, the CSV file was the phone's way to read a report; a table scrolled sideways away from the address each figure belongs to.
+- *The live meeting's page order is what a phone shows*: the item being discussed, its vote and the chair's Next button, then the agenda, then who's here. A computer keeps its three columns.
+- *A label (chip) holds a few words, never a sentence*: chips never wrap, so a sentence made the page wider than the phone. The sentence stands beside it as text. Only when the reader has set the browser's own text to about double may a chip take two lines.
+- *Forms that share a page have ids of their own.* Two boxes with one id left the second without a name for a screen reader.
+- *A new person or committee that isn't saved* comes back with what was typed.
+
+*Left as it is*: the board permissions grid scrolls sideways on a phone (a wide table, rarely changed), and the reminder to add a backup sign-in stays its full size on the first day.
