@@ -38,3 +38,4 @@ Critical 0, high 0, medium 1, low 4, info 1. All 53 claims held; bandit and pip-
 - **SIR-703 (low):** with printed letters switched off, the hint about them doesn't show when the only owners it would help have an email that signs in to another account; two setting descriptions name only the older cases.
 - **BUG-002 (low):** while the monthly charge waits, an owner's account still names the next charge and automatic payment on its usual day.
 - **BUG-003 (low):** a month past that is named as never charged can't be posted once its books are closed.
+- **SIR-801, SIR-802 (low, fourth round, on the yearly fix):** a second try or a resend of a yearly payment does not check the wait; a yearly payment whose week passes during the wait is taken the next year.

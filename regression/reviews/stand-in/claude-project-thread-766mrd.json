@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-766mrd",
- "reviewed_commit": "66defc4b53eaebf413c6c5d318f318960d6ed66f",
- "reviewed_at": "2026-12-27 21:04 UTC",
+ "reviewed_commit": "93b107e64abc10b663a71a4ff22d1a1ad722a32e",
+ "reviewed_at": "2026-12-27 22:40 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -165,6 +165,24 @@
    "title": "SIR-604 is only partly fixed, though the review record says fixed",
    "file": "templates/accounts/rollout/page.html",
    "line": 105,
+   "outcome": "catch-up",
+   "issue": "#822"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The second try of a declined yearly payment, and the resend of an unanswered one, don't wait for the first charge date",
+   "file": "payments/autopay.py",
+   "line": 2855,
+   "outcome": "catch-up",
+   "issue": "#822"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A yearly payment whose week passes during the wait is skipped until next year, not taken once the wait ends",
+   "file": "payments/autopay.py",
+   "line": 2547,
    "outcome": "catch-up",
    "issue": "#822"
   }
