@@ -5944,3 +5944,14 @@ A read of every manual, how-to and help page against a running portal found step
 - *The question set doubled.* The new questions were written before the search was changed, and are kept with those it still misses.
 
 *Not chosen*: a search by meaning for the fallback (another service or a larger image for the days the AI is off), and a test of every label on every page in the manuals (it would fail on each wording change).
+
+## D-CF-ACCOUNT. The domain moved to the association's own Cloudflare account (owner, 2026-12-27)
+
+The domain, its registration, the tunnels, Access and the off-site backups were in a personal Cloudflare account. The owner chose a direct move between Cloudflare accounts. The new account was built and compared first, and the portal was unreachable for about nine minutes.
+
+- *`apply.py` picks the zone by account.* After a move the domain is listed once in each account, and the tool took the first one. Now the zone the domain left is never used, and two others are refused until `--account` names one. The account's id is not kept in the repository.
+- *DNSSEC stays part of the plan, and leaving it alone is a choice for one run* (`--leave-dnssec`). The default did not change: without the option the plan still turns it on.
+- *The test site's Access application has a new id* (`policy.json` `access.test_site_app_id`), because Access applications don't move between accounts.
+- *A rollback file from another account puts nothing back*: its tunnel and records are that account's.
+
+*Not chosen*: a default account in `policy.json` (the live zone is found without it), and turning DNSSEC on by itself some days after a move (someone must first see that the old nameservers are no longer in use).

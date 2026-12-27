@@ -11,6 +11,24 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.213.0 — 2026-12-28
+
+The Cloudflare set-up tool knows that the domain is now in the association's own Cloudflare account.
+
+### Added
+
+- DNSSEC can be left alone for one run of the Cloudflare plan, for the days around a move to another account.
+- The sysadmin manual explains how to move the domain to another Cloudflare account or registrar.
+
+### Changed
+
+- The Cloudflare plan uses the domain's live entry and ignores the one in the account it left. When it can't tell which is live, it stops and asks for the account.
+- The plan names the test site's new sign-in lock.
+
+### Fixed
+
+- A saved Cloudflare state from another account is refused, so it can't put back records that point to that account.
+
 ## 0.210.0 — 2026-12-27
 
 The manuals, step-by-step guides and help pages match today's portal, and the helper finds the right guide for more everyday questions.

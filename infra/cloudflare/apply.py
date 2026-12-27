@@ -18,6 +18,8 @@
                                         # Mode and the sign-in rate limit on every code page
     ... --healthz-bypass <dev host>     # the test site: /healthz past Access (D-EDGE)
     ... --static-bypass <dev host>      # a dev host's /static/ past Access (Clarity replays)
+    ... --account <account id>          # the domain is in two Cloudflare accounts: this one's
+    ... --leave-dnssec                  # report DNSSEC, never turn it on (around a move)
 
 Dry run by default: it only reads, then prints item by item what it would
 change and what it could not read (with the token permission that item needs).
@@ -468,7 +470,9 @@ def edge_hsts_item(cf, zone_id, wanted: dict) -> Item:
     return item
 
 
-def dnssec_item(cf, zone_id) -> Item:
+def dnssec_item(cf, zone_id, leave: bool = False) -> Item:
+    """DNSSEC on, unless ``leave`` (``--leave-dnssec``): around a move of the domain it
+    must stay off, or people can't reach the portal until the registry forgets it."""
     item = Item("DNSSEC", PERM_DNSSEC)
     try:
         current = cf.get(f"/zones/{zone_id}/dnssec") or {}
@@ -483,8 +487,16 @@ def dnssec_item(cf, zone_id) -> Item:
         if current.get("ds"):
             item.lines.append(f"DS record for the registrar: {current['ds']}")
         return item
+    if leave:
+        item.status = "note"
+        item.lines.append(f"{status}; left as it is (--leave-dnssec): turn it on after the move")
+        return item
     item.status = "change"
     item.lines.append(f"{status} -> active")
+    if status == "pending-disabled":
+        item.lines.append(
+            "it is being turned off now, and this cancels that (--leave-dnssec leaves it)"
+        )
     item.lines.append(
         "then add the DS record Cloudflare shows to the domain's registrar "
         "(Cloudflare does it itself when it is the registrar)"
@@ -909,22 +921,45 @@ def static_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
     )
 
 
-def build_plan(cf: Client, args) -> list[Item]:
-    policy = load_policy(args)
+def pick_zone(cf, args) -> tuple[dict | None, Item | None]:
+    """(zone, None), or (None, the line that says why there is none). A domain that
+    changed accounts is listed once in each: the one it left ("moved") is never picked,
+    and with two left the run is refused until ``--account`` names one, so a plan is
+    never made for, or applied to, the wrong account."""
+    item = Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused")
     try:
         zones = cf.get(f"/zones?name={args.zone}") or []
     except ApiError as exc:
         if exc.denied:
-            return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="unreadable")]
+            item.status = "unreadable"
+            return None, item
         raise
-    if not zones:
-        return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused", lines=["not found"])]
-    zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
+    if args.account:
+        zones = [z for z in zones if z["account"]["id"] == args.account]
+    here = [z for z in zones if z.get("status") != "moved"]
+    if len(here) == 1:
+        return here[0], None
+    if here:
+        item.lines.append("in more than one Cloudflare account: name one with --account")
+        item.lines += [f"account {z['account']['id']}: {z.get('status')}" for z in here]
+    elif zones:
+        item.lines.append("it moved to another Cloudflare account, which this token can't see")
+    else:
+        item.lines.append("not found in that account" if args.account else "not found")
+    return None, item
+
+
+def build_plan(cf: Client, args) -> list[Item]:
+    policy = load_policy(args)
+    zone, problem = pick_zone(cf, args)
+    if zone is None:
+        return [problem]
+    zone_id, account_id = zone["id"], zone["account"]["id"]
     hosts = [args.portal_host, *args.alias_host, *args.dev_host]
     plan = [
         settings_item(cf, zone_id, policy["zone_settings"]),
         edge_hsts_item(cf, zone_id, policy["edge_hsts"]),
-        dnssec_item(cf, zone_id),
+        dnssec_item(cf, zone_id, args.leave_dnssec),
         dns_item(cf, zone_id, [*hosts, *args.old_host], (args.portal_host, *args.alias_host)),
         ruleset_item(
             cf,
@@ -1087,12 +1122,10 @@ def _ingress_matches(rule: dict, host: str) -> bool:
 def cutover_plan(cf, args, policy, fetch=default_fetch):
     """(items, state): the cutover's items and what --apply needs (rollback data)."""
     hosts = [args.portal_host, *args.alias_host]
-    zones = cf.get(f"/zones?name={args.zone}") or []
-    if not zones:
-        return [
-            Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused", lines=["not found"])
-        ], {}
-    zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
+    zone, problem = pick_zone(cf, args)
+    if zone is None:
+        return [problem], {}
+    zone_id, account_id = zone["id"], zone["account"]["id"]
     items: list[Item] = []
     state = {"zone": args.zone, "zone_id": zone_id, "account_id": account_id}
 
@@ -1339,7 +1372,14 @@ def rollback_plan(cf, args) -> list[Item]:
         named = data.get("zone") or "no zone"
         line = f"it was written for {named}, not {args.zone}: nothing is put back"
         return [Item(f"Rollback file {args.rollback}", "", status="refused", lines=[line])]
+    zone, problem = pick_zone(cf, args)
+    if zone is None:
+        return [problem]
     zone_id, account_id, tid = data["zone_id"], data["account_id"], data.get("tunnel_id")
+    if (zone_id, account_id) != (zone["id"], zone["account"]["id"]):
+        # Its tunnel and records are the old account's: there is nothing to go back to.
+        line = "it was written before the domain changed accounts: nothing is put back"
+        return [Item(f"Rollback file {args.rollback}", "", status="refused", lines=[line])]
     created = data.get("created")  # None: an older rollback file (before 0.56.1)
     hosts = sorted({r["name"] for r in data.get("records", [])} | set(created or []))
     items: list[Item] = []
@@ -1452,6 +1492,16 @@ def parse(argv):
     p.add_argument("--zone", required=True)
     p.add_argument("--portal-host", required=True)
     p.add_argument(
+        "--account",
+        help="the Cloudflare account's id, when the token sees the domain in two accounts",
+    )
+    p.add_argument(
+        "--leave-dnssec",
+        action="store_true",
+        help="report DNSSEC but never turn it on: before and just after the domain moves "
+        "to another account or registrar",
+    )
+    p.add_argument(
         "--alias-host",
         action="append",
         default=[],
@@ -1532,6 +1582,8 @@ def parse(argv):
         p.error("the portal host and its aliases are never a dev host, a bypass or an old host")
     if set(args.old_host) & others:
         p.error("an old host only redirects: never a dev, challenge or bypass host")
+    if args.leave_dnssec and (args.cutover or args.rollback):
+        p.error("--leave-dnssec belongs to the plan run: a cutover or rollback never touches it")
     if args.old_host and (args.cutover or args.rollback):
         p.error("--old-host belongs to the plan run, not a cutover or rollback")
     args.countries = [c.strip().upper() for c in args.country_allow.split(",") if c.strip()]
