@@ -254,7 +254,10 @@ def test_the_report_names_the_stages_ci_ran_instead(tmp_path, monkeypatch):
     for stage in ("simulation", "walkthrough"):  # the weekly full check
         (tmp_path / f"{stage}-checks.json").write_text("{}")
     report.main()
-    assert "CI's weekly run on main has their results" in (tmp_path / "report.md").read_text()
+    assert (
+        "CI's weekly run on main does them: check its commit and result."
+        in (tmp_path / "report.md").read_text()
+    )
     for stage in report.CI_WEEKLY:
         (tmp_path / f"{stage}.json").write_text(json.dumps({"results": [result]}))
     report.main()

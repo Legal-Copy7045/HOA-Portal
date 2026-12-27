@@ -132,7 +132,9 @@ def main() -> None:
     if elsewhere:
         # The weekly full check (the only run with both of these) leaves them to CI's Sunday run.
         weekly = all((OUT / f"{s}-checks.json").exists() for s in ("simulation", "walkthrough"))
-        where = "CI's weekly run on main has their results; a" if weekly else "A"
+        where = (
+            "CI's weekly run on main does them: check its commit and result. A" if weekly else "A"
+        )
         notes["observations"] = [
             f"Not part of this run: {', '.join(elsewhere)}. {where} feature only they cover "
             'shows as "not run" here.',

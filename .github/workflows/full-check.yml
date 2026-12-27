@@ -59,7 +59,7 @@ jobs:
       DB_APP_ROLE: hoa_app
       DB_APP_PASSWORD_FOR_TESTS: ci-app
       DJANGO_SECRET_KEY: ci-only-not-a-secret
-      # The simulation runs beside every other stage from the start and may use most of the job's 330
+      # The simulation runs beside the ci stage and the walkthrough from the start and may use most of the job's 330
       # minutes (4 h 40 min here, not run.py's usual 4 h, leaving time for set-up and the upload; 0.125.1). It needed 15 h before 0.125.1's sealing fix.
       REGRESSION_SIM_TIMEOUT: "16800"
       PLAYWRIGHT_VERSION: "1.63.0"  # by hand: .github/upstreams.yaml (the same as ci.yml's pages job)
@@ -113,6 +113,7 @@ jobs:
           python3 regression/run.py brief --full
           python3 regression/run.py brief --walkthrough
           python3 regression/run.py summary | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "The tests and the page crawl are CI's Sunday run's: features only they cover count above as without an automatic check." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check the artifact (expected file types, no sign-in material, privacy guard)
         id: artifact
         if: steps.due.outputs.run == 'true' && !cancelled()
