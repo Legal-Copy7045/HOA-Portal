@@ -240,7 +240,8 @@
    "title": "The two new test IDs are already in use by other tests",
    "file": "regression/ids/unit.yaml",
    "line": 28977,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "681cd0303: UNIT-56062 and 56063"
   },
   {
    "id": "SIR-902",
@@ -248,7 +249,8 @@
    "title": "A co-owner who left earlier gets the present-owner wording on a chosen-period statement, but the former-owner wording on the plain one",
    "file": "ledger/period_statements.py",
    "line": 148,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "issue": "#796"
   }
  ]
 }

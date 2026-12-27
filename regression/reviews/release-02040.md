@@ -16,6 +16,6 @@ Diff-scoped security review (bugs, the line-level logic pass, claims, exposure) 
 
 ## Left
 
-- Five low points of the last look, each needing an unusual order of events: #796.
+- Six small points of the last looks, each needing an unusual order of events: #796.
 
 - Findings open: SEC-001 (one member records a board seat; mitigated, board decision), SEC-002 (ballot secrecy in storage; counsel), SEC-003 (malware scanning off on the POC). Fixed findings: docs/security-review-2026-11.md.
