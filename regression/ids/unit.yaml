@@ -29111,3 +29111,4 @@ UNIT-63738: "core/tests/test_subject_timeline.py::test_an_ownership_taken_back_t
 UNIT-63739: "compliance/tests/test_notice_goes_out_1226.py::test_a_refused_letter_stays_on_the_list_of_failed_email"
 UNIT-63740: "compliance/tests/test_notice_goes_out_1226.py::test_a_letter_that_cannot_be_recorded_is_never_sent[0]"
 UNIT-63741: "compliance/tests/test_notice_goes_out_1226.py::test_a_letter_that_cannot_be_recorded_is_never_sent[30]"
+UNIT-63742: "compliance/tests/test_notice_goes_out_1226.py::test_a_letter_that_went_is_never_called_not_sent"

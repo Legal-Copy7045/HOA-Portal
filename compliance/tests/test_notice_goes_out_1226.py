@@ -282,3 +282,24 @@ def test_a_letter_that_cannot_be_recorded_is_never_sent(w, v, monkeypatch, days)
     with pytest.raises(RuntimeError if days else mailhold_release.NotNow):
         mailhold_release._send_document(release, SimpleNamespace(held_at=now), _held(v))
     assert sent == [] and _fresh(v).sent_on is None
+
+
+def test_a_letter_that_went_is_never_called_not_sent(w, v, monkeypatch):  # noqa: F811
+    """Recording it failed only after the email went: it isn't put on paper as well."""
+    from types import SimpleNamespace
+
+    from comms import mailhold_release
+
+    calls = []
+
+    def second_time(content, held_at):
+        calls.append(held_at)
+        if len(calls) > 1:
+            raise RuntimeError("the record can't be saved")
+        return True
+
+    monkeypatch.setattr(document_send, "release_held", second_time)
+    monkeypatch.setattr(mailhold_release, "_send_email", lambda content: True)
+    now = timezone.now()
+    held, release = SimpleNamespace(held_at=now), SimpleNamespace(decided_at=now)
+    assert mailhold_release._send_document(release, held, _held(v)) and len(calls) == 2

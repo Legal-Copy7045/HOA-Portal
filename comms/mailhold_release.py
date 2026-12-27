@@ -1015,8 +1015,11 @@ def _send_document(release, held, content: dict) -> bool:
         raise  # given up: skipped, and the letter goes on paper where it may
     sent = _send_email(content)
     if sent and recorded:
-        with transaction.atomic():
-            document_send.release_held(content, held.held_at)
+        try:
+            with transaction.atomic():
+                document_send.release_held(content, held.held_at)
+        except Exception as exc:  # it went all the same: never "not sent", nor on paper too
+            logger.error("mailhold.document_not_recorded", extra={"exc_type": type(exc).__name__})
     return sent
 
 
