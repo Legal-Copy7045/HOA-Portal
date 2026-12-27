@@ -366,6 +366,8 @@ class DigestItem(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     subject = models.CharField(max_length=200)
     link = models.CharField(max_length=500)
+    # A reminder's reference (core.reminders): asked again when the digest goes.
+    reminder = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -384,6 +386,8 @@ class BoardDigestItem(models.Model):
     area = models.CharField(max_length=60)
     subject = models.CharField(max_length=200)
     link = models.CharField(max_length=500)
+    # A reminder's reference (core.reminders): asked again when the digest goes.
+    reminder = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -3191,6 +3195,7 @@ class BoardNotice(models.Model):
     link = models.CharField(max_length=500, blank=True)
     area = models.CharField(max_length=60, blank=True)
     due_on = models.DateField(null=True, blank=True)  # within two days: never held for a digest
+    reminder = models.TextField(blank=True, default="")  # core.reminders: asked before each try
     created_at = models.DateTimeField(default=timezone.now)
     tries = models.PositiveSmallIntegerField(default=0)
     # The board addresses still to send to once the first try has held the digest copies

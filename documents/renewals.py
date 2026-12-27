@@ -561,12 +561,25 @@ def _subject(fresh) -> str:
     return f"Renewal due {short_date(first.deadline)}: {first.title}{tail}"[:200]
 
 
+def _reference(r: Renewal) -> str:
+    return f"{r.kind}~{r.obj.pk}~{r.deadline}"
+
+
+def reminder_needed(args, user=None) -> bool:
+    """Whether one of these is still to be renewed by its date (``core.reminders``): not
+    renewed, decided, handled or snoozed since."""
+    today = timezone.localdate()
+    waiting = [r for r in tracked(today) if r.decision is None and not r.handled and not r.snoozed]
+    return bool({_reference(r) for r in _left_for_people(waiting, today)} & set(args))
+
+
 def send_reminders(today: datetime.date | None = None) -> int:
     """Email the board about items that crossed a threshold since the last
     email (one email per run, one reminder per item and threshold)."""
     from django.conf import settings
 
     from comms import board_notice
+    from core import reminders
     from core.dates import short_date
 
     today = today or timezone.localdate()
@@ -618,6 +631,7 @@ def send_reminders(today: datetime.date | None = None) -> int:
             body,
             area="Renewals",
             due=min(r.deadline for r, _t in fresh),
+            reminder=reminders.ref("renewals", *(_reference(r) for r, _t in fresh)),
         )
     return len(fresh)
 

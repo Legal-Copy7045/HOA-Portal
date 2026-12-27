@@ -1121,11 +1121,23 @@ def my_upcoming(user, limit: int = 4) -> list[Event]:
 # --- Reminder the day before -------------------------------------------------------
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the event still takes place and ``user`` is still going (``core.reminders``)."""
+    event = Event.objects.filter(
+        pk=args[0], rsvp_enabled=True, cancelled=False, starts_at__gt=timezone.now()
+    ).first()
+    if event is None:
+        return False
+    # "home": somebody without a login, whose address may be another person's login.
+    return user is None or "home" in args or user.email in _going_emails(event)
+
+
 def send_reminders(now=None) -> int:
     """Email people going to events that start within a day, once per event,
-    through comms.notify.send_update (weekly-digest choices honoured). The
+    through comms.notify.send_update, never held for a weekly summary. The
     email holds the event title and a link only."""
     from comms.notify import send_update
+    from core import reminders
 
     now = now or timezone.now()
     sent = 0
@@ -1142,6 +1154,11 @@ def send_reminders(now=None) -> int:
             event = Event.objects.select_for_update().get(pk=event.pk)
             if event.rsvp_reminded_at is not None:
                 continue
+            # Canceled, moved or its RSVP switched off since the list was read.
+            soon = now < event.starts_at <= now + timezone.timedelta(days=1)
+            needed = reminders.ref("event", event.pk)
+            if not (soon and event.rsvp_remind and reminders.still(needed)):
+                continue
             emails, no_login = _going(event)
             link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
             title = single_line(event.title)
@@ -1153,7 +1170,15 @@ def send_reminders(now=None) -> int:
                 f"-- \n{settings.SITE_NAME}"
             )
             subject = f"[{short_name()}] Reminder: {title}"
-            send_update(emails, subject=subject, body=body, link=link)
+            # About tomorrow: a weekly summary would name it after it is over.
+            send_update(
+                emails,
+                subject=subject,
+                body=body,
+                link=link,
+                time_bound=True,
+                reminder=needed,
+            )
             send_update(
                 no_login,
                 subject=subject,
@@ -1162,6 +1187,8 @@ def send_reminders(now=None) -> int:
                     f"{when_words(event)}{at_place(event)}.\n\n-- \n{settings.SITE_NAME}"
                 ),
                 link=link,
+                time_bound=True,
+                reminder=reminders.ref("event", event.pk, "home"),
             )
             emails += no_login
             event.rsvp_reminded_at = now

@@ -959,14 +959,30 @@ def send_reminder(w: Waiting) -> int:
     return sent
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether this approval still waits for its acknowledgment (``core.reminders``): not
+    acknowledged, replaced, closed, sold, under appeal or stopped."""
+    from arc.models import Decision
+
+    with system_access("ARC approval reminder still needed"):
+        decision = Decision.objects.select_related("request").filter(pk=args[0]).first()
+    w = waiting_for(decision.request) if decision else None
+    return bool(w and w.decision.pk == decision.pk and w.stop is None and not w.paused)
+
+
 def run_reminders(today: datetime.date | None = None) -> dict:
     """Daily: email the reminders that are due. One request's failure never
     stops the rest."""
+    from core import reminders
+
     today = today or timezone.localdate()
     reminded = emailed = failed = 0
     for w in collect(today=today):
         try:
             if not w.reminder_due(today):
+                continue
+            # Acknowledged, stopped or appealed since the list was read (core.reminders).
+            if not reminders.still(reminders.ref("arc_ack", w.decision.pk)):
                 continue
             with system_access("ARC approval reminders"):
                 n = send_reminder(w)

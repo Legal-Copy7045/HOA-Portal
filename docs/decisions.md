@@ -5958,3 +5958,13 @@ A year of an association's life was acted out on 0.205.0. No owner was charged w
 7. **"Set up the vendor and approved its invoice" is said once a year** for a vendor and a person, and again when the vendor's payee details change.
 
 **Left as they are, on the issue**: matching a payment recorded again *without* its reference (it would loosen the check that finds a missing payment), a button that records all such payments at once, and one rare order of events.
+
+## D-STILL-NEEDED. A reminder goes only while it is still needed (owner, 2026-12-27)
+
+"If an ARC has been approved ahead of the neighbors acknowledgement, don't send the reminder - make this a rule for all, before sending reminders, check whether the reminder is needed."
+
+- *One list of reminders* (`core/reminders.py`): who is reminded of what, the functions that send it, and the check, which lives in the module that owns the record and reads it afresh. A test fails for a function that reminds people and is not listed.
+- *Asked at every moment a reminder can wait*: when the job reaches it, after its commit, at each later try of a board notice, when a weekly summary or board digest is put together, and when the message hold is opened. The last two were the real gap: a neighbor on the weekly summary could be reminded days after the approval.
+- *A decided request asks its neighbors nothing*, first request or reminder, and nobody is then recorded as not having answered. While an appeal is open, the committee can still ask by hand.
+- *A check that fails sends the reminder*. One too many does less harm than one that is lost.
+- *Not covered*: an email already handed to the mail service, letters already printed or queued for mailing, a combined email about several deadlines or renewals of which some are still to be done, a weekly summary the message hold already keeps, and, in the message hold, a colleague's request to vote and reminders outside home change requests, because what they are about is not kept with them.

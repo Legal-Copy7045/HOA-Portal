@@ -807,3 +807,22 @@ def test_the_board_hears_as_soon_as_the_reminders_end(w):
     assert len(sent) == an.MAX_REMINDERS and last == 12
     with _later(13):
         assert f"Approval not acknowledged: {req.lot.label}" in _titles(w["board"])
+
+
+def test_an_acknowledged_approval_is_not_reminded_about_by_a_run_under_way(w, monkeypatch):
+    """D-STILL-NEEDED: acknowledged after the run read its list."""
+    from core import reminders
+
+    req, decision = _approve(w)
+    assert reminders.needed(reminders.ref("arc_ack", decision.pk))
+    with _later(3):
+        stale = an.collect()
+        assert stale and stale[0].reminder_due()
+        _ack(req, w["owner"])
+        real = an.collect
+        monkeypatch.setattr(
+            an, "collect", lambda **kw: real(**kw) if "request_ids" in kw else stale
+        )
+        mail.outbox.clear()
+        assert an.run_reminders() == {"reminded": 0, "emailed": 0}
+    assert not mail.outbox and not ApprovalReminder.objects.exists()

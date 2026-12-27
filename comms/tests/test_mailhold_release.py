@@ -927,3 +927,38 @@ def test_a_held_mailing_with_the_same_owners_is_released_as_it_is(people):
             groups=[mailing.groups[1]],
         )
     assert mailhold_release._for_owners_now(whole, actor=None) == whole
+
+
+def test_a_held_reminder_of_something_decided_is_not_sent(production, people, monkeypatch):
+    """D-STILL-NEEDED: "check whether the reminder is needed", also when the hold opens."""
+    from arc import signoffs
+
+    monkeypatch.setattr(signoffs, "reminder_needed", lambda args, user=None: args != ["7"])
+    _send("owner.a@example.com", about=("arc_signoff", 7), subject="Please review")
+    _send("owner.b@example.com", about=("arc_signoff", 8), subject="Please review")
+    _decide_and_run(people["board"], "all")
+    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
+    assert set(_outcomes().values()) == {("skipped", "not_needed"), ("released", "")}
+
+
+def test_a_held_reminder_is_asked_about_its_own_reader(production, people, monkeypatch):
+    """Whoever voted meanwhile is not told their vote is needed; the others are."""
+    from arc import review_emails
+
+    voted = people["owner"]
+    monkeypatch.setattr(review_emails, "reminder_needed", lambda args, user=None: user != voted)
+    _send("owner.a@example.com", about=("arc_review_due", "7.1.3"), subject="Your vote")
+    _send("owner.b@example.com", about=("arc_review_due", "7.1.3"), subject="Your vote")
+    _decide_and_run(people["board"], "all")
+    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
+
+
+def test_a_held_push_reminder_of_something_done_is_skipped(production, people):
+    from core import reminders
+
+    gone = reminders.ref("event", 999999)
+    mailhold.hold_push([people["owner"].pk], path="/news/", title="Tomorrow", reminder=gone)
+    with mock.patch.object(push, "deliver") as delivered:
+        _decide_and_run(people["board"], "all")
+    delivered.assert_not_called()
+    assert list(_outcomes().values()) == [("skipped", "not_needed")]

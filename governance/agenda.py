@@ -732,7 +732,7 @@ def _who(actor) -> str:
 
 
 def _board_mail(
-    recipients, item, *, subject, happened, todo, outcome="", due=None, urgent=False
+    recipients, item, *, subject, happened, todo, outcome="", due=None, urgent=False, reminder=""
 ) -> None:
     """One board email about an agenda item: what happened, the outcome, what
     to do and the item's link (plain text; the branded HTML comes from
@@ -753,6 +753,7 @@ def _board_mail(
         area="Board agenda",
         due=due,
         urgent=urgent,
+        reminder=reminder,
     )
 
 
@@ -2213,10 +2214,18 @@ def _evaluate_consent(decision, actor, request) -> None:
 REMINDER_HOURS = 48
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the written consent is still open (``core.reminders``)."""
+    return BoardDecision.objects.filter(
+        pk=args[0], result__isnull=True, closes_at__gt=timezone.now()
+    ).exists()
+
+
 def send_reminders(now=None) -> int:
     """About two days before a written consent closes, remind each board
     member who may sign and has not, once (the item named as in every board
     email: a private item by its number only)."""
+    from core import reminders
     from governance.models import BoardDecisionReminder
 
     now = now or timezone.now()
@@ -2228,6 +2237,9 @@ def send_reminders(now=None) -> int:
         closes_at__lte=now + datetime.timedelta(hours=REMINDER_HOURS),
         reminder__isnull=True,
     ):
+        needed = reminders.ref("board_consent", decision.pk)
+        if not reminders.still(needed):
+            continue  # decided since the list was read
         voted = _signed(decision)
         may_sign = set(asked(decision)) - voted - {p.pk for p in unreachable_signers(decision)}
         waiting = [p for p in serving_people() if p.pk in may_sign]
@@ -2252,6 +2264,7 @@ def send_reminders(now=None) -> int:
                 ),
                 todo=f"Approve or object on the item's page by {_when(decision.closes_at)}.",
                 urgent=True,  # closes in two days
+                reminder=needed,
             )
         sent += 1
     return sent

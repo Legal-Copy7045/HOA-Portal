@@ -155,7 +155,11 @@ def arc_signoff_action(request, pk, action):
             # a home added later is asked at once (email with the review
             # link, or counted as asked on the printed form), never left
             # "not asked yet".
-            sent = signoffs.send_signoffs(req, actor=user, request=request, only=[added.pk])
+            try:
+                sent = signoffs.send_signoffs(req, actor=user, request=request, only=[added.pk])
+            except signoffs.SignoffError as exc:  # decided a moment ago
+                messages.error(request, str(exc))
+                return redirect("arc_detail", pk=req.pk)
             if sent["portal"]:
                 messages.info(request, "They were emailed a link to review it.")
             elif sent["no_contact"]:
