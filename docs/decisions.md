@@ -5958,3 +5958,18 @@ A year of an association's life was acted out on 0.205.0. No owner was charged w
 7. **"Set up the vendor and approved its invoice" is said once a year** for a vendor and a person, and again when the vendor's payee details change.
 
 **Left as they are, on the issue**: matching a payment recorded again *without* its reference (it would loosen the check that finds a missing payment), a button that records all such payments at once, and one rare order of events.
+
+## D-JOB-FREED. A job that hangs or is cut off frees itself, without an alarm (owner, 2026-12-27)
+
+**Asked**: the owner forwarded a health alert from the live portal: the weather job "started 53 minutes ago and has not finished. Restarting the worker (or the server) frees it". His rules: "Any failed process should ... have the ability to cleanly recover" (D-FAILED-WORK) and more automation. That server ran a release from before D-FAILED-WORK, which freed no job at all.
+
+**Before**: since 0.192.0 a job whose worker was gone was freed, but a job that hung in a live worker held one of its two places until a person restarted the portal. And a freed job was then reported as "failed" for a day, though a restart is no fault of the job.
+
+**Decision**:
+
+- The worker watches its own jobs (`core/worker_watch.py`). Past 45 minutes, the limit restarts already used, it takes no new job, lets the others finish for up to five minutes, and ends itself. Docker starts it again, and Failed work frees the job and runs it again where that is safe. A thread that waits for ever can be ended no other way.
+- Reading a long scan may take hours, so its limit is 8 hours (`LONG_MINUTES`), also for restarts.
+- The health check says a job hangs only when it is still there 15 minutes later, and does not count a job cut off by a restart as failed. When such a job can't be run again, or keeps being cut off, Failed work tells the board as before.
+- The weather and radar reads end after a fixed time for the whole answer. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
+
+**Trade-off**: a job that rightly runs longer than 45 minutes and has no entry in `LONG_MINUTES` is cut off. Nothing else is known to take that long for 44 homes.

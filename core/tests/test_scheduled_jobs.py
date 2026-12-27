@@ -368,9 +368,11 @@ def _automatic(**changes):
 def _job(minutes: int, task="ledger.tasks.monthly_assessments"):
     with connection.cursor() as cur:
         cur.execute(
-            "INSERT INTO procrastinate_jobs (task_name, queue_name, status) "
-            "VALUES (%s, 'default', 'doing') RETURNING id",
-            [task],
+            "WITH w AS (INSERT INTO procrastinate_workers (last_heartbeat) "
+            "VALUES (%s) RETURNING id) "
+            "INSERT INTO procrastinate_jobs (task_name, queue_name, status, worker_id) "
+            "SELECT %s, 'default', 'doing', id FROM w RETURNING id",
+            [timezone.now(), task],
         )
         pk = cur.fetchone()[0]
         cur.execute(

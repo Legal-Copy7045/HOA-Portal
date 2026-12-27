@@ -20,6 +20,14 @@ from core.failed_work_kinds import JOBS
 FAILED_HOURS = 24
 RETRY_LIMIT = 3  # more attempts than this is "retried repeatedly"
 STUCK_MINUTES = 45  # a job "doing" longer than this has hung
+# Jobs that may well take longer: a long scan is read page by page (community.scantext).
+LONG_MINUTES = {"read_scanned_document": 480}
+# The worker frees a hung job by itself (core.worker_watch) in this time; only then is it said.
+FREED_WITHIN = 15
+WORKER_GONE = datetime.timedelta(minutes=5)  # no heartbeat of the worker's process
+# The event that marks a job ended because its worker was gone (failed_work.release_cut_off):
+# a restart, not a fault of the job. Nothing else here asks for a job to be aborted.
+CUT_OFF_EVENT = "abort_requested"
 BACKLOG_MINUTES = 20  # the oldest job due this long ago has not started
 # System status "Clear" (core.health.clear): failures before this are known.
 CLEARED_BEAT = "jobs_cleared"
@@ -216,14 +224,41 @@ class Problem:
         if self.kind == "stuck":
             return (
                 f"{subject} started {self.minutes} minutes ago and has not finished. "
-                "Restarting the worker (or the server) frees it; if it happens again, tell "
-                "the portal's maintainer."
+                "The portal could not free it by itself: restart the portal on Server tasks. "
+                "If it happens again, tell the portal's maintainer."
             )
         return (
             f"{n} background job{'s' if n != 1 else ''} waiting, the oldest for "
             f"{self.minutes} minutes ({subject}). The worker is not keeping up or is not "
             "running: check Background worker above."
         )
+
+
+def limit_minutes(name: str) -> int:
+    """How long the job ``name`` may run before it counts as hung."""
+    return LONG_MINUTES.get(name, STUCK_MINUTES)
+
+
+def is_hung(name: str, minutes: int) -> bool:
+    return minutes > limit_minutes(name)
+
+
+def running(now=None) -> list[tuple[str, int]]:
+    """(job, minutes it has run) of each job a live worker runs now, the longest first. One
+    whose worker is gone runs no more: ``failed_work`` frees it within minutes."""
+    now = now or timezone.now()
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT j.task_name, max(e.at) FROM procrastinate_jobs j "
+            "JOIN procrastinate_workers w ON w.id = j.worker_id AND w.last_heartbeat >= %s "
+            "JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'started' "
+            "WHERE j.status = 'doing' GROUP BY j.id, j.task_name ORDER BY max(e.at)",
+            [now - WORKER_GONE],
+        )
+        return [
+            (short_name(task), max(0, int((now - at).total_seconds() // 60)))
+            for task, at in cur.fetchall()
+        ]
 
 
 def _cleared_at():
@@ -255,8 +290,11 @@ def problems(now=None) -> list[Problem]:
             "SELECT j.task_name, count(DISTINCT j.id) FROM procrastinate_jobs j "
             "JOIN procrastinate_events e ON e.job_id = j.id "
             "WHERE j.status = 'failed' AND e.type = 'failed' AND e.at >= %s "
+            # Cut off by a restart: Failed work runs it again, and tells the board if it can't.
+            "AND NOT EXISTS (SELECT 1 FROM procrastinate_events c "
+            "WHERE c.job_id = j.id AND c.type = %s) "
             "GROUP BY j.task_name ORDER BY count(DISTINCT j.id) DESC, j.task_name LIMIT 10",
-            [since],
+            [since, CUT_OFF_EVENT],
         )
         failed = [(short_name(t), n) for t, n in cur.fetchall()]
         # Waiting for a person is no fault; failing after they pressed is.
@@ -271,17 +309,11 @@ def problems(now=None) -> list[Problem]:
             [RETRY_LIMIT],
         )
         out += [Problem("retried", short_name(t), n) for t, n in cur.fetchall()]
-        cur.execute(
-            "SELECT j.task_name, min(e.at) FROM procrastinate_jobs j "
-            "JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'started' "
-            "WHERE j.status = 'doing' GROUP BY j.id, j.task_name",
-        )
-        for task, started in cur.fetchall():
-            if started is None:
-                continue
-            minutes = int((now - started).total_seconds() // 60)
-            if minutes > STUCK_MINUTES:
-                out.append(Problem("stuck", short_name(task), 1, minutes))
+        out += [
+            Problem("stuck", name, 1, minutes)
+            for name, minutes in running(now)
+            if is_hung(name, minutes - FREED_WITHIN)
+        ]
         cur.execute(
             "SELECT count(*), min(coalesce(j.scheduled_at, e.at)), "
             "(array_agg(j.task_name ORDER BY coalesce(j.scheduled_at, e.at)))[1] "

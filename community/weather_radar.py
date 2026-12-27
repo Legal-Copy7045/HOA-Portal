@@ -29,10 +29,11 @@ import http.client
 import io
 import json
 import math
+import time
 import urllib.error
 import urllib.parse
 
-from core.outbound import http_request
+from core.outbound import http_request, read_within
 
 RADAR_URL = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
 MAP_URL = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/{service}/MapServer/{layer}/query"
@@ -170,8 +171,6 @@ def _get(url: str, kind: str, limit: int, deadline: float | None = None) -> byte
     """One answer from a fixed host: ``kind`` content, at most ``limit`` bytes, or RadarError.
     ``deadline`` (a ``time.monotonic()`` moment) ends the whole draw: no request starts after
     it and none waits past it (stand-in SIR-003/506)."""
-    import time
-
     if urllib.parse.urlsplit(url).hostname not in HOSTS:
         raise RadarError("Not a radar host.")
     wait = TIMEOUT
@@ -183,7 +182,7 @@ def _get(url: str, kind: str, limit: int, deadline: float | None = None) -> byte
     try:
         with _opener().open(request, timeout=wait) as response:  # nosec B310 - fixed https hosts
             got = response.headers.get("Content-Type", "")
-            data = response.read(limit + 1)
+            data = read_within(response, limit + 1, deadline or time.monotonic() + TIMEOUT)
     except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         # HTTPException: a download cut off part way (IncompleteRead).
         raise RadarError("The radar service did not answer.") from None
@@ -479,8 +478,6 @@ def refresh() -> bool:
     """Draw the loop now and keep it (the worker). False when the radar doesn't cover the
     community or a service fails: the last loop then goes stale. A missing frame is skipped;
     the newest one must be there."""
-    import time
-
     from django.core.cache import cache
     from django.utils import timezone
 

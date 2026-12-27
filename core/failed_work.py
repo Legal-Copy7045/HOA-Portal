@@ -44,6 +44,7 @@ from core.failed_work_kinds import (
     SERVER_EFFECTS,
     Work,
 )
+from core.job_health import CUT_OFF_EVENT, WORKER_GONE
 from core.models import FailedWork, Heartbeat
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,6 @@ Source, State = FailedWork.Source, FailedWork.State
 WAITS = tuple(datetime.timedelta(minutes=m) for m in (10, 30, 90))
 BLOCKED_WAIT = datetime.timedelta(minutes=10)  # another run of it waits already
 BLOCKED_FOR = datetime.timedelta(hours=3)  # then a person looks, whatever is in the way
-WORKER_GONE = datetime.timedelta(minutes=5)  # no heartbeat
 CUT_OFF_AFTER = datetime.timedelta(minutes=10)  # and started at least this long ago
 LATE_AFTER = datetime.timedelta(minutes=15)  # the scheduler itself catches up 10 minutes
 LOOK_BACK = datetime.timedelta(days=7)
@@ -320,13 +320,16 @@ def _end(row: FailedWork, how: str, now, *, state: str = State.DONE, by=None) ->
 # --- 1 and 2: jobs --------------------------------------------------------------------------
 
 
+def _event(job_id: int, kind: str) -> None:
+    _rows(
+        "INSERT INTO procrastinate_events (job_id, type) VALUES (%s, %s) RETURNING id",
+        [job_id, kind],
+    )
+
+
 def _settled(job_id: int) -> None:
     """So that a failed job isn't counted (again) by ``collect_jobs``."""
-    _rows(
-        "INSERT INTO procrastinate_events (job_id, type) "
-        "VALUES (%s, 'deferred_for_retry') RETURNING id",
-        [job_id],
-    )
+    _event(job_id, "deferred_for_retry")
 
 
 def release_cut_off(now, since) -> set[int]:
@@ -346,6 +349,7 @@ def release_cut_off(now, since) -> set[int]:
         try:
             with transaction.atomic():
                 _rows("SELECT procrastinate_finish_job_v1(%s, 'failed', false)", [job_id])
+                _event(job_id, CUT_OFF_EVENT)  # the health checks don't count it as a fault
                 if started is None or started < since:
                     _settled(job_id)
             ended.add(job_id)

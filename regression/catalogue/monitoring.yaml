@@ -1,5 +1,5 @@
 # Monitoring (D74): find a problem before an owner reports it. `match` runs over "<stage>:<check>".
-- feature: "Background jobs check: Procrastinate's tables read for jobs failed in a day, retried over 3 times, hanging over 45 minutes and waiting over 20 minutes; task names only (never arguments), plain words with the task name underneath, on System status and in the alert email; Clear starts afresh"
+- feature: "Background jobs check: Procrastinate's tables read for jobs failed in a day, retried over 3 times, hanging (and not freed by itself) and waiting over 20 minutes; task names only (never arguments), plain words with the task name underneath, on System status and in the alert email; Clear starts afresh"
   since: M5
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_monitoring_d74\\.py::test_(no_job|failed_jobs|retried_hanging|unknown_task|clearing_forgets|job_failures_reach|system_status_lists_job|the_new_checks)"]

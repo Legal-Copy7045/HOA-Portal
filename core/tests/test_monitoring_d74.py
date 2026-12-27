@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import growth, health, job_health, ops_timeline
+from core import failed_work, growth, health, job_health, ops_timeline
 from core.models import ErrorSignature, GrowthSnapshot, HostTask, OpsEvent
 from core.tests.ops_pages import ops_page
 
@@ -25,15 +25,32 @@ ARG_VALUE = "tok_should_never_show_1234"
 # --- Synthetic Procrastinate rows ----------------------------------------------------------
 
 
-def _job(task, status, *, attempts=0, scheduled_at=None, events=()):
+def _worker(beat=None):
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO procrastinate_workers (last_heartbeat) VALUES (%s) RETURNING id",
+            [beat or timezone.now()],
+        )
+        return cur.fetchone()[0]
+
+
+def _job(task, status, *, attempts=0, scheduled_at=None, events=(), worker=None):
     """Insert a job row directly (the queue's own triggers may add a
     'deferred' event) and the given (type, at) events. The arguments hold a
     token-like value that must never be read or shown."""
     with connection.cursor() as cur:
         cur.execute(
             "INSERT INTO procrastinate_jobs (queue_name, task_name, args, status, attempts, "
-            "scheduled_at) VALUES (%s, %s, %s::jsonb, %s, %s, %s) RETURNING id",
-            ["maintenance", task, f'{{"token": "{ARG_VALUE}"}}', status, attempts, scheduled_at],
+            "scheduled_at, worker_id) VALUES (%s, %s, %s::jsonb, %s, %s, %s, %s) RETURNING id",
+            [
+                "maintenance",
+                task,
+                f'{{"token": "{ARG_VALUE}"}}',
+                status,
+                attempts,
+                scheduled_at,
+                worker,
+            ],
         )
         job_id = cur.fetchone()[0]
         cur.execute("DELETE FROM procrastinate_events WHERE job_id = %s", [job_id])
@@ -80,8 +97,9 @@ def test_failed_jobs_in_the_last_day_are_named_in_plain_words():
 
 def test_retried_hanging_and_waiting_jobs():
     _job("comms.tasks.send_invitation", "todo", attempts=5, events=[("deferred", _ago(minutes=1))])
-    _job("core.tasks.health_alerts", "doing", events=[("started", _ago(minutes=90))])
-    _job("core.tasks.growth_snapshot", "doing", events=[("started", _ago(minutes=5))])  # fine
+    alive = _worker()
+    _job("core.tasks.health_alerts", "doing", events=[("started", _ago(minutes=90))], worker=alive)
+    _job("core.tasks.growth_snapshot", "doing", events=[("started", _ago(minutes=5))], worker=alive)
     _job("comms.tasks.weekly_digest", "todo", events=[("deferred", _ago(minutes=40))])
     # Scheduled for later: not waiting.
     _job(
@@ -97,6 +115,42 @@ def test_retried_hanging_and_waiting_jobs():
     backlog = [p for p in job_health.problems() if p.kind == "backlog"]
     assert len(backlog) == 1 and backlog[0].minutes >= 40
     assert "Weekly summary emails" in backlog[0].plain and backlog[0].count == 2
+
+
+def test_a_restart_under_a_job_is_no_alarm():
+    """D-JOB-FREED: a job whose worker is gone is freed by Failed work within minutes, and
+    counts neither as hanging nor as failed."""
+    started = [("started", _ago(minutes=90))]
+    gone = _job("community.tasks.helper_weather", "doing", events=started)
+    silent = _worker(_ago(minutes=20))
+    _job("community.tasks.assistant_purge", "doing", events=started, worker=silent)
+    assert job_health.problems() == []
+    now = timezone.now()
+    ended = failed_work.release_cut_off(now, now - datetime.timedelta(days=1))
+    assert gone in ended and len(ended) == 2
+    assert job_health.problems() == []
+    # A failure of the job itself still counts.
+    _job("community.tasks.helper_weather", "failed", events=[("failed", _ago(minutes=1))])
+    assert [(p.kind, p.count) for p in job_health.problems()] == [("failed", 1)]
+
+
+def test_a_hung_job_is_said_only_when_the_portal_could_not_free_it():
+    alive = _worker()
+    name = "community.tasks.helper_weather"
+    job = _job(name, "doing", events=[("started", _ago(minutes=53))], worker=alive)
+    assert job_health.is_hung("helper_weather", 53) and job_health.problems() == []
+    with connection.cursor() as cur:
+        cur.execute(
+            "UPDATE procrastinate_events SET at = %s WHERE job_id = %s", [_ago(minutes=62), job]
+        )
+    (problem,) = job_health.problems()
+    assert problem.kind == "stuck" and "Server tasks" in problem.plain
+
+
+def test_a_long_scan_is_not_hung():
+    name = "community.tasks.read_scanned_document"
+    _job(name, "doing", events=[("started", _ago(minutes=200))], worker=_worker())
+    assert job_health.problems() == []
 
 
 def test_unknown_task_names_still_read_plainly():
