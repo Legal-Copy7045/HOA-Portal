@@ -2,11 +2,11 @@
 
 The portal is a private website for a 44-home Pennsylvania planned community, run under the Pennsylvania Uniform Planned Community Act and the community's recorded Declaration. Owners see their home, their account, documents and news, pay, vote and ask the board for things. The board, the manager and the Architectural Review Committee (ARC) run reviews, records, meetings, votes and the association's books. Sysadmins keep the server and its connections running.
 
-Everyone is invited by the board; there is no open sign-up. Everyone signs in with a passkey, or a password plus an authenticator app or passkey (owners, contacts and tenants may use a code by phone instead, once the portal is open; board members and staff never). Everything a person does is recorded in an audit log, and money, decisions and votes are never edited or deleted, only corrected by new records.
+Everyone is invited by the board; there is no open sign-up. Everyone signs in with a passkey, or with a code sent to their email plus an authenticator app; nobody needs a password. Owners, contacts and tenants may use a code by phone in place of the app when the board allows it; board members and staff never. Everything a person does is recorded in an audit log, and money, decisions and votes are never edited or deleted, only corrected by new records.
 
 Everyone chooses how the portal looks (System, Light or Dark, and one of seven color schemes) on **My profile → Appearance**, and how they get notices, statements and letters (email or mail) in one choice on My profile.
 
-This manual matches release 0.86.0. All names, addresses and emails in it are fictional.
+This manual is kept up to date with every release. All names, addresses and emails in it are fictional.
 
 ## Illustrated guides in Help
 
@@ -52,10 +52,10 @@ The full permission table is always on **Help → Who can do what** and the **Ro
 
 ## Homeowner Mode and Board Mode
 
-Board members and staff who also own a home see a switch at the top of the menu: **Homeowner** and **Board** (or **Staff**), each with its own count of waiting items (D116).
+Board members and staff who also own a home see a switch at the top of the menu with two buttons, **Board** (or **Staff**) and **Owner**, each with its own count of waiting items (D116). An ARC member who isn't on the board sees **Committee work** and **My home**. This manual calls the two sides Board Mode and Homeowner Mode.
 
-- **Homeowner Mode** shows what an owner sees, grouped by task (D144): **My home** (My home, My account, My requests, Home change requests (ARC), Violation notices, My history), **Votes & meetings** (Votes and surveys, Calendar, Meetings, Announcements), **Documents** (Documents, Resolutions and policies, Budget and money) and **Community**, collapsed (Our community, My committees, Community projects, Common area bookings, Vendor reviews), with Dashboard, My items and Help on top. Tenants keep the plain My home and Community sections; former owners see My history.
-- **Board Mode** shows the work sections (Association, Publish & decide, Property & vendors, Finance, then Settings and Server) under a "Board" heading in the accent color, with "Board · " before the page title and a Board chip on the phone's top bar. **Publish & decide** holds the create-and-manage side of community pages: Board agenda, Votes and surveys, Announcements, Calendar, Documents, Resolutions and policies, Review moderation. **Association** starts with the one **Inbox**: owners' portal questions and email to the association in one list.
+- **Homeowner Mode** shows what an owner sees, grouped by task (D144): **My home** (My home, My account, My requests, Home change requests (ARC), Violation notices, My history), **Votes & meetings** (Votes and surveys, Calendar, Announcements), **Documents** (Documents, Resolutions and policies, Budget and money) and **Community**, collapsed (Our community, My committees, Community projects, Common area bookings, Vendor reviews, Volunteer), with Dashboard and Help on top, and My items for people with board, committee or staff work. Owners without such work find what waits on them under **For you to do** on the Dashboard. Meetings are on the Calendar; a separate Meetings entry shows only while the Calendar is switched off. Tenants see Dashboard, My requests, Help and one Community section; former owners see My history.
+- **Board Mode** shows the work sections (Association, Publish & decide, Property & vendors, Finance, then Settings and Server) under a "Board" heading in the accent color, with "Board · " before the page title and a Board chip on the phone's top bar. **Publish & decide** holds the create-and-manage side of community pages: Board agenda, Votes and surveys, Announcements, Board letters, Signatures, Calendar, Documents, Resolutions and policies. Less common pages, such as Review moderation and Paper mail, open from their section's overview page. **Association** starts with the one **Inbox**: owners' portal questions and email to the association in one list.
 - The portal remembers your mode. Opening a page that belongs to one side switches to it; your own matter opens in Homeowner Mode, someone else's in Board Mode.
 - The two counts add up to My items.
 - Staff with no home (for example a manager or sysadmin who does not live there) have no switch: they are always in Board (Staff) Mode.

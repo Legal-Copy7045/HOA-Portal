@@ -236,7 +236,7 @@ def test_signin_help_is_open_and_explains_the_two_board_member_reset(client):
     assert "_auth_user_id" not in client.session
     # D62: the board-assisted reset is explained on "I can't get into my email".
     text = client.get(reverse("signin_help_email")).content.decode()
-    assert "Two board members" in text
+    assert "A board member checks" in text
     assert "Contact a board member" in text
     assert "recovery codes" in client.get(reverse("signin_help_device")).content.decode()
 

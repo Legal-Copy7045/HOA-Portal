@@ -1512,28 +1512,37 @@ def guides_to_pick_from(user, scope: dict, request=None) -> list[howtos.HowTo]:
 def closest(question: str, choices: list[howtos.HowTo], scope: dict) -> list[howtos.HowTo]:
     """The fallback's guess: the steps this person may take where they are, and what fits best of
     all when that is done elsewhere."""
-    here = search_howtos(question, [h for h in choices if h.key in scope["howtos"]])
-    return list(dict.fromkeys([*here, *search_howtos(question, choices)[: 1 if here else None]]))
+    mine = [h for h in choices if h.key in scope["howtos"]]
+    # The nearest is offered only to someone who asks how, when nothing fits well anywhere.
+    near = howtos.asks_how(question) and not search_howtos(question, choices, near=False)
+    here = search_howtos(question, mine, near=near)
+    everywhere = search_howtos(question, choices, near=near)
+    return list(dict.fromkeys([*here, *everywhere[: 1 if here else None]]))
 
 
-def search_howtos(question: str, among: list[howtos.HowTo]) -> list[howtos.HowTo]:
+def search_howtos(
+    question: str, among: list[howtos.HowTo], *, near: bool = True
+) -> list[howtos.HowTo]:
     """The fallback when the AI can't be asked or picks nothing: the how-tos whose words fit the
-    question well, each task in it looked up on its own ("add a vendor and pay their invoice")."""
+    question well, each task in it looked up on its own ("add a vendor and pay their invoice").
+    When none does, the best one that shares two of its words, unless ``near`` is off."""
     keys = [h.key for h in among]
 
-    def fits(text: str) -> list[howtos.HowTo]:
+    def found(text: str) -> list[howtos.Found]:
         # Every word typed, "bylaws" and "rule" too: ``terms`` leaves out what names a document.
+        text = howtos.LOG_IN.sub("sign in", text)  # "log" alone is to record something
         plain = [w for w in WORD.findall(text.lower()) if w not in STOP and w != "removed"]
         extra = [w for w in terms(text) if w not in plain]
-        found = howtos.search(plain, keys, extra=extra, limit=howtos.MAX_SEARCHED)
-        return [f.howto for f in found if f.good]
+        return howtos.search(plain, keys, extra=extra, limit=howtos.MAX_SEARCHED)
 
-    whole = fits(question)
-    tasks = [found[0] for piece in howtos.split_question(question) if (found := fits(piece))]
-    tasks = list(dict.fromkeys(tasks))
+    whole, parts = found(question), [found(p) for p in howtos.split_question(question)]
+    tasks = list(dict.fromkeys(good[0] for p in parts if (good := [f.howto for f in p if f.good])))
     if len(tasks) >= 2:
         return tasks
-    return whole[:MAX_NEAR]
+    fits = [f.howto for f in whole if f.good] or tasks
+    if not fits and near:
+        fits = [f.howto for text in (whole, *parts) for f in text if f.close][:1]
+    return fits[:MAX_NEAR]
 
 
 @dataclass

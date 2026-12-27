@@ -11,6 +11,29 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.210.0 — 2026-12-27
+
+The manuals, step-by-step guides and help pages match today's portal, and the helper finds the right guide for more everyday questions.
+
+### Added
+
+- Step-by-step guides for signing out a lost or sold phone, charging a month again after it was reversed, and restarting the portal.
+
+### Changed
+
+- When Google Gemini can't be asked or picks nothing, the helper's own search finds the right guide for about three in four questions it was not prepared for, up from about half. A question told as a story gets the nearest guide, marked as close.
+- The sysadmin manual explains all 45 steps of the setup guide in their order.
+- The feature index lists every optional feature with its starting state.
+
+### Fixed
+
+- The manuals and help pages name today's menu paths, buttons and approvals. They no longer send owners to My items, which is the board's list; an owner's is For you to do.
+- The descriptions of six optional features say what they do today: the Neighbor directory, common area reservations, records retention, vendor onboarding, sign-in codes by phone and the encouragement to stronger sign-in.
+- Email addresses in the sysadmin manual's examples have their @ again.
+
+### Maintenance
+
+- Tests compare the manuals and guides with the portal: optional features, setup steps, menu sections and links.
 ## 0.209.0 — 2026-12-27
 
 The scheduled jobs are shown as a timeline by day, week and month, with how long each one takes and what it overlaps. Autoschedule spaces all jobs out in one press.

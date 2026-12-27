@@ -5932,3 +5932,15 @@ Owner: "can the scheduled jobs piece show a timeline, daily and weekly/monthly? 
 - *Jobs that run every few minutes or hours are never moved* (owner, 2026-12-27: "make sure it doesn't move anything that is designed to operate every X minutes"). Only a job with one time on its day is known to Autoschedule, and a test holds that.
 - *Shown before it is saved*. The page signs the times it shows, and Apply saves exactly those, all or none, and nothing when a time, the backup or the window changed meanwhile, even when it was changed back. Each moved job has its own line in the activity log.
 - *One press back* to the usual times, also for jobs moved by hand before. No second approval, as for a single time.
+
+
+## D-MANUALS-MATCH. The manuals match the portal, and tests keep them so (2026-12-26)
+
+A read of every manual, how-to and help page against a running portal found steps that had moved, setup steps in the old order, missing optional features and approvals that the Approval rules now decide.
+
+- *Corrected*, and four parts are now tested: the table of optional features, the setup guide's steps, the menu section a how-to or the feature index names, and links between the manuals.
+- *An owner's list is For you to do.* My items is the name of the board's and staff's list only.
+- *The word search offers the nearest how-to* when none covers most of the question but one shares two of its words and a quarter of its weight. It stands in when the AI can't be asked or picks nothing, and it is shown as "this looks close". A few questions about other subjects now get a how-to that doesn't help; before, more questions about the portal got nothing.
+- *The question set doubled.* The new questions were written before the search was changed, and are kept with those it still misses.
+
+*Not chosen*: a search by meaning for the fallback (another service or a larger image for the days the AI is off), and a test of every label on every page in the manuals (it would fail on each wording change).

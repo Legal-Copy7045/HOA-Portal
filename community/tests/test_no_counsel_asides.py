@@ -38,7 +38,6 @@ REAL_STEPS = {
     ),
     ("docs/manual/operations.md", "the board contact consults counsel"),
     ("docs/manual/sysadmin-setup.md", "Counsel approves the disclosure wording"),
-    ("docs/manual/sysadmin-setup.md", "365 by default) confirmed with counsel"),
 }
 SKIP = {"tests", "migrations", "regression", "node_modules", "docs", "scripts"}
 

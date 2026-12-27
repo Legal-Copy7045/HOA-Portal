@@ -83,7 +83,7 @@ FEATURES: list[Feature] = [
     _f(
         "directory",
         "Neighbor directory",
-        "Opt-in directory of owners' contact details.",
+        "Owners' names and addresses; each owner may add an email and phone, or hide.",
         {"directory"},
     ),
     _f(
@@ -241,8 +241,8 @@ FEATURES: list[Feature] = [
     _f(
         "records_retention",
         "Records retention",
-        "Each type of document kept for its retention period, then listed for two board "
-        "members to dispose of; legal holds stop disposal.",
+        "Each type of document kept for its retention period, then listed for the "
+        "board to dispose of; legal holds stop disposal.",
         {
             "records_retention",
             "records_disposal_propose",
@@ -266,7 +266,7 @@ FEATURES: list[Feature] = [
     _f(
         "reservations",
         "Common area reservations",
-        "Owners book common areas (clubhouse, pavilion). Not needed yet.",
+        "Owners book common areas (such as a pavilion), once the board adds one.",
         {
             "reservations",
             "reservation_detail",
@@ -661,7 +661,7 @@ FEATURES: list[Feature] = [
         "Homeowners, their account contacts and anyone else without a board seat, office "
         "or staff role (now or in the last 30 days), a newly invited person with no home "
         "yet included, who find passkeys and authenticator apps hard may instead get a "
-        "one-time code by text or phone call after their password (Twilio Verify, set up "
+        "one-time code by text or phone call after their emailed code (Twilio Verify, set up "
         "on Keys and connections). Board members and staff always use a passkey or an app. "
         "On the production portal, while the pre-launch message hold is on and owner "
         "sign-ups are closed, the option shows as available once the board opens "
@@ -689,7 +689,7 @@ FEATURES: list[Feature] = [
         "Encourage stronger sign-in",
         "Homeowners who sign in with a code by text message or phone call, and have no "
         "passkey or authenticator app, see a short note after they sign in explaining why "
-        "a passkey or an app is safer, with a button to add one, and an entry in My items. "
+        "a passkey or an app is safer, with a button to add one, and a step under For you to do. "
         "They can hide the note for 30 days; it never stops anyone from signing in, and "
         "they may keep their phone codes as a backup. People shows how many sign in with "
         "phone codes only and how many have added a passkey or app since this was "
@@ -765,8 +765,8 @@ FEATURES: list[Feature] = [
     _f(
         "vendor_onboarding",
         "Vendor onboarding",
-        "New vendors fill in an emailed form (W-9, insurance, licenses, conflicts) and two board "
-        "members approve them before they can be paid; documents are encrypted in the portal "
+        "New vendors fill in an emailed form (W-9, insurance, licenses, conflicts) and the board "
+        "approves them before they can be paid; documents are encrypted in the portal "
         "(needs the vendor document key on Keys and connections).",
         {
             # The public form (D79): the only pages besides sign-in without sign-in.

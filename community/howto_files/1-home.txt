@@ -5,7 +5,7 @@ where: Homeowner Mode
 for: payments.pay
 page: my_account
 feature: online_payments
-words: late fee pay dues assessment bill online card bank debit credit pay now
+words: late fee pay dues assessment bill online card bank debit credit pay now owe balance much whole year ahead
 1. Open [[My account]] (under My home) and choose [[Make a one-time payment]].
 2. Type the amount, or open [[Pay only some charges]] and check the ones to pay.
 3. Choose [[Next: choose how to pay]] and pick a bank account, debit card or credit card. Any surcharge shows before you pay.
@@ -15,7 +15,7 @@ words: late fee pay dues assessment bill online card bank debit credit pay now
 for: payments.pay
 page: my_account
 feature: autopay
-words: autopay automatic payments recurring monthly annual yearly cancel turn off pause
+words: autopay automatic payments recurring monthly annual yearly cancel turn off pause new card expired replace bank account saved come out taken
 1. Open [[My account]] (under My home).
 2. Choose [[Set up monthly auto-pay]], or [[Set up annual auto-pay]] to pay once a year.
 3. Pick the bank account, debit card or credit card and follow its set-up button.
@@ -25,7 +25,7 @@ Auto-pay pays the regular assessment, never late fees.
 ### Turn off automatic payments
 for: payments.pay
 page: my_account
-words: stop cancel end autopay auto-pay recurring monthly yearly saved bank account
+words: stop cancel end autopay auto-pay recurring monthly yearly saved bank account taken out
 1. Open [[My account]] (under My home).
 2. Under [[Your saved payment method]], choose [[Turn off automatic payments]] and confirm.
 Automatic payments are off for every home now, so nothing is charged by itself. If the button does not show, your home has no automatic payments.
@@ -33,7 +33,7 @@ Automatic payments are off for every home now, so nothing is charged by itself. 
 ### Download a receipt or a statement
 for: ledger.view_own
 page: my_account
-words: receipt statement pdf taxes escrow refinance yearly summary proof of payment history
+words: receipt statement pdf taxes escrow refinance yearly summary proof of payment history mortgage lender accountant letter showing paid up
 1. Open [[My account]] (under My home).
 2. For a statement, use [[Download statement (PDF)]]. Open [[Statement for…]] for a whole year or the dates you choose.
 3. For the receipt of an online payment, press the receipt icon on that payment's line.
@@ -41,7 +41,7 @@ words: receipt statement pdf taxes escrow refinance yearly summary proof of paym
 ### Start a home change request (ARC)
 for: arc.submit
 page: arc_list?mine=1
-words: architectural approval fence shed deck paint roof pool patio solar tree permission exterior change application form apply submit
+words: architectural approval fence shed deck paint roof pool patio solar tree permission exterior change application form apply submit swing set playset porch addition build color door windows driveway landscaping mailbox flagpole hot tub replace siding
 1. Open [[Home change requests (ARC)]] (under My home).
 2. Open [[Start a home change request (ARC)]] and choose the kind of project.
 3. Fill in [[Short name for the project]] and [[What you plan to do]], then choose [[Save and continue]].
@@ -69,7 +69,7 @@ If you disagree with a denial or with conditions, you can appeal to the board.
 ### Appeal a denied ARC request
 for: arc.submit
 page: arc_list?mine=1
-words: appeal denied denial disagree conditions rejected refused board again
+words: appeal denied denial disagree conditions rejected refused board again turned down said no
 1. Do not start work that was denied. Open [[Home change requests (ARC)]] (under My home) and open your request.
 2. Read the decision and its reasons, and the last day to appeal.
 3. Under [[Why are you appealing?]], say what the committee missed or what you would change. Include everything.
@@ -88,7 +88,7 @@ Your answer informs the committee. The committee decides.
 ### Ask the board a question or report a problem
 for: request.submit
 page: requests?mine=1
-words: pothole streetlight pond contact board message complaint maintenance repair street light billing question issue help reach manager
+words: pothole streetlight pond contact board message complaint maintenance repair street light billing question issue help reach manager complain neighbor barking noise refund paid twice charged wrong out
 1. Open [[My requests]] (under My home).
 2. Pick what it is about, then write a [[Subject]] and the [[Details]]. Add photos if they help.
 3. Choose [[Send to the board]].
@@ -98,7 +98,7 @@ The reply shows on the request's page and comes by email. Only you and the board
 for: records_request.submit
 page: requests?mine=1
 feature: records_requests
-words: records request inspect books documents financial copies
+words: records request inspect books documents financial copies bank statements minutes see look
 1. Open [[My requests]] (under My home).
 2. Open [[Ask for records]], say which records you want to see, and send it.
 You are emailed when the board starts on it and when it is answered.
@@ -115,7 +115,7 @@ The board puts it on a meeting, answers it, or declines it with a reason.
 for: account.request_change
 page: violations?mine=1
 feature: violations
-words: violation notice letter fix cure hearing respond dispute disagree
+words: violation notice letter fix cure hearing respond dispute disagree grass long weeds trash parking got a answer it explain fixed
 1. Open [[Violation notices]] (under My home) and open the notice.
 2. Read what it is about and the date to fix it by.
 3. Write your response on the same page. Any hearing shows there too.
@@ -123,7 +123,7 @@ words: violation notice letter fix cure hearing respond dispute disagree
 ### Add someone to your account
 for: account.request_change
 page: my_lot
-words: spouse household member tenant renter contact partner family add person
+words: spouse household member tenant renter contact partner family add person son daughter wife husband roommate moved in
 1. Open [[My home]] and open [[Ask to add someone]].
 2. Choose who they are, give their name and email, and choose [[Send to the board]].
 A board member approves it, then they get an email invitation.
@@ -131,7 +131,7 @@ A board member approves it, then they get an email invitation.
 ### Change the owners on the deed
 for: account.request_change
 page: my_lot
-words: co-owner deed trust remove owner death divorce quitclaim title
+words: co-owner deed trust remove owner death divorce quitclaim title married marriage wife husband spouse inherited inherit passed away died widow estate
 1. Open [[My home]] and open [[Ask to change the owners on the deed]].
 2. Choose [[Add an owner]] or [[Remove an owner]], and give the deed date and the recorded deed.
 3. Send it to the board. A board member other than you approves it.
@@ -159,16 +159,17 @@ Selling? Ask for the resale certificate instead. Its payoff page comes with it.
 ### Vote in an owners' vote or a board election
 for: vote.cast
 page: voting
-words: vote ballot cast election candidate amendment how to vote voting online
+words: vote ballot cast election candidate amendment how to vote voting online run for the board nominate myself
 1. Open [[Votes and surveys]] (under Votes & meetings).
 2. Open the vote or election that is waiting for you.
 3. Choose your answer and press [[Cast ballot]].
+To run for the board or name someone else, open the election while nominations are open, choose Myself or the person beside Who, and press [[Nominate]]. Someone else must accept to be on the ballot.
 
 ### Name a proxy to vote for you
 for: vote.cast
 page: voting
 feature: elections
-words: proxy can't attend absent someone else vote for me
+words: proxy can't attend absent someone else vote for me vacation away miss can't make the meeting
 1. Open [[Votes and surveys]] (under Votes & meetings) and open the election or the owners' meeting.
 2. Open [[Give a proxy for this meeting]] and name the person who will vote for your home.
 You can take a proxy back before it is used.
@@ -193,7 +194,7 @@ words: attend join live online zoom teams video check in qr code meeting link at
 for: event.rsvp
 page: calendar
 feature: calendar
-words: rsvp event going party social bring food volunteer calendar household coming
+words: rsvp event going party social bring food volunteer calendar household coming picnic potluck bringing dish cookout tell
 1. Open [[Calendar]] (under Votes & meetings) and open the event.
 2. Choose Going, Maybe or Not going for each person in your home, and choose [[Save my RSVP]].
 3. If the event has a bring list, sign up for an item under What to bring.
@@ -202,7 +203,7 @@ words: rsvp event going party social bring food volunteer calendar household com
 ### Find a document
 for: document.view_owner
 page: documents
-words: declaration bylaws rules minutes governing documents forms download pdf covenants
+words: declaration bylaws rules minutes governing documents forms download pdf covenants read allowed parking pets
 1. Open [[Documents]] in the menu.
 2. Type in [[Search documents]], or open a folder such as the meeting minutes.
 3. Open the document to read or download it.
@@ -219,7 +220,7 @@ words: budget spending reserve money finances operating costs percent funded
 for: reservation.request
 page: reservations
 feature: reservations
-words: reserve booking book common area rent space
+words: reserve booking book common area rent space pavilion party birthday picnic
 1. Open [[Common area bookings]] (under Community).
 2. Choose the area, the day and the time, and send the booking.
 The page shows whether it is confirmed or waits for approval.
@@ -237,7 +238,7 @@ words: contractor plumber landscaper recommend rating review business hired
 for: volunteer.take_part
 page: volunteer
 feature: volunteering
-words: volunteer shift turn lawn care clean-up day sign up help swap back out can't make it neighbors
+words: volunteer shift turn lawn care clean-up day sign up help swap back out can't make it neighbors mow mowing common area grass
 1. Open [[Volunteer]] (under Community) and open the activity.
 2. The first time, read the volunteer terms and accept them.
 3. Choose [[Take this turn]] on an open turn, or [[Sign up]] on a shift with places left. For help when needed, choose [[Join the list]].
@@ -254,14 +255,14 @@ words: volunteer finished mark done photo mowed completed
 ### Choose email or paper mail
 for: ledger.view_own
 page: my_profile
-words: paperless email mail paper statements notices letters delivery stop mail go paperless
+words: paperless email mail paper statements notices letters delivery stop mail go paperless by instead
 1. Open [[My profile]] at the bottom of the menu.
 2. Under [[Notices, statements and letters]], choose email or mail. One choice covers everything.
 
 ### Get fewer emails from the portal
 for: help.view
 page: my_profile
-words: fewer less emails digest weekly daily too many stop notifications summary board emails
+words: fewer less emails digest weekly daily too many stop notifications summary board emails cut down
 1. Open [[My profile]] at the bottom of the menu.
 2. Under [[Email updates]], choose the weekly digest. Board members can also choose a daily or weekly digest for [[Board emails]].
 3. Save it. Urgent and security emails always come at once.
@@ -287,10 +288,20 @@ words: text sms alerts reminders urgent stop texts phone
 ### Add a passkey or change how you sign in
 for: help.view
 page: my_profile
-words: passkey authenticator app password recovery codes security sign in login two-step
+words: passkey authenticator app password recovery codes security sign in login two-step new phone face fingerprint
 1. Open [[My profile]] at the bottom of the menu.
 2. Under [[Sign-in and security]], choose [[Manage sign-in]].
 3. Add a passkey or an authenticator app, see your recovery codes, or change your password.
+
+### Sign out a lost or sold phone or computer
+for: help.view
+page: my_profile
+words: other devices sign out everywhere lost stolen sold phone laptop tablet computer someone else in my account old device
+1. Open [[My profile]] at the bottom of the menu.
+2. Under [[Sign-in and security]], choose [[Manage sign-in]].
+3. Choose [[Sign out my other devices]]. The one you are using stays signed in.
+4. If it had a passkey or authenticator app for the portal, remove that on the same page: signing out doesn't. Add a new one first if it was your only one.
+If you can't sign in at all, choose Can't sign in? on the sign-in page.
 
 ### Hide or show your details in the Neighbor directory
 for: account.request_change
@@ -304,7 +315,7 @@ words: directory privacy hide name photo neighbors listing lot map
 ### Change colors or use dark mode
 for: help.view
 page: my_profile
-words: dark mode light theme color scheme appearance contrast
+words: dark mode light theme color scheme appearance contrast easier to see read eyes night bright text bigger
 1. Open [[My profile]] at the bottom of the menu.
 2. Under [[Appearance]], choose light, dark or system and a color scheme.
 3. Choose [[Save appearance]].

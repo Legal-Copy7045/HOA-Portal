@@ -32,7 +32,7 @@ If you want to share a view before voting, [[Give a private opinion first (optio
 ![Voting on a request: outcome, conditions and reasons](arc-vote)
 
 ### Talk to the owner
-Under [[Messages]], [[Write a message]] to the owner, or tick [[Internal note (board, manager and reviewers only; never sent to the owner)]] to talk only with the board, the manager and the other reviewers.
+Under [[Messages]], [[Write a message]] to the owner, or check [[Internal note (board, manager and reviewers only; never sent to the owner)]] to talk only with the board, the manager and the other reviewers.
 
 ## Neighbors
 

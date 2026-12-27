@@ -31,10 +31,10 @@
   </form>
   <section data-testid="lost-number">
     <h2>Can't get codes at the number ending in {{ ends }}?</h2>
-    {% if can_recover %}<p>Then recover your sign-in instead: sign out, and give us your email address. We email you a link, and after a safety wait of {{ recovery_wait }} hours you set up your new number. The board is told, and two board members who know it's you can shorten the wait.</p>
+    {% if can_recover %}<p>Then recover your sign-in instead: sign out, and give us your email address. We email you a link, and after a safety wait of {{ recovery_wait }} hours you set up your new number. The board is told, and board members who know it's you can shorten the wait.</p>
     <form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'recovery_request' %}">
       <div class="form-actions"><button type="submit" class="secondary">Sign out and recover my sign-in</button></div></form>
-    {% else %}<p>Stay signed in, and ask two board members for a sign-in reset: they check it's you. This login can't recover its sign-in by itself.</p>{% endif %}
+    {% else %}<p>Stay signed in, and ask the board for a sign-in reset: a board member checks it's you. This login can't recover its sign-in by itself.</p>{% endif %}
     <p class="small muted">Same number on a new phone? The codes still come to it, though after a new SIM card it can take a few days.</p>
   </section>
   <p><a href="{% url 'mfa_index' %}">Back to Sign-in and security</a></p>
