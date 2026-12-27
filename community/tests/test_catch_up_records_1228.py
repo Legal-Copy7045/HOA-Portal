@@ -157,18 +157,18 @@ def test_an_owner_who_stays_gets_no_letter_for_new_owners(monkeypatch):
 
     monkeypatch.setattr(welcome_letter, "after_sale_enabled", lambda: True)
     lot = LotFactory()
-    left, _stays = (make_member(lots=[lot], since=days_ago(400)) for _ in range(2))
-    spouse = PersonFactory()
+    left, stays = (make_member(lots=[lot], since=days_ago(400)) for _ in range(2))
     with system_access("t"):
         gone = Ownership.objects.get(lot=lot, person__user=left)
     community.end_ownership(gone, end_date=days_ago(100), actor=SYSTEM)
-    added = community.record_ownership(person=spouse, lot=lot, start_date=today(), actor=SYSTEM)
-    assert not community.letter_after_sale(added)
-    # A sale all the same when nobody stays.
-    (bought,) = community.transfer_lot(
-        lot, new_owners=[PersonFactory()], actor=SYSTEM, contribution=EXEMPT
-    )
-    assert community.letter_after_sale(bought)
+    added = community.transfer_lot(lot, new_owners=[stays.person, PersonFactory()], actor=SYSTEM)
+    assert [community.letter_after_sale(o) for o in added] == [False, False]
+    # A sale all the same when nobody stays, also to somebody who owned it once.
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=2)):
+        (bought,) = community.transfer_lot(
+            lot, new_owners=[left.person], actor=SYSTEM, contribution=EXEMPT
+        )
+        assert community.letter_after_sale(bought)
 
 
 def test_the_sellers_waiting_requests_close_with_the_sale(

@@ -430,9 +430,18 @@ def letter_after_sale(ownership: Ownership) -> bool:
         before = set(
             others.filter(start_date__lt=ownership.start_date).values_list("person_id", flat=True)
         )
-        # On the deed with them that day: recorded again by the transfer, or never off it.
-        stays = others.active(ownership.start_date).filter(person_id__in=before).exists()
-    return bool(before) and not stays
+        stays = others.filter(start_date=ownership.start_date, person_id__in=before).exists()
+        # On the deed until this very day themselves: the owner who stays (#746).
+        theirs = (
+            Ownership.objects.filter(
+                lot_id=ownership.lot_id,
+                person_id=ownership.person_id,
+                start_date__lt=ownership.start_date,
+            )
+            .filter(Q(end_date__isnull=True) | Q(end_date__gte=ownership.start_date))
+            .exists()
+        )
+    return bool(before) and not stays and not theirs
 
 
 def _welcome_after_sale(ownership: Ownership) -> None:
