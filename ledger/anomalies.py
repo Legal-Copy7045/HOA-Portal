@@ -179,12 +179,13 @@ def _own_sends() -> set[int]:
     service (one for each mailing or letter, and what the bank or the month's bill came to
     more or less): alike in number and amount by nature. What is charged twice shows when
     the bank's charges are settled against them (#808)."""
-    from comms.models import PostGridTrueUp, ProviderMailing
+    from comms.models import PostGridTrueUp, ProviderMailing, ProviderSettlement
     from documents.board_letter_models import BoardLetterEvent
     from operations.models import VendorChargeBill
 
     with system_access("anomaly checks: the portal's own mailings"):
         out = set(ProviderMailing.objects.values_list("invoice_id", flat=True))
+        out |= set(ProviderSettlement.objects.values_list("invoice_id", flat=True))
         out |= set(PostGridTrueUp.objects.values_list("invoice_id", flat=True))
         out |= set(BoardLetterEvent.objects.values_list("invoice_id", flat=True))
         for pair in VendorChargeBill.objects.values_list("difference_id", "replacement_id"):

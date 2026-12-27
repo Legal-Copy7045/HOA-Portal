@@ -233,6 +233,16 @@ def _cleared_at():
     return beat.at if beat else None
 
 
+def _pressed() -> set[str]:
+    """Jobs on Failed work that a person ran again and that still need someone."""
+    from core.models import FailedWork
+
+    rows = FailedWork.objects.filter(
+        source=FailedWork.Source.JOB, state=FailedWork.State.OPEN, pressed_at__isnull=False
+    )
+    return set(rows.values_list("name", flat=True))
+
+
 def problems(now=None) -> list[Problem]:
     now = now or timezone.now()
     since = now - datetime.timedelta(hours=FAILED_HOURS)
@@ -248,7 +258,8 @@ def problems(now=None) -> list[Problem]:
             "GROUP BY j.task_name ORDER BY count(DISTINCT j.id) DESC, j.task_name LIMIT 10",
             [since],
         )
-        waits = {name for name, work in JOBS.items() if work.asks}  # for a person: no fault
+        # Waiting for a person is no fault; failing after they pressed is.
+        waits = {name for name, work in JOBS.items() if work.asks} - _pressed()
         out += [
             Problem("failed", name, n)
             for t, n in cur.fetchall()

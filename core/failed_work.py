@@ -744,7 +744,7 @@ def close(actor, pk: int, *, request=None) -> FailedWork:
 
 
 def _step(row: FailedWork, work: Work, runs: bool = True) -> str:
-    if work.do and (runs or not work.asks):
+    if work.do and (not work.asks or (runs and not row.pressed_at)):
         return work.do
     if work.mode == AGAIN and not runs:
         if row.source == Source.JOB and _job_status(row.ref) is None:

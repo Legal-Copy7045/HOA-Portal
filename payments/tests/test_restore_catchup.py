@@ -338,7 +338,9 @@ def test_statements_that_may_have_gone_before_the_restore_wait_for_a_person(
     """#808: the month's statements went out twice."""
     from types import SimpleNamespace
 
-    from core import failed_work
+    from django.db import connection
+
+    from core import failed_work, job_health
     from core.models import FailedWork
     from ledger import statement_email, tasks
 
@@ -388,7 +390,20 @@ def test_statements_that_may_have_gone_before_the_restore_wait_for_a_person(
     assert row.state == FailedWork.State.OPEN and row.next_try_at is None  # never by itself
     assert "Dealt with" in failed_work._step(row, failed_work.JOBS[name])
     assert "too long ago" in failed_work._step(row, failed_work.JOBS[name], runs=False)
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO procrastinate_jobs (queue_name, task_name, args, status) VALUES "
+            "('email', 'ledger.tasks.send_statements_after_restore', '{}', 'failed')"
+        )
+        cur.execute(
+            "INSERT INTO procrastinate_events (job_id, type, at) "
+            "SELECT max(id), 'failed', now() FROM procrastinate_jobs"
+        )
+    assert name not in {p.task for p in job_health.problems()}  # it waits: no fault
     FailedWork.objects.filter(pk=row.pk).update(pressed_at=now)
+    assert name in {p.task for p in job_health.problems()}  # tried and failed is one
+    row.refresh_from_db()
+    assert "Nothing is sent" in failed_work._step(row, failed_work.JOBS[name])
     assert run(job, **this) == 2 and sent[3:] == [this]
 
 
