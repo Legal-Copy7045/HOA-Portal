@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "b9c9568412e1996eb7cf3bcbe40559857ae90373",
- "reviewed_at": "2026-12-26 22:25 UTC",
+ "reviewed_commit": "05801b5110c3f77d960e2f39b2d28d2656222c86",
+ "reviewed_at": "2026-12-27 01:15 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -150,6 +150,60 @@
    "line": 96,
    "outcome": "fixed",
    "note": "Each correction is used once; test."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "A mailed announcement stopped part way is recorded as emailed to every owner",
+   "file": "comms/background_kinds.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "The run and the notice's page name who was not emailed, and no letters are made for them; test."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "An event's typed place travels in the job's arguments and reaches the server log when the email finally fails",
+   "file": "comms/rsvp.py",
+   "line": 1237,
+   "outcome": "fixed",
+   "note": "Only a keyed mark of the place travels in the job; test."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "medium",
+   "title": "Owners whose email was stopped by a take-down or correction are shown as \"emailed\"",
+   "file": "comms/owner_comms.py",
+   "line": 1862,
+   "outcome": "fixed",
+   "note": "As SIR-510: shown as not emailed."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Put back between two tries, the stopped emails do go out, while the page says they don't and to post it again",
+   "file": "comms/views.py",
+   "line": 542,
+   "outcome": "fixed",
+   "note": "The page says what happens: emails still waiting go out, stopped ones don't; test."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A change to an event within the next day is not tried again when the mail service is down, and it drops the waiting email that would have been",
+   "file": "comms/rsvp.py",
+   "line": 1205,
+   "outcome": "fixed",
+   "note": "Tried again by the worker when nobody got it; test."
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The second try of a phone-code login's new-method email says it was added with only the emailed code and gives the full wait again",
+   "file": "accounts/new_methods.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "Says an emailed or texted code and the wait that is left; test."
   }
  ]
 }
