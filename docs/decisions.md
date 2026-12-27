@@ -5920,3 +5920,17 @@ Owner: "fix them", on the list of what a phone tryout of the board's pages found
 8. **Another term, or the same office again, is no first month.** A new office is one.
 
 **Left as they are, on their issues**: points that need an unusual order of events or a second person acting in the same second, wording for people who changed a file by hand, and anything that adds an approval.
+
+## D-PRACTICE-YEAR-2. What the practice year on 0.205.0 found (2026-12-27)
+
+A year of an association's life was acted out on 0.205.0. No owner was charged wrongly. Of its ten small points (#808) these are fixed:
+
+1. **The yearly limit offered for a regular vendor is a full year of bills**, reckoned from the usual gap between them (weekly at most), plus a tenth. It was the sum of the bills so far, which a new vendor passed within months. The board can still type another.
+2. **Statements posted before a restore wait for a person.** A restored portal has forgotten what it emailed after its backup, and a month's statements went out twice. The run now stands on Failed work, with where to look, until somebody presses Run it again or Dealt with. Statements that began after the restore go out as always. *Trade-off*: one press after a restore, which is rare.
+3. **The email about differences with the payment processor** comes when something is new and otherwise on Mondays; the open item stays until they are gone. A payment the board recorded again with the reference it was given counts as the same payment, card surcharge or not.
+4. **The portal's own mailing invoices are not compared with each other** for look-alike numbers: it numbers them in a row. Any a person enters are compared as before.
+5. **A charge that is exactly one invoice from the last days settles**, though an older invoice of that vendor was never charged. Two that fit still wait for a person.
+6. **A mail service (PostGrid, DocuPost, Click2Mail) is asked for no W-9 or insurance**, whatever kind of work was chosen for it, as other online services are.
+7. **"Set up the vendor and approved its invoice" is said once a year** for a vendor and a person, and again when the vendor's payee details change.
+
+**Left as they are, on the issue**: matching a payment recorded again *without* its reference (it would loosen the check that finds a missing payment), a button that records all such payments at once, and one rare order of events.

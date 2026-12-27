@@ -149,8 +149,17 @@ def bank_feed_run(action: str, actor_id: int, feed_id: int, connection_id: int |
 def send_statement_emails(year: int, month: int) -> int:
     """Queued when the month's charge is posted (D42); each account's
     statement goes out at most once a month, so re-runs are harmless."""
+    from core import restored
+
     if environment.paused("send_statement_emails"):  # the test box (D132)
         return 0
+    if restored.may_have_gone(year, month):
+        send_statements_after_restore.defer(year=year, month=month)
+        return 0
+    return _send_statements(year, month)
+
+
+def _send_statements(year: int, month: int) -> int:
     from ledger.statement_email import send_monthly_statements
 
     result = send_monthly_statements(year=year, month=month)
@@ -158,6 +167,24 @@ def send_statement_emails(year: int, month: int) -> int:
         # Ends as failed, so it is run again and sends only what is missing (D-FAILED-WORK).
         raise RuntimeError(f"{result['failed']} part(s) of the month's statements failed")
     return result["emails"]
+
+
+@app.task(queue="email", pass_context=True)
+def send_statements_after_restore(context, year: int, month: int) -> int:
+    """A month's statements that may have gone out before the portal was restored from a
+    backup (#808): it ends as failed until a board member, who can look, presses Run it again
+    on Failed work, or Dealt with when the owners have them."""
+    from core import failed_work
+
+    if environment.paused("send_statement_emails"):
+        return 0
+    if not failed_work.pressed("send_statements_after_restore", context.job.id):
+        raise WaitsForPerson("the month's statements may have gone before the restore")
+    return _send_statements(year, month)
+
+
+class WaitsForPerson(RuntimeError):
+    """Not a fault: a person decides on the Failed work page."""
 
 
 @schedule.local("26 8,11,14,17,20 * * *")  # in the daytime (community time)

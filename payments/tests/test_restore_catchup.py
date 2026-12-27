@@ -332,6 +332,56 @@ def test_statements_of_a_month_posted_during_the_hold_are_queued_again(
     assert "went out after that backup" in _told("no payment was lost")[0].body
 
 
+def test_statements_that_may_have_gone_before_the_restore_wait_for_a_person(
+    aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    """#808: the month's statements went out twice."""
+    from types import SimpleNamespace
+
+    from core import failed_work
+    from core.models import FailedWork
+    from ledger import statement_email, tasks
+
+    sent, asked = [], []
+    monkeypatch.setattr(
+        statement_email,
+        "send_monthly_statements",
+        lambda **kw: sent.append(kw) or {"failed": 0, "emails": 2},
+    )
+    monkeypatch.setattr(
+        tasks.send_statements_after_restore, "defer", lambda **kw: asked.append(kw) or 1
+    )
+    today = timezone.localdate()
+    this = {"year": today.year, "month": today.month}
+    later = {"year": today.year + 1, "month": today.month}
+    period = f"{today.year}-{today.month:02d}"
+    record_event("ledger.assessments_posted", actor=None, metadata={"period": period})
+    tasks.send_statement_emails(**this)  # never restored
+    restored.mark(_stamp())
+    tasks.send_statement_emails(**this)  # posted before: the restored records know who got it
+    assert sent == [this, this] and asked == []
+    for p in (period, f"{today.year + 1}-{today.month:02d}"):
+        record_event("ledger.assessments_posted", actor=None, metadata={"period": p})
+    restored.resume()
+    tasks.send_statement_emails(**this)
+    tasks.send_statement_emails(**later)  # began after the restore: nothing went before
+    assert asked == [this] and sent[2:] == [later]
+
+    job = SimpleNamespace(job=SimpleNamespace(id=71))
+    run = tasks.send_statements_after_restore.func
+    with pytest.raises(tasks.WaitsForPerson):
+        run(job, **this)
+    name = "send_statements_after_restore"
+    now = timezone.now()
+    row = failed_work._note(
+        FailedWork.Source.JOB, f"{name}:71", name, 71, [now], failed_work.JOBS[name], now
+    )
+    assert row.state == FailedWork.State.OPEN and row.next_try_at is None  # never by itself
+    assert "Dealt with" in failed_work._step(row, failed_work.JOBS[name])
+    FailedWork.objects.filter(pk=row.pk).update(pressed_at=now)
+    assert run(job, **this) == 2 and sent[3:] == [this]
+
+
 def test_only_a_sysadmin_resumes_and_the_board_is_told_what_is_still_missing(
     client, lost_charge, django_capture_on_commit_callbacks
 ):

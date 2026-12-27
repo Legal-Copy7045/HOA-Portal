@@ -523,8 +523,17 @@ def required_documents(vendor) -> list[str]:
     vendor = _vendor(vendor)
     profile = profile_of(vendor)
     if profile is None:
-        return required_items(VendorType.OTHER)
+        return required_items(VendorType.ONLINE if mail_service(vendor) else VendorType.OTHER)
     return required_items(profile.vendor_type, profile.entity_type)
+
+
+def mail_service(vendor) -> bool:
+    """The print-and-mail service the portal itself added to the vendors when it first sent
+    a letter: an online service, like those the board adds as one (#808)."""
+    from comms.print_mail import PROVIDER_NAMES, SELF
+
+    names = {name.lower() for key, name in PROVIDER_NAMES.items() if key != SELF}
+    return vendor.name.strip().lower() in names
 
 
 def eligible_for_1099(vendor) -> bool | None:
@@ -539,6 +548,8 @@ def not_asked(vendor) -> set[str]:
     nothing chases them. A kind of work the board has not approved spares none:
     a vendor older than onboarding has ``approved_at`` without any approval."""
     profile = profile_of(vendor)
+    if profile is None and mail_service(vendor):
+        return set(ITEMS) - set(required_documents(vendor))
     if profile is None or profile.approved_at is None:
         return set()
     if not OnboardingRound.objects.filter(
@@ -3250,7 +3261,9 @@ def needs_w9(vendor) -> bool:
     if eligible is None:
         # Not chased when its kind of work asks for no W-9 (the board's table). How
         # it is taxed stays "not known", so the January 1099 list still shows it.
-        return profile_of(vendor) is None or "w9" in required_documents(vendor)
+        if profile_of(vendor) is None and not mail_service(vendor):
+            return True
+        return "w9" in required_documents(vendor)
     return eligible
 
 

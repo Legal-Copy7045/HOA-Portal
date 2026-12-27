@@ -7,6 +7,7 @@ member, one board resolution for all of them. The rules are those of each one
 from __future__ import annotations
 
 import datetime
+import itertools
 from dataclasses import dataclass, field
 
 from django.db import transaction
@@ -29,6 +30,7 @@ KINDS = (
     ROUTINE,
 )
 APPROVED = ("approved", "paid")
+MOST_A_YEAR = 53  # weekly bills
 LEAST_BILLS = 3  # a vendor's approved bills in a year before the page suggests it
 ALIKE_PERCENT = 25  # and how far apart they may be
 PAGES = 2  # of a statement or a notice, for the suggested cost
@@ -91,6 +93,16 @@ def _postage_line(categories) -> int | None:
     return None
 
 
+def _bills_a_year(bills: list[Invoice]) -> int:
+    """How many bills a year this usual gap between them gives (#808): three monthly bills
+    are twelve a year, not three. ``bills`` by date, all from the last year."""
+    days = sorted({b.invoice_date for b in bills})
+    gaps = sorted((b - a).days for a, b in itertools.pairwise(days))
+    if not gaps:
+        return len(bills)
+    return max(len(bills), min(round(365 / gaps[len(gaps) // 2]), MOST_A_YEAR))
+
+
 def _vendors(taken: set[int], active: set[int]) -> list[Offer]:
     """Vendors whose bills are regular and alike: one offer each."""
     today = timezone.localdate()
@@ -118,7 +130,7 @@ def _vendors(taken: set[int], active: set[int]) -> list[Offer]:
         limits = {
             "expected_cents": middle,
             "tolerance_percent": 10,
-            "year_cents": _up(max(sum(cents), middle * len(mine)) * 11 // 10),
+            "year_cents": _up(max(sum(cents), middle * _bills_a_year(mine)) * 11 // 10),
         }
         line = mine[-1].category_id
         out.append(Offer(SPECS[ROUTINE], vendor, line if line in active else None, limits))

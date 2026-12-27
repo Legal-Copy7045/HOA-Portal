@@ -1,0 +1,16 @@
+# What the practice year run on 0.205.0 found (issue #808; D-PRACTICE-YEAR-2).
+- feature: "The yearly limit offered for a regular vendor's bills covers a full year of them"
+  since: "0.211.0"
+  match: ["^unit:operations/tests/test_practice_year_1227.py::test_the_yearly_limit_"]
+- feature: "Statements the portal may have sent before a restore wait on Failed work until a person says they still have to go"
+  since: "0.211.0"
+  match: ["^unit:payments/tests/test_restore_catchup.py::"]
+- feature: "The daily comparison with the payment processor emails the board only when something is new, or on Mondays; a payment recorded again by hand after a restore is no difference"
+  since: "0.211.0"
+  match: ["^unit:payments/tests/test_catch_up_part36.py::"]
+- feature: "The portal's own mailing invoices are no duplicates of each other, and one person setting up and approving a vendor is said once a year"
+  since: "0.211.0"
+  match: ["^unit:operations/tests/test_practice_year_1227.py::"]
+- feature: "One old mailing invoice that was never charged does not stop the later charges from settling; a mail service is asked for no W-9 or insurance"
+  since: "0.211.0"
+  match: ["^unit:operations/tests/test_practice_year_1227.py::"]

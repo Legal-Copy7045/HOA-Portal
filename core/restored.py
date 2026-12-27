@@ -165,6 +165,20 @@ def posted_while_held(mark_: Mark) -> list[tuple[int, int]]:
     return sorted(months)
 
 
+def may_have_gone(year: int, month: int) -> bool:
+    """Whether the month's statements may have gone out before the last restore: its charge
+    was posted again since, on a month that had begun when the portal was restored (#808).
+    The portal can't know: the backup is from before them."""
+    from django.utils import timezone
+
+    from audit.models import AuditEvent
+
+    event = AuditEvent.objects.filter(action=MARKED).order_by("-id").first()
+    if event is None or datetime.date(year, month, 1) > timezone.localdate(event.occurred_at):
+        return False
+    return (year, month) in posted_while_held(Mark("", event.occurred_at, event.pk))
+
+
 def when_text(mark_: Mark) -> str:
     """The backup's day and time in community time, for a person."""
     from django.utils import timezone

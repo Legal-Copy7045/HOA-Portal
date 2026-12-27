@@ -155,7 +155,8 @@ def test_outside_the_tolerance_a_board_member_decides(w, client):
 
 def test_a_person_may_pick_other_invoices(w, client):
     on(w)
-    first, second = sent(w, 10_00), sent(w, 20_00, number="B-2")
+    day = DAY - datetime.timedelta(days=20)  # not from the days just before the charge
+    first, second = sent(w, 10_00, day=day), sent(w, 20_00, number="B-2", day=day)
     charge = line(w, 20_00, CHARGE)
     row = only()
     assert "an older one is still open" in row.why and len(row.others) == 2

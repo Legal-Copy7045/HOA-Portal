@@ -50,6 +50,7 @@ MORE_RECENT = ("comms.mail_prices.recent",)  # what somebody else learned from t
 EARLY_DAYS = 1  # a charge may post this long before its invoice's date (time zones)
 OLDEST_DAYS = 120
 UNPAID_DAYS = 30
+CLOSE_DAYS = 5  # a charge this near an invoice of the same amount is that invoice's
 TWICE_DAYS = 5  # the same amount again this soon, with nothing left to pay, may be a mistake
 NEARER = 3  # of two sets within the tolerance, how many times nearer the first must be
 NOT_YET = ("draft", "pending_approval")
@@ -213,13 +214,20 @@ class _Found:
     why: str = ""
 
 
-def _find(cents: int, bills: list[Bill], allowed: Tolerance) -> _Found:
-    """What a charge of ``cents`` covers, and why a person must look."""
+def _find(cents: int, bills: list[Bill], allowed: Tolerance, day=None) -> _Found:
+    """What a charge of ``cents`` on ``day`` covers, and why a person must look."""
     ready = [b for b in bills if _approved([b])]
     for pool in (ready, bills):
         exact = [r for r in _runs(pool, first=True) if _total(r) == cents]
         if exact:
             return _Found(exact[0])
+    if day is not None:
+        # One invoice of exactly this amount from the days before: an older one that was never
+        # charged doesn't hold up all later charges (#808).
+        close = [b for b in ready if abs((day - b.invoice.invoice_date).days) <= CLOSE_DAYS]
+        same = [b for b in close if b.remaining == cents]
+        if len(same) == 1:
+            return _Found(same)
     for pool in (ready, bills):
         near = [r for r in _runs(pool, first=True) if allowed.allows(_total(r), cents)]
         near.sort(key=lambda r: abs(_total(r) - cents))
@@ -254,7 +262,7 @@ def _look(line, st, names, bills: list[Bill], undone: set[int]) -> Waiting:
     if not near:
         row.why = _nothing_open(line, vendor)
         return row
-    found = _find(row.cents, near, tolerance(st.limits))
+    found = _find(row.cents, near, tolerance(st.limits), day)
     row.together = found.bills
     total = _total(found.bills)
     row.expected = total if total != row.cents else None

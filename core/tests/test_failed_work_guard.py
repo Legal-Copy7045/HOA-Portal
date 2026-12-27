@@ -82,7 +82,7 @@ def test_every_entry_is_complete():
     for name, work in ALL:
         assert work.mode in MODES, name
         assert work.effect.endswith(".") and len(work.effect) < 200, name
-        assert bool(work.do) == (work.mode == PAGE), f"{name}: only a person's step has words"
+        assert bool(work.do) == (work.mode == PAGE or work.asks), f"{name}: only a person's step has words"
         if work.mode == PAGE:
             assert work.page, f"{name}: say where a person does it"
         if work.page:

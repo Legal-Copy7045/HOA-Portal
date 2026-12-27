@@ -495,6 +495,45 @@ def test_the_same_difference_checked_again_that_day_opens_no_new_item(w, monkeyp
     assert len(_alerts(AlertKind.RECONCILIATION)) == 2
 
 
+def test_the_same_differences_are_emailed_again_only_on_mondays(w, monkeypatch):
+    """#808: after a restore the board got the same email every day."""
+    told = []
+    monkeypatch.setattr(sync, "_email_board_and_sysadmins", told.append)
+    _orphan(w)
+    monday = timezone.localtime().replace(hour=9, minute=0, second=0, microsecond=0)
+    monday += datetime.timedelta(days=7 - monday.weekday())
+    for n in range(7):
+        sync.reconcile(now=monday + datetime.timedelta(days=n))
+    assert told == [1] and len(_alerts(AlertKind.RECONCILIATION)) == 1
+    sync.reconcile(now=monday + datetime.timedelta(days=7))
+    assert told == [1, 1]
+    more = [{"code": "payout_does_not_add_up", "id": "po_new"}]
+    monkeypatch.setattr(sync, "check_payouts_against_bank", lambda payouts: more)
+    sync.reconcile(now=monday + datetime.timedelta(days=8))  # something new
+    assert told == [1, 1, 2]
+
+
+@pytest.mark.parametrize(
+    ("cents", "matches"), [(10_000, True), (9_709, True), (9_000, False), (10_100, False)]
+)
+def test_a_payment_recorded_again_by_hand_is_no_difference(w, cents, matches):
+    """#808: with the reference the board was given, with or without the card surcharge."""
+    from payments.models import StripeBalanceTransaction
+
+    line = StripeBalanceTransaction(payment_intent_id="pi_test_again", amount_cents=10_000)
+    ledger.record_payment(
+        lot=w["lot"],
+        received_on=timezone.localdate(),
+        amount_cents=cents,
+        method="other",
+        reference="pi_test_again",
+        actor=w["board"],
+    )
+    with system_access("t"):
+        assert sync._matches(line, sync._recorded_by_hand()) is matches
+    assert not sync._matches(StripeBalanceTransaction(amount_cents=10_000), {"": 10_000})
+
+
 def test_a_proposal_whose_difference_went_away_can_still_be_answered(client, w, monkeypatch):
     board2 = make_member(board=True)
     _orphan(w)

@@ -281,7 +281,7 @@ def _note(
     row.ref, row.last_at, row.count = ref, max(times), row.count + len(times)
     row.next_try_at = None
     tries_left = not row.pressed_at and row.tries < len(WAITS)
-    if work.mode == AGAIN and tries_left and not held(now):
+    if work.mode == AGAIN and tries_left and not work.asks and not held(now):
         row.next_try_at = now if at_once else row.last_at + WAITS[row.tries]
     elif work.mode == NEXT:
         lasting = (
@@ -712,6 +712,12 @@ def press(actor, pk: int, *, request=None) -> FailedWork:
             metadata={"source": row.source, "work": row.name},
         )
     return row
+
+
+def pressed(name: str, job_id: int) -> bool:
+    """Whether a person started this job from the page (for a job that ``asks`` first)."""
+    rows = FailedWork.objects.filter(source=Source.JOB, name=name, ref=job_id)
+    return rows.filter(pressed_at__isnull=False).exists()
 
 
 def close(actor, pk: int, *, request=None) -> FailedWork:

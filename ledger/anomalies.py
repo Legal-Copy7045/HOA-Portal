@@ -174,6 +174,24 @@ def _local(dt) -> datetime.datetime:
 # --- The rules ------------------------------------------------------------------------------
 
 
+def _own_sends() -> set[int]:
+    """The invoices the portal entered itself, one for each mailing or letter it sent
+    through the print-and-mail service: alike in number and amount by nature. What is
+    charged twice shows when the bank's charges are settled against them (#808)."""
+    from comms.models import ProviderMailing
+    from documents.board_letter_models import BoardLetterEvent
+
+    with system_access("anomaly checks: the portal's own mailings"):
+        out = set(
+            ProviderMailing.objects.filter(invoice__isnull=False).values_list(
+                "invoice_id", flat=True
+            )
+        )
+    return out | set(
+        BoardLetterEvent.objects.filter(invoice__isnull=False).values_list("invoice_id", flat=True)
+    )
+
+
 def _duplicate_invoices(since, today, names) -> list[Found]:
     from operations.models import Invoice
 
@@ -181,6 +199,7 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
     live = Invoice.objects.exclude(state__in=["void", "rejected"]).select_related("vendor")
     recent = list(live.filter(created_at__date__gte=since))
     out = []
+    sends = _own_sends()
     for inv in recent:
         others = live.filter(vendor_id=inv.vendor_id).exclude(pk=inv.pk)
         for other in others:
@@ -189,6 +208,8 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
             ):
                 continue  # compare each new invoice with the earlier ones only
             a, b = _norm_number(inv.number), _norm_number(other.number)
+            if a != b and inv.pk in sends and other.pk in sends:
+                continue
             days = abs((inv.invoice_date - other.invoice_date).days)
             same_amount = inv.amount_cents == other.amount_cents
             same_number = a == b or _retyped(a, b, days=days, window=window)
@@ -895,15 +916,19 @@ def _self_approved(since, names, changes, creators) -> list[Found]:
         vendor_id = a.invoice.vendor_id
         setup = {creators.get(vendor_id)} | {by for _w, by in changes.get(vendor_id, [])}
         if a.approver_id in setup - {None}:
+            # Once a year for this vendor and approver, and again after its payee details
+            # change: not with every bill (#808).
+            changed = sum(1 for when, _by in changes.get(vendor_id, []) if when <= a.created_at)
+            year = timezone.localdate(a.created_at).year
             out.append(
                 Found(
                     "self_approved_vendor",
-                    f"selfvendor:{a.pk}",
+                    f"selfvendor:{vendor_id}:{a.approver_id}:{year}:{changed}",
                     f"Invoice {a.invoice.number} approved by the person who set up "
                     f"{a.invoice.vendor.name}",
                     f"{_who(names, a.approver_id)} created the vendor or changed its payee "
                     "details and also approved this invoice; another board member should "
-                    "check it.",
+                    "check it. This is said once a year for each vendor, not for every invoice.",
                     a.amount_cents,
                     a.invoice,
                     subject_id=a.approver_id,
