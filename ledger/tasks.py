@@ -153,7 +153,8 @@ def send_statement_emails(year: int, month: int) -> int:
 
     if environment.paused("send_statement_emails"):  # the test box (D132)
         return 0
-    if restored.may_have_gone(year, month):
+    # On a test portal only a person's press gets this far.
+    if not environment.is_test() and restored.may_have_gone(year, month):
         send_statements_after_restore.defer(year=year, month=month)
         return 0
     return _send_statements(year, month)
@@ -178,7 +179,10 @@ def send_statements_after_restore(context, year: int, month: int) -> int:
 
     if environment.paused("send_statement_emails"):
         return 0
-    if not failed_work.pressed("send_statements_after_restore", context.job.id):
+    row = failed_work.of_job("send_statements_after_restore", context.job.id)
+    if row and row.state == row.State.CLOSED:  # Dealt with, though pressed before
+        return 0
+    if row is None or not row.pressed_at:
         raise WaitsForPerson("the month's statements may have gone before the restore")
     return _send_statements(year, month)
 

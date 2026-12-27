@@ -22,7 +22,9 @@ container, so the board still hears. If email is what failed, My items and the p
 
 from __future__ import annotations
 
+import calendar
 import datetime
+import json
 import logging
 from dataclasses import dataclass
 
@@ -142,7 +144,7 @@ def title(row: FailedWork) -> str:
     if row.source == Source.JOB:
         from core import job_health
 
-        subject = job_health.what(row.name)
+        subject = job_health.what(row.name) + _month(row)
     elif row.source == Source.RUN:
         from core import background
 
@@ -159,6 +161,19 @@ def title(row: FailedWork) -> str:
     if row.how == "late":
         return f"{subject}: ran late"
     return f"{subject}: did not finish"
+
+
+def _month(row: FailedWork) -> str:
+    """Which month a job that ``asks`` is about: more than one may wait."""
+    if not work_of(row).asks:
+        return ""
+    found = _rows("SELECT args FROM procrastinate_jobs WHERE id = %s", [row.ref])
+    args = found[0][0] if found else {}
+    if isinstance(args, str):
+        args = json.loads(args)
+    if not args.get("year") or not args.get("month"):
+        return ""
+    return f", {calendar.month_name[args['month']]} {args['year']}"
 
 
 # --- Reading the job queue ------------------------------------------------------------------
@@ -714,10 +729,10 @@ def press(actor, pk: int, *, request=None) -> FailedWork:
     return row
 
 
-def pressed(name: str, job_id: int) -> bool:
-    """Whether a person started this job from the page (for a job that ``asks`` first)."""
+def of_job(name: str, job_id: int) -> FailedWork | None:
+    """What a person decided about this job (for a job that ``asks`` first)."""
     rows = FailedWork.objects.filter(source=Source.JOB, name=name, ref=job_id)
-    return rows.filter(pressed_at__isnull=False).exists()
+    return rows.order_by("-pk").first()
 
 
 def close(actor, pk: int, *, request=None) -> FailedWork:

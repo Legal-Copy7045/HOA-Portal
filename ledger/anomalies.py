@@ -188,8 +188,11 @@ def _own_sends() -> set[int]:
         out |= set(ProviderSettlement.objects.values_list("invoice_id", flat=True))
         out |= set(PostGridTrueUp.objects.values_list("invoice_id", flat=True))
         out |= set(BoardLetterEvent.objects.values_list("invoice_id", flat=True))
-        for pair in VendorChargeBill.objects.values_list("difference_id", "replacement_id"):
-            out |= set(pair)
+        # What a charge came to more or less, only for those: other vendors' stay compared.
+        fields = ("invoice_id", "difference_id", "replacement_id")
+        for sent, more, less in VendorChargeBill.objects.order_by("pk").values_list(*fields):
+            if sent in out:
+                out |= {more, less}
     return out - {None}
 
 

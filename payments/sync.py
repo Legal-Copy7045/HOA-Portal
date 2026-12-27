@@ -907,10 +907,10 @@ def _matches(bt: StripeBalanceTransaction, by_hand: dict[str, int]) -> bool:
 def _nothing_new(problems: list[dict], before, now) -> bool:
     """The last check found all of them, and it isn't Monday: the open item says it already
     (#808: the board got the same email every day for months)."""
-    if before is None or timezone.localdate(now).weekday() == 0:
-        return False
+    if before is None or timezone.localdate(now).weekday() == 0 or len(problems) > 200:
+        return False  # only 200 are kept to compare with
     known = {(p.get("code"), p.get("id")) for p in before.problems}
-    return all((p["code"], p["id"]) in known for p in problems[:200])
+    return all((p["code"], p["id"]) in known for p in problems)
 
 
 @internal("payments reconcile")

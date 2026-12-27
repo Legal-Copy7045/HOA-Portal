@@ -397,10 +397,10 @@ JOBS: dict[str, Work] = {
         urgent=True,
     ),
     "send_statements_after_restore": _again(
-        "This month's statements may have gone out before the portal was restored from a backup, "
+        "The month's statements may have gone out before the portal was restored from a backup, "
         "so they were not sent again.",
         "ledger_home",
-        do="Ask an owner whether this month's statement came, or look at the mail service's "
+        do="Ask an owner whether that month's statement came, or look at the mail service's "
         "own list. If not, press Run it again: every home gets it once. If it did, press "
         "Dealt with, and prepare the paper statements on Paper mail if they are not there.",
         people=True,

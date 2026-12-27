@@ -393,18 +393,24 @@ def test_statements_that_may_have_gone_before_the_restore_wait_for_a_person(
     with connection.cursor() as cur:
         cur.execute(
             "INSERT INTO procrastinate_jobs (queue_name, task_name, args, status) VALUES "
-            "('email', 'ledger.tasks.send_statements_after_restore', '{}', 'failed')"
+            "('email', 'ledger.tasks.send_statements_after_restore', "
+            "'{\"year\": 2027, \"month\": 3}', 'failed') RETURNING id"
         )
+        job_id = cur.fetchone()[0]
         cur.execute(
             "INSERT INTO procrastinate_events (job_id, type, at) "
             "SELECT max(id), 'failed', now() FROM procrastinate_jobs"
         )
+    row.ref = job_id
+    assert failed_work.title(row).startswith("Monthly statements after a restore, March 2027:")
     assert name not in {p.task for p in job_health.problems()}  # it waits: no fault
     FailedWork.objects.filter(pk=row.pk).update(pressed_at=now)
     assert name in {p.task for p in job_health.problems()}  # tried and failed is one
     row.refresh_from_db()
     assert "Nothing is sent" in failed_work._step(row, failed_work.JOBS[name])
     assert run(job, **this) == 2 and sent[3:] == [this]
+    FailedWork.objects.filter(pk=row.pk).update(state=FailedWork.State.CLOSED)
+    assert run(job, **this) == 0 and sent[4:] == []  # another person said it was dealt with
 
 
 def test_only_a_sysadmin_resumes_and_the_board_is_told_what_is_still_missing(
