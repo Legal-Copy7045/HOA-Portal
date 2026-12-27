@@ -1040,6 +1040,8 @@ def test_a_refund_canceled_before_the_reminder_goes_is_not_asked_for(
     later = timezone.now() + datetime.timedelta(days=refund_requests.REMIND_DAYS, hours=1)
     with django_capture_on_commit_callbacks(execute=True):
         assert refund_requests.remind(now=later) == 1
+        assert refund_requests.reminder_needed([req.pk])
         refund_requests.cancel(req, note="Not needed", actor=r["board3"])
+        assert not refund_requests.reminder_needed([req.pk])
         mail.outbox.clear()
     assert not any("not made" in m.subject for m in mail.outbox)

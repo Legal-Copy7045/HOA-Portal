@@ -8,7 +8,7 @@ weekly summary or a board digest, while it was tried again, or while the message
 it. So each kind of reminder has one check here, in the module that owns the record, which
 reads the record as it is at that moment.
 
-* A sender asks ``needed(ref(key, ...))`` for each reminder right before it goes, or passes
+* A sender asks ``still(ref(key, ...))`` for each reminder right before it goes, or passes
   the reference as ``reminder=`` to ``comms.notify`` or ``comms.board_notice``, which ask
   again after the commit, before a later try, and before a digest lists it.
 * The message hold asks ``about_done`` before it releases a reminder it kept.
@@ -241,8 +241,8 @@ def needed(reference: str, user=None) -> bool:
 
 
 def still(reference: str, user=None) -> bool:
-    """``needed`` for a message that waited: "" (no reminder) goes, and so does one whose
-    check fails, because a fault must not lose somebody's reminder."""
+    """What senders ask: "" (no reminder) goes, and so does one whose check fails, because
+    a fault must not lose somebody's reminder."""
     if not reference:
         return True
     try:
@@ -252,11 +252,11 @@ def still(reference: str, user=None) -> bool:
         return True
 
 
-def about_done(about: str) -> bool:
+def about_done(about: str, user=None) -> bool:
     """Whether an email the message hold kept is a reminder nobody needs any more.
     ``about``: the ``mail_about`` area and id it was sent with."""
     area, _, pk = (about or "").partition(":")
     reminder = BY_ABOUT.get(area)
     if reminder is None or not pk:
         return False
-    return not still(f"{reminder.key}:{pk}")
+    return not still(f"{reminder.key}:{pk}", user)

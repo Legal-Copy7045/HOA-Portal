@@ -342,3 +342,14 @@ def test_a_renewal_done_before_the_email_goes_is_not_asked_for(
     assert not mail.outbox
     notice = BoardNotice.objects.get()
     assert notice.sent_at and not notice.reminder  # finished: never tried again
+
+
+def test_a_renewal_set_aside_or_decided_is_not_asked_for(board):
+    from core import reminders
+
+    c = contract(board, timezone.localdate() + datetime.timedelta(days=20))
+    (item,) = [r for r in renewals.due() if r.obj == c]
+    needed = reminders.ref("renewals", renewals._reference(item))
+    assert reminders.needed(needed)
+    renewals.decide_contract(c, decision="renew", note="Minutes 2027-01", actor=board)
+    assert not reminders.needed(needed)

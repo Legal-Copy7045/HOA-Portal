@@ -546,9 +546,12 @@ def reminder_needed(args, user=None) -> bool:
     """Whether a neighbor's answer is still wanted (``core.reminders``): not given yet, and
     the request still open. Once it is approved, denied or withdrawn nobody is asked or
     reminded, also when their email waited for a weekly summary (owner 2026-12-27)."""
+    pk, *asked = args  # the message hold knows only the acknowledgment, not its round
     with system_access("neighbor reminder still needed"):
-        return SignoffRequest.objects.filter(
-            pk=args[0],
+        rows = SignoffRequest.objects.filter(pk=pk)
+        if asked:  # asked afresh since: that round has emails of its own
+            rows = rows.filter(ask_round=asked[0])
+        return rows.filter(
             state=SignoffState.PENDING,
             arc_request__state__in=NEIGHBOR_VISIBLE_STATES,
         ).exists()
@@ -671,8 +674,12 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     # repeat sends cannot be used to pester a neighbor).
     recent = timezone.now() - REMINDER_COOLDOWN
     with transaction.atomic(), system_access("send signoffs"):
-        # As it is now: approved or withdrawn since the page was opened, nobody is asked.
-        if not ArcRequest.objects.filter(pk=req.pk, state__in=OPEN_FOR_SIGNOFF).exists():
+        # As it is now: approved or withdrawn since the page was opened, nobody is asked. A
+        # draft's neighbors can't open it yet, so none is recorded as asked.
+        state = ArcRequest.objects.filter(pk=req.pk).values_list("state", flat=True).first()
+        if state == ArcState.DRAFT:
+            raise SignoffError("Send the request to the neighbors first, on its page.")
+        if state not in NEIGHBOR_VISIBLE_STATES:
             raise SignoffError(DECIDED)
         pending = SignoffRequest.objects.select_for_update(of=("self",)).filter(
             arc_request=req, state=SignoffState.PENDING
@@ -722,7 +729,7 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
             link=link,
             buttons={link: REVIEW_BUTTON},
             about=("arc_signoff", signoff.pk),
-            reminder=reminders.ref("arc_neighbor", signoff.pk),
+            reminder=reminders.ref("arc_neighbor", signoff.pk, signoff.ask_round),
         )
     record_event(
         "arc.signoffs_sent",
@@ -1670,8 +1677,8 @@ def _emails_for(signoff) -> set[str]:
 
 
 def _remind(signoff, number: int, by) -> str:
-    needed = reminders.ref("arc_neighbor", signoff.pk)
-    if not reminders.needed(needed):
+    needed = reminders.ref("arc_neighbor", signoff.pk, signoff.ask_round)
+    if not reminders.still(needed):
         return ""  # answered, or the request decided, since the list was read
     emails = _emails_for(signoff)
     channel = "email" if emails else "paper"

@@ -476,7 +476,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.ThreadMessage": {"subject_kind": K, "body": TEXT},
     # Board-written FAQ text may name an outside contact (CodeRabbit sweep).
     "comms.FaqEntry": {"question": TEXT, "answer": TEXT, "category": TEXT},
-    "comms.DigestItem": {"subject": TEXT, "link": K},
+    "comms.DigestItem": {"subject": TEXT, "link": K, "reminder": K},
     "comms.SavedDraft": {"kind": K, "key": K, "data": JSON_TEXT},
     "comms.UrgentNotice": {"message": TEXT, "link_path": K},
     "comms.EventRsvp": {"answer": K},
@@ -1444,7 +1444,7 @@ FIELDS: dict[str, dict[str, str]] = {
     # 0.88.0: a vote reminder's stage is a code; a removal has no text.
     "arc.VoteReminder": {"stage": K},
     "arc.ArcFileRemoval": {},
-    "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
+    "comms.BoardDigestItem": {"area": K, "link": K, "reminder": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},
     # The lot map (owner 2026-12-10): street names typed by the board.
     "community.LotMapSettings": {"street_names": JSON_TEXT},

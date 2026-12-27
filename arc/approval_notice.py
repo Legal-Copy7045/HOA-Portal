@@ -982,7 +982,7 @@ def run_reminders(today: datetime.date | None = None) -> dict:
             if not w.reminder_due(today):
                 continue
             # Acknowledged, stopped or appealed since the list was read (core.reminders).
-            if not reminders.needed(reminders.ref("arc_ack", w.decision.pk)):
+            if not reminders.still(reminders.ref("arc_ack", w.decision.pk)):
                 continue
             with system_access("ARC approval reminders"):
                 n = send_reminder(w)

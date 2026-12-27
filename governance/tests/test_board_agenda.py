@@ -1245,5 +1245,7 @@ def test_a_consent_decided_before_the_reminder_goes_is_not_asked_for(
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         assert agenda.send_reminders(soon) == 1
+        assert agenda.reminder_needed([decision.pk])
         _sign_all(decision, board)
     assert not any("reminder" in m.subject for m in mail.outbox)
+    assert not agenda.reminder_needed([decision.pk])

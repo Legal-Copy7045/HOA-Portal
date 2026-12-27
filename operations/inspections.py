@@ -1669,7 +1669,7 @@ def send_reminders(on=None) -> int:
         if InspectionReminderMark.objects.filter(**mark, kind=InspectionReminderMark.DONE).exists():
             continue  # already sent for that day (the task's lock keeps runs apart)
         needed = reminders.ref("inspection", due.plan.pk, due.reason, due.when.isoformat())
-        if not reminders.needed(needed):
+        if not reminders.still(needed):
             continue  # filed, or its plan retired, since the list was read
         to = set()
         if reminder_email(due.plan):

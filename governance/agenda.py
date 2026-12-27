@@ -2238,7 +2238,7 @@ def send_reminders(now=None) -> int:
         reminder__isnull=True,
     ):
         needed = reminders.ref("board_consent", decision.pk)
-        if not reminders.needed(needed):
+        if not reminders.still(needed):
             continue  # decided since the list was read
         voted = _signed(decision)
         may_sign = set(asked(decision)) - voted - {p.pk for p in unreachable_signers(decision)}

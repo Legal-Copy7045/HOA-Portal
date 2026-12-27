@@ -216,7 +216,7 @@ def _due_step(req, today: datetime.date) -> int | None:
 
 
 def _remind(req, today: datetime.date) -> int:
-    if not reminders.needed(reminders.ref("arc_review", _key(req))):
+    if not reminders.still(reminders.ref("arc_review", _key(req))):
         return 0  # decided or withdrawn since the list was read
     step = _due_step(req, today)
     if step is None:

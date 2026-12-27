@@ -309,7 +309,7 @@ def remind_stalled(now=None) -> int:
         if user is None or not user.is_active or not user.email or not may_use(user):
             continue
         # Finished, or reminded by another run, while the others' emails went.
-        if not reminders.needed(reminders.ref("owner_setup", row.pk)):
+        if not reminders.still(reminders.ref("owner_setup", row.pk)):
             continue
         link = settings.PORTAL_BASE_URL + reverse("owner_setup")
         try:

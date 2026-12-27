@@ -98,17 +98,14 @@ def send_digests(mode: str) -> int:
             # Board work only: somebody who left the board may still be an owner here.
             works = user.is_active and has_board_work(user)
             # And no reminder of something done since (core.reminders).
-            visible = [
-                i
-                for i in items
-                if works and still_visible(user, i.link) and reminders.still(i.reminder, user)
-            ]
+            needed = [i for i in items if reminders.still(i.reminder, user)]
+            visible = [i for i in needed if works and still_visible(user, i.link)]
             from core import elevation
 
             if user.is_active and elevation.mail_held(user):
                 # D164: the guard holds their role back; the backend swaps
                 # this digest for the content-free notice (core/elevation.py).
-                visible = items
+                visible = needed
             if visible and mailhold.active() and not mailhold.address_allowed(user.email):
                 continue  # the pre-launch hold: the items wait for mail to open
             if visible:

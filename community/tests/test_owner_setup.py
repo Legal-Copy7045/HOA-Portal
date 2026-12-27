@@ -538,6 +538,8 @@ def test_an_owner_who_finishes_while_the_reminders_go_gets_none(client, owner, m
             OwnerSetupProgress.objects.filter(pk=row.pk).update(finished_at=timezone.now())
         return True
 
+    assert owner_setup.reminder_needed([row.pk])
     monkeypatch.setattr(owner_setup, "may_use", finishes)
     mail.outbox = []
     assert owner_setup.remind_stalled() == 0 and not mail.outbox
+    assert not owner_setup.reminder_needed([row.pk])

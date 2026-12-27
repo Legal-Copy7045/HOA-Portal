@@ -314,7 +314,7 @@ def send_update(
     # Each person by themselves: who is told can differ between two tries.
     new = [e for e in now if not _said_before("push", e, subject, link, body, record)]
     if new:
-        _push(new, subject=subject, link=link)
+        _push(new, subject=subject, link=link, reminder=reminder)
 
 
 def wants_weekly_digest(user) -> bool:
@@ -330,7 +330,7 @@ def hold_for_weekly_digest(user, *, subject: str, link: str) -> None:
     DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
 
 
-def _push(emails, *, subject: str, link: str) -> None:
+def _push(emails, *, subject: str, link: str, reminder: str = "") -> None:
     """Also notify the installed app of people who get updates at once.
     The subject lines used here carry no personal data (they travel in clear
     in email too); the push holds that title and the page's path only."""
@@ -349,7 +349,7 @@ def _push(emails, *, subject: str, link: str) -> None:
     else:
         user_ids = users.values_list("pk", flat=True)
     title = subject.removeprefix(f"[{short_name()}]").strip()
-    push.queue_for_users(user_ids, title=title, link=link)
+    push.queue_for_users(user_ids, title=title, link=link, reminder=reminder)
 
 
 def send_now(

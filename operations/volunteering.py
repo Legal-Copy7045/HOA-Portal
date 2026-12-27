@@ -1643,11 +1643,12 @@ RUNNING = (ActivityState.OPEN, ActivityState.CLOSED)
 
 def _turn_to_do(turn_id):
     """The turn as it is now, or None: done, gone, or its activity over."""
-    turn = (
-        VolunteerTurn.objects.select_related("activity")
-        .filter(pk=turn_id, activity__state__in=RUNNING)
-        .first()
-    )
+    with system_access("volunteering: reminder still needed"):
+        turn = (
+            VolunteerTurn.objects.select_related("activity")
+            .filter(pk=turn_id, activity__state__in=RUNNING)
+            .first()
+        )
     return None if turn is None or turn.pk in done_by_turn(turn.activity) else turn
 
 

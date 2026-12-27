@@ -273,3 +273,25 @@ def test_an_answered_neighbor_is_not_reminded(w):
         actor=w["neighbor"],
     )
     assert not reminders.needed(needed)
+
+
+def test_a_draft_records_nobody_as_asked(w):
+    """0.212.0 review: a draft's neighbors can't open it, so its first request is not used up."""
+    _decided(w, ArcState.DRAFT)
+    w["req"].refresh_from_db()
+    with system_access("t"):
+        SignoffRequest.objects.filter(pk=w["left"].pk).update(sent_at=None, last_emailed_at=None)
+    with pytest.raises(signoffs.SignoffError, match="first"):
+        signoffs.send_signoffs(w["req"], actor=w["applicant"])
+    w["left"].refresh_from_db()
+    assert w["left"].sent_at is None and w["left"].last_emailed_at is None
+
+
+def test_an_email_of_an_earlier_round_is_not_needed(w):
+    from core import reminders
+
+    old = reminders.ref("arc_neighbor", w["left"].pk, w["left"].ask_round)
+    assert reminders.needed(old)
+    with system_access("t"):
+        SignoffRequest.objects.filter(pk=w["left"].pk).update(ask_round=w["left"].ask_round + 1)
+    assert not reminders.needed(old)

@@ -164,8 +164,9 @@ def _safe_path(link: str) -> str | None:
     return link[:500]
 
 
-def queue_for_users(user_ids, *, title: str, link: str) -> None:
-    """After the current transaction commits, push to these logins' devices."""
+def queue_for_users(user_ids, *, title: str, link: str, reminder: str = "") -> None:
+    """After the current transaction commits, push to these logins' devices (a
+    ``reminder`` of ``core.reminders`` only while it is still needed)."""
     if not available():
         return
     path = _safe_path(link)
@@ -197,7 +198,14 @@ def queue_for_users(user_ids, *, title: str, link: str) -> None:
     from comms.tasks import send_push
 
     title = title[:TITLE_MAX]
-    transaction.on_commit(lambda: send_push.defer(user_ids=with_devices, title=title, path=path))
+
+    def go():
+        from core import reminders
+
+        if reminders.still(reminder):
+            send_push.defer(user_ids=with_devices, title=title, path=path)
+
+    transaction.on_commit(go)
 
 
 class WebPushSender:

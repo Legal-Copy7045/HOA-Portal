@@ -453,13 +453,13 @@ def _mailing(pk: int):
         return Mailing.objects.filter(pk=pk).first()
 
 
-def _source_changed(source: str, held_at) -> str:
+def _source_changed(source: str, held_at, person=None) -> str:
     """Words when the record a message is about changed after it was held
     (a notice withdrawn or canceled, a record gone or edited, what a reminder
     asks for done), else ""."""
     from core import reminders
 
-    if reminders.about_done(source):
+    if reminders.about_done(source, getattr(person, "user", None)):
         return "It is a reminder of something already done or decided: it would be skipped."
     area, _, pk = (source or "").partition(":")
     pk = pk.partition(".")[0]  # "12.2.10": request 12, round 2 (arc.review_emails)
@@ -565,7 +565,7 @@ def review() -> dict:
                 item.role = "not on the register"
             if now - r.held_at > datetime.timedelta(days=OLD_DAYS):
                 item.warnings.append(f"Held {item.age_days} days ago: it may be out of date.")
-            changed = _source_changed(payload.source, r.held_at)
+            changed = _source_changed(payload.source, r.held_at, _person(payload))
             if changed:
                 item.warnings.append(changed)
             key = (payload.person_id, r.channel, r.kind, r.area)
@@ -1087,7 +1087,7 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         problem = _recipient_problem(person, content)
         if problem:
             return "skipped", problem
-        if reminders.about_done(payload.source):
+        if reminders.about_done(payload.source, getattr(person, "user", None)):
             return "skipped", "not_needed"
         try:
             with transaction.atomic():

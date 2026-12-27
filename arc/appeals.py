@@ -255,7 +255,7 @@ def run_reminders(today: datetime.date | None = None) -> int:
         for req, decision in _due(today):
             try:
                 # Appealed or withdrawn since the list was read: nothing to remind.
-                if reminders.needed(reminders.ref("arc_appeal", decision.pk)):
+                if reminders.still(reminders.ref("arc_appeal", decision.pk)):
                     sent += _remind(req, decision, today)
             except Exception:
                 logger.exception("arc.appeal_reminder_failed", extra={"request_id": req.pk})

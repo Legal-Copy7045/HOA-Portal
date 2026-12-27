@@ -1128,7 +1128,8 @@ def reminder_needed(args, user=None) -> bool:
     ).first()
     if event is None:
         return False
-    return user is None or user.email in _going_emails(event)
+    # "home": somebody without a login, whose address may be another person's login.
+    return user is None or "home" in args or user.email in _going_emails(event)
 
 
 def send_reminders(now=None) -> int:
@@ -1156,7 +1157,7 @@ def send_reminders(now=None) -> int:
             # Canceled, moved or its RSVP switched off since the list was read.
             soon = now < event.starts_at <= now + timezone.timedelta(days=1)
             needed = reminders.ref("event", event.pk)
-            if not (soon and event.rsvp_remind and reminders.needed(needed)):
+            if not (soon and event.rsvp_remind and reminders.still(needed)):
                 continue
             emails, no_login = _going(event)
             link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
@@ -1178,7 +1179,7 @@ def send_reminders(now=None) -> int:
                     f"{when_words(event)}{at_place(event)}.\n\n-- \n{settings.SITE_NAME}"
                 ),
                 link=link,
-                reminder=needed,
+                reminder=reminders.ref("event", event.pk, "home"),
             )
             emails += no_login
             event.rsvp_reminded_at = now

@@ -156,7 +156,7 @@ def run_reminders(today: datetime.date | None = None) -> int:
             if due is None or due > today:
                 continue
             # Marked complete or withdrawn since the list was read.
-            if not reminders.needed(reminders.ref("arc_completion", req.pk)):
+            if not reminders.still(reminders.ref("arc_completion", req.pk)):
                 continue
             told = _already_told(req, due)
             addresses = [a for a in _addresses(req) if bounces.address_hash(a) not in told]

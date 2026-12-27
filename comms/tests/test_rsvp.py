@@ -454,3 +454,38 @@ def test_an_event_canceled_after_the_list_was_read_is_not_reminded_about(world, 
     ):
         assert rsvp.send_reminders(now=later) == 0
     assert not mail.outbox
+
+
+def test_an_event_canceled_before_the_reminder_leaves_sends_no_alert_either(world, monkeypatch):
+    from comms import push
+    from comms.models import Event
+    from core import reminders
+
+    e = world["event"]
+    rsvp.save_settings(e, enabled=True, remind=True, actor=world["board"])
+    monkeypatch.setattr(push, "available", lambda: True)
+    monkeypatch.setattr(
+        push.PushSubscription.objects,
+        "unscoped",
+        lambda reason: mock.Mock(
+            filter=lambda **kw: mock.Mock(values_list=lambda *a, **k: [world["owner_a"].pk])
+        ),
+    )
+    later, kept = [], reminders.ref("event", e.pk)
+    monkeypatch.setattr("django.db.transaction.on_commit", later.append)
+    with mock.patch("comms.tasks.send_push.defer") as deferred:
+        push.queue_for_users([world["owner_a"].pk], title="x", link="/calendar/", reminder=kept)
+        later[0]()
+        assert deferred.call_count == 1
+        Event.objects.filter(pk=e.pk).update(cancelled=True)
+        later[0]()
+        assert deferred.call_count == 1
+
+
+def test_a_shared_address_keeps_the_reminder_of_who_has_no_login(world):
+    from core import reminders
+
+    e = world["event"]
+    rsvp.save_settings(e, enabled=True, remind=True, actor=world["board"])
+    assert not reminders.needed(reminders.ref("event", e.pk), world["owner_a"])
+    assert reminders.needed(reminders.ref("event", e.pk, "home"), world["owner_a"])

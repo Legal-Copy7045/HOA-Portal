@@ -679,10 +679,10 @@ def test_a_home_that_votes_while_the_reminders_go_gets_none(w, django_capture_on
 
 
 def test_a_closed_election_is_not_reminded_about(w):
-    from governance.models import Election
+    import time_machine
 
     e = _election(w)
     args = ["election", e.pk, w["owners"][0].person.pk]
     assert window.reminder_needed(args)
-    Election.objects.filter(pk=e.pk).update(voting_closes_at=timezone.now() - HOUR)
-    assert not window.reminder_needed(args)
+    with time_machine.travel(e.voting_closes_at + HOUR, tick=False):
+        assert not window.reminder_needed(args)

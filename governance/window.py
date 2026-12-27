@@ -627,6 +627,7 @@ def _remind(target) -> int:
         if ballot is not None:
             title = ballot.title
             not_yet = "your home has not voted on every amendment yet"
+    sent = 0
     for person_id, email in people.items():
         # Voted, or the vote closed, while the others' emails went.
         needed = reminders.ref("vote", _kind(target), target.pk, person_id)
@@ -647,7 +648,8 @@ def _remind(target) -> int:
             about=("vote_reminder", target.pk),
             reminder=needed,
         )
-    return len(people)
+        sent += 1
+    return sent
 
 
 # --- Turnout --------------------------------------------------------------------------

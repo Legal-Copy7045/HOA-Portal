@@ -20,7 +20,7 @@ SENDS = re.compile(
     r"\b(send_update|send_now|send_mail|mail_board|tell_board|board_notice\.record|"
     r"EmailMessage|_mail|_send|send_\w*sms|send_\w*text|resend_\w+|_enqueue_send|send_capped)\("
 )
-SUBJECT = re.compile(r"subject\s*=.*\breminder\b", re.IGNORECASE)
+SUBJECT = re.compile(r"subject\s*=[^=]*\breminder\b(?!\s*=)", re.IGNORECASE)
 # Functions that word or pass on what a listed one sends.
 NOT_LISTED = {
     "governance.elections:_email_nominee": "written for governance.elections:remind_nominee",
@@ -84,6 +84,12 @@ def test_every_reminder_says_how_it_is_checked(entry, functions):
         assert f'"{entry.key}"' in text, f"{module} never asks about {entry.key}"
 
 
+def _call(check: str) -> str:
+    """ "governance.window:reminder_needed" as a test calls it: window.reminder_needed."""
+    module, _, name = check.partition(":")
+    return re.escape(f"{module.rpartition('.')[2]}.{name}")
+
+
 def test_every_check_has_a_test_of_its_own():
     tests = "".join(
         p.read_text() for p in ROOT.glob("*/tests/test_*.py") if p.name != Path(__file__).name
@@ -91,7 +97,7 @@ def test_every_check_has_a_test_of_its_own():
     untested = [
         r.key
         for r in reminders.REMINDERS
-        if r.check and not re.search(rf'ref\(\s*"{r.key}"|{r.check.replace(":", "|")}', tests)
+        if r.check and not re.search(rf'ref\(\s*"{r.key}"|\b{_call(r.check)}\(', tests)
     ]
     assert not untested
 
@@ -116,3 +122,23 @@ def test_what_is_not_a_reminder_always_goes():
     assert not reminders.about_done("arc_decision:7")
     with pytest.raises(LookupError):
         reminders.ref("esign", 1)  # checked inside its own module
+
+
+ARGS = {
+    "vote": [["vote", "1", "1"], ["election", "1", "1"]],
+    "volunteer_turn": [["1", "1"]],
+    "volunteer_gap": [["open", "1"], ["missed", "1"], ["quiet", "1", "2026-06-01"]],
+    "volunteer_shift": [["1", "2026-06-01", "on"]],
+    "volunteer_call": [["1", "open"]],
+    "inspection": [["1", "scheduled", "2026-06-01"]],
+    "compliance": [["1=2026-06-01"]],
+    "arc_review": [["1.1"]],
+}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("entry", [r for r in reminders.REMINDERS if r.check], ids=lambda r: r.key)
+def test_every_check_runs_in_a_job_and_says_no_for_what_is_gone(entry):
+    """``still`` would hide a check that needs a scope its job does not open."""
+    for args in ARGS.get(entry.key, [["1"]]):
+        assert reminders.needed(reminders.ref(entry.key, *args)) is False

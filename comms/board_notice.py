@@ -216,6 +216,8 @@ def run(notice_id: int, now=None, *, first: bool = False) -> bool:
 
         # A reminder of something done since is finished without another email.
         wanted = reminders.still(notice.reminder)
+        if not wanted:
+            logger.info("comms.board_notice_not_needed")
         failed = _send_each(notice, _addresses(notice)) if wanted else []
     except LostClaim:
         logger.warning("comms.board_notice_claim_lost")

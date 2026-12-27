@@ -939,3 +939,15 @@ def test_a_held_reminder_of_something_decided_is_not_sent(production, people, mo
     _decide_and_run(people["board"], "all")
     assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
     assert set(_outcomes().values()) == {("skipped", "not_needed"), ("released", "")}
+
+
+def test_a_held_reminder_is_asked_about_its_own_reader(production, people, monkeypatch):
+    """Whoever voted meanwhile is not told their vote is needed; the others are."""
+    from arc import review_emails
+
+    voted = people["owner"]
+    monkeypatch.setattr(review_emails, "reminder_needed", lambda args, user=None: user != voted)
+    _send("owner.a@example.com", about=("arc_review_due", "7.1.3"), subject="Your vote")
+    _send("owner.b@example.com", about=("arc_review_due", "7.1.3"), subject="Your vote")
+    _decide_and_run(people["board"], "all")
+    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]

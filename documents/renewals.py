@@ -566,9 +566,11 @@ def _reference(r: Renewal) -> str:
 
 
 def reminder_needed(args, user=None) -> bool:
-    """Whether one of these is still to be renewed by its date (``core.reminders``)."""
+    """Whether one of these is still to be renewed by its date (``core.reminders``): not
+    renewed, decided, handled or snoozed since."""
     today = timezone.localdate()
-    return bool({_reference(r) for r in _left_for_people(tracked(today), today)} & set(args))
+    waiting = [r for r in tracked(today) if r.decision is None and not r.handled and not r.snoozed]
+    return bool({_reference(r) for r in _left_for_people(waiting, today)} & set(args))
 
 
 def send_reminders(today: datetime.date | None = None) -> int:

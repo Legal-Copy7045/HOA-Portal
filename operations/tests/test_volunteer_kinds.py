@@ -1493,7 +1493,7 @@ def test_nobody_reads_still_short_once_the_time_has_come(helpers_list, owner, ch
 # --- Only while still needed (D-STILL-NEEDED) ---------------------------------------------------
 
 
-def test_reminders_of_a_shift_ask_what_is_true_now(cleanup, shift, chair):
+def test_reminders_of_a_shift_ask_what_is_true_now(cleanup, shift, chair, owner):
     from core import reminders
 
     def needed(what, day=DAY):
@@ -1501,7 +1501,9 @@ def test_reminders_of_a_shift_ask_what_is_true_now(cleanup, shift, chair):
 
     assert needed("on") and needed("short") and needed("late")
     assert not needed("on", DAY + datetime.timedelta(days=1))  # moved to another day
-    VolunteerShift.objects.filter(pk=shift.pk).update(people_needed=0)
+    VolunteerShift.objects.filter(pk=shift.pk).update(people_needed=1)
+    _ready(owner)
+    shifts.add_person(shift, person=_person(owner), actor=chair)
     assert not needed("short") and needed("on")
     with time_machine.travel(_at(DAY, 20), tick=False):
         assert not needed("on") and needed("late")
