@@ -1,0 +1,46 @@
+{
+ "branch": "claude/project-thread-5y1r3n",
+ "reviewed_commit": "4abd0c79afa0bb3ddbb74c817b137561cfc3aa86",
+ "reviewed_at": "2026-12-27 15:16 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "--leave-dnssec reports OK, with the DS record to add, when DNSSEC is already active or pending",
+   "file": "infra/cloudflare/apply.py",
+   "line": 485,
+   "outcome": "fixed",
+   "note": "the message says what is so, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Naming the account the domain left says the token can't see the new account, even when it can",
+   "file": "infra/cloudflare/apply.py",
+   "line": 946,
+   "outcome": "fixed",
+   "note": "the message says what is so, with a test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "info",
+   "title": "A rollback refused for any zone or account mismatch is always explained as an account change",
+   "file": "infra/cloudflare/apply.py",
+   "line": 1381,
+   "outcome": "fixed",
+   "note": "the message says what is so, with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "info",
+   "title": "The manual says the plan uses the live entry, but an active and a pending entry are refused",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 1188,
+   "outcome": "fixed",
+   "note": "manual and changelog corrected"
+  }
+ ]
+}

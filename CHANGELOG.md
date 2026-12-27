@@ -11,6 +11,36 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.215.0 — 2026-12-27
+
+Pages open faster, above all for the board and the manager. Nothing on them has changed.
+
+### Changed
+
+- The front page, My items and every page with the menu ask the database for each thing once, also when all automations are on. The treasurer's front page needs about a quarter fewer reads than before.
+
+### Maintenance
+
+- Tests hold how much each role's front page and My items may read with every automation on, and check that a page shows the same as when everything is read afresh.
+
+## 0.214.0 — 2026-12-27
+
+The Cloudflare set-up tool knows that the domain is now in the association's own Cloudflare account.
+
+### Added
+
+- DNSSEC can be left alone for one run of the Cloudflare plan, for the days around a move to another account.
+- The sysadmin manual explains how to move the domain to another Cloudflare account or registrar.
+
+### Changed
+
+- The Cloudflare plan ignores the account the domain left. While two accounts list the domain before a move, it stops and asks for the account.
+- The plan names the test site's new sign-in lock.
+
+### Fixed
+
+- A saved Cloudflare state from another account is refused, so it can't put back records that point to that account.
+
 ## 0.213.0 — 2026-12-27
 
 A background job that hangs, or that a restart cuts off, now recovers by itself and no longer raises a false health alert.
