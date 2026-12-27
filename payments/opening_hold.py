@@ -71,8 +71,8 @@ def tell_none_recorded() -> None:
 
     delayed.tell_board(
         "Recorded: there are no opening balances to load",
-        "A board member recorded in Community settings that no home owes or has paid ahead "
-        "anything from before the portal. Automatic payments start on the first charge day "
+        "A board member recorded that no home owes or has paid ahead anything from before the "
+        "portal. Automatic payments start on the first charge day "
         "without waiting for opening balances. If a home does have a balance to carry over, "
         "change the setting back before that day.",
         reverse("ledger_opening_import"),

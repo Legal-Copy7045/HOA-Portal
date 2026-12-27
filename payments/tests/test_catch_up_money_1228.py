@@ -242,12 +242,13 @@ def test_the_board_reads_why_every_home_waits_again(aw):
 # --- Recorded by hand after a restore -----------------------------------------------------------
 
 
-def _by_hand(w, pi_id="pi_test1228", status="processing", livemode=False):
+def _by_hand(w, pi_id="pi_test1228", status="processing", livemode=False, home=""):
     w["fake"].intents[pi_id] = {
         "id": pi_id,
         "status": status,
         "livemode": livemode,
         "amount": 5_000,
+        "metadata": {"lot_id": home or str(w["lot"].pk)},
         "latest_charge": None,
     }
     ledger.record_payment(
@@ -275,12 +276,13 @@ def test_a_bank_payment_recorded_by_hand_that_fails_comes_off_the_account(client
         assert LedgerEntry.objects.filter(reverses__kind=EntryKind.PAYMENT).count() == 1
 
 
-@pytest.mark.parametrize("case", ["paid", "test mode", "not Stripe's"])
+@pytest.mark.parametrize("case", ["paid", "test mode", "not Stripe's", "another home's"])
 def test_nothing_else_recorded_by_hand_is_touched(client, w, case):
     before = _by_hand(
         w,
         status="succeeded" if case == "paid" else "canceled",
         livemode=case == "test mode",
+        home="999999" if case == "another home's" else "",
     )
     if case == "not Stripe's":
         w["fake"].intents.clear()

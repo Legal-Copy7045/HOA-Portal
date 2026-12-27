@@ -239,6 +239,9 @@ def poll_recorded_by_hand(now=None) -> int:
             continue
         if pi.get("status") not in ("requires_payment_method", "canceled"):
             continue
+        meta = pi.get("metadata") if isinstance(pi.get("metadata"), dict) else {}
+        if str(meta.get("lot_id") or entry.lot_id) != str(entry.lot_id):
+            continue  # another home's reference: a person's to put right
         amount = format_cents(-entry.amount_cents)
         with transaction.atomic():
             detail = (
