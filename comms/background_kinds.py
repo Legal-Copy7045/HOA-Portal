@@ -29,7 +29,7 @@ def owner_communication(run, progress):
     left = run.params.get("left")
     failed = list(run.params.get("failed") or [])
     passed = list(run.params.get("passed") or [])  # no longer get it by email
-    stopped: list[int] = []  # taken down or corrected before their turn
+    stopped: list[int] = []  # taken down, corrected or canceled before their turn
 
     def note(person_id: int) -> None:  # saved at once: a restart never loses one
         failed.append(person_id)
@@ -53,8 +53,8 @@ def owner_communication(run, progress):
         _keep(run, stopped=sorted(unsent))  # the notice's page says who did not get it
         sent = len(set(owner_comms.email_people(comm)) - unsent - set(passed))
         return (
-            f"The announcement was taken down or corrected: {sent} owner(s) had been emailed, "
-            f"{len(unsent)} were not.",
+            f"{owner_comms.over(comm) or 'It was taken down for a while'}: {sent} owner(s) had "
+            f"been emailed, {len(unsent)} were not.",
             reverse("owner_communication", args=[comm.pk]),
         )
     if failed:

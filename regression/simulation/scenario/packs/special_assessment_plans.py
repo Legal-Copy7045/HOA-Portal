@@ -205,17 +205,17 @@ def _pay(sc, st):
             if payment_plans.status(p) != "active":
                 continue
             defaulter = i == 2
-            if defaulter and payment_plans.paid_cents(p, today) > 0:
+            if defaulter and payment_plans.toward_plan(p, today) > 0:
                 continue  # paid the first installment only
             rows = [
                 r
                 for r in payment_plans.schedule(p, today)
                 if r["installment"].due_on <= today + D(days=5)
             ]
-            due_plan = (rows[-1]["cumulative_cents"] if rows else 0) - payment_plans.paid_cents(
+            due_plan = (rows[-1]["cumulative_cents"] if rows else 0) - payment_plans.toward_plan(
                 p, today
             )
-            left = p.total_cents - payment_plans.paid_cents(p, today)
+            left = p.total_cents - payment_plans.toward_plan(p, today)
             new = 0 if defaulter else max(0, due_now(home, today) - left)
             amount = max(0, due_plan) + new
             if amount <= 0:
