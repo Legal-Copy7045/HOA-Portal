@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-prs538",
- "reviewed_commit": "3af9dafc1a83213898c24ec03028c6eed03bd997",
- "reviewed_at": "2026-12-26 22:15 UTC",
+ "reviewed_commit": "d7f2cee41d52bd194f85869f1763f9fffa470352",
+ "reviewed_at": "2026-12-27 02:26 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -369,6 +369,15 @@
    "line": 1514,
    "outcome": "fixed",
    "note": "both say it now"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "info",
+   "title": "The reference still says 30 seconds when only hung jobs run; the wait is now 300 seconds",
+   "file": "docs/claude/operations.md",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "says 5 minutes"
   }
  ]
 }
