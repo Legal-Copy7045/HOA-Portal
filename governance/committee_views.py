@@ -49,7 +49,7 @@ def _create_committee(request):
     )
     if committee:
         return redirect("committee_manage", pk=committee.pk)
-    return redirect("committees_manage")
+    return _committees_page(request, typed=request.POST)
 
 
 @login_required
@@ -86,8 +86,15 @@ def committees_manage(request):
     policy.require(request.user, "committee.manage")
     if request.method == "POST":
         return _create_committee(request)
+    return _committees_page(request)
+
+
+def _committees_page(request, *, typed=None):
+    """``typed``: a new committee that was not saved, shown again as typed."""
     rows = [(c, services.committee_members(c)) for c in services.committees_for(request.user)]
-    return render(request, "governance/committees_manage.html", {"rows": rows})
+    return render(
+        request, "governance/committees_manage.html", {"rows": rows, "typed": typed or {}}
+    )
 
 
 @login_required
