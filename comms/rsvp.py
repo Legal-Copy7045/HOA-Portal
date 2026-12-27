@@ -1134,7 +1134,7 @@ def reminder_needed(args, user=None) -> bool:
 
 def send_reminders(now=None) -> int:
     """Email people going to events that start within a day, once per event,
-    through comms.notify.send_update (weekly-digest choices honoured). The
+    through comms.notify.send_update, never held for a weekly summary. The
     email holds the event title and a link only."""
     from comms.notify import send_update
     from core import reminders

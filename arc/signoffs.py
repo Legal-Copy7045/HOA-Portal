@@ -1730,8 +1730,9 @@ def _lapse_all(req: ArcRequest, by) -> int:
     reminders" and send the request on to the committee."""
     with transaction.atomic(), system_access("acknowledgement lapse"):
         hold_answers(req)
-        if not ArcRequest.objects.filter(pk=req.pk, state=ArcState.NEIGHBORS).exists():
-            return 0  # decided, sent on or withdrawn a moment ago
+        now = ArcRequest.objects.select_for_update().get(pk=req.pk)
+        if now.state != ArcState.NEIGHBORS or deadline(now) != by:
+            return 0  # decided, sent on or withdrawn a moment ago, or a home asked since
         waiting = list(
             SignoffRequest.objects.select_for_update(of=("self",)).filter(
                 arc_request=req, state=SignoffState.PENDING

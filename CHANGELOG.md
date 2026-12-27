@@ -20,7 +20,7 @@ A reminder is sent only while it is still needed. Neighbors are no longer remind
 - Neighbors are not reminded about a home change request once it is approved, denied or withdrawn, whether the reminder would come from the daily job, from the Send button, or in a weekly summary.
 - Every reminder checks right before it goes that what it asks for is still to be done. This covers approvals to acknowledge, reviews and votes, appeals, projects to mark complete, events, volunteer turns and shifts, inspections, deadlines, renewals, refunds and account setup.
 - The weekly summary and the board's daily or weekly digest leave out reminders of things done since.
-- Reminders about tomorrow's event or a coming volunteer turn are emailed at once, also to people who get the weekly summary, which could name them only after they are over.
+- Reminders about tomorrow's event or a volunteer turn, and notices that a turn was missed, are emailed at once, also to people who get the weekly summary, which could name them too late.
 - When mail to the community is opened after the message hold, held automatic reminders about home change requests that are already answered or decided are skipped, and the page says why.
 
 ### Maintenance
