@@ -1295,9 +1295,9 @@ psycopg-pool==3.3.3 \
     --hash=sha256:9b9cd6a4fcec47a410f7e82d408540e7f77b478509e91b44c1a5457a13e5ff37 \
     --hash=sha256:df87b5d9d0ad7db37f6cdad4fa8ce113d250f5997f6db38e9a99192fb67f9e1d
     # via psycopg
-publicsuffixlist==1.1.2.20261212 \
-    --hash=sha256:aa6cdd789040ad5b8abd1e3e64409c22f987bf0614310be1c59b8d4ffca5a561 \
-    --hash=sha256:e44906035f79225df1024dab70462d80902db01c8bfd7bf08cac296e24754e51
+publicsuffixlist==1.1.2.20261218 \
+    --hash=sha256:28dc8b8d181b326841ed56a287915834c4ba091e36771361218d382d40fb8f45 \
+    --hash=sha256:b9cc4f82613be77c89b4f1ca3c53e255d29192e57e362b2fe7bdd8aeffdf469a
     # via -r base.in
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
