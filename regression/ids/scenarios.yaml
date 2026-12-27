@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-9132
+# highest issued: SCN-9207
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -7018,3 +7018,11 @@ SCN-9129: "scenarios: area_ops_vendors::test_the_sysadmin_moves_a_job_and_the_wi
 SCN-9130: "scenarios: area_ops_vendors::test_the_sysadmin_moves_a_job_and_the_window_and_the_board_reads[secretary]"
 SCN-9131: "scenarios: area_ops_vendors::test_the_sysadmin_moves_a_job_and_the_window_and_the_board_reads[director]"
 SCN-9132: "scenarios: area_ops_vendors::test_the_sysadmin_moves_a_job_and_the_window_and_the_board_reads[sysadmin]"
+SCN-9200: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[president]"
+SCN-9201: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[treasurer]"
+SCN-9202: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[secretary]"
+SCN-9203: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[director]"
+SCN-9204: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[sysadmin]"
+SCN-9205: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[manager]"
+SCN-9206: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[auditor]"
+SCN-9207: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[sole_owner]"

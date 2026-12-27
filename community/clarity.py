@@ -125,6 +125,7 @@ EXCLUDED_NAMES = frozenset(
         "failed_work",
         "scheduled_jobs",
         "job_time",
+        "autoschedule",
         "restart_window",
         "system_update_review",
         "provider_checks",

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Autoschedule · Scheduled jobs · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'scheduled_jobs' %}">Scheduled jobs and restarts</a> / Autoschedule</div>
+  <div class="page-head"><div><h1>{% if usual %}Back to the usual times{% else %}Autoschedule{% endif %}</h1>
+    <p class="subtitle">Nothing changes until you press Apply. The new times count from tomorrow.</p></div>
+    <form method="post" class="actions">{% csrf_token %}<input type="hidden" name="plan" value="{{ plan.token }}">{% if plan.moves %}<button type="submit">Apply {{ plan.moves|length }} new time{{ plan.moves|length|pluralize }}</button>{% endif %}<a class="btn secondary" href="{% url 'scheduled_jobs' %}">Cancel</a></form></div>
+  {% if refused %}<div class="alert danger" role="alert"><div>{{ refused }}</div></div>{% endif %}
+  {% if plan.moves %}<div class="alert" data-testid="plan-summary"><div><strong>{{ plan.moves|length }} job{{ plan.moves|length|pluralize }} would move, {{ plan.stay }} stay{{ plan.stay|pluralize:"s," }} where they are.</strong>{% if not usual and not plan.stuck %} Afterward no two jobs overlap, with at least {{ space }} minutes between them.{% endif %}</div></div>
+  {% else %}<div class="alert" data-testid="plan-summary"><div><strong>Nothing to move.</strong> {% if usual %}Every job runs at its usual time.{% else %}Every job has at least {{ space }} minutes of room.{% endif %}</div></div>{% endif %}
+  {% if plan.stuck %}<div class="alert warning" data-testid="plan-stuck"><div><strong>No free time was found for:</strong><ul>{% for slot in plan.stuck %}<li>{{ slot.title }} ({{ slot.at }})</li>{% endfor %}</ul>They stay where they are. Try less space between jobs.</div></div>{% endif %}
+  {% if not usual %}<section class="card"><h2>Space between jobs</h2>
+    <nav class="subnav" aria-label="Space between jobs">{% for minutes in spaces %}<a href="?space={{ minutes }}"{% if minutes == space %} aria-current="page"{% endif %}>{{ minutes }} minutes</a>{% endfor %}</nav>
+    <p class="small muted">Always kept: the order jobs depend on (the bank feed before late fees), emails and texts in the daytime, the assessment before 8:00 AM, and nothing in the restart window ({{ window.words }}) or during the backup. Jobs that never run on the same day may share a time.</p>
+    {% if changed %}<p class="small"><a href="?to=usual">Put every job back to its usual time</a></p>{% endif %}
+  </section>{% endif %}
+  {% if plan.moves %}<section class="card"><h2>The jobs that would move</h2>
+    <table class="stack-sm"><thead><tr><th scope="col">Job</th><th scope="col">Takes</th><th scope="col">Now</th><th scope="col">New time</th><th scope="col">Moves</th></tr></thead><tbody>
+      {% for move in plan.moves %}<tr data-testid="move-{{ move.slot.name }}"><td class="cell-title">{{ move.slot.title }}</td><td data-label="Takes">{{ move.slot.takes }}{% if move.slot.estimate %} <span class="small muted">(estimate)</span>{% endif %}</td><td class="nowrap" data-label="Now">{{ move.slot.at }}</td><td class="nowrap" data-label="New time"><strong>{{ move.new }}</strong></td><td class="nowrap">{{ move.by }}</td></tr>{% endfor %}
+    </tbody></table>
+  </section>{% endif %}
+{% endblock %}

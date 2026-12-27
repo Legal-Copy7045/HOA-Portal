@@ -1,0 +1,13 @@
+{% if refused %}<div class="alert danger" data-testid="check-refused"><div><strong>This time can't be used.</strong> {{ refused }}{% if free %} The nearest free time is <a href="?run_at={{ free.1 }}" data-set-time="{{ free.1 }}">{{ free.0 }}</a>.{% endif %}</div></div>
+{% elif meets or late %}<div class="alert warning" data-testid="check-overlaps"><div>{% if meets %}<strong>It would run at the same time as:</strong>
+    <ul>{% for other in meets %}<li>{{ other.title }}, {{ other.at }} to {{ other.until }}</li>{% endfor %}</ul>{% endif %}
+    {% if late %}<p>It may still be running when the restart window begins. A restart waits for it.</p>{% endif %}
+    You can still save it.{% if free %} The nearest free time is <a href="?run_at={{ free.1 }}" data-set-time="{{ free.1 }}">{{ free.0 }}</a>.{% endif %}</div></div>
+{% else %}<div class="alert" data-testid="check-free"><div><strong>Nothing else runs at this time.</strong></div></div>{% endif %}
+<h3>What runs around {{ slot.at }}</h3>
+<table class="stack-sm job-lines"><thead><tr><th scope="col">Starts</th><th scope="col">Job</th><th scope="col">Takes</th><th scope="col">Two hours</th></tr></thead><tbody>
+  {% for line in around %}<tr{% if line.own %} class="own"{% endif %}><td class="nowrap"><strong>{{ line.slot.at }}</strong></td>
+    <td>{% if line.own %}<strong>{{ line.slot.title }}</strong> (this job){% else %}{{ line.slot.title }}{% endif %}{% if line.meets %}<div class="small overlap-note">Overlaps</div>{% endif %}</td>
+    <td data-label="Takes">{{ line.slot.takes }}{% if line.slot.estimate %} <span class="small muted">(estimate)</span>{% endif %}</td>
+    <td class="track-cell"><svg class="chart time-track" viewBox="0 0 120 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="120" height="10"/><rect class="{{ line.slot.fill }}" x="{{ line.x }}" width="{{ line.slot.length }}" height="10"/></svg></td></tr>{% endfor %}
+</tbody></table>

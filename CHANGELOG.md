@@ -11,6 +11,22 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.209.0 — 2026-12-27
+
+The scheduled jobs are shown as a timeline by day, week and month, with how long each one takes and what it overlaps. Autoschedule spaces all jobs out in one press.
+
+### Added
+
+- Scheduled jobs and restarts has a Day, Week and Month view. Day shows the whole 24 hours and each job in its hour, with how long it takes and any job that runs at the same time.
+- How long a job takes comes from its own runs in the last two weeks. A job that did not run in that time is marked as an estimate.
+- While a job's time is changed, the page names what else runs then and offers the nearest free time.
+- Autoschedule proposes new times that leave 3, 5 or 10 minutes between all jobs. It keeps the order of the jobs, messages in the daytime, and the restart window and the backup free. One press applies what the page shows, from the next day.
+- Every job can be put back to its usual time in one press.
+
+### Changed
+
+- The jobs are listed by the hour they run in instead of by subject. A color shows the subject.
+
 ## 0.205.0 — 2026-12-26
 
 One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first, for up to 20 minutes.

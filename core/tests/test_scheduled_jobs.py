@@ -94,7 +94,8 @@ def test_the_page_lists_every_job_for_the_board_and_offers_changes_to_sysadmins(
             assert f'data-testid="job-{name}"' in shown, name
         for title, often in job_times.fixed():
             assert title in shown and often in shown
-        assert "The 1st of each month at 5:23 AM" in shown
+        posting = shown.split('data-testid="job-monthly_assessments"')[1].split("</tr>")[0]
+        assert "5:23 AM" in posting and "The 1st of each month" in posting
         assert "1:00 AM to 2:00 AM" in shown and "Every day at 2:30 AM" in shown
     assert reverse("job_time", args=["late_fees"]) in page
     assert reverse("job_time", args=["late_fees"]) not in board
@@ -142,7 +143,7 @@ def test_a_new_time_counts_from_tomorrow_and_is_audited(client, admin, monkeypat
     assert job_times.time_of("monthly_assessments") == T(5, 23)
     assert job_times.time_of("monthly_assessments", row.starts_on) == T(6, 30)
     page = html.unescape(client.get(reverse("scheduled_jobs")).content.decode())
-    assert "6:30 AM from tomorrow" in page and "(usually 5:23 AM)" in page
+    assert "6:30 AM from tomorrow" in page and "Usually 5:23 AM." in page
     assert "Next Apr 1, 6:30 AM" in page
     event = AuditEvent.objects.get(action="system.job_time_saved")
     assert event.metadata == {
@@ -485,7 +486,12 @@ def test_an_update_set_for_the_window_moves_with_it(admin, monkeypatch):
 def _agent_sql(script: str, first: str) -> str:
     """A statement the server's agent runs, as it is in its script."""
     text = (POC / f"{script}.sh").read_text()
-    return text[text.index(first) :].split("\nSQL", 1)[0]
+    return _tests_clock(text[text.index(first) :].split("\nSQL", 1)[0])
+
+
+def _tests_clock(sql: str) -> str:
+    """The database keeps its own clock; near midnight the tests' one stands apart from it."""
+    return sql.replace("now()", f"'{timezone.now().isoformat()}'::timestamptz")
 
 
 def _open_window(starts: int, ends: int, zone="America/New_York") -> None:
@@ -524,6 +530,7 @@ def test_an_update_whose_window_went_by_waits_for_the_next(monkeypatch):
     text = (POC / "portal-agent.sh").read_text()
     end = text.index("AND state = 'scheduled' AND scheduled_for <= now()")
     sql = text[text.rindex("UPDATE core_updatestatus", 0, end) :].split("\nSQL", 1)[0]
+    sql = _tests_clock(sql)
     late = timezone.now() - timedelta(minutes=70)
 
     def state():

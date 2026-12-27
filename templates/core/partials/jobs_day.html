@@ -1,0 +1,24 @@
+<section class="card" id="whole-day"><h2>The whole day</h2>
+    <svg class="chart time-lanes" viewBox="0 0 1440 80" preserveAspectRatio="none" role="img" aria-label="Every job over 24 hours. The list below says the same in words." focusable="false">
+      {% for x, w in day.window_bars %}<rect class="c-window" x="{{ x }}" y="0" width="{{ w }}" height="80"/>{% endfor %}
+      {% for y, lane in day.lanes %}{% for s in lane %}<rect class="{{ s.fill }}" x="{{ s.start }}" y="{{ y }}" width="{% if s.length < 4 %}4{% else %}{{ s.length }}{% endif %}" height="12"/>{% endfor %}{% endfor %}
+      {% if day.backup %}<rect class="c-ink" x="{{ day.backup.start }}" y="4" width="{{ day.backup.length }}" height="72"/>{% endif %}
+    </svg>
+    <div class="time-axis small muted" aria-hidden="true"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span></div>
+    <p class="meta small">{% for fill, title in day.legend %}<span><svg class="chart-key" width="12" height="12" aria-hidden="true" focusable="false"><rect class="{{ fill }}" width="12" height="12" rx="2"/></svg>{{ title }}</span>{% endfor %}<span><svg class="chart-key" width="12" height="12" aria-hidden="true" focusable="false"><rect class="c-ink" width="12" height="12" rx="2"/></svg>Backup</span><span><svg class="chart-key" width="12" height="12" aria-hidden="true" focusable="false"><rect class="c-window" width="12" height="12" rx="2"/></svg>Restart window</span></p>
+    <p class="small muted">How long a job takes comes from its runs in the last two weeks.{% if day.estimates %} “Estimate” marks one that did not run in that time.{% endif %}</p>
+  </section>
+  <section class="card" id="hours"><h2>Hour by hour</h2>
+    <table class="stack-sm job-lines"><thead><tr><th scope="col">Starts</th><th scope="col">Job</th><th scope="col">Takes</th><th scope="col">In the hour</th>{% if can_run %}<th scope="col"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+    {% for hour, lines, opens in day.hours %}<tbody><tr class="hour"><th scope="rowgroup" colspan="{% if can_run %}5{% else %}4{% endif %}">{{ hour }}</th></tr>
+      {% if opens %}<tr data-testid="window-row"><td colspan="{% if can_run %}5{% else %}4{% endif %}"><strong>Restart window</strong>, {{ opens }}. No job runs in it.</td></tr>{% endif %}
+      {% for line in lines %}<tr data-testid="job-{{ line.slot.name }}"><td class="nowrap"><strong>{{ line.slot.at }}</strong></td>
+        <td><div>{{ line.slot.title }}{% if line.row and line.row.days != "Every day" %} <span class="small muted">{{ line.row.days }}</span>{% endif %}</div>
+          {% if line.row.coming %}<div class="small"><strong>{{ line.row.coming }}</strong>, today at the earlier time.</div>{% endif %}
+          {% if line.meets %}<div class="small overlap-note">Overlaps {% for other in line.meets %}{{ other.title }} ({{ other.at }}){% if not forloop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+          {% if line.row %}<div class="small muted">{% if line.row.usual %}Usually {{ line.row.usual }}. {% endif %}Next {{ line.row.next|date:"M j, g:i A" }}. {% if line.row.last %}Last {{ line.row.last|date:"M j, g:i A" }}.{% else %}Not run yet.{% endif %}{% if line.row.failed %} <a href="{% url 'failed_work' %}">It did not finish: see Failed work</a>.{% endif %}</div>{% endif %}</td>
+        <td data-label="Takes">{{ line.slot.takes }}{% if line.slot.estimate %} <span class="small muted">(estimate)</span>{% endif %}</td>
+        <td class="track-cell"><svg class="chart time-track" viewBox="0 0 60 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="60" height="10"/><rect class="{{ line.slot.fill }}" x="{{ line.x }}" width="{{ line.slot.length }}" height="10"/></svg></td>
+        {% if can_run %}<td class="actions">{% if line.row %}<a class="btn small secondary" href="{% url 'job_time' line.slot.name %}">Change<span class="sr-only"> the time of {{ line.slot.title }}</span></a>{% else %}<a class="btn small secondary" href="{% url 'backup_schedule' %}">Change<span class="sr-only"> the backup's time</span></a>{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody>{% endfor %}
+    </table>
+  </section>

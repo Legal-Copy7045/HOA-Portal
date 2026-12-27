@@ -3728,7 +3728,15 @@ _SPECS = [
         "lowering_proposed",
     ),
     # Scheduled jobs and restarts (D-JOB-TIMES): the job's name and times only.
-    _spec("system.job_time_saved", "Time of a scheduled job changed", "job", "from", "to", "usual"),
+    _spec(
+        "system.job_time_saved",
+        "Time of a scheduled job changed",
+        "job",
+        "from",
+        "to",
+        "usual",
+        "auto",  # by Autoschedule, with others
+    ),
     _spec(
         "system.restart_window_saved",
         "Restart window changed",

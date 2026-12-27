@@ -1171,6 +1171,27 @@ def _job_changes():
 
 
 @pytest.mark.scenario("ops.scheduled_jobs")
+@pytest.mark.parametrize(
+    "who", [*allowed("ops.scheduled_jobs"), "manager", "auditor", "sole_owner"]
+)
+def test_autoschedule_moves_jobs_for_the_sysadmin_only(world, as_, effects, who):
+    from core import job_plan
+    from core.models import JobTime
+
+    client, plan = as_(who), job_plan.propose()
+    effects.mark()
+    codes = (
+        client.get(reverse("autoschedule")).status_code,
+        client.post(reverse("autoschedule"), {"plan": plan.token}).status_code,
+    )
+    moved = effects.audit("system.job_time_saved")
+    if who == "sysadmin":
+        assert codes == (200, 302) and len(moved) == len(plan.moves) == JobTime.objects.count()
+    else:
+        assert codes == (403, 403) and moved == [] and not JobTime.objects.exists()
+
+
+@pytest.mark.scenario("ops.scheduled_jobs")
 @pytest.mark.parametrize("who", allowed("ops.scheduled_jobs"))
 def test_the_sysadmin_moves_a_job_and_the_window_and_the_board_reads(world, as_, effects, who):
     from core.models import JobTime, RestartWindow

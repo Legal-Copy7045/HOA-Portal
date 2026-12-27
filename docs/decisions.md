@@ -5880,3 +5880,14 @@ Owner: "Can we have a feature that allows the sysadmin to set the restart window
 **Trade-offs, accepted**: a restart asked for now can take up to 20 minutes longer when a long job runs; one that runs longer than that is cut, and Failed work runs it again. Jobs that run every few minutes have no time to set. Times on the test portal and the live portal are separate settings (Compare portals shows them).
 
 *Not chosen*: free cron entry (one typing mistake would stop a charge), moving days, a second approver, and restarting every night whether needed or not.
+
+## D-JOB-PLAN. The scheduled jobs as a timeline, and Autoschedule (owner, 2026-12-26)
+
+Owner: "can the scheduled jobs piece show a timeline, daily and weekly/monthly? I'd also like it to show the job and the duration, plus if I'm changing something, what it conflicts with - it would be good if there was an "autoschedule" feature that would adjust the schedule to be operable with spacing between jobs, without me having to move each one individually."
+
+**What was built**
+- *Lengths are measured*, from the worker's own record of the last two weeks: the longest run, without the one odd one once there are five, so a single slow night does not push every other job away. Nothing new is stored. A job without a run there counts as one minute and says it is an estimate.
+- *An overlap is advice*. Two jobs at once have always worked: the worker runs two and the rest wait. Refusing them would block changes for no gain. The rules of D-JOB-TIMES still refuse.
+- *Autoschedule moves as few jobs as it can*. A job with room stays, money jobs before the others; each other one goes to the free time nearest its own, those with the least choice first. Every single step keeps the order and the limits, so a job without a free time can stay where it is and is named.
+- *Shown before it is saved*. The page signs the times it shows, and Apply saves exactly those, all or none, and nothing when another change came between. Each moved job has its own line in the activity log.
+- *One press back* to the usual times, so trying it costs nothing. No second approval, as for a single time.

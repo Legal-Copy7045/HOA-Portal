@@ -17,3 +17,17 @@
   since: "0.205.0"
   docs: docs/claude/operations.md
   match: ["^unit:core/tests/test_scheduled_jobs\\.py::test_(the_server_is|the_worker_is_not|the_worker_is|a_worker_that|every_restart|the_agent_leaves|a_key_change)", "^manual:The restart window on a real server"]
+# Owner 2026-12-26: "show a timeline, daily and weekly/monthly ... the job and the duration, plus if
+# I'm changing something, what it conflicts with ... an "autoschedule" feature" (D-JOB-PLAN).
+- feature: "Scheduled jobs as a timeline by day, week and month, each with how long it takes (from its own runs, or marked as an estimate) and what it overlaps"
+  since: "0.209.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_job_plan\\.py::test_(a_length|the_backup_takes|the_day_lists|jobs_on_different|the_week_and|a_month_that|a_window_over)"]
+- feature: "While a job's time is changed, the page names what else runs then, refuses what a rule forbids and offers the nearest free time"
+  since: "0.209.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_job_plan\\.py::test_(a_time_|a_long_job)"]
+- feature: "Autoschedule: one sysadmin sees new times that leave room between all jobs, and one press saves exactly those, from tomorrow; every job can go back to its usual time the same way"
+  since: "0.209.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_job_plan\\.py::test_(autoschedule|a_job_without|every_job_goes|a_proposal|the_usual_times|a_made_up|only_a)", "^unit:core/tests/test_url_matrix.py::.*autoschedule", "^scenarios:.*autoschedule"]

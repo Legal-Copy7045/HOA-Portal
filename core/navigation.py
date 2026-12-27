@@ -455,6 +455,7 @@ SUBPAGES = {
         "backup_schedule",
         "scheduled_jobs",
         "job_time",
+        "autoschedule",
         "restart_window",
         "backup_now",
         "emergency_sheet",

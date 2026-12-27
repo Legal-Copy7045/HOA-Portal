@@ -10,6 +10,7 @@
 * **From the next day**: a new time counts from tomorrow, so no day has two runs or none.
 * **How it reaches the worker**: ``core.schedule.apply`` when the worker starts (``manage.py
   run_worker``) and with every heartbeat.
+* Timeline, lengths, overlaps and Autoschedule: ``core.job_plan``.
 * The restart window (``core.restart_window``) stays clear of every time here, both ways.
 """
 
@@ -207,6 +208,11 @@ def coming() -> dict[str, datetime.time]:
     return in_force(on=datetime.date.max)
 
 
+def changed() -> int:
+    """How many jobs have another time than the one they are written with."""
+    return sum(at != usual_time(name) for name, at in coming().items())
+
+
 def crons() -> dict[tuple[str, str], tuple[str, datetime.date | None]]:
     """For ``core.schedule.apply``: today's cron of every movable job, and the day a changed
     time started (None: the time it is written with)."""
@@ -309,63 +315,107 @@ def _order_problem(name: str, at: datetime.time, times: dict[str, datetime.time]
     return ""
 
 
+def problem(name: str, run_at: datetime.time, times: dict[str, datetime.time], window) -> str:
+    """Why ``name`` can't run at ``run_at`` while the others run at ``times``, or ""."""
+    job = JOBS[name]
+    if not job.earliest <= run_at <= job.latest:
+        return f"Pick a time from {clock(job.earliest)} to {clock(job.latest)}. {job.why}".strip()
+    if run_at.hour == 1:
+        return (
+            "Pick a time before 1:00 AM or from 2:00 AM on. When the clocks go back in the "
+            "fall, that hour comes twice, and the job would run twice."
+        )
+    if order := _order_problem(name, run_at, times):
+        return order
+    if window.covers(run_at):
+        return (
+            f"The restart window is {window.words}, and no job runs in it. Pick a time "
+            "outside it, or move the window first."
+        )
+    return ""
+
+
 def save(actor, name: str, run_at: datetime.time, *, request=None) -> JobTime:
     """Move one job to ``run_at`` (community time) from tomorrow on."""
-    from audit.services import record_event
     from core import demo_mode, restart_window
 
     demo_mode.refuse_switched(request, error=TimeRefused)
     policy.require(actor, PERMISSION)
     if name not in JOBS or name not in _usual():
         raise TimeRefused("That job has no time to change.")
-    job, run_at = JOBS[name], run_at.replace(second=0, microsecond=0, tzinfo=None)
-    if not job.earliest <= run_at <= job.latest:
-        raise TimeRefused(
-            f"Pick a time from {clock(job.earliest)} to {clock(job.latest)}. {job.why}".strip()
-        )
-    if run_at.hour == 1:
-        raise TimeRefused(
-            "Pick a time before 1:00 AM or from 2:00 AM on. When the clocks go back in the "
-            "fall, that hour comes twice, and the job would run twice."
-        )
+    run_at = run_at.replace(second=0, microsecond=0, tzinfo=None)
     with transaction.atomic():
         window = restart_window.locked()  # one change of times or window at a time
         times = coming()
-        if problem := _order_problem(name, run_at, times):
-            raise TimeRefused(problem)
-        if window.covers(run_at):
+        if why := problem(name, run_at, times, window):
+            raise TimeRefused(why)
+        return _write(actor, name, run_at, times[name], request=request)
+
+
+def save_all(
+    actor,
+    new: dict[str, datetime.time],
+    before: dict[str, datetime.time],
+    *,
+    request=None,
+) -> int:
+    """Move several jobs at once, all or none (Autoschedule). ``before``: the times the
+    person saw; when another change came between, nothing is saved."""
+    from core import demo_mode, restart_window
+
+    demo_mode.refuse_switched(request, error=TimeRefused)
+    policy.require(actor, PERMISSION)
+    with transaction.atomic():
+        window = restart_window.locked()
+        times = coming()
+        if times != before or not set(new) <= set(times):
             raise TimeRefused(
-                f"The restart window is {window.words}, and no job runs in it. Pick a time "
-                "outside it, or move the window first."
+                "The times were changed since this page was opened, so nothing was saved. "
+                "Look at the new proposal below."
             )
-        today = timezone.localdate()
-        before = in_force(on=today)[name]
-        old = JobTime.objects.filter(name=name).first()
-        earlier = list(old.earlier) if old else []
-        if old and old.starts_on <= today:  # a change that never counted leaves no trace
-            earlier.append([old.starts_on.isoformat(), f"{old.before_at:%H:%M}"])
-        row, _made = JobTime.objects.update_or_create(
-            name=name,
-            defaults={
-                "run_at": run_at,
-                "before_at": before,
-                "starts_on": today + datetime.timedelta(days=1),
-                "earlier": earlier,
-                "updated_by": actor,
-                "updated_at": timezone.now(),
-            },
-        )
-        record_event(
-            "system.job_time_saved",
-            actor=actor,
-            request=request,
-            metadata={
-                "job": name,
-                "from": f"{times[name]:%H:%M}",
-                "to": f"{run_at:%H:%M}",
-                "usual": run_at == usual_time(name),
-            },
-        )
+        after = {**times, **new}
+        moved = [name for name in new if new[name] != times[name]]
+        for name in moved:
+            if why := problem(name, new[name], after, window):
+                raise TimeRefused(f"{job_health.what(name)}: {why}")
+        for name in moved:
+            _write(actor, name, new[name], times[name], request=request, auto=True)
+    return len(moved)
+
+
+def _write(actor, name, run_at, was, *, request, auto=False) -> JobTime:
+    """Save one checked time; the caller holds ``restart_window.locked``."""
+    from audit.services import record_event
+
+    today = timezone.localdate()
+    before = in_force(on=today)[name]
+    old = JobTime.objects.filter(name=name).first()
+    earlier = list(old.earlier) if old else []
+    if old and old.starts_on <= today:  # a change that never counted leaves no trace
+        earlier.append([old.starts_on.isoformat(), f"{old.before_at:%H:%M}"])
+    row, _made = JobTime.objects.update_or_create(
+        name=name,
+        defaults={
+            "run_at": run_at,
+            "before_at": before,
+            "starts_on": today + datetime.timedelta(days=1),
+            "earlier": earlier,
+            "updated_by": actor,
+            "updated_at": timezone.now(),
+        },
+    )
+    metadata = {
+        "job": name,
+        "from": f"{was:%H:%M}",
+        "to": f"{run_at:%H:%M}",
+        "usual": run_at == usual_time(name),
+    }
+    record_event(
+        "system.job_time_saved",
+        actor=actor,
+        request=request,
+        metadata={**metadata, "auto": True} if auto else metadata,
+    )
     return row
 
 
@@ -376,6 +426,8 @@ def save(actor, name: str, run_at: datetime.time, *, request=None) -> JobTime:
 class Row:
     name: str
     title: str
+    at: datetime.time  # once every saved change counts
+    days: str  # "Every day"
     when: str  # "Every day at 5:23 AM"
     last: datetime.datetime | None
     next: datetime.datetime | None
@@ -445,6 +497,8 @@ def rows(now=None) -> dict[str, Row]:
         out[name] = Row(
             name=name,
             title=job_health.what(name),
+            at=final,
+            days=_days(cron),
             when=f"{_days(cron)} at {clock(today[name])}",
             last=last.get(name),
             next=nxt,
@@ -452,16 +506,6 @@ def rows(now=None) -> dict[str, Row]:
             usual=clock(usual) if final != usual else "",
             failed=name in failed,
         )
-    return out
-
-
-def groups(now=None) -> list[tuple[str, list[Row]]]:
-    """The movable jobs under their headings, in the order they run."""
-    shown, times = rows(now), in_force()
-    out = []
-    for key, title in GROUPS:
-        names = sorted((n for n in shown if JOBS[n].group == key), key=lambda n: (times[n], n))
-        out.append((title, [shown[n] for n in names]))
     return out
 
 
