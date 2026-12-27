@@ -1,0 +1,217 @@
+{
+ "branch": "claude/project-thread-neiy1c",
+ "reviewed_commit": "88bca4fdfe947c633c540e6adc483a6cb4392249",
+ "reviewed_at": "2026-12-27 01:13 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "A former co-owner reads the remaining owners' ledger after leaving the deed",
+   "file": "core/subject_timeline.py",
+   "line": 361,
+   "outcome": "fixed",
+   "note": "Only the entries of the reader's own time; test with a co-owner taken off"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Yearly payers are told not to pay what a raise left open, but reminders, notices and interest still demand it",
+   "file": "ledger/prepaid_gap.py",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "yearly_collects leaves them out of the reminder job, timeline and interest"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A letter prepared for the seller starts the buyer's days to fix a violation",
+   "file": "comms/sendable.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "A mailing prepared before the present notice starts nothing"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The W-9 upload's own size message is replaced by a page with the wrong limit",
+   "file": "core/uploads.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "A flag of its own for the site's limit"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The next yearly amount drops a whole month once the prepaid credit reaches zero",
+   "file": "payments/autopay.py",
+   "line": 1776,
+   "outcome": "fixed",
+   "note": "left_to_come works without credit left"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The named yearly amount drops the months a raise leaves wholly open once the credit is used up",
+   "file": "payments/autopay.py",
+   "line": 1775,
+   "outcome": "fixed",
+   "note": "left_to_come, Gap.collected, yearly_collects"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "My account says the yearly payment includes a shortfall that it will not collect",
+   "file": "ledger/prepaid_gap.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "left_to_come, Gap.collected, yearly_collects"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Owners told not to pay the raise's shortfall still draw interest, reminders and collection steps",
+   "file": "ledger/prepaid_gap.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "left_to_come, Gap.collected, yearly_collects"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "An older mailing recorded as mailed starts the days of a later notice (the buyer's)",
+   "file": "comms/sendable.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "prepared_at compared on the locked row"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "A notice email that was held, not sent, still starts the days to fix",
+   "file": "comms/sendable.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "Counted as sent only when taken; held ones named apart"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The board packet says 'Letter sent: not yet' for letters that did go out",
+   "file": "governance/record_sections.py",
+   "line": 112,
+   "outcome": "fixed",
+   "note": "Says: not from the portal"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The packets that show an item are looked up before the change commits, so a build saved at that moment is missed",
+   "file": "governance/agenda.py",
+   "line": 632,
+   "outcome": "fixed",
+   "note": "Looked up once the change commits"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Asking for the next annual owners' meeting can still name another meeting",
+   "file": "community/assistant_mine.py",
+   "line": 504,
+   "outcome": "fixed",
+   "note": "Owners' and homeowners' allowed, all kinds"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The last digest after going back to immediate emails says the person chose a daily digest",
+   "file": "comms/board_digest.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "Words of its own"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A yearly payer whose bank payment is on its way is told to pay the raise's difference by hand",
+   "file": "ledger/prepaid_gap.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "Bank payments on their way are posted first in left_to_come"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "The board's own reminder still asks for what the yearly automatic payment takes",
+   "file": "ledger/collection_policy.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "The words now say the owner may pay or leave it; a reminder sent by hand names everything open"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A violation notice released from the message hold leaves the record with an earlier date than its letter",
+   "file": "comms/document_send.py",
+   "line": 426,
+   "outcome": "fixed",
+   "note": "Released letters start the days that day"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "A held violation letter that is released later never starts the notice's days",
+   "file": "comms/document_send.py",
+   "line": 425,
+   "outcome": "fixed",
+   "note": "document_send.email_released, called after a release"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "The manual reminder and the formal notices still ask for what the yearly payment collects",
+   "file": "ledger/collection_policy.py",
+   "line": 609,
+   "outcome": "fixed",
+   "note": "The notes and My account say the portal does nothing by itself for it; what a person sends names everything open"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A bank payment on its way makes left_to_come miss the short month",
+   "file": "ledger/prepaid_gap.py",
+   "line": 224,
+   "outcome": "fixed",
+   "note": "Bank payments on their way are posted first in left_to_come"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "'You don't need to pay it' and yearly_collects use different conditions",
+   "file": "ledger/prepaid_gap.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "The words no longer tell the owner not to pay"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "The two-word gap reads other questions as asking for a kind of meeting",
+   "file": "community/assistant_mine.py",
+   "line": 505,
+   "outcome": "fixed",
+   "note": "Only owners' words may stand between"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "The statement calls the remainder past due after saying not to pay it",
+   "file": "ledger/letters.py",
+   "line": 527,
+   "outcome": "fixed",
+   "note": "The words no longer tell the owner not to pay"
+  }
+ ]
+}
