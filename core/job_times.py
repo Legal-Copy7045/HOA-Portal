@@ -107,10 +107,11 @@ JOBS: dict[str, Job] = {
     "bank_feed_sync": Job("money"),
     "late_fees": Job(
         "money",
-        after=("bank_feed_sync",),
+        # A plan that ended or was missed counts for the same day's fees and notices.
+        after=("bank_feed_sync", "payment_plans"),
         why="The day's bank payments have to be in first.",
     ),
-    "collection_notices": _daytime("money", "bank_feed_sync", "late_fees"),
+    "collection_notices": _daytime("money", "bank_feed_sync", "payment_plans", "late_fees"),
     "courtesy_reminders": _daytime("money"),
     "payment_plans": Job("money"),
     "books_auto_close": Job("money"),
@@ -145,9 +146,12 @@ JOBS: dict[str, Job] = {
     "arc_approval_reminders": _daytime("decisions"),
     "resolution_summary": _daytime("decisions"),
     "withhold_vote_records": _early("decisions"),
-    "prepare_meetings": _early("decisions"),
+    # A request referred to the board that morning belongs in its agenda and packet.
+    "prepare_meetings": _early("decisions", "arc_deemed_approvals"),
     # --- Checks and upkeep ---
-    "record_chain_nightly": Job("upkeep"),
+    "record_chain_nightly": _early(
+        "upkeep", why="System status says the records are checked every night."
+    ),
     "summarise_background_day": Job("upkeep"),
     "growth_snapshot": Job("upkeep"),
     "inbox_daily": Job("upkeep"),
@@ -435,6 +439,7 @@ class Row:
     last: datetime.datetime | None
     next: datetime.datetime | None
     coming: str  # "6:30 AM from tomorrow", or ""
+    today: str  # the time that counts until then
     usual: str  # the usual time, when another one is set
     failed: bool
 
@@ -506,6 +511,7 @@ def rows(now=None) -> dict[str, Row]:
             last=last.get(name),
             next=nxt,
             coming=f"{clock(row.run_at)} from tomorrow" if waits else "",
+            today=clock(today[name]),
             usual=clock(usual) if final != usual else "",
             failed=name in failed,
         )

@@ -14,7 +14,7 @@
       {% if opens %}<tr data-testid="window-row"><td colspan="{% if can_run %}5{% else %}4{% endif %}"><strong>Restart window</strong>, {{ opens }}. No job runs in it.</td></tr>{% endif %}
       {% for line in lines %}<tr data-testid="job-{{ line.slot.name }}"><td class="nowrap"><strong>{{ line.slot.at }}</strong></td>
         <td><div>{{ line.slot.title }}{% if line.row and line.row.days != "Every day" %} <span class="small muted">{{ line.row.days }}</span>{% endif %}</div>
-          {% if line.row.coming %}<div class="small"><strong>{{ line.row.coming }}</strong>, today at the earlier time.</div>{% endif %}
+          {% if line.row.coming %}<div class="small"><strong>{{ line.row.coming }}</strong>, until then {{ line.row.today }}.</div>{% endif %}
           {% if line.meets %}<div class="small overlap-note">Overlaps {% for other in line.meets %}{{ other.title }} ({{ other.at }}){% if not forloop.last %}; {% endif %}{% endfor %}</div>{% endif %}
           {% if line.row %}<div class="small muted">{% if line.row.usual %}Usually {{ line.row.usual }}. {% endif %}Next {{ line.row.next|date:"M j, g:i A" }}. {% if line.row.last %}Last {{ line.row.last|date:"M j, g:i A" }}.{% else %}Not run yet.{% endif %}{% if line.row.failed %} <a href="{% url 'failed_work' %}">It did not finish: see Failed work</a>.{% endif %}</div>{% endif %}</td>
         <td data-label="Takes">{{ line.slot.takes }}{% if line.slot.estimate %} <span class="small muted">(estimate)</span>{% endif %}</td>

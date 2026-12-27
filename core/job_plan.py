@@ -240,10 +240,13 @@ def nearest_free(slot: Slot, others: list[Slot], space: int = SPACE) -> int | No
     return _nearest(slot, fits)
 
 
-def _choice(name: str) -> int:
-    """How many minutes of the day a job may start at."""
+def _choice(name: str, times: dict[str, datetime.time]) -> int:
+    """How many minutes of the day a job may start at, between the jobs it depends on and the
+    ones that depend on it."""
     job = job_times.JOBS[name]
-    return _minute(job.latest) - _minute(job.earliest)
+    first = [job.earliest, *(times[other] for other in job.after)]
+    last = [job.latest, *(times[n] for n, other in job_times.JOBS.items() if name in other.after)]
+    return _minute(min(last)) - _minute(max(first))
 
 
 def _spread(
@@ -265,9 +268,9 @@ def _spread(
     waiting = []
     for slot in sorted(by_time, key=lambda s: job_times.JOBS[s.name].group != "money"):
         (placed if fits(slot) else waiting).append(slot)
-    new, stuck = {}, []
+    new, stuck, before = {}, [], dict(times)
     # The jobs with the least choice of times first, or the others take it.
-    for slot in sorted(waiting, key=lambda s: (_choice(s.name), s.start, s.name)):
+    for slot in sorted(waiting, key=lambda s: (_choice(s.name, before), s.start, s.name)):
         at = _nearest(slot, fits)
         if at is None:
             stuck.append(slot)
@@ -473,10 +476,12 @@ def check(name: str, run_at: datetime.time) -> dict:
     meets = overlaps(slot, others)
     late = not refused and _into_window(slot, window)
     free = nearest_free(slot, others) if refused or meets or late else None
-    near = [
-        s for s in others if s in meets or (s.days & slot.days and abs(s.start - slot.start) <= 60)
-    ]
-    lines = sorted([*near, slot], key=lambda s: (s.start, s.title))
+
+    def away(s: Slot) -> int:  # minutes after this job, before it when negative, also over midnight
+        return (s.start - slot.start + 720) % 1440 - 720
+
+    near = [s for s in others if s in meets or (s.days & slot.days and abs(away(s)) <= 60)]
+    lines = sorted([*near, slot], key=lambda s: (away(s), s.title))
     return {
         "slot": slot,
         "refused": refused,
@@ -484,7 +489,6 @@ def check(name: str, run_at: datetime.time) -> dict:
         "late": late,
         "free": None if free is None else (clock(free), f"{_time(free):%H:%M}"),
         "around": [
-            {"slot": s, "x": s.start - slot.start + 60, "own": s is slot, "meets": s in meets}
-            for s in lines
+            {"slot": s, "x": away(s) + 60, "own": s is slot, "meets": s in meets} for s in lines
         ],
     }

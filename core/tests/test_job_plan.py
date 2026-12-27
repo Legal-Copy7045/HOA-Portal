@@ -206,6 +206,21 @@ def test_a_time_shows_its_overlaps_and_the_nearest_free_time_before_it_is_saved(
     assert 'value="11:02"' in page and 'data-testid="check-free"' in page
 
 
+def test_a_backup_over_midnight_is_drawn_where_it_overlaps(admin):
+    BackupSchedule.objects.update_or_create(pk=1, defaults={"run_at": T(23, 50)})
+    around = job_plan.check("growth_snapshot", T(0, 15))["around"]
+    row = next(line for line in around if line["slot"].name == "backup")
+    assert row["x"] == 35  # 25 minutes before, in a view that starts an hour before
+    assert around.index(row) < next(i for i, line in enumerate(around) if line["own"])
+
+
+def test_a_moved_job_names_the_time_that_counts_until_then(client, admin):
+    job_times.save(admin, "late_fees", T(11, 2))  # earlier on the clock than its 11:31
+    client.force_login(admin)
+    page = _text(client.get(reverse("scheduled_jobs")))
+    assert "11:02 AM from tomorrow</strong>, until then 11:31 AM." in page
+
+
 @pytest.mark.parametrize("at", ["25:00", "noon", ""])
 def test_a_time_that_is_none_shows_the_page_as_it_was(client, admin, at):
     client.force_login(admin)
@@ -249,6 +264,10 @@ def test_autoschedule_gives_every_job_room_and_keeps_every_rule(client, admin, s
     after = job_times.coming()
     _sound(after, space)
     moved = {name for name in after if after[name] != before[name]}
+    # That morning's requests are in the agenda, plans before fees, records checked at night.
+    assert after["arc_deemed_approvals"] < after["prepare_meetings"]
+    assert after["payment_plans"] < after["late_fees"] < after["collection_notices"]
+    assert after["record_chain_nightly"] <= T(8, 0)
     assert (
         moved
         == {m.slot.name for m in plan.moves}

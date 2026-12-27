@@ -178,7 +178,7 @@ def test_a_time_that_breaks_a_rule_is_refused_with_the_reason(admin, name, at, w
 def test_a_job_can_not_move_into_a_moved_window(admin):
     restart_window.save(admin, **_window(start=T(23, 0), end=T(23, 40)))
     with pytest.raises(job_times.TimeRefused, match="The restart window is 11:00 PM to 11:40 PM"):
-        job_times.save(admin, "record_chain_nightly", T(23, 10))
+        job_times.save(admin, "growth_snapshot", T(23, 10))
 
 
 def test_the_page_says_why_a_time_is_refused(client, admin):
