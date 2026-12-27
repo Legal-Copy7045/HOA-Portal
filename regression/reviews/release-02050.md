@@ -27,3 +27,7 @@ CodeRabbit (the same day, while a draft): major 2, minor 14 and seven notes on t
 ## Left for a catch-up release
 
 - **BUG-012 in part, SIR-506, SIR-511 and four of the design notes (low):** issue #793.
+
+## Fourth look, after taking in 0.203.0 and 0.204.0
+
+One reviewer read the last small changes and the five files both releases also changed: nothing critical, high, medium or low. One line of the reference named the old waiting time; corrected.
