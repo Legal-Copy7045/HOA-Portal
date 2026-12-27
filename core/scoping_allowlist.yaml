@@ -1761,6 +1761,7 @@
   "_check_gaps": {uses: 1, reason: "anomaly check numbers"}
   "_large_payments": {uses: 1, reason: "anomaly owner payments"}
   "_off_hours": {uses: 1, reason: "anomaly off hours"}
+  "_own_sends": {uses: 1, reason: "the daily check runs for nobody: reads which invoices the portal made for its own mailings (ids only) so they are not called duplicates"}
   "_owner_credits": {uses: 1, reason: "anomaly owner credits"}
   "_refund_payees": {uses: 1, reason: "anomaly refund payees"}
   "_reversal_clusters": {uses: 1, reason: "anomaly reversals"}

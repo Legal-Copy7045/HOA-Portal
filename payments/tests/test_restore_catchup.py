@@ -332,6 +332,87 @@ def test_statements_of_a_month_posted_during_the_hold_are_queued_again(
     assert "went out after that backup" in _told("no payment was lost")[0].body
 
 
+def test_statements_that_may_have_gone_before_the_restore_wait_for_a_person(
+    aw, monkeypatch, django_capture_on_commit_callbacks
+):
+    """#808: the month's statements went out twice."""
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from core import failed_work, job_health
+    from core.models import FailedWork
+    from ledger import statement_email, tasks
+
+    sent, asked = [], []
+    monkeypatch.setattr(
+        statement_email,
+        "send_monthly_statements",
+        lambda **kw: sent.append(kw) or {"failed": 0, "emails": 2},
+    )
+    monkeypatch.setattr(
+        tasks.send_statements_after_restore, "defer", lambda **kw: asked.append(kw) or 1
+    )
+    today = timezone.localdate()
+    this = {"year": today.year, "month": today.month}
+    later = {"year": today.year + 1, "month": today.month}
+    period = f"{today.year}-{today.month:02d}"
+    record_event("ledger.assessments_posted", actor=None, metadata={"period": period})
+    tasks.send_statement_emails(**this)  # never restored
+    restored.mark(_stamp())
+    tasks.send_statement_emails(**this)  # held
+    restored.resume()
+    tasks.send_statement_emails(**this)  # posted before: the restored records know who got it
+    assert (sent, asked) == ([this, this], [])
+    for p in (period, f"{today.year + 1}-{today.month:02d}"):
+        record_event("ledger.assessments_posted", actor=None, metadata={"period": p})
+    tasks.send_statement_emails(**this)
+    tasks.send_statement_emails(**later)  # began after the restore: nothing went before
+    assert asked == [this] and sent[2:] == [later]
+
+    # The next month may have been posted by hand before it, not by the daily job.
+    ahead = (today.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+    period = f"{ahead.year}-{ahead.month:02d}"
+    record_event("ledger.assessments_posted", actor=None, metadata={"period": period})
+    for by_itself in (True, False):
+        monkeypatch.setattr("community.rules.rule", lambda key, by=by_itself: by)
+        assert restored.may_have_gone(ahead.year, ahead.month) is not by_itself
+
+    job = SimpleNamespace(job=SimpleNamespace(id=71))
+    run = tasks.send_statements_after_restore.func
+    with pytest.raises(tasks.WaitsForPerson):
+        run(job, **this)
+    name = "send_statements_after_restore"
+    now = timezone.now()
+    row = failed_work._note(
+        FailedWork.Source.JOB, f"{name}:71", name, 71, [now], failed_work.JOBS[name], now
+    )
+    assert row.state == FailedWork.State.OPEN and row.next_try_at is None  # never by itself
+    assert "Dealt with" in failed_work._step(row, failed_work.JOBS[name])
+    assert "too long ago" in failed_work._step(row, failed_work.JOBS[name], runs=False)
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO procrastinate_jobs (queue_name, task_name, args, status) VALUES "
+            "('email', 'ledger.tasks.send_statements_after_restore', "
+            "'{\"year\": 2027, \"month\": 3}', 'failed') RETURNING id"
+        )
+        job_id = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO procrastinate_events (job_id, type, at) "
+            "SELECT max(id), 'failed', now() FROM procrastinate_jobs"
+        )
+    row.ref = job_id
+    assert failed_work.title(row).startswith("Monthly statements after a restore, March 2027:")
+    assert name not in {p.task for p in job_health.problems()}  # it waits: no fault
+    FailedWork.objects.filter(pk=row.pk).update(pressed_at=now)
+    assert name in {p.task for p in job_health.problems()}  # tried and failed is one
+    row.refresh_from_db()
+    assert "Nothing is sent" in failed_work._step(row, failed_work.JOBS[name])
+    assert run(job, **this) == 2 and sent[3:] == [this]
+    FailedWork.objects.filter(pk=row.pk).update(state=FailedWork.State.CLOSED)
+    assert run(job, **this) == 0 and sent[4:] == []  # another person said it was dealt with
+
+
 def test_only_a_sysadmin_resumes_and_the_board_is_told_what_is_still_missing(
     client, lost_charge, django_capture_on_commit_callbacks
 ):

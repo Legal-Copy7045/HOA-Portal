@@ -295,13 +295,18 @@ def test_in_setup_mode_without_a_fresh_check_or_as_manager_it_waits(d):
 # --- The count, the email and new differences ------------------------------------------------
 
 
+def _monday():
+    now = timezone.localtime()
+    return now + datetime.timedelta(days=7 - now.weekday())
+
+
 def test_health_and_the_email_drop_only_after_confirmation(d, django_capture_on_commit_callbacks):
     assert "1 difference(s) with Stripe" in _health().detail
     closure = _propose(d)
     assert not _health().ok and "1 difference(s)" in _health().detail  # proposed: still counts
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
-        sync.reconcile()
+        sync.reconcile(now=_monday())  # said again only on Mondays while nothing is new
     assert any("do not match Stripe" in m.subject for m in mail.outbox)
     differences.confirm(closure, actor=d["board2"])
     assert _health().ok, _health().detail  # at once, before the next run

@@ -18,6 +18,7 @@ Every background job has an entry in ``JOBS`` and every kind of page run one in 
   that asked for it shows the failure and asks again.
 * ``people``: it writes to people, so a late or repeated run waits for the daytime.
 * ``urgent``: money, votes or legal deadlines: the board's email never waits for a digest.
+* ``asks``: never run again by itself: a person looks first and presses.
 * ``own``: the job tells the board itself; it is listed, never emailed or shown twice.
 """
 
@@ -40,6 +41,7 @@ class Work:
     people: bool = False
     urgent: bool = False
     own: bool = False
+    asks: bool = False
 
 
 HOUSEKEEPING = "Owners don't notice this. It is upkeep the portal does behind the scenes."
@@ -393,6 +395,17 @@ JOBS: dict[str, Work] = {
         "ledger_home",
         people=True,
         urgent=True,
+    ),
+    "send_statements_after_restore": _again(
+        "The month's statements may have gone out before the portal was restored from a backup, "
+        "so they were not sent again.",
+        "ledger_home",
+        do="Ask an owner whether that month's statement came, or look at the mail service's "
+        "own list. If not, press Run it again: every home gets it once. If it did, press "
+        "Dealt with, and prepare the paper statements on Paper mail if they are not there.",
+        people=True,
+        urgent=True,
+        asks=True,
     ),
     "statements_again": _next(
         "Statement emails that were refused are not being sent again.", "sends", urgent=True

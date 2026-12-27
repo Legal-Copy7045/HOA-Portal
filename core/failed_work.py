@@ -8,7 +8,7 @@ follows it:
 
 1. A job a dead worker left "running" is ended as failed, so nothing waits behind it.
 2. Every new failure is kept in one ``FailedWork`` row per scheduled job (or single job, page
-   run, server task, check). The arguments of a job are never read.
+   run, server task, check). The arguments of a job are never kept.
 3. Where running it again is safe, the portal does so after ``WAITS``, within the day for
    anything that writes to people, and never by itself for a day after a restore (``held``).
 4. A daily, weekly or monthly run that never started (the server was off) is started late.
@@ -22,7 +22,9 @@ container, so the board still hears. If email is what failed, My items and the p
 
 from __future__ import annotations
 
+import calendar
 import datetime
+import json
 import logging
 from dataclasses import dataclass
 
@@ -142,7 +144,7 @@ def title(row: FailedWork) -> str:
     if row.source == Source.JOB:
         from core import job_health
 
-        subject = job_health.what(row.name)
+        subject = job_health.what(row.name) + _month(row)
     elif row.source == Source.RUN:
         from core import background
 
@@ -159,6 +161,19 @@ def title(row: FailedWork) -> str:
     if row.how == "late":
         return f"{subject}: ran late"
     return f"{subject}: did not finish"
+
+
+def _month(row: FailedWork) -> str:
+    """Which month a job that ``asks`` is about: more than one may wait."""
+    if not work_of(row).asks:
+        return ""
+    found = _rows("SELECT args FROM procrastinate_jobs WHERE id = %s", [row.ref])
+    args = found[0][0] if found else {}
+    if isinstance(args, str):
+        args = json.loads(args)
+    if not args.get("year") or not args.get("month"):
+        return ""
+    return f", {calendar.month_name[args['month']]} {args['year']}"
 
 
 # --- Reading the job queue ------------------------------------------------------------------
@@ -281,7 +296,7 @@ def _note(
     row.ref, row.last_at, row.count = ref, max(times), row.count + len(times)
     row.next_try_at = None
     tries_left = not row.pressed_at and row.tries < len(WAITS)
-    if work.mode == AGAIN and tries_left and not held(now):
+    if work.mode == AGAIN and tries_left and not work.asks and not held(now):
         row.next_try_at = now if at_once else row.last_at + WAITS[row.tries]
     elif work.mode == NEXT:
         lasting = (
@@ -714,6 +729,12 @@ def press(actor, pk: int, *, request=None) -> FailedWork:
     return row
 
 
+def of_job(name: str, job_id: int) -> FailedWork | None:
+    """What a person decided about this job (for a job that ``asks`` first)."""
+    rows = FailedWork.objects.filter(source=Source.JOB, name=name, ref=job_id)
+    return rows.order_by("-pk").first()
+
+
 def close(actor, pk: int, *, request=None) -> FailedWork:
     """ "Dealt with another way": off the list; the next failure starts a new one."""
     from audit.services import record_event
@@ -738,7 +759,7 @@ def close(actor, pk: int, *, request=None) -> FailedWork:
 
 
 def _step(row: FailedWork, work: Work, runs: bool = True) -> str:
-    if work.do:
+    if work.do and (not work.asks or (runs and not row.pressed_at)):
         return work.do
     if work.mode == AGAIN and not runs:
         if row.source == Source.JOB and _job_status(row.ref) is None:

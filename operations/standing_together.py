@@ -29,6 +29,7 @@ KINDS = (
     ROUTINE,
 )
 APPROVED = ("approved", "paid")
+MOST_A_YEAR = 53  # weekly bills
 LEAST_BILLS = 3  # a vendor's approved bills in a year before the page suggests it
 ALIKE_PERCENT = 25  # and how far apart they may be
 PAGES = 2  # of a statement or a notice, for the suggested cost
@@ -91,6 +92,17 @@ def _postage_line(categories) -> int | None:
     return None
 
 
+def _bills_a_year(bills: list[Invoice]) -> int:
+    """How many bills a year come at the pace of these (#808): three monthly bills are
+    twelve a year, not three. ``bills`` by date, all from the last year."""
+    first = bills[0].invoice_date
+    span = (bills[-1].invoice_date - first).days
+    if not span:
+        return len(bills)
+    later = sum(b.invoice_date > first for b in bills)
+    return max(len(bills), min(round(later * 365 / span), MOST_A_YEAR))
+
+
 def _vendors(taken: set[int], active: set[int]) -> list[Offer]:
     """Vendors whose bills are regular and alike: one offer each."""
     today = timezone.localdate()
@@ -118,7 +130,7 @@ def _vendors(taken: set[int], active: set[int]) -> list[Offer]:
         limits = {
             "expected_cents": middle,
             "tolerance_percent": 10,
-            "year_cents": _up(max(sum(cents), middle * len(mine)) * 11 // 10),
+            "year_cents": _up(max(sum(cents), middle * _bills_a_year(mine)) * 11 // 10),
         }
         line = mine[-1].category_id
         out.append(Offer(SPECS[ROUTINE], vendor, line if line in active else None, limits))

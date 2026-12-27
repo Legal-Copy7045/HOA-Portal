@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from django.db import connection
 from django.utils import timezone
 
+from core.failed_work_kinds import JOBS
+
 FAILED_HOURS = 24
 RETRY_LIMIT = 3  # more attempts than this is "retried repeatedly"
 STUCK_MINUTES = 45  # a job "doing" longer than this has hung
@@ -43,6 +45,7 @@ WORDS = {
     "autopay": "Automatic payments",
     "bank_feed_sync": "The bank feed",
     "send_statement_emails": "Monthly statement emails",
+    "send_statements_after_restore": "Monthly statements after a restore",
     "background_run": "Work started from a page (notices, statements, a package)",
     "background_resume": "Picking up page work a worker restart left behind",
     "monthly_assessments": "Posting the monthly assessment",
@@ -230,6 +233,16 @@ def _cleared_at():
     return beat.at if beat else None
 
 
+def _pressed() -> set[str]:
+    """Jobs on Failed work that a person ran again and that still need someone."""
+    from core.models import FailedWork
+
+    rows = FailedWork.objects.filter(
+        source=FailedWork.Source.JOB, state=FailedWork.State.OPEN, pressed_at__isnull=False
+    )
+    return set(rows.values_list("name", flat=True))
+
+
 def problems(now=None) -> list[Problem]:
     now = now or timezone.now()
     since = now - datetime.timedelta(hours=FAILED_HOURS)
@@ -245,7 +258,12 @@ def problems(now=None) -> list[Problem]:
             "GROUP BY j.task_name ORDER BY count(DISTINCT j.id) DESC, j.task_name LIMIT 10",
             [since],
         )
-        out += [Problem("failed", short_name(t), n) for t, n in cur.fetchall()]
+        failed = [(short_name(t), n) for t, n in cur.fetchall()]
+        # Waiting for a person is no fault; failing after they pressed is.
+        waits = {name for name, _n in failed if name in JOBS and JOBS[name].asks}
+        if waits:
+            waits -= _pressed()
+        out += [Problem("failed", name, n) for name, n in failed if name not in waits]
         cur.execute(
             "SELECT task_name, max(attempts) FROM procrastinate_jobs "
             "WHERE status IN ('todo', 'doing') AND attempts > %s "

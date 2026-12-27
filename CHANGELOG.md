@@ -11,6 +11,24 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.211.0 — 2026-12-27
+
+Corrections from a practice year: better limits for regular bills, no second set of statements after a restore, and fewer repeated warnings.
+
+### Changed
+
+- The yearly limit offered for a regular vendor's bills covers a full year of them, plus a tenth. A limit already approved is not changed.
+- After a restore, statements that the portal may have sent before it wait on Failed work until somebody presses Run it again or Dealt with.
+- The email about differences between the portal and the payment processor comes when something is new, and otherwise only on Mondays.
+- The warning that one person set up a vendor and approved its invoice is given once a year for that vendor and person, and again when the vendor's payment details change.
+
+### Fixed
+
+- The portal's own invoices for mailings are no longer reported as possible duplicates of each other.
+- A payment recorded again by hand after a restore, with the reference given, is no longer reported as a difference.
+- A mailing invoice that was never charged no longer stops a later charge for exactly one newer invoice from settling.
+- A mail service is no longer asked for a W-9 or proof of insurance.
+
 ## 0.210.0 — 2026-12-27
 
 The manuals, step-by-step guides and help pages match today's portal, and the helper finds the right guide for more everyday questions.
