@@ -15,4 +15,12 @@ Two independent read-only reviewers (design and line by line) read the first ver
 
 A second round by a fresh reader found every earlier fix holds.
 
+## CodeRabbit (PR 817)
+
+- **Major, fixed:** the worker's end is set by a timer of its own before the wait, so a database that never answers can't put it off. The watch no longer writes the "restart lets its jobs finish" mark, which hid for longer that a worker did not come back.
+- **Major, fixed:** one read of a chunked answer can wait for many small pieces; the connection is now ended at the deadline. Tried against a real slow server, plain and encrypted.
+- **Minor, fixed:** the sysadmin manual says that not every cut-off job runs again.
+- **Minor, not changed:** a cut-off job is not shown by the health check in the minutes before Failed work frees it. A sweep that fails or is late is reported in its own right (failed, or waiting over 20 minutes).
+- **Minor, not changed:** an old cut-off job whose next scheduled run does the work is quiet. If that run fails, it is reported itself.
+
 Nothing is left open.

@@ -5967,9 +5967,9 @@ A year of an association's life was acted out on 0.205.0. No owner was charged w
 
 **Decision**:
 
-- The worker watches its own jobs (`core/worker_watch.py`). Past 45 minutes, the limit restarts already used, it takes no new job, lets the others finish for up to five minutes, and ends itself. Docker starts it again, and Failed work frees the job and runs it again where that is safe. A thread that waits for ever can be ended no other way.
+- The worker watches its own jobs (`core/worker_watch.py`). Past 45 minutes, the limit restarts already used, it takes no new job, lets the others finish for up to five minutes, and ends itself, also when the database does not answer. Docker starts it again, and Failed work frees the job and runs it again where that is safe. A thread that waits for ever can be ended no other way.
 - Reading a long scan may take hours, so its limit is 8 hours (`LONG_MINUTES`), also for restarts.
 - The health check says a job hangs only when it is still there 15 minutes later, and does not count a job cut off by a restart as failed; nor do Error reports and the trend of failed jobs. One left from more than a week before, or from before the watch began, that no next run makes good is still reported there. When such a job can't be run again, or keeps being cut off, Failed work tells the board as before.
-- The weather and radar reads stop taking more of an answer after a fixed time. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
+- The weather and radar reads end the connection when an answer is not whole after a fixed time. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
 
 **Trade-off**: a job that rightly runs longer than 45 minutes and has no entry in `LONG_MINUTES` is cut off. Nothing else is known to take that long for 44 homes.

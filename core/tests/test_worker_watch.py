@@ -3,9 +3,12 @@ that hangs is freed by the portal itself, and a service that trickles its answer
 
 from __future__ import annotations
 
+import http.server
 import io
 import signal
+import threading
 import time
+import urllib.request
 from unittest import mock
 
 import pytest
@@ -14,16 +17,23 @@ from core import outbound, restart_window, worker_watch
 from core.models import Heartbeat
 
 
+class Calls(list):
+    timer = None
+
+
 @pytest.fixture
 def ended():
     """What the watch does to the process, in order; nothing really ends."""
-    calls = []
+    calls = Calls()
     with (
         mock.patch.object(worker_watch.os, "kill", lambda _pid, sig: calls.append(sig)),
         mock.patch.object(worker_watch.os, "_exit", lambda code: calls.append(code)),
         mock.patch.object(worker_watch.time, "sleep", lambda _s: calls.append("wait")),
         mock.patch.object(worker_watch, "_up_minutes", return_value=1000),
+        # Never a real one: it would end the tests' own process.
+        mock.patch.object(worker_watch.threading, "Timer") as calls_timer,
     ):
+        calls.timer = calls_timer
         yield calls
 
 
@@ -45,7 +55,24 @@ def test_a_hung_job_ends_the_worker_once_the_others_are_done(ended):
         assert worker_watch.look() is True
     # Asked to stop first, so that no new job starts; then two waits, then the end.
     assert ended == [signal.SIGTERM, "wait", "wait", 1]
-    assert Heartbeat.objects.filter(name=restart_window.DRAIN_BEAT).exists()
+    # The worker's health check says it at the usual time if the worker does not come back.
+    assert not Heartbeat.objects.filter(name=restart_window.DRAIN_BEAT).exists()
+
+
+def test_a_database_that_never_answers_does_not_keep_the_worker(ended):
+    """The end is set before the wait asks the database anything."""
+
+    def asked():
+        if ended:  # the wait's own question
+            seconds, end, args = ended.timer.call_args.args
+            assert seconds == restart_window.DRAIN_HUNG
+            assert ended.timer.return_value.start.called
+            end(*args)
+        return ["a"], []
+
+    with mock.patch.object(worker_watch, "hung_and_running", asked):
+        worker_watch.look()
+    assert ended == [signal.SIGTERM, "wait", 1, 1]
 
 
 @pytest.mark.django_db
@@ -93,3 +120,39 @@ def test_an_answer_is_read_whole_or_given_up_on():
 
     with pytest.raises(TimeoutError):
         outbound.read_within(Trickle(), 1_000_000_000, time.monotonic() + 0.05)
+
+
+@pytest.mark.parametrize("drip", [b"0", b"x"])
+def test_a_chunked_answer_that_trickles_is_ended(drip):
+    """One read of it waits for a whole chunk size, or trailer, however slowly it comes."""
+    stop = threading.Event()
+
+    class Slow(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"3\r\nabc\r\n" + (b"0\r\n" if drip == b"x" else b""))
+            try:
+                while not stop.wait(0.05):
+                    self.wfile.write(drip)
+            except OSError:
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    began = time.monotonic()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        with urllib.request.urlopen(url, timeout=5) as answer, pytest.raises(TimeoutError):
+            outbound.read_within(answer, 1000, time.monotonic() + 0.6)
+        assert time.monotonic() - began < 4
+    finally:
+        stop.set()
+        server.shutdown()
+        server.server_close()
