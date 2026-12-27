@@ -255,6 +255,8 @@ def test_the_worker_starts_with_the_saved_times_even_without_a_database(monkeypa
     monkeypatch.setattr(
         "core.management.commands.run_worker.call_command", lambda *a, **k: ran.append(a)
     )
+    # Never the real watch: it could end the tests' own process.
+    monkeypatch.setattr("core.worker_watch.start", lambda: None)
     JobTime.objects.create(
         name="monthly_assessments",
         run_at=T(6, 30),
