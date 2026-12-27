@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-prs538",
- "reviewed_commit": "f17fab24a48061c090aa329f289d5cae0c73d42e",
- "reviewed_at": "2026-12-27 06:20 UTC",
+ "reviewed_commit": "563cacec0e1ac72a420b2e16b38143cf4b024dd8",
+ "reviewed_at": "2026-12-27 08:50 UTC",
  "reviewer": "release-security-review",
  "status": "done",
  "passes": 3,
@@ -113,6 +113,15 @@
    "line": 17,
    "outcome": "fixed",
    "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "info",
+   "title": "Autoschedule can name late fees as having no free time although the same proposal solves it",
+   "file": "core/job_plan.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "each stuck job is tried once more, with a test"
   }
  ]
 }
