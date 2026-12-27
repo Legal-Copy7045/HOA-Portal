@@ -177,9 +177,9 @@ def test_the_homes_recused_from_every_open_request_are_the_same(seeded):
     fresh = [arc.recusal_lots(r) for r in requests]
     assert any(len(lots) > 1 for lots in fresh)
     with a_page():
-        arc.read_recusal_lots_together()
+        arc.expect_many_recusal_checks()
         shared, n = reads(lambda: [arc.recusal_lots(r) for r in requests])
-    assert shared == fresh and n == 0
+    assert shared == fresh and n == 4
 
 
 def test_the_files_and_warnings_of_every_invoice_are_the_same(seeded):

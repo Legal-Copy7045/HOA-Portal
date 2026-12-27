@@ -625,11 +625,10 @@ def items_for(user) -> list[Item]:
         from django.db.models import Q
 
         from arc.models import ArcRequest, DecisionVote
-        from arc.services import is_recused, read_recusal_lots_together
+        from arc.services import expect_many_recusal_checks, is_recused
         from arc.signoffs import objection_words, open_objections
 
-        if can(user, "arc.intake") or can(user, "arc.decide") or can(user, "arc.appeal_decide"):
-            read_recusal_lots_together()
+        expect_many_recusal_checks()
         arc = ArcRequest.objects.for_user(user)
         # BUG-005: requests referred to a board meeting, for the board's vote
         # (read with the intake query when both apply: one query, not two), and
