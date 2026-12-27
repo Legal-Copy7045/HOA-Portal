@@ -638,3 +638,16 @@ def test_the_limit_on_emailed_codes_ends_after_an_hour(client, board, paper_on, 
     later = timezone.now() + datetime.timedelta(seconds=3700)
     monkeypatch.setattr(timezone, "now", lambda: later)
     assert ask() == 1
+
+
+def test_the_boards_digest_leaves_out_the_nudge_once_everyone_signed_up(board):
+    """D-STILL-NEEDED."""
+    from core import reminders
+
+    needed = reminders.ref("invitation_board")
+    assert not reminders.needed(needed)
+    p = _owner("Slow 1 (demo)", "slow1@example.com")
+    services.create_invitation(person=p, actor=board)
+    with system_access("t"):
+        Invitation.objects.update(created_at=timezone.now() - datetime.timedelta(days=15))
+    assert reminders.needed(needed)

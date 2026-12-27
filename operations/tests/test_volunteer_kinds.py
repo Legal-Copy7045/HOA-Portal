@@ -1488,3 +1488,39 @@ def test_nobody_reads_still_short_once_the_time_has_come(helpers_list, owner, ch
     with time_machine.travel(_at(call.needed_on, hour), tick=False):
         _daily(call.needed_on)
     assert any("Still short" in m.subject for m in mail.outbox) is told
+
+
+# --- Only while still needed (D-STILL-NEEDED) ---------------------------------------------------
+
+
+def test_reminders_of_a_shift_ask_what_is_true_now(cleanup, shift, chair, owner):
+    from core import reminders
+
+    def needed(what, day=DAY):
+        return reminders.needed(reminders.ref("volunteer_shift", shift.pk, day.isoformat(), what))
+
+    assert needed("on") and needed("short") and needed("late")
+    assert not needed("on", DAY + datetime.timedelta(days=1))  # moved to another day
+    VolunteerShift.objects.filter(pk=shift.pk).update(people_needed=1)
+    _ready(owner)
+    shifts.add_person(shift, person=_person(owner), actor=chair)
+    assert not needed("short") and needed("on")
+    with time_machine.travel(_at(DAY, 20), tick=False):
+        assert not needed("on") and needed("late")
+    VolunteerShift.objects.filter(pk=shift.pk).update(canceled_at=timezone.now())
+    assert not needed("on") and not needed("late")
+
+
+def test_reminders_of_a_request_for_help_ask_what_is_true_now(helpers_list, chair, owner):
+    from core import reminders
+
+    _on_list(helpers_list, owner)
+    call = _ask(helpers_list, chair)
+    still_open, short = (
+        reminders.ref("volunteer_call", call.pk, what) for what in ("open", "short")
+    )
+    assert reminders.needed(still_open) and reminders.needed(short)
+    calls.answer(call, come=True, actor=owner)
+    assert reminders.needed(still_open) and not reminders.needed(short)
+    VolunteerCall.objects.filter(pk=call.pk).update(state=CallState.CANCELED)
+    assert not reminders.needed(still_open)

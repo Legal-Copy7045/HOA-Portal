@@ -1,0 +1,90 @@
+{
+ "branch": "claude/project-thread-vrllhh",
+ "reviewed_commit": "0dd948b11a18f7e01ed541d8f18eb233a8d3eaa8",
+ "reviewed_at": "2026-12-27 16:31 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A held phone notification of a neighbor reminder still goes out after the request is decided",
+   "file": "comms/mailhold_release.py",
+   "line": 1121,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An event reminder held for the weekly summary is now dropped, so those people get none",
+   "file": "comms/rsvp.py",
+   "line": 1173,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Volunteer turn reminders for the day before and the last day can wait for a weekly summary that then drops them",
+   "file": "operations/volunteering.py",
+   "line": 1901,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A held phone notification of a decided home change request is still released",
+   "file": "comms/mailhold_release.py",
+   "line": 1134,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Lapses are still recorded without rechecking the request under its lock",
+   "file": "arc/signoffs.py",
+   "line": 1728,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "The rule in comms.md says mail_board and hold_for_board_digest ask the check themselves; they do not",
+   "file": "docs/claude/comms.md",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A phone alert held by the worker's last check is kept without its reminder reference",
+   "file": "comms/push.py",
+   "line": 252,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The lapse's recheck does not hold the request's row, so a withdrawal at the same moment still records silent neighbors",
+   "file": "arc/signoffs.py",
+   "line": 1733,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "Notices about past turns now also skip the weekly summary people chose",
+   "file": "operations/volunteering.py",
+   "line": 1610,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  }
+ ]
+}

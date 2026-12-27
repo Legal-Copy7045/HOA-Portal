@@ -20,6 +20,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
+from core import reminders
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -119,7 +120,16 @@ def _deadline_words(req) -> str:
 
 
 def _send(
-    req, about: str, key, emails, *, subject: str, body: str, button: str, urgent: bool = False
+    req,
+    about: str,
+    key,
+    emails,
+    *,
+    subject: str,
+    body: str,
+    button: str,
+    urgent: bool = False,
+    reminder: str = "",
 ) -> int:
     """One message for each address that has not had this one, or a line in the digest of
     who chose one (unless ``urgent``). A refused address never stops the others; it raises
@@ -146,6 +156,7 @@ def _send(
                     area="Architectural review",
                     audience=emails,
                     buttons={link(req): button},
+                    reminder=reminder,
                 )
         except Exception as exc:
             failed = exc
@@ -178,7 +189,19 @@ def send_started(request_id: int) -> int:
         subject=f"Your vote is needed: ARC request #{req.pk}",
         body=body,
         button=button,
+        reminder=reminders.ref("arc_review", _key(req)),
     )
+
+
+def reminder_needed(args, user=None) -> bool:
+    """Whether the review still waits for votes (``core.reminders``): this round of it is
+    open, and ``user`` may vote and has not."""
+    pk, _, rest = args[0].partition(".")
+    with system_access("ARC review reminder still needed"):
+        req = _in_review(int(pk))
+        if req is None or str(req.review_round or 1) != rest.partition(".")[0]:
+            return False
+        return user is None or user.email in _to_vote(req)
 
 
 def _due_step(req, today: datetime.date) -> int | None:
@@ -193,6 +216,8 @@ def _due_step(req, today: datetime.date) -> int | None:
 
 
 def _remind(req, today: datetime.date) -> int:
+    if not reminders.still(reminders.ref("arc_review", _key(req))):
+        return 0  # decided or withdrawn since the list was read
     step = _due_step(req, today)
     if step is None:
         return 0
@@ -218,6 +243,7 @@ def _remind(req, today: datetime.date) -> int:
         ),
         button=button,
         urgent=urgent,
+        reminder=reminders.ref("arc_review", _key(req)),
     )
 
 

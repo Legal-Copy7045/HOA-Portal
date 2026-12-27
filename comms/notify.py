@@ -111,10 +111,19 @@ def board_digest_modes(emails) -> dict[str, tuple[object, str]]:
 
 
 def hold_for_board_digest(
-    emails, *, subject: str, body: str = "", link: str = "", area: str = "", urgent=False, due=None
+    emails,
+    *,
+    subject: str,
+    body: str = "",
+    link: str = "",
+    area: str = "",
+    urgent=False,
+    due=None,
+    reminder: str = "",
 ) -> set[str]:
     """Collect this board email for those who chose a digest; returns the
-    addresses it was held for (the caller sends to everyone else)."""
+    addresses it was held for (the caller sends to everyone else).
+    ``reminder``: its ``core.reminders`` reference, asked again when the digest goes."""
     if is_urgent(urgent=urgent, due=due, subject=subject):
         return set()
     modes = board_digest_modes(emails)
@@ -128,7 +137,12 @@ def hold_for_board_digest(
     title = subject.removeprefix(BOARD_PREFIX).removeprefix(f"[{short_name()}]").strip()
     with system_access("board digest hold"):
         for user, _mode in modes.values():
-            line = {"user": user, "subject": title[:200], "link": link[:500]}
+            line = {
+                "user": user,
+                "subject": title[:200],
+                "link": link[:500],
+                "reminder": reminder,
+            }
             if not _said_before("digest", user.pk, title, link, body):
                 BoardDigestItem.objects.create(area=(area or "Other")[:60], **line)
     return set(modes)
@@ -166,19 +180,27 @@ def mail_board(
     area: str = "",
     audience=None,
     buttons: dict[str, str] | None = None,
+    reminder: str = "",
 ) -> int:
     """Send a board or staff notification now, one message per address (the
     worker's tasks, which run outside a request). Returns how many went.
     Members who chose a digest get it collected instead unless it is urgent
     (``urgent``, ``due`` within 2 days, or a security alert). ``audience``:
     everyone it was meant for, when the caller already held some for a digest.
-    ``buttons``: a link in the text -> what its button says."""
+    ``buttons``: a link in the text -> what its button says. ``reminder``: its
+    ``core.reminders`` reference, kept with a digest's line (the caller has just asked)."""
     from core.email import BOARD, mail_audience, mail_kind
 
     emails = {e for e in emails if e}
     audience = set(emails) | set(audience or ())
     emails -= hold_for_board_digest(
-        emails, subject=subject, body=body, area=area, urgent=urgent, due=due
+        emails,
+        subject=subject,
+        body=body,
+        area=area,
+        urgent=urgent,
+        due=due,
+        reminder=reminder,
     )
     sent = 0
     with mail_kind(BOARD), mail_audience(audience):
@@ -208,6 +230,7 @@ def send_update(
     about: tuple[str, int] | None = None,
     buttons: dict[str, str] | None = None,
     time_bound: bool = False,
+    reminder: str = "",
 ) -> None:
     """Send now, after the current transaction commits, or hold for the digest.
     ``buttons``: the words of a link's button in the HTML part (url ->
@@ -218,7 +241,13 @@ def send_update(
     association inbox, 0.70.0); ``about``: ``core.email.mail_about``'s area
     and id, so a reply finds its item by the email's message ID.
     ``time_bound``: about today or the next days (a shift, a request for
-    help), so it never waits for the weekly summary."""
+    help), so it never waits for the weekly summary.
+    ``reminder``: a reminder's reference (``core.reminders.ref``): it goes only while it is
+    still needed, asked now, again after the commit, and again when a digest goes."""
+    from core import reminders
+
+    if not reminders.still(reminder):
+        return
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
@@ -227,7 +256,14 @@ def send_update(
     audience = set(emails) if board else set()
     if board:
         emails -= hold_for_board_digest(
-            emails, subject=subject, body=body, link=link, area=area, urgent=urgent, due=due
+            emails,
+            subject=subject,
+            body=body,
+            link=link,
+            area=area,
+            urgent=urgent,
+            due=due,
+            reminder=reminder,
         )
         if not emails:
             return
@@ -238,7 +274,12 @@ def send_update(
     record = ":".join(str(x) for x in about) if about else ""
     digest = {} if board or time_bound else _wants_digest(emails)
     for user in digest.values():
-        line = {"user": user, "subject": subject[:200], "link": link[:500]}
+        line = {
+            "user": user,
+            "subject": subject[:200],
+            "link": link[:500],
+            "reminder": reminder,
+        }
         if not _said_before("digest", user.pk, subject, link, body, record):
             DigestItem.objects.create(**line)
     now = [e for e in sorted(emails) if e not in digest]
@@ -250,6 +291,8 @@ def send_update(
 
         from core.email import mail_about, mail_audience
 
+        if not reminders.still(reminder):
+            return  # answered while this was being saved
         block = mail_about(*about) if about else contextlib.nullcontext()
         with block, mail_audience(audience):
             for email in now:
@@ -271,7 +314,7 @@ def send_update(
     # Each person by themselves: who is told can differ between two tries.
     new = [e for e in now if not _said_before("push", e, subject, link, body, record)]
     if new:
-        _push(new, subject=subject, link=link)
+        _push(new, subject=subject, link=link, reminder=reminder)
 
 
 def wants_weekly_digest(user) -> bool:
@@ -287,7 +330,7 @@ def hold_for_weekly_digest(user, *, subject: str, link: str) -> None:
     DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
 
 
-def _push(emails, *, subject: str, link: str) -> None:
+def _push(emails, *, subject: str, link: str, reminder: str = "") -> None:
     """Also notify the installed app of people who get updates at once.
     The subject lines used here carry no personal data (they travel in clear
     in email too); the push holds that title and the page's path only."""
@@ -306,7 +349,7 @@ def _push(emails, *, subject: str, link: str) -> None:
     else:
         user_ids = users.values_list("pk", flat=True)
     title = subject.removeprefix(f"[{short_name()}]").strip()
-    push.queue_for_users(user_ids, title=title, link=link)
+    push.queue_for_users(user_ids, title=title, link=link, reminder=reminder)
 
 
 def send_now(
@@ -319,18 +362,29 @@ def send_now(
     due=None,
     area: str = "",
     about: tuple[str, int] | None = None,
+    reminder: str = "",
 ) -> None:
     """Account notices that must not wait for a weekly digest: sent after the
     current transaction commits. ``board``: a board or staff notification;
     a member on a board digest (D133) has it collected unless it is urgent.
-    ``about``: ``core.email.mail_about``'s area and id."""
+    ``about``: ``core.email.mail_about``'s area and id. ``reminder``: as in ``send_update``."""
+    from core import reminders
+
+    if not reminders.still(reminder):
+        return
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
     audience = set(emails) if board else set()
     if board and emails:
         emails -= hold_for_board_digest(
-            emails, subject=subject, body=body, area=area, urgent=urgent, due=due
+            emails,
+            subject=subject,
+            body=body,
+            area=area,
+            urgent=urgent,
+            due=due,
+            reminder=reminder,
         )
     emails = sorted(emails)
     import contextlib
@@ -348,6 +402,8 @@ def send_now(
     signin, private = is_signin_mail(), is_private_mail()
 
     def go():
+        if not reminders.still(reminder):
+            return
         block = mail_about(*about) if about else contextlib.nullcontext()
         with block, signin_mail(signin), private_mail(private), mail_audience(audience):
             for email in emails:
@@ -443,11 +499,13 @@ def still_visible(user, link: str) -> bool:
 def send_digests(until: datetime.datetime | None = None) -> int:
     """One email per person with updates held since their last digest, sent
     only when there is something new they can still open. Held updates they
-    can no longer see (access ended, record out of scope) are dropped
+    can no longer see (access ended, record out of scope), and reminders of
+    something done since (``core.reminders``), are dropped
     without an email; nobody gets an empty summary. One refused address never
     stops the others: its updates stay, and it raises after the loop. ``until``: only updates
     from before then, so a later try of the same week writes to nobody twice."""
     from comms.models import DigestItem
+    from core import reminders
 
     sent = failures = 0
     with system_access("weekly digest"):
@@ -459,7 +517,11 @@ def send_digests(until: datetime.datetime | None = None) -> int:
             if not items:
                 continue
             user = items[0].user
-            visible = [i for i in items if still_visible(user, i.link)]
+            visible = [
+                i
+                for i in items
+                if still_visible(user, i.link) and reminders.still(i.reminder, user)
+            ]
             if visible:
                 lines = "\n".join(f"- {i.subject}\n  {i.link}" for i in visible)
                 count = f"{len(visible)} update{'s' if len(visible) != 1 else ''}"

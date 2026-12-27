@@ -573,3 +573,17 @@ def test_one_login_is_asked_exactly_when_it_is_among_those_who_may_vote(w):
             assert seen[stage, referred] == ids & {p.pk for p in people}
     assert both.pk not in seen["appeal", ""] and both.pk in seen["appeal", "appeal"]
     assert all(own.pk not in ids for ids in seen.values())
+
+
+def test_an_appealed_or_late_denial_is_not_reminded_about(w):
+    """D-STILL-NEEDED."""
+    from core import reminders
+
+    req, decision = _deny(w)
+    needed = reminders.ref("arc_appeal", decision.pk)
+    assert reminders.needed(needed)
+    after = timezone.now() + datetime.timedelta(days=400)
+    with time_machine.travel(after, tick=False):
+        assert not reminders.needed(needed)
+    _appeal(w, req)
+    assert not reminders.needed(needed)

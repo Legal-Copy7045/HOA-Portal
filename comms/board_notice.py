@@ -48,16 +48,25 @@ KEEP_ROWS = datetime.timedelta(days=30)
 
 
 def record(
-    subject: str, body: str, *, link: str = "", area: str = "Approvals", due=None
+    subject: str,
+    body: str,
+    *,
+    link: str = "",
+    area: str = "Approvals",
+    due=None,
+    reminder: str = "",
 ) -> BoardNotice:
     """Keep the notice in the caller's transaction, and try it once that commits.
-    ``due``: a day close by goes at once, also to a member who chose a digest."""
+    ``due``: a day close by goes at once, also to a member who chose a digest.
+    ``reminder``: a reminder's reference (``core.reminders.ref``): each try, and the digest,
+    first asks whether it is still needed."""
     notice = BoardNotice.objects.create(
         subject=subject[:200],
         body=body,
         link=link[:500],
         area=(area or "")[:60],
         due_on=due,
+        reminder=reminder,
         next_try_at=timezone.now() + FIRST_WAIT,
     )
     notice_id = notice.pk
@@ -131,6 +140,7 @@ def _addresses(notice: BoardNotice) -> list[str]:
             body=notice.body,
             area=notice.area,
             due=notice.due_on,
+            reminder=notice.reminder,
         )
         to = sorted(emails)
         if not _ours(notice).update(pending_to=to, addressed_at=notice.addressed_at):
@@ -181,7 +191,14 @@ def _send_each(notice: BoardNotice, addresses: list[str]) -> list[str]:
     return failed
 
 
-CLEARED = {"subject": "", "body": "", "link": "", "pending_to": None, "claimed_until": None}
+CLEARED = {
+    "subject": "",
+    "body": "",
+    "link": "",
+    "reminder": "",
+    "pending_to": None,
+    "claimed_until": None,
+}
 
 
 def run(notice_id: int, now=None, *, first: bool = False) -> bool:
@@ -195,7 +212,13 @@ def run(notice_id: int, now=None, *, first: bool = False) -> bool:
     if notice is None:
         return False
     try:
-        failed = _send_each(notice, _addresses(notice))
+        from core import reminders
+
+        # A reminder of something done since is finished without another email.
+        wanted = reminders.still(notice.reminder)
+        if not wanted:
+            logger.info("comms.board_notice_not_needed")
+        failed = _send_each(notice, _addresses(notice)) if wanted else []
     except LostClaim:
         logger.warning("comms.board_notice_claim_lost")
         return False

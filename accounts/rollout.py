@@ -652,6 +652,11 @@ def _invited_since(person_ids, since) -> bool:
         )
 
 
+def nudge_needed(args, user=None) -> bool:
+    """Whether an invited owner still has not signed up (``core.reminders``)."""
+    return bool(stale_person_ids())
+
+
 def weekly_board_nudge(now=None) -> int:
     """The Monday board email (held for a digest by members who chose one):
     the count only, and a link to Invitations. Returns the count. It stops after
@@ -659,6 +664,7 @@ def weekly_board_nudge(now=None) -> int:
     line on My items stays."""
     from comms.notify import mail_board
     from community.services import board_emails
+    from core import reminders
 
     days = nudge_days()
     waiting = stale_person_ids(days, now=now)
@@ -677,7 +683,13 @@ def weekly_board_nudge(now=None) -> int:
         f"{settings.PORTAL_BASE_URL}{reverse('rollout')}?status=stale\n\n"
         f"-- \n{settings.SITE_NAME}"
     )
-    mail_board(board_emails(), subject=stale_title(n, days), body=body, area="People")
+    mail_board(
+        board_emails(),
+        subject=stale_title(n, days),
+        body=body,
+        area="People",
+        reminder=reminders.ref("invitation_board"),
+    )
     record_event("invite.rollout_nudge", metadata={"count": n, "days": days})
     return n
 

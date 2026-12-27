@@ -1252,3 +1252,33 @@ def test_the_backup_list_hears_of_a_missed_turn_once(
         vol.send_reminders(day)
     told = [m for m in mail.outbox if "Can you help catch up?" in m.subject]
     assert [m.to for m in told] == [[neighbor.email]]  # not the one whose turn it was
+
+
+# --- Only while still needed (D-STILL-NEEDED) ---------------------------------------------------
+
+
+def test_reminders_of_a_turn_ask_what_is_true_now(activity, owner, neighbor, chair):
+    from core import reminders
+
+    _ready(owner, neighbor)
+    first, second = vol.turns(activity)[:2]
+    gap = reminders.ref("volunteer_gap", "open", first.pk)
+    missed = reminders.ref("volunteer_gap", "missed", first.pk)
+    quiet = reminders.ref("volunteer_gap", "quiet", activity.pk, START.isoformat())
+    assert reminders.needed(gap) and reminders.needed(quiet)
+    vol.take(first, actor=owner)
+    theirs = reminders.ref("volunteer_turn", first.pk, _person(owner).pk)
+    assert not reminders.needed(gap) and reminders.needed(theirs) and reminders.needed(missed)
+    assert not reminders.needed(reminders.ref("volunteer_turn", first.pk, _person(neighbor).pk))
+    with time_machine.travel(_at(START + datetime.timedelta(days=1)), tick=False):
+        vol.mark_done(
+            first,
+            done_on=START + datetime.timedelta(days=1),
+            covered=["Common lawn"],
+            photos=[_jpeg()],
+            actor=owner,
+        )
+        assert not any(reminders.needed(r) for r in (gap, missed, quiet, theirs))
+        # Whoever still read it as open or missed sends nothing, and records nothing.
+        assert not vol._once(activity, first, "not_done_backups", missed)
+    assert reminders.needed(reminders.ref("volunteer_gap", "open", second.pk))

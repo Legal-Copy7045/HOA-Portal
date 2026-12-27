@@ -26,6 +26,22 @@ A background job that hangs, or that a restart cuts off, now recovers by itself 
 - A job cut off by a restart is no longer reported as failed for a day. It runs again by itself where that is safe, and Failed work lists it.
 - A weather service that answers very slowly can no longer hold the weather job for ever.
 
+## 0.212.0 — 2026-12-27
+
+A reminder is sent only while it is still needed. Neighbors are no longer reminded to answer a home change request that has already been decided.
+
+### Changed
+
+- Neighbors are not reminded about a home change request once it is approved, denied or withdrawn, whether the reminder would come from the daily job, from the Send button, or in a weekly summary.
+- Every reminder checks right before it goes that what it asks for is still to be done. This covers approvals to acknowledge, reviews and votes, appeals, projects to mark complete, events, volunteer turns and shifts, inspections, deadlines, renewals, refunds and account setup.
+- The weekly summary and the board's daily or weekly digest leave out reminders of things done since.
+- Reminders about tomorrow's event or a volunteer turn, and notices that a turn was missed, are emailed at once, also to people who get the weekly summary, which could name them too late.
+- When mail to the community is opened after the message hold, held automatic reminders about home change requests that are already answered or decided are skipped, and the page says why.
+
+### Maintenance
+
+- A test compares the list of reminders with the portal's code, and fails for a new one without a check.
+
 ## 0.211.0 — 2026-12-27
 
 Corrections from a practice year: better limits for regular bills, no second set of statements after a restore, and fewer repeated warnings.

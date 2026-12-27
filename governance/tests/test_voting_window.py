@@ -663,3 +663,26 @@ def test_system_close_is_still_possible_for_trusted_code(w):
     vote = _vote(w)
     vote = services.close_vote(vote, actor=SYSTEM)
     assert vote.status == VoteStatus.CLOSED and not vote.closed_at_deadline
+
+
+def test_a_home_that_votes_while_the_reminders_go_gets_none(w, django_capture_on_commit_callbacks):
+    """D-STILL-NEEDED."""
+    vote = _vote(w)
+    a, b, _c = w["owners"]
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        window.send_reminders(now=vote.closes_at - 47 * HOUR)
+        _cast(vote, a)
+    to = [m.to[0] for m in mail.outbox if "Vote by" in m.subject]
+    assert b.email in to and a.email not in to
+    assert not window.reminder_needed(["vote", vote.pk, a.person.pk])
+
+
+def test_a_closed_election_is_not_reminded_about(w):
+    import time_machine
+
+    e = _election(w)
+    args = ["election", e.pk, w["owners"][0].person.pk]
+    assert window.reminder_needed(args)
+    with time_machine.travel(e.voting_closes_at + HOUR, tick=False):
+        assert not window.reminder_needed(args)

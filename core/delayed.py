@@ -315,13 +315,14 @@ def when(at) -> str:
     return timezone.localtime(at).strftime("%b %-d, %Y at %-I:%M %p")
 
 
-def tell_board(subject: str, body: str, link: str = "") -> None:
+def tell_board(subject: str, body: str, link: str = "", *, reminder: str = "") -> None:
     """Email every board member once the transaction commits, kept and tried again until
-    it has gone (``comms.board_notice``, catch-up #290)."""
+    it has gone (``comms.board_notice``, catch-up #290). ``reminder``: a reminder's
+    reference (``core.reminders``)."""
     from comms import board_notice
 
     text = body + (f"\n\n{settings.PORTAL_BASE_URL}{link}" if link else "")
-    board_notice.record(subject, text, link=link, area="Approvals")
+    board_notice.record(subject, text, link=link, area="Approvals", reminder=reminder)
 
 
 def _url(action) -> str:
