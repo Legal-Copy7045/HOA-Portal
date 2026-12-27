@@ -513,8 +513,8 @@ password manager and the POC VM's `.env`.
   SSL/TLS -> Edge Certificates). Turn it on once https://oakcreekhoa.com
   loads cleanly. SSL mode is "Full"; switch to "Full (strict)" after
   confirming the website origin has a valid certificate.
-- The zone and Zero Trust organisation are in a personal Cloudflare account.
-  Move them to an HOA-owned account before production.
+- The zone, its registration and the Zero Trust organization are in the
+  association's own Cloudflare account (moved 2026-12-27).
 
 ## Backups (to be completed before any real data)
 
