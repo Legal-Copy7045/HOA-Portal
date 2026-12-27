@@ -17,9 +17,8 @@ What a second go-live rehearsal found: no month is charged by itself before the 
 
 ### Changed
 
-- While the message hold is on, automatic posting of the monthly charge waits until the first portal charge date is recorded. My items and Owner accounts say so. A board member can still post a month by hand.
-- Opening mail to the community in the middle of a month never charges that month by itself.
-- The Invitations page marks an owner whose email already signs in to another account, and offers them a printed letter in place of an emailed invitation.
+- On the live portal, automatic posting of the monthly charge waits until the first portal charge date is recorded or a board member posts a month by hand. My items and Owner accounts say so.
+- The Invitations page marks an owner whose email already signs in to another account, and offers them a printed letter in place of an emailed invitation or reminder.
 
 ### Fixed
 
@@ -28,6 +27,7 @@ What a second go-live rehearsal found: no month is charged by itself before the 
 - The question before invitation letters are mailed says that they go through the mail service. It said they would wait in Paper mail to be printed.
 - The sign-up pages and the printed letter name a text code only where owners can use one.
 - Someone who is signed in and opens another person's invitation can sign out on that page.
+- When part of an amount owed is already on its way from the bank, the owner's first page says so beside the balance.
 
 ## 0.214.0 — 2026-12-27
 

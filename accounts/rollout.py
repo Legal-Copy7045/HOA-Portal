@@ -97,6 +97,12 @@ CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # nosec B105 - an alphabet, n
 CODE_LENGTH = 16
 
 
+NO_LETTER_FOR = (
+    "Choose owners with no login whose email is missing, bounces or already signs in to "
+    "another account."
+)
+
+
 class RolloutError(ValueError):
     """Safe to show to the board."""
 
@@ -530,6 +536,8 @@ def reminders_due(ov: Overview, days: int | None = None, now=None) -> list[Invit
     for e in ov.owners:
         inv = e["invitation"]
         if e["status"] not in WAITING or inv is None or inv.channel != InvitationChannel.EMAIL:
+            continue
+        if e["email_taken"]:  # its link could never be used (D-SHARED-INBOX)
             continue
         last = inv.reminded_at or inv.sent_at or inv.created_at
         if last <= cutoff:
@@ -1022,7 +1030,7 @@ def print_letters(person_ids, *, actor, request=None, to_home=(), seen=()) -> tu
     ov = overview()
     chosen = [e for e in ov.owners if e["person"].pk in wanted and e["can_letter"]]
     if not chosen:
-        raise RolloutError("Choose owners with no email or a bouncing email and no login.")
+        raise RolloutError(NO_LETTER_FOR)
     groups, sent_home = _confirmed_groups(chosen[:MAX_BATCH], to_home=to_home, seen=seen)
     letters = []
     with transaction.atomic():
@@ -1179,7 +1187,7 @@ def _mail_letters(person_ids, *, mail_class: str, actor, request, to_home=(), se
     ov = overview()
     chosen = [e for e in ov.owners if e["person"].pk in wanted and e["can_letter"]]
     if not chosen:
-        raise RolloutError("Choose owners with no email or a bouncing email and no login.")
+        raise RolloutError(NO_LETTER_FOR)
     out = {"sent": 0, "waiting": 0, "failed": 0, "test": 0, "skipped": 0, "mailings": []}
     fresh = [e for e in chosen if not _letter_under_way(e)]
     out["recent"] = len(chosen) - len(fresh)

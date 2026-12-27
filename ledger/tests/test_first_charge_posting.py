@@ -335,7 +335,7 @@ def test_nothing_is_told_by_the_day_itself_or_with_no_amount(w):
         assert autopost.missed() is None
 
 
-# --- 5. Under the hold nothing posts by itself without the date (D-FIRST-CHARGE-WAITS) ------
+# --- 5. On the live portal nothing posts by itself without the date (D-FIRST-CHARGE-WAITS) ---
 
 
 def _charged():
@@ -348,7 +348,7 @@ def _run(year, month, day=1, hour=9):
         ledger_tasks.monthly_assessments_check(0)
 
 
-def test_under_the_hold_automatic_posting_waits_for_the_first_charge_date(client, production, w):
+def test_the_live_portal_waits_for_the_first_charge_date(client, production, w):
     from comms.models import MailHold
 
     MailHold.get()
@@ -373,36 +373,45 @@ def test_under_the_hold_automatic_posting_waits_for_the_first_charge_date(client
     assert _charged() == 2
 
 
-def test_opening_mail_mid_month_never_charges_that_month_by_itself(production, w):
+def test_it_waits_for_the_date_with_mail_open_too(production, w):
     from comms.models import MailHold
 
     MailHold.get()
+    MailHold.objects.update(on=False, changed_at=timezone.now())
     _rule("dues.auto_post", "true")
-    with _on(2027, 3, 29):
-        MailHold.objects.update(on=False, changed_at=timezone.now())
     _run(2027, 3, 30)
+    _run(2027, 4)
     assert _charged() == 0
-    _run(2027, 4)  # mail was open when April's run came round
-    assert _charged() == 2
+    with _on(2027, 4, 2):
+        assert _items(w["board"], "Record the first portal charge date")
 
 
-def test_the_hold_back_on_does_not_stop_a_community_that_already_charges(production, w):
-    from comms.models import MailHold
-
-    MailHold.get()
-    MailHold.objects.update(on=False)
+def test_a_month_posted_by_hand_starts_automatic_posting(client, production, w):
     _rule("dues.auto_post", "true")
-    _run(2027, 2)
+    client.force_login(w["board"])
+    with _on(2027, 3, 20):
+        page = client.get(reverse("ledger_home")).content.decode()
+        assert "auto-post-waiting" in page and "Post to every home" in page
+        client.post(reverse("ledger_home"), {"period": "2027-04"})
     assert _charged() == 2
-    MailHold.objects.update(on=True, changed_at=timezone.now())
-    _run(2027, 3)
+    _run(2027, 3, 21)  # April posted early: March still isn't charged by itself
+    assert _charged() == 2
+    _run(2027, 5)
     assert _charged() == 4
 
 
-def test_the_board_can_still_post_by_hand_while_it_waits(production, w):
-    from comms.models import MailHold
-
-    MailHold.get()
+def test_a_month_posted_and_reversed_keeps_it_waiting(production, w):
     _rule("dues.auto_post", "true")
     with _on(2027, 2, 3):
-        assert services.post_monthly_assessments(year=2027, month=2, actor=w["board"]) == 2
+        services.post_monthly_assessments(year=2027, month=2, actor=w["board"])
+        for e in list(LedgerEntry.objects.unscoped("t")):
+            services.reverse_entry(e, reason="Posted too early", actor=w["board"])
+    before = _charged()
+    _run(2027, 3)
+    assert _charged() == before
+
+
+def test_a_portal_that_is_not_live_posts_as_before(w):
+    _rule("dues.auto_post", "true")
+    _run(2027, 2)
+    assert _charged() == 2

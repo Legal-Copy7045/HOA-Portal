@@ -362,22 +362,25 @@ def period_before_first_charge(year: int, month: int) -> bool:
 
 
 def awaiting_first_charge_date(month: datetime.date) -> bool:
-    """Nothing posts by itself for ``month`` (its 1st) yet (D-FIRST-CHARGE-WAITS): the
-    pre-launch message hold was still on when the month's run came round, no monthly charge
-    was ever posted, and the board hasn't recorded the first charge date. Posting by hand
-    stays possible. Once mail is open, the next month's run posts as usual."""
+    """On the live portal nothing posts by itself for ``month`` (its 1st) until the board
+    recorded the first charge date, or posted that month or an earlier one by hand and let
+    it stand (D-FIRST-CHARGE-WAITS)."""
     if first_charge_on() is not None:
         return False
     from comms import mailhold
-    from ledger.services import charges_began
+    from core.scoping import system_access
+    from ledger.models import EntryKind, LedgerEntry
 
     if not mailhold.applies():
         return False
-    hold = mailhold.state()
-    opened = hold.changed_at
-    if not hold.on and (opened is None or opened <= monthly_run(month)):
-        return False
-    return charges_began() is None
+    with system_access("first charge: any month posted"):
+        return not LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT,
+            period__regex=r"^[0-9]{4}-[0-9]{2}$",
+            period__lte=f"{month:%Y-%m}",
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        ).exists()
 
 
 def monthly_run(month: datetime.date) -> datetime.datetime:
@@ -482,7 +485,7 @@ def _date_items(today: datetime.date) -> list:
             "Finance overview",
             "Record the first portal charge date",
             "Automatic posting is on, but it waits: no home is charged by itself until the "
-            "date of the first charge is recorded.",
+            "date of the first charge is recorded or a board member posts a month.",
             link,
             "warning",
             nav="ledger_home",

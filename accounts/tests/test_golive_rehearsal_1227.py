@@ -95,6 +95,24 @@ def test_the_board_sees_whose_email_is_in_use_and_can_send_a_letter(client, boar
     assert page.count("rollout-email-taken") == 1
     _data, letters = rollout.print_letters([shared.pk], actor=board)
     assert letters == 1 and _inv(shared).channel == "paper"
+    page = client.get(reverse("rollout")).content.decode()
+    assert "or send them a letter" not in page  # it has one now
+
+
+def test_no_reminder_goes_to_an_email_another_account_uses(board):
+    person, _token = _invited_owner()
+    from accounts.models import Invitation
+
+    with system_access("t"):
+        old = timezone.now() - datetime.timedelta(days=8)
+        Invitation.objects.update(created_at=old, sent_at=old)
+    due = [i.person_id for i in rollout.reminders_due(rollout.overview())]
+    assert person.pk in due
+    _someone_else_signs_in_with("morgan.lee@example.com")
+    due = [i.person_id for i in rollout.reminders_due(rollout.overview())]
+    assert person.pk not in due
+    with pytest.raises(services.InvitationError, match="already signs in to another account"):
+        services.resend_invitation(_inv(person), actor=board)
 
 
 def test_someone_signed_in_can_sign_out_from_another_persons_invitation(client, board):
