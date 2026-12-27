@@ -128,7 +128,7 @@ def test_the_simulation_and_the_walkthrough_then_the_briefs():
 
 def test_the_walk_reads_pages_in_a_font_as_wide_as_a_readers():
     """GitHub's runner answers the reader's own system font with DejaVu Sans, wider than any
-    reader's: 49 labels wrapped there that wrap for nobody (2026-12-27). It asks for Arial's widths."""
+    reader's: 49 labels wrapped there that wrap for nobody (2026-12-27)."""
     stages = _step(_job(), "regression/run.py --with-walkthrough")
     path = stages["env"]["FONTCONFIG_FILE"].removeprefix("${{ github.workspace }}/")
     text = (ROOT / path).read_text()
