@@ -614,7 +614,6 @@ community/services.py :: remove_contact_method :: 1
 community/services.py :: request_account_change :: 1
 community/services.py :: seat_needs_second_approval :: 1
 community/services.py :: set_account_number :: 1
-community/services.py :: set_common_area_in_use :: 1
 community/services.py :: set_email_by_board :: 1
 community/services.py :: set_email_from_signup :: 1
 community/services.py :: set_lot_address :: 1

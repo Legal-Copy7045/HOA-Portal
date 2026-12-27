@@ -419,6 +419,8 @@ def request_task(
     sealing = kind == Kind.HARDEN_HOST and pro_token_saved()
     try:
         with transaction.atomic():
+            if run_after is not None:
+                run_after = window_start(kind)
             task = HostTask.objects.create(
                 kind=kind,
                 requested_by=actor,
@@ -594,6 +596,17 @@ def scheduled_restart() -> HostTask | None:
         .select_related("requested_by")
         .first()
     )
+
+
+def window_start(kind: str) -> datetime.datetime:
+    """When a restart set for the window starts, with the window held until the task is
+    written: one restart of a kind waits, and none keeps the start of a window just moved."""
+    from core import restart_window
+
+    restart_window.locked()
+    if HostTask.objects.filter(kind=kind, state=State.SCHEDULED).exists():
+        raise HostTaskRefused("A restart is already set for the restart window.")
+    return restart_window.next_start()
 
 
 def cancel_restart(actor, *, request=None) -> HostTask:

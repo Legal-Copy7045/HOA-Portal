@@ -20,6 +20,10 @@ Two fresh reviewers (design and line by line) read the fixes the same day: criti
 - **Medium:** a failed start in the two email set-up scripts is noticed again, so the old settings go back; new database passwords wait for running jobs first; a server restart lets the background worker go on while a backup or restore runs, and gives up after three hours.
 - **Low:** a waiting restart starts only while its window is open; an update set for the window moves with it; a window over midnight names its night.
 
+## CodeRabbit, and a third round on its fixes
+
+CodeRabbit (the same day, while a draft): major 2, minor 14 and seven notes on the design. Both majors are fixed: an update whose window went by waits for the next one, and every earlier time of a job is kept, so a past month's charge is worked out from its time then. The minor points are fixed too. Two fresh reviewers read those fixes: medium 1 (a new field not classified for the masked test copy, fixed), low 2.
+
 ## Left for a catch-up release
 
-- **BUG-005, BUG-012 in part, SIR-506 (low):** issue #793.
+- **BUG-012 in part, SIR-506, SIR-511 and four of the design notes (low):** issue #793.

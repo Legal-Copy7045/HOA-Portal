@@ -331,6 +331,10 @@ def _paper_email_step(request, invitation):
     error = ""
     step = request.POST.get("step", "") if request.method == "POST" else ""
     now = timezone.now().timestamp()
+    # When the codes of the last hour were sent; older ones are forgotten.
+    sent = state.get("sends")
+    # (A number before 0.190, in a session begun then.)
+    sent = [at for at in sent if at > now - 3600] if isinstance(sent, list) else []
     if step == "email":
         field = dj_forms.EmailField(max_length=254)
         try:
@@ -339,7 +343,7 @@ def _paper_email_step(request, invitation):
             email = ""
         if not email:
             error = "Enter a valid email address."
-        elif state.get("sends", 0) >= EMAIL_CODE_SENDS or _limited("email_ip", request):
+        elif len(sent) >= EMAIL_CODE_SENDS or _limited("email_ip", request):
             error = "Too many codes were sent. Wait an hour, or ask the board for help."
         else:
             code = f"{secrets.randbelow(10**6):06d}"
@@ -385,7 +389,7 @@ def _paper_email_step(request, invitation):
                     code=_code_hash(code if not taken else secrets.token_hex(16)),
                     expires=now + EMAIL_CODE_MINUTES * 60,
                     tries=0,
-                    sends=state.get("sends", 0) + 1,
+                    sends=[*sent, now],
                 )
                 record_event(
                     "invite.email_code_sent",
@@ -564,6 +568,30 @@ def console_signin(request, token):
             return render(request, "accounts/console_signin.html", {"error": str(exc)}, status=404)
         return redirect("mfa_index")
     return render(request, "accounts/console_signin.html", {})
+
+
+@login_required
+@require_POST
+def sign_out_others(request):
+    """A lost or sold phone (#676): every other device this login is signed in on is
+    signed out, and every remembered one is forgotten. This one stays signed in."""
+    from django.contrib.auth import update_session_auth_hash
+    from django.db.models import F
+
+    from accounts.models import User
+    from audit.services import record_event
+
+    user = request.user
+    User.objects.filter(pk=user.pk).update(session_generation=F("session_generation") + 1)
+    user.refresh_from_db(fields=["session_generation"])
+    update_session_auth_hash(request, user)
+    record_event("auth.other_devices_signed_out", actor=user, request=request, target=user)
+    messages.success(
+        request,
+        "Your other devices are signed out. If a lost phone has a passkey for this portal, "
+        "remove that passkey here too.",
+    )
+    return redirect("mfa_index")
 
 
 @login_required

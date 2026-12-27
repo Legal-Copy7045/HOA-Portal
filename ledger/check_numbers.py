@@ -90,3 +90,22 @@ def suggest_next() -> str:
         return ""
     top = max(digits, key=int)
     return str(int(top) + 1).zfill(len(top))
+
+
+def cleared_items(line_ids) -> dict[int, tuple[str, int]]:
+    """Bank line -> the cash-book item of the check it cleared, as bank matching names
+    it: ("check", an owner's check) or ("payment", a vendor check's payment)."""
+    from ledger.models import DisbursementCheckEvent
+    from operations.models import VendorCheckEvent
+
+    ids = list(line_ids)
+    with system_access("bank lines that cleared a check"):
+        owners = DisbursementCheckEvent.objects.filter(bank_transaction_id__in=ids)
+        out = {
+            line: ("check", check)
+            for line, check in owners.values_list("bank_transaction_id", "check_record_id")
+        }
+        vendors = VendorCheckEvent.objects.filter(bank_transaction_id__in=ids)
+        for line, payment in vendors.values_list("bank_transaction_id", "check_record__payment_id"):
+            out[line] = ("payment", payment)
+    return out

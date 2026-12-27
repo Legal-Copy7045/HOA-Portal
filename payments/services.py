@@ -169,6 +169,12 @@ def checks_accepted(request=None) -> bool:
     return not online_payments_enabled(request)
 
 
+def former_owner_checks() -> bool:
+    """Whether a former owner is told how to pay by check: they can't pay online, so
+    also with online payments on, unless the board said no checks."""
+    return str(rule(ACCEPT_CHECKS_RULE) or "auto").strip().lower() != "no"
+
+
 CHECK_FEE_RULE = "payments.check_fee_cents"
 
 

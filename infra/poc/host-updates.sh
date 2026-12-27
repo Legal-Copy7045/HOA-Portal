@@ -438,8 +438,12 @@ window() {
   systemd-analyze calendar "$day *-*-* $at:00 $zone" >/dev/null 2>&1 || return 0
   mkdir -p "$TIMER.d"
   printf '%s\n' "$new" >"$TIMER.d/window.new" && mv -f "$TIMER.d/window.new" "$TIMER.d/window.conf"
-  systemctl daemon-reload
-  systemctl restart hoa-host-updates.timer
+  # Taken away again when it could not be put into use, so the next minute tries once more.
+  if ! systemctl daemon-reload || ! systemctl restart hoa-host-updates.timer; then
+    rm -f "$TIMER.d/window.conf"
+    echo "WARNING: the weekly update's new time could not be set; trying again in a minute." >&2
+    return 1
+  fi
   echo "The weekly update of the server's own software now runs $day at $at ($zone)."
 }
 

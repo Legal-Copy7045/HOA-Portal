@@ -456,7 +456,7 @@ def hold_emails(messages) -> list:
 
 
 def _prelaunch_passes(message) -> set[str]:
-    """A released pre-launch send's email (D-PRELAUNCH, two board approvals):
+    """A released pre-launch send's email (D-PRELAUNCH):
     the addresses it may reach past the hold, read from the communication's
     own delivery rows, never from the message. Empty for anything else."""
     about = getattr(message, "portal_about", "") or ""

@@ -1510,9 +1510,9 @@ case "${0##*/}" in
 esac
 
 # drain_worker (D-JOB-TIMES): stop the background worker once the jobs it is running have
-# finished, so no restart cuts one off. The worker takes no new job meanwhile; what comes due
-# starts with it again. The portal says how long to wait (short when nothing runs or a job has
-# hung). The marker makes the server agent start it again should the caller not get that far
+# finished, so no restart cuts one off. It can take a job until it is told to stop, none after;
+# what comes due then starts with it again. The portal says how long to wait (five minutes when
+# only hung jobs run; an idle worker stops at once). The marker makes the server agent start it again should the caller not get that far
 # (a failure, a power cut, the server's own restart). Needs COMPOSE.
 WORKER_DRAINED="${HOA_WORKER_DRAINED:-/var/lib/hoa-portal/worker-drained}"
 drain_worker() {

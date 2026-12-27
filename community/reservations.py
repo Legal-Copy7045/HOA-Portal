@@ -651,7 +651,10 @@ def _email(res: Reservation, kind: str) -> None:
     link = settings.PORTAL_BASE_URL + reverse("reservation_detail", args=[res.pk])
     when = timezone.localtime(res.starts_at)
     until = timezone.localtime(res.ends_at)
-    slot = f"{when:%a %b %-d, %Y}, {when:%-I:%M %p} to {until:%-I:%M %p}"
+    ends = f"{until:%-I:%M %p}"
+    if until.date() != when.date():
+        ends = f"{until:%a %b %-d, %Y}, {ends}"
+    slot = f"{when:%a %b %-d, %Y}, {when:%-I:%M %p} to {ends}"
     subject = f"[{short_name()}] {_SUBJECTS[kind]}: {res.area.name}, {when:%a %b %-d}"[:200]
     happened, todo = _TEXT[kind]
     note = f"\n\nNote from the board or manager: {res.note}" if res.note else ""

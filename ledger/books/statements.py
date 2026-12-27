@@ -376,6 +376,13 @@ def _older_contribution(category) -> bool:
     )
 
 
+def is_reserve_contribution(line) -> bool:
+    """A budget line that sets money aside for the reserve fund: not an operating expense."""
+    from ledger.models import LineKind
+
+    return line.kind == LineKind.EXPENSE and bool(line.role or _older_contribution(line.category))
+
+
 RESERVE_OTHER = "Other transfers to the reserve fund (the November sweep and others)"
 
 
@@ -429,7 +436,7 @@ def budget_vs_actual(
         for line in sorted(lines, key=lambda x: x.income_source == IncomeSource.OTHER):
             planned = line.monthly_cents()[:n]
             months = [0] * n
-            if line.kind == LineKind.EXPENSE and (line.role or _older_contribution(line.category)):
+            if is_reserve_contribution(line):
                 if contribution is None:
                     found = reserve_due.contribution_by_month(stmt["months"])
                     contribution = found if found is not None else list(transfers)

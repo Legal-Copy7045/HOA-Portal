@@ -188,12 +188,11 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
     # after the meeting that adopted it are past what the portal sends by itself.
     if notice_auto.on() and notice_auto.budget_words(budget) and _next_run_takes(budget):
         return f"Adopted{number}; the portal sends the owners' notice on the next working day"
-    # The owners' notice is drafted for the board's approval (owner
-    # 2026-12-07): email and paper go out together once another board
-    # member approves it.
+    # The owners' notice is drafted (owner 2026-12-07): email and paper go out
+    # together once a board member sends it (D-ASK).
     ledger.draft_budget_notice(budget, stage="adopted", actor=actor, request=request)
     return (
-        f"Adopted{number}; the owners' notice is drafted for another board member to approve "
+        f"Adopted{number}; the owners' notice is drafted, to check and send from its page "
         "(Owner notices)"
     )
 
@@ -570,6 +569,7 @@ def _arc_adopted(req, resolution, actor, request) -> str:
     if work is None or not work.record_outcome:
         raise ValueError("Choose the ARC outcome the board decided, then apply it again.")
     from governance.agenda import latest_decision
+    from governance.live_meeting import held_at
 
     decision = latest_decision(item)
     with_users = (
@@ -578,7 +578,7 @@ def _arc_adopted(req, resolution, actor, request) -> str:
         .exclude(person__user__isnull=True)
         .values_list("person__user_id", flat=True)
     )
-    when = timezone.localtime(decision.meeting.starts_at) if decision.meeting_id else None
+    when = timezone.localtime(held_at(decision.meeting)) if decision.meeting_id else None
     try:
         number = decision.result.executive_number or (
             resolution.number if resolution is not None else ""

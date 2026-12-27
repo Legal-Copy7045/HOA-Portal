@@ -247,13 +247,14 @@ def test_budget_attachment_is_branded(w, monkeypatch):
     class Line:
         def __init__(self, kind, name, cents):
             self.kind, self.name, self.annual_cents = kind, name, cents
+            self.role, self.category = "", None
 
     class Budget:
         fiscal_year = 2026
 
         class lines:
             @staticmethod
-            def all():
+            def select_related(*names):
                 return [Line("income", "Assessments (test)", 2_376_000)]
 
         def __str__(self):

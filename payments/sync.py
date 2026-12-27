@@ -490,6 +490,7 @@ def _watch(payment: StripePayment) -> None:
                 "payments.refund_status_failed",
                 extra={"payment": payment.pk, "error": type(exc).__name__},
             )
+    due = _surcharge_due(payment)  # before this check records any (note_pending below)
     for refund in refunds:
         if refund.get("status") not in ("succeeded", "pending"):
             continue
@@ -517,6 +518,20 @@ def _watch(payment: StripePayment) -> None:
         # seen without its board item would never be read again (catch-up #399).
         with transaction.atomic():
             _refund_seen(payment, refund_id, amount, str(refund.get("status")), last4)
+    if not taken_back and refund_requests.has_approved(payment):
+        refund_requests.note_pending(
+            payment,
+            [
+                (
+                    str(r.get("id") or ""),
+                    int(r.get("amount") or 0),
+                    str(r.get("status") or ""),
+                    int(r.get("created") or 0),
+                )
+                for r in refunds
+                if due is None or int(r.get("amount") or 0) != payment.surcharge_cents
+            ],
+        )
     if unread is not None:
         raise unread
     if taken_back:

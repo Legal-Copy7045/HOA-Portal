@@ -102,7 +102,7 @@ def test_a_kept_payment_plan_is_not_asked_for_in_full(h):
     line = _line(h)
     assert (line.due_cents, line.to_pay_cents) == (0, 0)
     assert line.text.startswith("Nothing is due now. Your next payment plan installment of ")
-    assert "$30.00 is due June 28, 2026" in line.text  # the installment, not the debt
+    assert "$30.00 is due June 30, 2026" in line.text  # the installment, not the debt
     assert _asks(h) == 0
     # A new charge outside the plan is asked for as usual.
     owe(h["lot"], days=20, cents=4000)
@@ -180,7 +180,7 @@ def test_a_kept_plan_reads_the_same_by_hand_and_on_paper(h):
     with system_access("t"):
         paras, _due = letters.statement_paragraphs(h["lot"])
     text = " ".join(str(p) for p in paras)
-    assert "is in your payment plan and not due yet" in text and "June 28, 2026" in text
+    assert "is in your payment plan and not due yet" in text and "June 30, 2026" in text
     assert "Please pay as soon as you can" not in text
 
 

@@ -227,7 +227,7 @@ def _backups(words: _Words) -> dict:
 
 
 def _jobs(words: _Words) -> dict:
-    """The restart window, and the jobs moved to another time (D-JOB-TIMES)."""
+    """The restart window, and the time of every job that has one (D-JOB-TIMES)."""
     from core import job_health, job_times, restart_window
 
     saved = restart_window.row()
@@ -239,8 +239,7 @@ def _jobs(words: _Words) -> dict:
         "when_needed": _item("Restart by itself when needed", saved.when_needed),
     }
     for name, at in job_times.coming().items():
-        if at != job_times.usual_time(name):
-            out[f"job_{name}"] = _item(f"Time of: {job_health.what(name)}", job_times.clock(at))
+        out[f"job_{name}"] = _item(f"Time of: {job_health.what(name)}", job_times.clock(at))
     return out
 
 

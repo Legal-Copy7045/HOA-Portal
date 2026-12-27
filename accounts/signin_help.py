@@ -42,7 +42,8 @@ PROBLEMS = (
 ROUTES = {value: url_name for value, _label, url_name in PROBLEMS}
 
 RECOVERY_CODE_NOTE = (
-    "Sign in with your email and password as usual. When it asks for the 6-digit "
+    "Sign in with your email as usual: with the code we email you, or your password if you "
+    "have one. When it asks for the 6-digit "
     "code, type one of your recovery codes instead (each one works once). Or, on "
     'the other phone or computer that has your passkey, choose "Sign in with a '
     'passkey". Then add a new passkey or app under Sign-in and security.'

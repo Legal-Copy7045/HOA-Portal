@@ -32,9 +32,9 @@ PERMISSION = "system.run_task"
 SHORTEST, LONGEST = 30, 240  # minutes
 LAST_START = datetime.timedelta(minutes=10)  # none begins later than this before the end
 DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-# How long a restart waits for running jobs. One that has hung is not waited for.
+# How long a restart waits for running jobs: at most, and when only hung ones run.
 DRAIN_MOST = 1200
-DRAIN_IDLE = 30
+DRAIN_HUNG = 300
 DRAIN_BEAT = "worker_drain"
 
 Kind, State = HostTask.Kind, HostTask.State
@@ -142,12 +142,25 @@ def _in_the_way(window: Window) -> list[str]:
     return [found[key] for key in sorted(found)]
 
 
-def _move_waiting(now=None) -> int:
-    """Restarts that wait for a window start in the next one: after the window was changed,
-    and when one went by while the server or its agent was off (never in the daytime)."""
-    return HostTask.objects.filter(pk__in=[task.pk for task in scheduled()]).update(
-        run_after=next_start(now)
+def _overdue(now) -> bool:
+    from core.models import UpdateStatus
+
+    return (
+        any(task.run_after <= now for task in scheduled())
+        or UpdateStatus.objects.filter(pk=1, state="scheduled", scheduled_for__lte=now).exists()
     )
+
+
+def _move_waiting(now=None) -> None:
+    """Restarts, and an update, that wait for a window start in the next one: after the window
+    was changed, and when one went by while the server was off (never in the daytime)."""
+    from core.models import UpdateStatus
+
+    at = next_start(now)
+    HostTask.objects.filter(
+        kind__in=(Kind.REBOOT_SERVER, Kind.RESTART_APP), state=State.SCHEDULED
+    ).update(run_after=at)
+    UpdateStatus.objects.filter(pk=1, state="scheduled").update(scheduled_for=at)
 
 
 def save(
@@ -162,7 +175,6 @@ def save(
     from audit.services import record_event
     from community import site_time
     from core import demo_mode
-    from core.models import UpdateStatus
 
     demo_mode.refuse_switched(request, error=WindowRefused)
     policy.require(actor, PERMISSION)
@@ -185,8 +197,6 @@ def save(
         saved.updated_by, saved.updated_at = actor, timezone.now()
         saved.save()
         _move_waiting()
-        # An update set for the window moves with it ("Install" in the next window).
-        UpdateStatus.objects.filter(pk=1, state="scheduled").update(scheduled_for=next_start())
         record_event(
             "system.restart_window_saved",
             actor=actor,
@@ -238,8 +248,10 @@ def running_words(now=None) -> list[str]:
 
 
 def drain_seconds(now=None) -> int:
-    """How long the server waits for the background worker to finish before a restart."""
-    return DRAIN_MOST if running_words(now) else DRAIN_IDLE
+    """How long the server waits for the background worker to finish before a restart. An
+    idle one stops at once, so it gets the whole time too: a job may begin just now. When
+    only hung jobs run, five minutes: enough for one that begins beside them just now."""
+    return DRAIN_HUNG if _running(now) and not running_words(now) else DRAIN_MOST
 
 
 def note_drain() -> None:
@@ -305,7 +317,7 @@ def run_if_needed(now=None) -> str:
     saved = row()
     local = timezone.localtime(now)
     window = Window(saved.start_at, saved.end_at)
-    if not window.covers(local.time()) and any(t.run_after <= now for t in scheduled()):
+    if not window.covers(local.time()) and _overdue(now):
         _move_waiting(now)
     if not saved.when_needed or not window.covers(local.time()):
         return ""
@@ -324,16 +336,21 @@ def run_if_needed(now=None) -> str:
     if need is None or _someone_active(now):
         return ""
     try:
-        return _ask(need, now)
+        return _ask(need)
     except IntegrityError:  # another server task was asked for in the same moment
         return ""
 
 
-def _ask(need: Need, now) -> str:
+def _ask(need: Need) -> str:
     from audit.services import record_event
 
     with transaction.atomic():
         saved = _locked_row()
+        # Turned off, or the window moved or over, since it was read without the lock.
+        now = timezone.now()
+        local = timezone.localtime(now).time()
+        if not saved.when_needed or not Window(saved.start_at, saved.end_at).covers(local):
+            return ""
         if saved.last_auto_at and now - saved.last_auto_at < datetime.timedelta(hours=20):
             return ""
         HostTask.objects.create(kind=need.kind, approved_at=now)

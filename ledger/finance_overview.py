@@ -830,13 +830,22 @@ class _Context:
         self.user = request.user
         self.today = timezone.localdate()
         self._balances = None
+        self._account_balances = None
 
     def balances(self):
         if self._balances is None:
-            from ledger.services import balances
-
-            self._balances = balances()
+            self._balances = {}
+            for home, cents_ in self.account_balances():
+                self._balances[home] = self._balances.get(home, 0) + cents_
         return self._balances
+
+    def account_balances(self) -> list[tuple[int, int]]:
+        """(home, balance) of every ownership account, and of what is on no account."""
+        if self._account_balances is None:
+            from ledger.services import balances_by_account
+
+            self._account_balances = balances_by_account()
+        return self._account_balances
 
 
 def build(request) -> dict:
@@ -994,11 +1003,12 @@ def _owed_to_us(ctx) -> dict:
         return {}
     from ledger.models import CollectionCase
 
-    bal = ctx.balances()
-    owed = sum(v for v in bal.values() if v > 0)
-    behind = sum(1 for v in bal.values() if v > 0)
-    ahead = -sum(v for v in bal.values() if v < 0)
-    ahead_homes = sum(1 for v in bal.values() if v < 0)
+    # By account: a former owner's credit never hides what the buyers owe.
+    bal = ctx.account_balances()
+    owed = sum(cents_ for _home, cents_ in bal if cents_ > 0)
+    behind = len({home for home, cents_ in bal if cents_ > 0})
+    ahead = -sum(cents_ for _home, cents_ in bal if cents_ < 0)
+    ahead_homes = len({home for home, cents_ in bal if cents_ < 0})
     cases = CollectionCase.objects.for_user(ctx.user).exclude(state="closed").count()
     if owed:
         sentence = f"Owners owe {cents(owed)} across {_n(behind, 'home')}."

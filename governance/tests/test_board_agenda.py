@@ -224,7 +224,7 @@ def test_budget_by_written_consent_when_the_rule_allows_it(
     assert "Unanimous written consent" in item.resolution.citation
     # 0.83.0: the adopted-budget notice is drafted for the board's approval
     # (email and paper go out together once another board member approves).
-    assert "owners' notice is drafted for another board member to approve" in item.outcome_note
+    assert "owners' notice is drafted, to check and send from its page" in item.outcome_note
     from ledger import services as ledger_services
 
     assert ledger_services.budget_notice_status(budget, "adopted")["state"] == "waiting"

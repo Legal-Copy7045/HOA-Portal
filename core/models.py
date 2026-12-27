@@ -225,6 +225,9 @@ class JobTime(models.Model):
     run_at = models.TimeField()
     before_at = models.TimeField()
     starts_on = models.DateField()
+    # Times from before those two: [the day the next one started, "HH:MM"], oldest first.
+    # Whether a past month's charge posted by itself is worked out from its time then.
+    earlier = models.JSONField(default=list, blank=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
     )

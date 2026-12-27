@@ -841,3 +841,19 @@ def test_the_last_method_stays_in_the_words_of_the_boards_wait(monkeypatch, hour
     monkeypatch.setattr(new_methods, "needs_hold", lambda _request, _user: True)
     words = mfa_views.last_one(mock.Mock())
     assert said in words and "24" not in words
+
+
+def test_signing_out_the_other_devices_leaves_a_removed_methods_not_me_link(
+    client, fake, feature_on
+):
+    """0.204.0 review: one press ended the link once the added method was gone."""
+    owner = _phone_owner_signed_in(client)
+    added = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    new_methods.hold(owner, added)
+    link = new_methods.not_me_url(_held(owner).get()).split("://", 1)[1]
+    link = link[link.index("/") :]
+    added.delete()
+    client.post(reverse("sign_out_others"))
+    assert client.get(link).status_code == 200
+    assert client.post(link).status_code == 200
+    assert client.post(link).status_code == 404

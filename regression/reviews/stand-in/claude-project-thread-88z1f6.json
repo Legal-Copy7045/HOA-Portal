@@ -1,0 +1,256 @@
+{
+ "branch": "claude/project-thread-88z1f6",
+ "reviewed_commit": "532dd6e2ea949deabacb777ae19fbdf078eefd9e",
+ "reviewed_at": "2026-12-27 00:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Sign out my other devices ends the emailed \"This wasn't me\" link for a new sign-in method",
+   "file": "accounts/new_methods.py",
+   "line": 514,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "A bank line that cleared a check can still be coded once the check is ticked on a reconciled statement",
+   "file": "ledger/books/coding.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A former owner's notice and cover letter still say 'contact the board' while the enclosed statement gives the address for checks",
+   "file": "community/transfer_flow.py",
+   "line": 1011,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "The Post this month's interest button shows on the posting day and is then refused",
+   "file": "ledger/finance_option_views.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "A month closed again whose filing failed is never refiled by the daily check",
+   "file": "ledger/books/filing.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "\"Sign out my other devices\" can kill the \"This wasn't me\" link for a new passkey or app",
+   "file": "accounts/new_methods.py",
+   "line": 513,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Sign out my other devices ends the \"This wasn't me\" link about a new sign-in method",
+   "file": "accounts/new_methods.py",
+   "line": 514,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A former owner's mailed statement still says to contact the board instead of giving the check address",
+   "file": "ledger/former_owners.py",
+   "line": 372,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A saved due day of 29-31 or interest day of 28 blocks the whole setup step and the whole settings import",
+   "file": "community/rules.py",
+   "line": 246,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "An approved refund already on its way can still be canceled, with words that say nothing is refunded",
+   "file": "payments/refund_requests.py",
+   "line": 684,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The interest page offers the Post button on the posting day, when the service always refuses it",
+   "file": "ledger/finance_option_views.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A month closed again after a reopen keeps its old filed statements when the new filing fails",
+   "file": "ledger/books/filing.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "An owner's topic that leaves a meeting another way stays \"accepted\" and its owner hears nothing",
+   "file": "governance/agenda.py",
+   "line": 1354,
+   "outcome": "fixed",
+   "history": [
+    "fixed: 1e381dd50"
+   ],
+   "note": "8306b6cc8"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Record notes still give the planned day of a meeting that started on a later day",
+   "file": "governance/record_sources.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An area already out of use with a booking left can no longer have its name or notes edited",
+   "file": "community/services.py",
+   "line": 3426,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "The portal's own permit request now records two sends",
+   "file": "arc/services.py",
+   "line": 2836,
+   "outcome": "fixed",
+   "note": "1e381dd50"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The bank line of a check ticked on a finished statement is now hidden, but the books still count the check as in transit",
+   "file": "ledger/books/coding.py",
+   "line": 77,
+   "outcome": "fixed",
+   "note": "8306b6cc8"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A refund on its way that turns out to be the card surcharge leaves its request open for ever: it can no longer be canceled",
+   "file": "payments/refund_requests.py",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "8306b6cc8"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A check ticked on an old statement now hides its bank line, but the books still count the check as outstanding",
+   "file": "ledger/books/coding.py",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "8306b6cc8"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Correcting only the citation of a due day saved before the limit still refuses the whole setup step",
+   "file": "community/setup_views.py",
+   "line": 246,
+   "outcome": "fixed",
+   "note": "8306b6cc8"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A statement's cleared check now counts as paid from the primary account even when another account's bank line paid it",
+   "file": "ledger/books/journal.py",
+   "line": 419,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A pending surcharge refund already marked seen is noted as 'on its way' again on every check",
+   "file": "payments/refund_requests.py",
+   "line": 351,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "After a surcharge refund goes through, the request asks for the refund again and promises to record it, which it never will",
+   "file": "payments/refund_requests.py",
+   "line": 748,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "A citation-only save can put back a day past the limit that someone has just corrected",
+   "file": "community/services.py",
+   "line": 3148,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "low",
+   "title": "A corrected citation for an old due day is still refused from the settings workbook",
+   "file": "community/rules_workbook.py",
+   "line": 436,
+   "outcome": "catch-up",
+   "issue": "#796"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The two new test IDs are already in use by other tests",
+   "file": "regression/ids/unit.yaml",
+   "line": 28977,
+   "outcome": "fixed",
+   "note": "681cd0303: UNIT-56062 and 56063"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "info",
+   "title": "A co-owner who left earlier gets the present-owner wording on a chosen-period statement, but the former-owner wording on the plain one",
+   "file": "ledger/period_statements.py",
+   "line": 148,
+   "outcome": "catch-up",
+   "issue": "#796"
+  }
+ ]
+}
