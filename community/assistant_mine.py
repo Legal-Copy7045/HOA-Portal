@@ -501,8 +501,13 @@ def _next_meeting(user, request, *, board: bool, question: str = "") -> Mine | N
         qs = qs.exclude(kind=MeetingKind.EXECUTIVE)
     out = Mine("next_meeting", "Next meeting")
     # "The next annual meeting", never "the annual budget at the next meeting".
-    asked = re.search(r"\b(annual|board) (?:\w+ )?meeting", question.lower())
+    asked = re.search(
+        r"\b(annual|board|special|committee|executive) (?:[\w'\u2019]+ ){0,2}(?:meeting|session)",
+        question.lower(),
+    )
     kind = MeetingKind(asked.group(1)) if asked else None
+    if kind == MeetingKind.EXECUTIVE and not board:
+        kind = None  # owners aren't told of those, or that there is none
     m = (qs.filter(kind=kind) if kind else qs).order_by("starts_at").first()
     if m is None and kind:
         out.lines.append(Line(f"No {kind.value} meeting is on the calendar yet."))

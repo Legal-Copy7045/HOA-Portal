@@ -218,3 +218,43 @@ def test_the_next_annual_meeting_is_an_annual_one(owner):
     assert "Yearly" in words() and "June board" not in words()
     question = "Will the annual budget be discussed at the next meeting?"
     assert "June board" in words()
+
+
+@pytest.mark.parametrize(
+    "words, title",
+    [
+        ("the next annual owners' meeting", "Yearly"),
+        ("the next annual home owners\u2019 meeting", "Yearly"),
+        ("the next special meeting", "Extra"),
+        ("the next committee meeting", "Garden"),
+        ("the next board meeting", "June board"),
+        ("the next executive session", "June board"),  # nobody tells an owner about those
+        ("the next meeting", "June board"),
+    ],
+    ids=[
+        "annual_owners",
+        "annual_home_owners",
+        "special",
+        "committee",
+        "board",
+        "executive",
+        "any",
+    ],
+)
+def test_the_next_meeting_is_of_the_kind_asked_for(owner, words, title):
+    from governance.models import Meeting
+
+    with system_access("test"):
+        for n, (kind, name) in enumerate(
+            [
+                ("executive", "Closed"),
+                ("board", "June board"),
+                ("committee", "Garden"),
+                ("special", "Extra"),
+                ("annual", "Yearly"),
+            ]
+        ):
+            starts = timezone.now() + datetime.timedelta(days=5 + n)
+            Meeting.objects.create(title=name, kind=kind, starts_at=starts, created_by=owner)
+    found = assistant_mine.answer("next_meeting", owner, question=f"When is {words}?")
+    assert found.lines[0].text.startswith(f"{title}: ")

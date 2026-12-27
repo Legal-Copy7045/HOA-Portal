@@ -22,7 +22,7 @@ The days to fix a violation count from the day the letter goes out, a raise no l
 ### Changed
 
 - The days to fix a violation start when its letter is emailed or mailed, not when the notice is recorded, and the letter names that date. A second copy keeps the first date. Notices already recorded keep theirs.
-- After a rise in the monthly amount, the next yearly automatic payment also collects what the rise left open of the months paid ahead. My account and the statement name the whole amount beforehand.
+- After a rise in the monthly amount, the next yearly automatic payment also collects what the rise left open of the months paid ahead. My account and the statement name the whole amount beforehand, and until then it draws no reminder, notice or interest.
 - The helper says which address letters go to, and names the next meeting of the kind that was asked for.
 
 ### Fixed
@@ -32,7 +32,7 @@ The days to fix a violation count from the day the letter goes out, a raise no l
 - A check cleared by a bank line has the bank's date.
 - The vendor form keeps the cents of an insurance amount, and an insurance policy with 12 parts can be saved.
 - Board updates held for a digest are sent when the member goes back to an email for each one.
-- Download my data names the homes a person sold, and a former owner's account history is no longer empty.
+- Download my data names the homes a person sold, and a former owner's account history is no longer empty; it shows their own time on the deed.
 - A file over the size limit gets the page that says so. Remove photo also works after a new photo was chosen.
 
 ### Maintenance

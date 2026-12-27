@@ -249,3 +249,37 @@ def test_the_download_of_my_data_names_the_homes_i_sold(w):
     community.transfer_lot(w["lot_a"], new_owners=[make_member().person], actor=SYSTEM)
     homes = export_for(w["owner_a"])["community"]["ownerships"]
     assert [h["address"] for h in homes] == [w["lot_a"].label] and homes[0]["end"]
+
+
+def test_somebody_taken_off_the_deed_reads_nothing_posted_since(w):
+    """The account stays with the owners who remain: only their own time is theirs."""
+    from community import services as community
+    from community.models import Ownership
+    from ledger import services as ledger
+
+    left = make_member()
+    account = Account.objects.unscoped("t").get(lot=w["lot_a"], closed_on__isnull=True)
+    theirs = community.record_ownership(
+        person=left.person, lot=w["lot_a"], start_date=days_ago(60), actor=SYSTEM
+    )
+
+    def charge(words, day):
+        ledger.post_charge(
+            lot=w["lot_a"],
+            kind="other_charge",
+            amount_cents=900,
+            description=words,
+            posted_on=day,
+            actor=SYSTEM,
+        )
+
+    charge("While on the deed", days_ago(20))
+    charge("After leaving", days_ago(2))
+    community.end_ownership(
+        Ownership.objects.unscoped("t").get(pk=theirs.pk), end_date=days_ago(10), actor=SYSTEM
+    )
+    seen = _text(subject_timeline.for_subject("account", account.pk, left))
+    assert "While on the deed" in seen
+    assert "After leaving" not in seen and "Alpha fee" not in seen
+    stays = _text(subject_timeline.for_subject("account", account.pk, w["owner_a"]))
+    assert "While on the deed" in stays and "After leaving" in stays

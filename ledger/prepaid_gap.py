@@ -33,7 +33,8 @@ class Gap:
     old_cents: int
     new_cents: int
     changes_on: datetime.date  # the first month at the new amount
-    yearly_on: datetime.date | None  # the yearly automatic payment, which collects it
+    yearly_on: datetime.date | None  # the yearly automatic payment, if one is on
+    collected: bool = True  # whether that payment takes it (``left_to_come``)
 
     def text(self, today: datetime.date | None = None) -> str:
         today = today or timezone.localdate()
@@ -46,6 +47,12 @@ class Gap:
         )
         if self.yearly_on is None:
             out += f" by {self.due_on:%B} {self.due_on.day}, {self.due_on.year}."
+        elif not self.collected:
+            out += (
+                f" by {self.due_on:%B} {self.due_on.day}, {self.due_on.year}. Your yearly "
+                f"automatic payment on {self.yearly_on:%B} {self.yearly_on.day}, "
+                f"{self.yearly_on.year} doesn't include it, so please pay it yourself."
+            )
         else:
             out += (
                 f". Your yearly automatic payment on {self.yearly_on:%B} {self.yearly_on.day}, "
@@ -160,6 +167,69 @@ def left_by_a_rise(account_id: int, views, first: str) -> list:
     ]
 
 
+@internal("autopay: what a rise will leave of the months still to come")
+def left_to_come(account, first: str, st) -> dict[str, int]:
+    """{month: cents} the rise will leave open of the months before ``first`` that aren't
+    charged yet, with the credit there is today (or none left): once they are charged,
+    ``left_by_a_rise`` finds them and the yearly automatic payment takes them."""
+    from community.rules import rule
+    from ledger import allocation, dues, go_live, services
+    from ledger.models import EntryKind, LedgerEntry
+    from payments import autopay, bank_status
+
+    today = timezone.localdate()
+    month = dues.this_month(today)
+    if begins := go_live.first_charge_on():
+        month = max(month, begins.replace(day=1))
+    day = min(rule("dues.due_day") or 1, 28)
+    posted = set(
+        LedgerEntry.objects.filter(
+            account_id=account.pk, kind=EntryKind.ASSESSMENT, reverses__isnull=True
+        ).values_list("period", flat=True)
+    )
+
+    def coming(kind, cents, on, period=""):
+        return LedgerEntry(
+            pk=-1000 - len(unposted),
+            lot_id=account.lot_id,
+            account_id=account.pk,
+            kind=kind,
+            amount_cents=cents,
+            posted_on=on,
+            period=period,
+        )
+
+    unposted: list = []
+    while (period := f"{month:%Y-%m}") < first:
+        cents = dues.amount_for(month.year, month.month) or 0
+        if period not in posted and cents > 0:
+            on = max(month.replace(day=day), today)
+            unposted.append(coming(EntryKind.ASSESSMENT, cents, on, period))
+        month = dues.add_months(month, 1)
+    months = list(unposted)
+    if not months:
+        return {}
+    for c in services._upcoming_specials(account.lot_id, today):
+        unposted.append(coming(EntryKind.SPECIAL_ASSESSMENT, c.amount_cents, c.due_on))
+    paid: dict[int, int] = {}
+    for _source, _day, charge, _period, cents in allocation.credit_pays(account.lot_id, unposted):
+        paid[charge] = paid.get(charge, 0) + cents
+    # A bank payment on its way is credit too once it posts, as in ``gap_for``.
+    pending = max(bank_status.all_processing_cents(account.lot_id), 0)
+    out = {}
+    for e in months:
+        short = e.amount_cents - paid.get(e.pk, 0)
+        if short <= 0 or not autopay.covered_by_annual(account.pk, e.period, st):
+            continue
+        if not only_the_rise_is_open(e, e.posted_on, unposted):
+            continue
+        used = min(pending, short)
+        pending -= used
+        if short > used:
+            out[e.period] = short - used
+    return out
+
+
 def _amount_then(months: dict[str, int], day: datetime.date, dues) -> int:
     """The monthly amount on the day of the payment; for money from before the first
     scheduled amount, that of the first month it paid."""
@@ -254,7 +324,10 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     short = amount - credit
     if short > (new - old) * 12:
         return None  # more than a year of the difference: not the rise's doing
-    return Gap(short, credit, month.replace(day=day), old, new, changes_on, yearly_on)
+    collected = yearly_on is None or f"{month:%Y-%m}" in left_to_come(
+        account, f"{yearly_on:%Y-%m}", st
+    )
+    return Gap(short, credit, month.replace(day=day), old, new, changes_on, yearly_on, collected)
 
 
 def line(account, today: datetime.date | None = None) -> str:

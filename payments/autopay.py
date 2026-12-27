@@ -1769,22 +1769,33 @@ def _dues_before(account, first: str) -> int:
 def _rise_to_come(account, st, first: str) -> int:
     """What a raise will leave open of the months before the yearly payment that aren't
     charged yet: that payment collects it (``annual_amount``, once they are charged)."""
-    from ledger import allocation, prepaid_gap
-    from payments import bank_status
+    from ledger import prepaid_gap
 
-    gap = prepaid_gap.gap_for(account)
-    if gap is None or gap.yearly_on is None:
-        return 0
-    credit = allocation.free_credit(account.lot_id, account=account.pk)
-    credit += max(bank_status.all_processing_cents(account.lot_id), 0)  # as ``gap_for``
-    short = 0
-    for p in periods_between(_period(_from_day()), first):
-        if p >= first or _posted(account, p) or not covered_by_annual(account.pk, p, st):
-            continue
-        cents = _monthly_cents(p)
-        short += max(cents - credit, 0)
-        credit = max(credit - cents, 0)
-    return short
+    return sum(prepaid_gap.left_to_come(account, first, st).values())
+
+
+@internal("autopay: what a raise left that the yearly payment collects")
+def yearly_collects(lot_id: int, account_id: int | None = None) -> set[int]:
+    """The charges still open only because the amount rose, which the home's next yearly
+    automatic payment takes with its own months: their owner is told not to pay them, so
+    no reminder, collection step or interest counts them. None of them while that payment
+    may not come: a failed one, automatic payments off or on hold, a sale ahead."""
+    from ledger import allocation, prepaid_gap
+
+    account = _current_account(lot_id) if autopay_enabled() else None
+    if account is None or (account_id is not None and account_id != account.pk):
+        return set()
+    st = state(account.pk)
+    if st.status != ON or st.schedule != ANNUAL or st.method is None:
+        return set()
+    if _failure_open(lot_id, account.pk, st) or on_hold(lot_id):
+        return set()
+    due_on = _next_annual_due(account, st)
+    if due_on is None:
+        return set()
+    views = allocation.open_charges(lot_id, account=account.pk)
+    left = prepaid_gap.left_by_a_rise(account.pk, views, _period(due_on))
+    return {v.entry.pk for v in left}
 
 
 def _is_current(lot_id: int, account_id: int) -> bool:

@@ -118,20 +118,26 @@ class Timeline:
         return bool(self.next_key and self.due_on and self.due_on <= timezone.localdate())
 
 
-def _past_due(
-    lot_id: int, today: datetime.date, *, account=CURRENT
-) -> tuple[int, datetime.date | None, list]:
+def _past_due(lot_id: int, today: datetime.date) -> tuple[int, datetime.date | None, list]:
     """What is past due, since when, and each such charge (posted on, cents), leaving
     out the opening balances the go-live grace period holds (ledger/go_live.py)."""
     from ledger import allocation, go_live
+    from payments import autopay
 
-    charges, _credit = allocation.open_items_as_of(lot_id, today, account=account)
+    charges, _credit = allocation.open_items_as_of(lot_id, today, account=CURRENT)
     held_before = go_live.held_before(today)
     late = [
         (on, cents)
         for on, cents in charges
         if cents > 0 and on < today and (held_before is None or on >= held_before)
     ]
+    # What a raise left and the yearly automatic payment takes: its owner isn't to pay it.
+    if late and (waiting := autopay.yearly_collects(lot_id)):
+        late = [
+            (on, cents)
+            for pk, (cents, on) in _late_charges(lot_id, today).items()
+            if pk not in waiting
+        ]
     if not late:
         return 0, None, []
     return sum(c for _on, c in late), min(on for on, _c in late), late
@@ -222,6 +228,9 @@ def reminder_asks(lot_id: int, today: datetime.date) -> int:
     if plan is not None:  # first: a plan always has a case, often with a notice
         for pk in plan.charge_ids:
             late.pop(int(pk), None)
+    if late:  # the yearly automatic payment takes these (#674)
+        for pk in autopay.yearly_collects(lot_id):
+            late.pop(pk, None)
     if not late:
         return 0
     with system_access("reminder: notices sent"):

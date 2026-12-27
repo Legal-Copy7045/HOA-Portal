@@ -158,3 +158,37 @@ def test_notices_from_before_keep_their_days(w, v):  # noqa: F811
     _email(v, w["board"])
     assert _fresh(v).cure_by == D(2027, 3, 15)
     assert timezone.localdate() == SENT
+
+
+def test_the_sellers_letter_never_starts_the_buyers_days(w, v, time_machine):  # noqa: F811
+    """A mailing made before the present notice was the earlier one's."""
+    sent = document_send.send("violation_notice", str(v.pk), channel="mail", actor=w["board"])
+    buyer = make_member()
+    with system_access("t"):
+        person = Person.objects.get(user=buyer)
+    _go(time_machine, D(2027, 3, 8))
+    community.transfer_lot(
+        lot=w["lot"], new_owners=[person], transfer_date=D(2027, 3, 8), actor=SYSTEM
+    )
+    now = services.VIOLATION.apply(_fresh(v), "send_notice", actor=w["board"])
+    papermail.record_mailed(_mailing(sent["mailing_id"]), mailed_on=D(2027, 3, 8), actor=w["board"])
+    assert _fresh(v).sent_on is None
+    _go(time_machine, D(2027, 3, 20))
+    _email(now, w["board"])
+    assert (_fresh(v).sent_on, _fresh(v).cure_by) == (D(2027, 3, 20), D(2027, 4, 3))
+
+
+def test_an_email_the_portal_holds_back_starts_nothing(w, v, monkeypatch):  # noqa: F811
+    from django.core.mail import EmailMessage
+
+    from comms import mailhold
+
+    monkeypatch.setattr(EmailMessage, "send", lambda self, *a, **k: 0)
+    monkeypatch.setattr(mailhold, "held_on_purpose", lambda address: True)
+    result = _email(v, w["board"])
+    assert (result["emailed"], result["email_failed"], result["email_held"]) == (0, 0, 1)
+    assert "emailed to 0 people; 1 email(s) held back" in document_send.result_message(result)
+    assert (_fresh(v).sent_on, _fresh(v).cure_by) == (None, D(2027, 3, 15))
+    monkeypatch.setattr(mailhold, "held_on_purpose", lambda address: False)
+    assert _email(v, w["board"])["email_failed"] == 1  # nothing took it: not sent either
+    assert _fresh(v).sent_on is None

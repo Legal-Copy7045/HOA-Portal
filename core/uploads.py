@@ -35,7 +35,7 @@ class RequestSizeLimitMiddleware:
             return _too_large()
         response = self.get_response(request)
         # A file over the limit in a request that is not: the parser stopped it.
-        if response.status_code == 400 and getattr(request, "upload_too_large", False):
+        if response.status_code == 400 and getattr(request, "upload_over_site_limit", False):
             return _too_large()
         return response
 
@@ -62,8 +62,9 @@ class LimitedUploadHandler(FileUploadHandler):
         self._received += len(raw_data)
         if self._received > settings.DOCUMENT_MAX_BYTES:
             # Refuses the whole request (the view never runs on half a form); the
-            # middleware above says why.
-            self.request.upload_too_large = True
+            # middleware above says why. A view with a smaller limit of its own says so
+            # itself (``upload_too_large``).
+            self.request.upload_over_site_limit = True
             raise RequestDataTooBig("a file is over the size limit")
         return raw_data
 

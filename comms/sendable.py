@@ -103,7 +103,10 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
         if channel == EMAIL:
             services.notice_went_out(v.pk, actor=user)
 
-    return Document(
+    def mailed(_lots, when, by):
+        services.notice_went_out(v.pk, _day(when), actor=by, prepared_at=doc.prepared_at)
+
+    doc = Document(
         kind="violation_notice",
         key=str(v.pk) if part == "notice" else f"{v.pk}-{part}",
         title=services.LETTERS[part],
@@ -119,10 +122,9 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
         source_url="violation_letter",
         render=lambda final=False: services.notice_letter(v, part, going_out=True),
         after_send=went_out if part == "notice" else None,
-        after_mailed=(lambda _lots, when, by: services.notice_went_out(v.pk, _day(when), actor=by))
-        if part == "notice"
-        else None,
+        after_mailed=mailed if part == "notice" else None,
     )
+    return doc
 
 
 # --- Collection letters (ledger) -------------------------------------------------------------

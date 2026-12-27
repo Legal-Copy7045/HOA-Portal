@@ -669,13 +669,19 @@ def _dates_if_sent(v: Violation, on: datetime.date) -> tuple[datetime.date, date
     return on, on + datetime.timedelta(days=days) if days is not None else None
 
 
-def notice_went_out(violation_id: int, on: datetime.date | None = None, *, actor=None) -> bool:
+def notice_went_out(
+    violation_id: int, on: datetime.date | None = None, *, actor=None, prepared_at=None
+) -> bool:
     """The notice's letter was emailed or mailed on ``on``: the days to fix it count from the
     first time (#400 F002). A copy sent later, or a letter printed again, changes nothing,
-    and neither does one that goes out after the board decided."""
+    and neither does one that goes out after the board decided. ``prepared_at``: when the
+    mailing was made; one from before the present notice was an earlier one's (the
+    seller's)."""
     with transaction.atomic(), system_access("violation: its notice went out"):
         v = Violation.objects.select_for_update().filter(pk=violation_id).first()
         if v is None or not still_to_go(v):
+            return False
+        if prepared_at is not None and prepared_at < v.noticed_at:
             return False
         v.sent_on, v.cure_by = _dates_if_sent(v, on or timezone.localdate())
         v.save(update_fields=["sent_on", "cure_by"])

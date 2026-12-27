@@ -382,10 +382,11 @@ def offer(user, doc: Document) -> dict | None:
 # --- Sending ------------------------------------------------------------------------------
 
 
-def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
-    """(sent, failed): the PDF attached, one message per person."""
+def _email(doc: Document, targets: list[dict]) -> tuple[int, int, int]:
+    """(sent, failed, held back on purpose): the PDF attached, one message per person."""
     from django.conf import settings
 
+    from comms import mailhold
     from core import pdf
     from core.email import KIND_HEADER, NOTICE, mail_about
     from core.site_name import short_name
@@ -408,8 +409,8 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     try:
         connection = get_connection(fail_silently=False)
     except Exception:
-        return 0, len(targets)
-    sent = failed = 0
+        return 0, len(targets), 0
+    sent = failed = held = 0
     for t in targets:
         message = EmailMessage(
             subject, body, None, [t["email"]], connection=connection, headers={KIND_HEADER: NOTICE}
@@ -418,13 +419,18 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
         try:
             # Its matter, so the list of sent email checks recusal (D-SENT-LIST).
             with mail_about(f"{ABOUT_PREFIX}{doc.kind}", doc.key):
-                message.send()
-            sent += 1
+                taken = message.send()
+            if taken:
+                sent += 1
+            elif mailhold.held_on_purpose(t["email"]):
+                held += 1  # nobody received it: the pre-launch hold keeps it
+            else:
+                failed += 1
         except Exception:
             failed += 1
     if failed:
         logger.warning("comms.document_email_failed", extra={"failed": failed})
-    return sent, failed
+    return sent, failed, held
 
 
 def _mail(
@@ -565,7 +571,7 @@ def send(
         error=SendError,
         message="This is your own matter: another board member sends it.",
     )
-    emailed = failed = 0
+    emailed = failed = held = 0
     mailing, outcome, service = None, "", {}
     if channel == EMAIL:
         if not doc.email_ok:
@@ -573,7 +579,7 @@ def send(
         targets = email_targets(doc)
         if not targets:
             raise SendError("Nobody this is addressed to has an email on file.")
-        emailed, failed = _email(doc, targets)
+        emailed, failed, held = _email(doc, targets)
     elif channel == MAIL:
         if mail_class not in doc.classes:
             raise SendError("Choose how to mail it.")
@@ -623,6 +629,7 @@ def send(
         "mail_class": mail_class,
         "emailed": emailed,
         "email_failed": failed,
+        "email_held": held,
         "letters": mailing.letters_count if mailing else 0,
         "mailing_id": mailing.pk if mailing else None,
         "post": outcome,
@@ -638,6 +645,8 @@ def result_message(result: dict) -> str:
         text = f"{title} emailed to {n} {'person' if n == 1 else 'people'}"
         if bad:
             text += f"; {bad} email(s) could not be sent"
+        if waiting := result["email_held"]:
+            text += f"; {waiting} email(s) held back, because the portal holds its messages for now"
         return text + "."
     letters = result["letters"]
     what = f"{letters} letter{'s' if letters != 1 else ''}"

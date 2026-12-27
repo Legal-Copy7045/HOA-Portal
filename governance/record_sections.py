@@ -109,7 +109,7 @@ def _violation(item, ctx):
     out += [("normal", ""), ("normal", "**Notices**")]
     if v.noticed_at:
         out.append(_row("Notice recorded", _local(v.noticed_at)))
-        out.append(_row("Letter sent", _day(v.sent_on) if v.sent_on else "not yet"))
+        out.append(_row("Letter sent", _day(v.sent_on) if v.sent_on else "not from the portal"))
         out.append(_row("Cure by", _day(v.cure_by) if v.cure_by else "no date set"))
         if v.hearing_at:
             out.append(_row("Hearing", pdf.plain(compliance.hearing_words(v))))

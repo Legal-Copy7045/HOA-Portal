@@ -231,3 +231,7 @@ def test_what_waits_still_goes_after_going_back_to_immediately(board):
     assert board_digest.send_digests("daily") == 1
     assert "Renewals coming up" in mail.outbox[-1].body
     assert not BoardDigestItem.objects.exists()
+    # In words of its own: they no longer have a digest to switch back from.
+    assert mail.outbox[-1].subject == "[Board] Updates that were waiting"
+    assert "You chose this digest" not in mail.outbox[-1].body
+    assert "This is the last digest." in mail.outbox[-1].body

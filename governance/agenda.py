@@ -629,8 +629,14 @@ def update_item(
         if locked.meeting_id:  # a paper added here can be closed to a packet's reader
             recusal_check(locked.meeting_id, made_private=made_private)
         if made_private:  # taken off a meeting first: that one's packets still show it
-            for meeting_id in _meetings_showing(item.pk) - {locked.meeting_id}:
-                recusal_check(meeting_id, made_private=True)
+            here = locked.meeting_id
+
+            def taken_off_first():
+                # Looked up once this commits, so that a packet saved meanwhile is found too.
+                for meeting_id in _meetings_showing(item.pk) - {here}:
+                    recusal_check(meeting_id, made_private=True)
+
+            transaction.on_commit(taken_off_first)
         record_event(
             "agenda.item_changed",
             actor=_user(actor),

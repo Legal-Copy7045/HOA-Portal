@@ -26,9 +26,10 @@ from core.scoping import system_access
 MODES = ("daily", "weekly")
 
 
-def build_body(user_items, *, mode: str) -> str:
+def build_body(user_items, *, mode: str, switched_back: bool = False) -> str:
     """Plain text (the branded HTML is made from it): blocks by area, each
-    item a bullet with its link."""
+    item a bullet with its link. ``switched_back``: the last one, for somebody who went
+    back to an email for each update."""
     by_area: dict[str, list] = {}
     for item in user_items:
         by_area.setdefault(item.area, []).append(item)
@@ -39,15 +40,22 @@ def build_body(user_items, *, mode: str) -> str:
         f"area{'s' if areas != 1 else ''} since your last {mode} digest. "
         "Anything urgent was emailed to you when it happened."
     )
+    if switched_back:
+        lead = (
+            f"Here {'are' if total != 1 else 'is'} {total} board update"
+            f"{'s' if total != 1 else ''} that still waited for your digest when you went back "
+            "to an email for each one. This is the last digest."
+        )
     parts = [lead]
     for area in sorted(by_area):
         rows = by_area[area]
         lines = "\n".join(f"- {r.subject}\n  {r.link}" for r in rows)
         parts.append(f"{area} ({len(rows)})\n\n{lines}")
-    parts.append(
-        "You chose this digest in My profile, under Board emails. You can switch back to "
-        "getting each email as it happens there."
-    )
+    if not switched_back:
+        parts.append(
+            "You chose this digest in My profile, under Board emails. You can switch back to "
+            "getting each email as it happens there."
+        )
     return "\n\n".join(parts) + f"\n\n-- \n{settings.SITE_NAME}"
 
 
@@ -69,6 +77,11 @@ def send_digests(mode: str) -> int:
         if mode == "daily":
             # And what still waits for someone who went back to each email as it happens.
             people = people | ContactProfile.objects.exclude(board_email_mode__in=MODES)
+        on_this = set(
+            ContactProfile.objects.filter(board_email_mode=mode).values_list(
+                "person__user_id", flat=True
+            )
+        )
         user_ids = set(
             BoardDigestItem.objects.filter(
                 user_id__in=list(people.values_list("person__user_id", flat=True))
@@ -93,8 +106,10 @@ def send_digests(mode: str) -> int:
                 try:
                     with mail_kind(BOARD):
                         taken = send_mail(
-                            f"[Board] Your {mode} board digest",
-                            build_body(visible, mode=mode),
+                            f"[Board] Your {mode} board digest"
+                            if user_id in on_this
+                            else "[Board] Updates that were waiting",
+                            build_body(visible, mode=mode, switched_back=user_id not in on_this),
                             None,
                             [user.email],
                         )
