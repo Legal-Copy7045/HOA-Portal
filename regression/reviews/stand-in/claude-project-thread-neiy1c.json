@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-neiy1c",
  "reviewed_commit": "88bca4fdfe947c633c540e6adc483a6cb4392249",
- "reviewed_at": "2026-12-27 01:13 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-27 01:47 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 2,
+ "passes": 3,
  "findings": [
   {
    "id": "SIR-001",
@@ -212,6 +212,71 @@
    "line": 527,
    "outcome": "fixed",
    "note": "The words no longer tell the owner not to pay"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A refused document email from the hold leaves no failure record",
+   "file": "comms/mailhold_release.py",
+   "line": 997,
+   "outcome": "fixed",
+   "note": "The record is tried first and saved after the send; test"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A held notice of a sold home still goes out",
+   "file": "comms/document_send.py",
+   "line": 457,
+   "outcome": "fixed",
+   "note": "Not sent once the sale put the notice back"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "After a declined yearly payment the words and the reminders disagree",
+   "file": "payments/autopay.py",
+   "line": 1798,
+   "outcome": "fixed",
+   "note": "One helper, yearly_refused, for both"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "A held email the mail service refuses for good leaves no failure record any more",
+   "file": "comms/mailhold_release.py",
+   "line": 1003,
+   "outcome": "fixed",
+   "note": "As SIR-801"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The statement PDF still calls the raise's remainder past due and asks for it at once",
+   "file": "ledger/letters.py",
+   "line": 469,
+   "outcome": "catch-up",
+   "note": "Wording of the printed statement only",
+   "issue": "#806"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "After the board declines the yearly payment, the raise's remainder is asked for by nobody for a year",
+   "file": "payments/autopay.py",
+   "line": 1791,
+   "outcome": "fixed",
+   "note": "yearly_refused"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A former owner's copy of a violation notice can show another date than the letter they were sent",
+   "file": "compliance/services.py",
+   "line": 775,
+   "outcome": "catch-up",
+   "note": "Only a date on a former owner's second copy",
+   "issue": "#806"
   }
  ]
 }
