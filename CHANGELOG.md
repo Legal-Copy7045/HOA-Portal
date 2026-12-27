@@ -17,7 +17,7 @@ What a second go-live rehearsal found: no month is charged by itself before the 
 
 ### Changed
 
-- On the live portal, automatic posting of the monthly charge waits until the first portal charge date is recorded or a board member posts a month by hand. My items and Owner accounts say so. They also name a month already past that no home was charged for.
+- On the live portal, automatic posting of the monthly charge waits until the first portal charge date is recorded or a month is posted by hand. Yearly automatic payments wait with it. My items and Owner accounts say so. They also name a month already past that no home was charged for.
 - The Invitations page marks an owner whose email already signs in to another account, and offers them a printed letter in place of an emailed invitation or reminder.
 
 ### Fixed

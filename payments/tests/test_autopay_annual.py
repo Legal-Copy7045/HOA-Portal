@@ -988,3 +988,29 @@ def test_a_month_the_board_did_not_approve_is_not_shown_as_next(client, aw, outc
         assert f"{autopay.next_charge(account)[0]:%Y-%m}" == review.period
         autopay_review._decide(review, outcome, user=aw["board"], reason="Test")
         assert f"{autopay.next_charge(account)[0]:%Y-%m}" > review.period
+
+
+def test_a_yearly_payment_waits_for_the_first_portal_charge_date(client, aw, monkeypatch):
+    """D-FIRST-CHARGE-WAITS (0.215.0 review BUG-001): on the live portal no month is charged
+    by itself yet, so a year of them isn't either, until a month is posted by hand."""
+    monkeypatch.setattr("comms.mailhold.applies", lambda: True)
+    _limit(aw, 1_000_000)
+    _enrol(client, aw, "us_bank_account", user=aw["owner_b"], lot=aw["other_lot"])
+    autopay.run()
+    assert not _intent_posts(aw["fake"]) and not _attempts() and not _reviews()
+    _post(aw, aw["due"].year, aw["due"].month)
+    autopay.run()
+    (call,) = _intent_posts(aw["fake"])
+    assert call["body"]["amount"] == str(YEAR)
+
+
+def test_an_approved_yearly_payment_waits_for_the_first_portal_charge_date(client, aw, monkeypatch):
+    _enrol(client, aw, "us_bank_account", user=aw["owner_b"], lot=aw["other_lot"])
+    autopay.run()
+    (review,) = _reviews()
+    client.force_login(aw["board"])
+    client.post(reverse("autopay_review", args=[review.pk]), {"decision": "approve"})
+    monkeypatch.setattr("comms.mailhold.applies", lambda: True)
+    assert autopay.charge_approved() == 0 and not _intent_posts(aw["fake"])
+    _post(aw, aw["due"].year, aw["due"].month)
+    assert autopay.charge_approved() == 1
