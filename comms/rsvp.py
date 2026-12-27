@@ -1170,7 +1170,15 @@ def send_reminders(now=None) -> int:
                 f"-- \n{settings.SITE_NAME}"
             )
             subject = f"[{short_name()}] Reminder: {title}"
-            send_update(emails, subject=subject, body=body, link=link, reminder=needed)
+            # About tomorrow: a weekly summary would name it after it is over.
+            send_update(
+                emails,
+                subject=subject,
+                body=body,
+                link=link,
+                time_bound=True,
+                reminder=needed,
+            )
             send_update(
                 no_login,
                 subject=subject,
@@ -1179,6 +1187,7 @@ def send_reminders(now=None) -> int:
                     f"{when_words(event)}{at_place(event)}.\n\n-- \n{settings.SITE_NAME}"
                 ),
                 link=link,
+                time_bound=True,
                 reminder=reminders.ref("event", event.pk, "home"),
             )
             emails += no_login

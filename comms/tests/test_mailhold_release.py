@@ -951,3 +951,14 @@ def test_a_held_reminder_is_asked_about_its_own_reader(production, people, monke
     _send("owner.b@example.com", about=("arc_review_due", "7.1.3"), subject="Your vote")
     _decide_and_run(people["board"], "all")
     assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
+
+
+def test_a_held_push_reminder_of_something_done_is_skipped(production, people):
+    from core import reminders
+
+    gone = reminders.ref("event", 999999)
+    mailhold.hold_push([people["owner"].pk], path="/news/", title="Tomorrow", reminder=gone)
+    with mock.patch.object(push, "deliver") as delivered:
+        _decide_and_run(people["board"], "all")
+    delivered.assert_not_called()
+    assert list(_outcomes().values()) == [("skipped", "not_needed")]

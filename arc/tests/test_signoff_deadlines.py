@@ -17,7 +17,7 @@ from django.urls import reverse
 
 from arc import services as arc
 from arc import signoffs
-from arc.models import ArcState, SignoffLapse, SignoffReminder, SignoffRequest
+from arc.models import ArcRequest, ArcState, SignoffLapse, SignoffReminder, SignoffRequest
 from audit.models import AuditEvent
 from community import services as community
 from community.models import Role
@@ -295,3 +295,12 @@ def test_an_email_of_an_earlier_round_is_not_needed(w):
     with system_access("t"):
         SignoffRequest.objects.filter(pk=w["left"].pk).update(ask_round=w["left"].ask_round + 1)
     assert not reminders.needed(old)
+
+
+def test_nobody_is_recorded_as_silent_once_the_request_is_withdrawn(w):
+    with system_access("t"):
+        req = w["left"].arc_request
+        ArcRequest.objects.filter(pk=req.pk).update(state=ArcState.WITHDRAWN)
+    assert signoffs._lapse_all(req, DEADLINE) == 0
+    with system_access("t"):
+        assert not SignoffLapse.objects.filter(signoff__arc_request=req).exists()

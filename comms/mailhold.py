@@ -557,9 +557,10 @@ def _push_area(path: str) -> str:
     return (parts[0] if parts else "general")[:40]
 
 
-def hold_push(user_ids, *, path: str = "", title: str = "") -> list[int]:
+def hold_push(user_ids, *, path: str = "", title: str = "", reminder: str = "") -> list[int]:
     """The logins a push may reach: the board's and sysadmins' only. What
-    is held is kept per login for the board's review (D178)."""
+    is held is kept per login for the board's review (D178), with its ``reminder``
+    (``core.reminders``), so a release skips one nobody needs any more."""
     wanted = sorted({int(u) for u in user_ids})
     if not active():
         return wanted
@@ -568,7 +569,7 @@ def hold_push(user_ids, *, path: str = "", title: str = "") -> list[int]:
     if len(kept) < len(wanted):
         held = [u for u in wanted if u not in ok]
         rows = note_held(PUSH, kind="push", area=_push_area(path), count=len(held))
-        _keep("keep_push", held, rows, title=title, path=path)
+        _keep("keep_push", held, rows, title=title, path=path, reminder=reminder)
     return kept
 
 

@@ -183,7 +183,9 @@ def queue_for_users(user_ids, *, title: str, link: str, reminder: str = "") -> N
     from comms import mailhold
 
     # The pre-launch message hold (D173): the board's and sysadmins' devices only.
-    user_ids = mailhold.hold_push(user_ids, path=path or "", title=title[:TITLE_MAX])
+    user_ids = mailhold.hold_push(
+        user_ids, path=path or "", title=title[:TITLE_MAX], reminder=reminder
+    )
     if not path or not user_ids:
         return
     with_devices = sorted(

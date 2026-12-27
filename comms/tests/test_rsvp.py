@@ -377,7 +377,7 @@ def test_reminder_goes_once_to_people_going_with_a_link_only(world):
     assert AuditEvent.objects.filter(action="event.reminders_sent").count() == 1
 
 
-def test_reminder_honours_the_weekly_digest(world):
+def test_a_weekly_summary_never_delays_the_day_before_reminder(world):
     from comms.models import DigestItem
     from community.models import ContactProfile
 
@@ -390,8 +390,8 @@ def test_reminder_honours_the_weekly_digest(world):
     mail.outbox = []
     with mock.patch("django.db.transaction.on_commit", side_effect=lambda fn: fn()):
         rsvp.send_reminders(now=e.starts_at - timedelta(hours=20))
-    assert mail.outbox == []
-    assert DigestItem.objects.filter(user=world["owner_a"]).count() == 1
+    assert [m.to for m in mail.outbox] == [[world["owner_a"].email]]
+    assert not DigestItem.objects.filter(user=world["owner_a"]).exists()
 
 
 def test_reminder_task_is_scheduled():

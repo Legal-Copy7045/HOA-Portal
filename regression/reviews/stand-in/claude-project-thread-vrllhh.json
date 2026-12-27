@@ -1,0 +1,64 @@
+{
+ "branch": "claude/project-thread-vrllhh",
+ "reviewed_commit": "65349796316bdfabdebe34e96678ddf50a86c9e8",
+ "reviewed_at": "2026-12-27 16:03 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A held phone notification of a neighbor reminder still goes out after the request is decided",
+   "file": "comms/mailhold_release.py",
+   "line": 1121,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An event reminder held for the weekly summary is now dropped, so those people get none",
+   "file": "comms/rsvp.py",
+   "line": 1173,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Volunteer turn reminders for the day before and the last day can wait for a weekly summary that then drops them",
+   "file": "operations/volunteering.py",
+   "line": 1901,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A held phone notification of a decided home change request is still released",
+   "file": "comms/mailhold_release.py",
+   "line": 1134,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Lapses are still recorded without rechecking the request under its lock",
+   "file": "arc/signoffs.py",
+   "line": 1728,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "The rule in comms.md says mail_board and hold_for_board_digest ask the check themselves; they do not",
+   "file": "docs/claude/comms.md",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test"
+  }
+ ]
+}

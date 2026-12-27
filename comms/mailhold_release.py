@@ -314,7 +314,7 @@ def keep_text(to: str, body: str, rows, *, signin: bool = False, about: str = ""
         )
 
 
-def keep_push(user_ids, rows, *, title: str, path: str) -> None:
+def keep_push(user_ids, rows, *, title: str, path: str, reminder: str = "") -> None:
     from community.models import Person
 
     with system_access("held push: whose login"):
@@ -324,7 +324,13 @@ def keep_push(user_ids, rows, *, title: str, path: str) -> None:
     for row, user_id in zip(rows, user_ids, strict=False):
         _store(
             row,
-            content={"v": 1, "user_id": int(user_id), "title": title, "path": path},
+            content={
+                "v": 1,
+                "user_id": int(user_id),
+                "title": title,
+                "path": path,
+                "reminder": reminder,
+            },
             summary={"subject": title[:200]},
             person=people.get(int(user_id)),
             user_id=int(user_id),
@@ -1119,6 +1125,10 @@ def _release_one(release, held, payload) -> tuple[str, str]:
         # An urgent one says so: the month's count of urgent texts goes by it.
         return ("released", "urgent" * urgent) if result.ok else ("skipped", "not_sent")
     if held.channel == "push":
+        from core import reminders
+
+        if not reminders.still(content.get("reminder", ""), getattr(person, "user", None)):
+            return "skipped", "not_needed"
         from comms import push
         from comms.models import PushSubscription
 

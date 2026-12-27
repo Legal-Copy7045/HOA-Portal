@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-64098
+# highest issued: UNIT-64101
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29307,3 +29307,6 @@ UNIT-64095: "documents/tests/test_renewals.py::test_a_renewal_set_aside_or_decid
 UNIT-64096: "arc/tests/test_signoff_deadlines.py::test_an_email_of_an_earlier_round_is_not_needed"
 UNIT-64097: "comms/tests/test_rsvp.py::test_a_shared_address_keeps_the_reminder_of_who_has_no_login"
 UNIT-64098: "comms/tests/test_rsvp.py::test_an_event_canceled_before_the_reminder_leaves_sends_no_alert_either"
+UNIT-64099: "arc/tests/test_signoff_deadlines.py::test_nobody_is_recorded_as_silent_once_the_request_is_withdrawn"
+UNIT-64100: "comms/tests/test_mailhold_release.py::test_a_held_push_reminder_of_something_done_is_skipped"
+UNIT-64101: "comms/tests/test_rsvp.py::test_a_weekly_summary_never_delays_the_day_before_reminder"

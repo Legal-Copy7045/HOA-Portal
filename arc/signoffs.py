@@ -1729,6 +1729,9 @@ def _lapse_all(req: ArcRequest, by) -> int:
     """Record each neighbor who did not answer as "no response after N
     reminders" and send the request on to the committee."""
     with transaction.atomic(), system_access("acknowledgement lapse"):
+        hold_answers(req)
+        if not ArcRequest.objects.filter(pk=req.pk, state=ArcState.NEIGHBORS).exists():
+            return 0  # decided, sent on or withdrawn a moment ago
         waiting = list(
             SignoffRequest.objects.select_for_update(of=("self",)).filter(
                 arc_request=req, state=SignoffState.PENDING

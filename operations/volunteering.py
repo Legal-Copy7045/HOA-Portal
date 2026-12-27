@@ -1606,7 +1606,8 @@ def _send(emails, subject, body, url, buttons=None, *, time_bound=False, reminde
         body="\n\n".join(p for p in parts if p),
         link=url,
         buttons=buttons,
-        time_bound=time_bound,
+        # A turn's reminder is about the next days: over before a weekly summary goes.
+        time_bound=time_bound or bool(reminder),
         reminder=reminder,
     )
 
