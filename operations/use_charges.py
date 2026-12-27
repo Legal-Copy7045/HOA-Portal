@@ -228,8 +228,9 @@ def _find(cents: int, bills: list[Bill], allowed: Tolerance, day=None) -> _Found
         same = [b for b in ready if b.remaining == cents]
         more = any(len(r) > 1 and _total(r) == cents for r in _runs(ready[-60:], first=False))
         close = same and abs((day - same[0].invoice.invoice_date).days) <= CLOSE_DAYS
-        if len(same) == 1 and close and not more:
-            return _Found(same)
+        if len(same) == 1 and close:
+            why = "More than one set of invoices fits this charge." if more else ""
+            return _Found(same, why)
     for pool in (ready, bills):
         near = [r for r in _runs(pool, first=True) if allowed.allows(_total(r), cents)]
         near.sort(key=lambda r: abs(_total(r) - cents))

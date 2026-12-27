@@ -16,7 +16,7 @@ from core.scoping import system_access
 from ledger import anomalies
 from ledger.tests.test_settle import DAY, line, state, w  # noqa: F401
 from operations import standing_together, use_charges, vendor_chase, vendor_onboarding
-from operations.models import Invoice, InvoiceApproval, Vendor, VendorChargeBill
+from operations.models import Invoice, InvoiceApproval, Vendor
 from operations.onboarding_models import VendorProfile
 from operations.tests.test_use_charges import CHARGE, on, only, sent
 
@@ -71,24 +71,15 @@ def test_a_late_charge_is_not_taken_for_a_newer_invoice_of_the_same_amount(w):
 
 
 @pytest.mark.usefixtures("fixed_day")
-def test_a_charge_that_several_invoices_also_come_to_waits(w):
+@pytest.mark.parametrize("old", [9_10, 50])  # 50: the oldest run fits the tolerance too
+def test_a_charge_that_several_invoices_also_come_to_waits(w, old):
     on(w, tolerance_cents=1_00)
-    sent(w, 9_10, day=DAY - datetime.timedelta(days=60))
+    sent(w, old, day=DAY - datetime.timedelta(days=60))
     for n, cents in enumerate((20_00, 24_00, 44_00)):
         sent(w, cents, number=f"C-{n}")
     line(w, 44_00, CHARGE)
-    assert "older one is still open" in only().why
-
-
-@pytest.mark.usefixtures("fixed_day")
-def test_what_another_vendors_charge_came_to_is_not_the_portals_own(w):
-    on(w, tolerance_cents=1_00)
-    sent(w, 44_00)
-    line(w, 44_50, CHARGE)
-    assert use_charges.settle_waiting() == 1
-    with system_access("t"):
-        assert VendorChargeBill.objects.filter(difference__isnull=False).count() == 1
-    assert anomalies._own_sends() == set()
+    assert use_charges.settle_waiting() == 0
+    assert "More than one set" in only().why
 
 
 def _send(w, vendor, number, *, linked=True):

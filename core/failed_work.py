@@ -8,7 +8,7 @@ follows it:
 
 1. A job a dead worker left "running" is ended as failed, so nothing waits behind it.
 2. Every new failure is kept in one ``FailedWork`` row per scheduled job (or single job, page
-   run, server task, check). The arguments of a job are never read.
+   run, server task, check). The arguments of a job are never kept.
 3. Where running it again is safe, the portal does so after ``WAITS``, within the day for
    anything that writes to people, and never by itself for a day after a restore (``held``).
 4. A daily, weekly or monthly run that never started (the server was off) is started late.
