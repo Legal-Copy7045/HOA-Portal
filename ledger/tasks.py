@@ -23,6 +23,8 @@ def monthly_assessments(timestamp: int) -> int:
 
     if go_live.period_before_first_charge(today.year, today.month):
         return 0  # G3: before the portal's first charge; never a missed posting
+    if go_live.awaiting_first_charge_date(today.replace(day=1)):
+        return 0  # D-FIRST-CHARGE-WAITS: My items asks the board for the date
     try:
         return post_monthly_assessments(year=today.year, month=today.month, actor=SYSTEM)
     except LedgerError:

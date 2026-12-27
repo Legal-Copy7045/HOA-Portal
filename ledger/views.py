@@ -680,6 +680,8 @@ def ledger_home(request):
     with_balance = request.GET.get("balance") == "1"
     # With automatic posting on, the card shows its status instead of the
     # picker, and the button only when this month's run looks missed (D48).
+    from ledger import go_live
+
     auto_post = bool(rule("dues.auto_post"))
     auto = services.auto_post_status() if auto_post else None
     if auto is not None:
@@ -689,11 +691,10 @@ def ledger_home(request):
         auto["missed"] = missed is not None
         auto["reason_text"] = missed["reason_text"] if missed else ""
         auto["next"] = autopost.next_run(auto)
+        auto["waiting"] = go_live.awaiting_first_charge_date(auto["month"])
     # Months in words, not the browser's month grid (D48): the next month not
     # yet posted is chosen, starting from next month, or this month when it was missed.
     default_period = f"{next_month:%Y-%m}"
-    from ledger import go_live
-
     # Months before the portal's first charge are never posted (G3): not
     # offered (#452; posting one is refused anyway), unless already posted.
     month_options = [

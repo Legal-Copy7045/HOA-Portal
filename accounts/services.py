@@ -505,6 +505,14 @@ def matches_record(invitation: Invitation) -> bool:
     return _matches_record(invitation)
 
 
+def email_taken(invitation: Invitation) -> bool:
+    """A first sign-up whose address already signs in to someone else's account: it can
+    never be accepted (D-SHARED-INBOX)."""
+    with system_access("invitation: address in use"):
+        person = invitation.person
+        return person.user_id is None and User.objects.filter(email=invitation.email).exists()
+
+
 def token_hash(token: str) -> str:
     return _hash(token)
 

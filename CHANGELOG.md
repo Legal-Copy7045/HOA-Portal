@@ -11,6 +11,24 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.215.0 — 2026-12-27
+
+What a second go-live rehearsal found: no month is charged by itself before the board records the first portal charge date, and owners who share an email address are told what to do.
+
+### Changed
+
+- While the message hold is on, automatic posting of the monthly charge waits until the first portal charge date is recorded. My items and Owner accounts say so. A board member can still post a month by hand.
+- Opening mail to the community in the middle of a month never charges that month by itself.
+- The Invitations page marks an owner whose email already signs in to another account, and offers them a printed letter in place of an emailed invitation.
+
+### Fixed
+
+- An owner whose email already signs in to another account now reads why the invitation can't be used and what to do. Before, Continue only repeated the same message.
+- The reminder to finish setting up an account goes out while owner sign-ups are open. The message hold kept it back.
+- The question before invitation letters are mailed says that they go through the mail service. It said they would wait in Paper mail to be printed.
+- The sign-up pages and the printed letter name a text code only where owners can use one.
+- Someone who is signed in and opens another person's invitation can sign out on that page.
+
 ## 0.214.0 — 2026-12-27
 
 The Cloudflare set-up tool knows that the domain is now in the association's own Cloudflare account.

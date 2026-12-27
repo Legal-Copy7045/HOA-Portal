@@ -42,7 +42,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from accounts import services
-from accounts.models import Invitation, InvitationChannel
+from accounts.models import Invitation, InvitationChannel, normalize_email_address
 from audit.services import record_event
 from core import locks
 from core.policy import SYSTEM, require
@@ -213,6 +213,14 @@ def signed_up_user_ids(user_ids) -> set[int]:
     return strong | phone_signin.working_user_ids(ids - strong)
 
 
+def _taken_emails(emails) -> set[str]:
+    """Of these addresses, those a login already signs in with."""
+    from accounts.models import User
+
+    wanted = {normalize_email_address(e) for e in emails}
+    return set(User.objects.filter(email__in=wanted).values_list("email", flat=True))
+
+
 def _bounce_last(person):
     from comms import bounces
 
@@ -255,6 +263,9 @@ def overview(now=None) -> Overview:
         by_phone = phone_signin.working_user_ids(
             p.user_id for p in people.values() if p.user_id and not strong.get(p.user_id)
         )
+        # An address that already signs in to someone else's account (two owners sharing one
+        # inbox): an emailed invitation to it can't be used (D-SHARED-INBOX).
+        taken = _taken_emails(p.email for p in people.values() if p.user_id is None and p.email)
         entries: dict[int, dict] = {}
         for pid, person in people.items():
             inv = latest.get(pid)
@@ -282,8 +293,10 @@ def overview(now=None) -> Overview:
                 and inv.channel == InvitationChannel.PAPER
                 and inv.status == "pending"
             )
+            email_taken = not has_login and normalize_email_address(person.email or "") in taken
             entries[pid] = {
                 "person": person,
+                "email_taken": email_taken,
                 "status": status,
                 "label": STATUS_LABELS[status],
                 "tone": STATUS_TONES[status],
@@ -293,14 +306,18 @@ def overview(now=None) -> Overview:
                 # A letter that was never mailed to someone who has a working email now:
                 # an emailed invitation takes its place (the letter's code stops), but
                 # not while that letter is in Paper mail already.
-                "can_email": status in SENDABLE
-                or (
-                    status == "letter_ready"
-                    and bool(person.email)
-                    and bounce_at is None
-                    and not _letter_under_way({"invitation": inv})
+                "can_email": not email_taken
+                and (
+                    status in SENDABLE
+                    or (
+                        status == "letter_ready"
+                        and bool(person.email)
+                        and bounce_at is None
+                        and not _letter_under_way({"invitation": inv})
+                    )
                 ),
-                "can_letter": not has_login and (not person.email or bounce_at is not None),
+                "can_letter": not has_login
+                and (not person.email or bounce_at is not None or email_taken),
                 "letter_to_mail": live_paper and inv.mailed_at is None,
                 "homes": [],
             }
@@ -1270,6 +1287,7 @@ def letters_pdf(letters: list[dict]) -> bytes:
 def getting_started_paragraphs(letter: dict, lot) -> list:
     """Page 2 of a printed invitation: the activation code box with its QR code,
     the steps to sign up, and how to pay the monthly charge."""
+    from accounts import phone_signin
     from community.terms import term_text
     from core import pdf
     from core.qr import matrix
@@ -1283,6 +1301,12 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
     )
 
     inv, code = letter["invitation"], letter["code"]
+    # Only the ways that work here now, as on the sign-up page.
+    ways = (
+        "a passkey or an authenticator app"
+        if phone_signin.community_reasons()
+        else "a passkey, an authenticator app or a text code"
+    )
     out: list = [
         *pdf.letterhead(continues=True),
         ("gap", ""),
@@ -1327,8 +1351,7 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         ("normal", "2.  Confirm an email address of your own (we email you a 6-digit number)."),
         (
             "normal",
-            "3.  Choose how you sign in: a passkey, an authenticator app or a text code. "
-            "No password needed.",
+            f"3.  Choose how you sign in: {ways}. No password needed.",
         ),
         ("space", ""),
         (

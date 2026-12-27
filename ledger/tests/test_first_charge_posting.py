@@ -333,3 +333,76 @@ def test_nothing_is_told_by_the_day_itself_or_with_no_amount(w):
         assert autopost.missed() is not None
         _rule("dues.monthly_cents", "0")
         assert autopost.missed() is None
+
+
+# --- 5. Under the hold nothing posts by itself without the date (D-FIRST-CHARGE-WAITS) ------
+
+
+def _charged():
+    return LedgerEntry.objects.unscoped("t").count()
+
+
+def _run(year, month, day=1, hour=9):
+    with _on(year, month, day, hour):
+        ledger_tasks.monthly_assessments(0)
+        ledger_tasks.monthly_assessments_check(0)
+
+
+def test_under_the_hold_automatic_posting_waits_for_the_first_charge_date(client, production, w):
+    from comms.models import MailHold
+
+    MailHold.get()
+    _rule("dues.auto_post", "true")
+    mail.outbox = []
+    _run(2027, 2)
+    assert _charged() == 0
+    words = "Record the first portal charge date"
+    with _on(2027, 2, 2):
+        assert autopost.missed() is None and not mail.outbox
+        assert autopost.health() == (True, "Waiting for the first portal charge date")
+        (item,) = _items(w["board"], words)
+        assert "golive.first_charge_on" in item.action_url
+        assert not _items(w["manager"], words)
+        client.force_login(w["board"])
+        assert "auto-post-waiting" in client.get(reverse("ledger_home")).content.decode()
+        _rule("golive.first_charge_on", "2027-04-01")
+        assert not _items(w["board"], words)
+    _run(2027, 3)
+    assert _charged() == 0
+    _run(2027, 4)
+    assert _charged() == 2
+
+
+def test_opening_mail_mid_month_never_charges_that_month_by_itself(production, w):
+    from comms.models import MailHold
+
+    MailHold.get()
+    _rule("dues.auto_post", "true")
+    with _on(2027, 3, 29):
+        MailHold.objects.update(on=False, changed_at=timezone.now())
+    _run(2027, 3, 30)
+    assert _charged() == 0
+    _run(2027, 4)  # mail was open when April's run came round
+    assert _charged() == 2
+
+
+def test_the_hold_back_on_does_not_stop_a_community_that_already_charges(production, w):
+    from comms.models import MailHold
+
+    MailHold.get()
+    MailHold.objects.update(on=False)
+    _rule("dues.auto_post", "true")
+    _run(2027, 2)
+    assert _charged() == 2
+    MailHold.objects.update(on=True, changed_at=timezone.now())
+    _run(2027, 3)
+    assert _charged() == 4
+
+
+def test_the_board_can_still_post_by_hand_while_it_waits(production, w):
+    from comms.models import MailHold
+
+    MailHold.get()
+    _rule("dues.auto_post", "true")
+    with _on(2027, 2, 3):
+        assert services.post_monthly_assessments(year=2027, month=2, actor=w["board"]) == 2

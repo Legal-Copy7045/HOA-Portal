@@ -5994,3 +5994,12 @@ The domain, its registration, the tunnels, Access and the off-site backups were 
 - *A rollback file from another account puts nothing back*: its tunnel and records are that account's.
 
 *Not chosen*: a default account in `policy.json` (the live zone is found without it), and turning DNSSEC on by itself some days after a move (someone must first see that the old nameservers are no longer in use).
+
+## D-FIRST-CHARGE-WAITS. What the second go-live rehearsal found (2026-12-27)
+
+The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from the owner import to the first charges and the end of the period without late fees.
+
+- *Automatic posting waits for the first charge date while the pre-launch hold is on.* The board switched automatic posting on in January, before it had recorded the first portal charge date, and the portal charged all 44 homes for February. Now nothing posts by itself while no date is recorded, no monthly charge was ever posted and the hold was on when the month's run came round. My items asks for the date. Posting by hand stays possible, and a community that already charges is never stopped by switching the hold back on.
+- *Not chosen*: asking for the date in every community (one that never used the hold has always posted without it), or refusing to switch automatic posting on (the order of two settings should not matter).
+- *Two owners, one inbox* (D-SHARED-INBOX): a login belongs to one person and one address, so the second owner needs an address of their own. The page behind the emailed link says so. Only whoever reads that inbox sees it, so it tells no stranger who has an account. A printed letter lets the owner type another address, so the board is offered one.
+- *The reminder to finish the setup is account mail while sign-ups are open*, like the invitation before it (D-GOLIVE-SIGNUP).

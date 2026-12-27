@@ -361,6 +361,25 @@ def period_before_first_charge(year: int, month: int) -> bool:
     return first is not None and (year, month) < (first.year, first.month)
 
 
+def awaiting_first_charge_date(month: datetime.date) -> bool:
+    """Nothing posts by itself for ``month`` (its 1st) yet (D-FIRST-CHARGE-WAITS): the
+    pre-launch message hold was still on when the month's run came round, no monthly charge
+    was ever posted, and the board hasn't recorded the first charge date. Posting by hand
+    stays possible. Once mail is open, the next month's run posts as usual."""
+    if first_charge_on() is not None:
+        return False
+    from comms import mailhold
+    from ledger.services import charges_began
+
+    if not mailhold.applies():
+        return False
+    hold = mailhold.state()
+    opened = hold.changed_at
+    if not hold.on and (opened is None or opened <= monthly_run(month)):
+        return False
+    return charges_began() is None
+
+
 def monthly_run(month: datetime.date) -> datetime.datetime:
     """When the month's charge posts by itself: early on ``month``, its 1st
     (ledger.tasks.monthly_assessments, at the time on Scheduled jobs)."""
@@ -449,6 +468,30 @@ def owner_banner(user) -> str:
 BOARD_ITEM_DAYS = 14
 
 
+def _date_items(today: datetime.date) -> list:
+    """Automatic posting is on but waits for the first charge date (D-FIRST-CHARGE-WAITS)."""
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    if not rule("dues.auto_post") or not awaiting_first_charge_date(today.replace(day=1)):
+        return []
+    link = reverse("community_settings") + f"#rule-{FIRST_CHARGE_RULE}"
+    return [
+        Item(
+            "Finance overview",
+            "Record the first portal charge date",
+            "Automatic posting is on, but it waits: no home is charged by itself until the "
+            "date of the first charge is recorded.",
+            link,
+            "warning",
+            nav="ledger_home",
+            action_label="Record the date",
+            action_url=link,
+        )
+    ]
+
+
 def board_items(user, today: datetime.date | None = None) -> list:
     """My items for the board from two weeks before the first charge: mail to the
     community is still held (owners would be charged without a statement), and
@@ -465,7 +508,9 @@ def board_items(user, today: datetime.date | None = None) -> list:
         return []
     first = first_charge_on()
     today = today or timezone.localdate()
-    if first is None or today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
+    if first is None:
+        return _date_items(today) if can_set else []
+    if today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
         return []
     out = []
     if can_open and mailhold.active():
