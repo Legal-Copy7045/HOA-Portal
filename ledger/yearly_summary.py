@@ -380,13 +380,16 @@ def _q_in(field_name: str, values):
     return Q(**{f"{field_name}__in": values})
 
 
-def _violations(summary: Summary, scoped) -> None:
+def _violations(summary: Summary, scoped, reader=None) -> None:
     """Violations opened in an era (reported for the board; for owners, the
     day the notice went, as their pages show it) or closed in one: the first
     day it was cured, dismissed or upheld, from its history (B-4 of the 0.91.0
-    review; a record with no history step uses its last change)."""
+    review; a record with no history step uses its last change). ``reader``: an owner reads
+    each as their pages show it, a former owner as it stood when they left (#746)."""
     from compliance.models import Violation, ViolationCategory, ViolationState
+    from compliance.services import rows_as_read
     from core.models import WorkflowEvent
+    from core.policy import roles_for
 
     eras = summary.eras
     opened_field = "created_at" if summary.board else "noticed_at"
@@ -401,8 +404,11 @@ def _violations(summary: Summary, scoped) -> None:
             _windows_q(eras, opened_field)
             | closed
             | _q_in("pk", [int(i) for i in ended_ids.values_list("object_id", flat=True)])
+            | _q_in("pk", Violation.noticed_in_former_time(roles_for(reader)) if reader else [])
         ).order_by("created_at", "pk")
     )
+    if reader is not None:
+        rows = rows_as_read(reader, rows)
     ends: dict[str, datetime.date] = {}
     for e in first_end.filter(object_id__in=[str(v.pk) for v in rows]).order_by("created_at", "id"):
         ends.setdefault(e.object_id, _local(e.created_at))
@@ -455,7 +461,15 @@ def _documents(summary: Summary, scoped) -> None:
 
 
 def _build(
-    lot, year: int, windows, *, board: bool, scoped, today=None, documents: bool = True
+    lot,
+    year: int,
+    windows,
+    *,
+    board: bool,
+    scoped,
+    today=None,
+    documents: bool = True,
+    reader=None,
 ) -> Summary:
     today = today or timezone.localdate()
     summary = Summary(lot=lot, year=year, board=board)
@@ -475,7 +489,7 @@ def _build(
         _money(lot, era)
     _plans(summary.eras)
     _arc(summary, scoped)
-    _violations(summary, scoped)
+    _violations(summary, scoped, reader)
     if documents:
         _documents(summary, scoped)
     return summary
@@ -499,6 +513,7 @@ def for_owner(user, lot, year: int, today: datetime.date | None = None) -> Summa
         scoped=scoped,
         today=today,
         documents=policy.can(user, "document.view_owner"),
+        reader=user,
     )
 
 

@@ -650,7 +650,7 @@ def approval_facts(meeting, approval) -> Approval:
     if decision is not None:
         f = vote_record.facts(decision.result)
         words = f"{approval.note} {f.disputes}".strip()
-        on = _decided_on(decision, approval)
+        on = f.decided_on  # the day the offices below are of, planned or not (#771)
         return Approval(
             words,
             (

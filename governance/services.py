@@ -1794,6 +1794,23 @@ def _proxy_lot_ids(meeting_id, person_id) -> set[int]:
         )
 
 
+def _hold_proxy(meeting_id, lot_id, person_id) -> None:
+    """Hold the proxy while its ballot is saved, so one revoked at that moment
+    casts nothing (#765). Inside the ballot's transaction."""
+    from governance.elections import live_proxies
+    from governance.models import Proxy
+
+    with system_access("cast ballot: the proxy"):
+        held = list(
+            Proxy.objects.select_for_update()
+            .filter(meeting_id=meeting_id, lot_id=lot_id, holder_id=person_id)
+            .order_by("pk")
+        )
+        live = live_proxies(Proxy.objects.filter(pk__in=[p.pk for p in held])).exists()
+    if not live:
+        raise GovernanceError("The proxy for that home is no longer in force.")
+
+
 def require_may_cast(vote: Vote, actor) -> None:
     """An owner, or the holder of a proxy for the vote's meeting (who may be a
     board member without a home)."""
@@ -1961,6 +1978,8 @@ def cast_ballot(
                 lot = next((lot for lot in choices["lots"] if lot.pk == lot_id), None)
                 if lot is None:
                     raise GovernanceError("Choose which of your homes this ballot is for.")
+                if lot.by_proxy:
+                    _hold_proxy(vote.meeting_id, lot.pk, person_id)
             ballot = Ballot.objects.unscoped("cast ballot: ballots").create(
                 vote=vote,
                 option=None if vote.secret else option,

@@ -257,6 +257,8 @@ def board_letter(request, pk):
             # alone now (setup mode, the sole board member, the row's value).
             "agree_alone": st.version.created_by_id == request.user.pk
             and bl.writer_could_agree(st.version, request.user),
+            "to_writer": st.version.created_by_id == request.user.pk
+            and bl.to_the_writer(st.version),
             "orders": SigningOrder.choices,
             "mail_classes": bl.MAIL_CLASSES,
             **_costs(st, request.user, ready),

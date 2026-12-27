@@ -9,6 +9,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from audit.services import record_event
+from core import leftover_files
 from core.policy import require
 from core.scoping import system_access
 from documents.models import (
@@ -30,9 +31,11 @@ class DocumentError(ValueError):
 class InfectedUpload(DocumentError):
     """The malware scanner flagged the file: nothing is stored, and it is audited."""
 
+    recorded = None  # its audit event, when whoever raised it made one
 
-def record_infected(document, *, actor, request=None) -> None:
-    record_event(
+
+def record_infected(document, *, actor, request=None):
+    return record_event(
         "document.upload_blocked",
         actor=None if _is_system(actor) else actor,
         request=request,
@@ -46,8 +49,15 @@ def note_infected(exc: BaseException | None, *, actor, request=None) -> None:
     words (``raise ... from``)."""
     while exc is not None and not isinstance(exc, InfectedUpload):
         exc = exc.__cause__
-    if exc is not None:
+    if exc is not None and not _still_recorded(exc):
         record_infected(None, actor=actor, request=request)
+
+
+def _still_recorded(exc: InfectedUpload) -> bool:
+    """Its own record was made (``attachments.attach``) and not undone since."""
+    from audit.models import AuditEvent
+
+    return exc.recorded is not None and AuditEvent.objects.filter(pk=exc.recorded).exists()
 
 
 @contextmanager
@@ -107,6 +117,7 @@ def _store_version(
             note=note[:200],
         )
         version.file.save("upload", uploaded, save=False)
+        leftover_files.stored(version.file)
         version.save()
         VersionScan.objects.create(
             version=version, result=result, scanner=scanner, detail=detail_of(outcome)

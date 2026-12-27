@@ -15,7 +15,12 @@ from core.leftover_files import removed_on_failure
 from core.locks import lock
 from documents.models import Attachment, ScanResult
 from documents.scanning import detail_of, scan
-from documents.services import DocumentError, InfectedUpload, scan_allows_download
+from documents.services import (
+    DocumentError,
+    InfectedUpload,
+    record_infected,
+    scan_allows_download,
+)
 from documents.validation import (
     UploadInfected,
     UploadRejected,
@@ -54,6 +59,14 @@ def counted_attachments(obj):
     return files
 
 
+def _infected(words: str, obj, actor, request) -> InfectedUpload:
+    """A file the malware scan flagged is refused and never stored; that it came is recorded
+    (#768). A caller whose own transaction undoes the record uses ``keeps_infected``."""
+    exc = InfectedUpload(words)
+    exc.recorded = record_infected(obj, actor=actor, request=request).pk
+    return exc
+
+
 def attach(
     obj,
     uploaded,
@@ -70,7 +83,7 @@ def attach(
     try:
         uploaded, kind = take_upload(uploaded, allowed=allowed or IMAGES_AND_PDF)
     except UploadInfected as exc:
-        raise InfectedUpload(str(exc)) from exc
+        raise _infected(str(exc), obj, actor, request) from exc
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()
@@ -80,7 +93,8 @@ def attach(
     outcome = scan(uploaded)
     result = outcome[0]
     if result == ScanResult.INFECTED:
-        raise InfectedUpload("The file was flagged by the malware scanner and was not stored.")
+        words = "The file was flagged by the malware scanner and was not stored."
+        raise _infected(words, obj, actor, request)
     owner_type, owner_id = _owner_key(obj)
     attachment = Attachment(
         owner_type=owner_type,

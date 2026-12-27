@@ -254,6 +254,22 @@ class Violation(ScopedModel):
             .values("pk")
         )
 
+    @staticmethod
+    def _ends_recorded(roles) -> dict:
+        """(home, start, end) of each former ownership -> when its end was first recorded."""
+        from community.models import Ownership
+
+        return {
+            (lot_id, start, end): at
+            for lot_id, start, end, at in Ownership.history.filter(
+                person_id=roles.filer_person_id,
+                lot_id__in={lot_id for lot_id, _start, _end in roles.former_periods},
+                end_date__isnull=False,
+            )
+            .values_list("lot_id", "start_date", "end_date")
+            .annotate(at=models.Min("history_date"))
+        }
+
     @classmethod
     def noticed_in_former_time(cls, roles) -> dict:
         """{violation id: when its notice went out to them} for notices first
@@ -273,6 +289,7 @@ class Violation(ScopedModel):
         if not homes:
             return {}
         ends = {period[:3]: period[3:] for period in roles.former_moments}
+        recorded = cls._ends_recorded(roles)
         out = {}
         for object_id, at in WorkflowEvent.objects.filter(
             workflow="violation", action="send_notice", object_id__in=[str(pk) for pk in homes]
@@ -284,7 +301,12 @@ class Violation(ScopedModel):
                 began, moment = ends.get((lot_id, start, end), (None, None))
                 if day == start and began is not None and at < began:
                     continue  # their own seller's, that morning
-                if start <= day < end or (day == end and moment is not None and at < moment):
+                if (
+                    start <= day < end
+                    or (day == end and moment is not None and at < moment)
+                    # Sent after the deed's date, before anybody recorded the sale (#746).
+                    or (day >= end and at < recorded.get((lot_id, start, end), at))
+                ):
                     out[pk] = max(at, out.get(pk, at))
         return out
 

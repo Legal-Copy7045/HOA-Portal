@@ -953,6 +953,34 @@ def asked_because(signoff: SignoffRequest) -> str:
     return "You were asked because your neighbor would like your view on the project."
 
 
+def signed_before_asked(signoff: SignoffRequest, signed_on):
+    """The day the neighbor was last asked, when the project changed since they were first
+    asked and their form was signed before that day (#773); else None. The form still counts:
+    whoever records it is told, and can ask the neighbor again."""
+    if signed_on is None or signoff.ask_round < 2 or not signoff.sent_at:
+        return None
+    asked = timezone.localdate(signoff.sent_at)
+    return asked if signed_on < asked else None
+
+
+OLD_FORM = (
+    "The form from {who} is dated before {day}, when the neighbors were asked again because the "
+    "project changed. It may show the project as it was before: check with them if that matters."
+)
+
+
+def old_form_words(answers) -> list[str]:
+    """A warning for each recorded paper answer signed before the neighbors were last asked."""
+    out = []
+    with system_access("signoff: forms signed before the last ask"):
+        for answer in answers:
+            asked = signed_before_asked(answer.signoff, answer.signed_on)
+            if asked is not None:
+                day = f"{asked:%B} {asked.day}, {asked.year}"
+                out.append(OLD_FORM.format(who=answer.signer_name, day=day))
+    return out
+
+
 def respond_by(signoff: SignoffRequest):
     """The date neighbors are asked to answer by, when the board set one."""
     days = rule("arc.signoff_respond_days")

@@ -77,9 +77,13 @@ def esign_daily(timestamp: int) -> int:
     esign_place.purge()  # also while the feature is off
     if not enabled("esign"):
         return 0
+    from core import environment
     from core.failed_work import run_all
 
-    return sum(run_all((esign.complete_due, esign.standing_sweep, esign.send_reminders)))
+    jobs = [esign.complete_due]
+    if not environment.paused("esign_daily"):  # the test box, or after a restore: no emails
+        jobs += [esign.standing_sweep, esign.send_reminders]
+    return sum(run_all(tuple(jobs)))
 
 
 @app.task(queue="default")

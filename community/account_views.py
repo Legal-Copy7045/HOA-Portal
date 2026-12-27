@@ -523,6 +523,12 @@ def _approved_message(change) -> tuple[str, str]:
         )
     if change.adds_person and change.will_invite:
         # No invitation was needed (services._signs_in_already).
+        if change.person is not None and services.needs_sign_in_reset(change.person):
+            return (
+                "warning",
+                "Approved: the account is updated. They have a login but no working way to sign"
+                " in to it: start a sign-in reset for them from their record under People.",
+            )
         return (
             "success",
             "Approved: the account is updated. They sign in with the login they already have.",

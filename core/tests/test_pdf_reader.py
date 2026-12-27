@@ -34,9 +34,13 @@ def place():
 
 
 @pytest.fixture
-def reader(place):
-    address = os.path.join(place, "r.sock")
-    server = pdf_reader._Server(address)
+def server(place):
+    return pdf_reader._Server(os.path.join(place, "r.sock"))
+
+
+@pytest.fixture
+def reader(server):
+    address = server.server_address
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
     thread.start()
     yield address
@@ -87,7 +91,9 @@ def test_a_file_the_program_gave_up_on_is_told_from_no_answer(reader, programs, 
     assert not pdf_reader.ping(os.path.join(place, "none.sock"))
 
 
-def test_too_many_at_once_are_refused_and_the_places_come_back(reader, programs, monkeypatch):
+def test_too_many_at_once_are_refused_and_the_places_come_back(
+    reader, server, programs, monkeypatch
+):
     waiting, go = threading.Semaphore(0), threading.Event()
     real = pdf_reader.run
 
@@ -113,6 +119,11 @@ def test_too_many_at_once_are_refused_and_the_places_come_back(reader, programs,
     for asker in askers:
         asker.join()
     assert len(got) == pdf_reader.MAX_AT_ONCE
+    # The answer reaches the asker a moment before its place is given back (#814): every
+    # place comes back by itself, then the next page is drawn.
+    for _ in range(pdf_reader.MAX_AT_ONCE):
+        assert server.places.acquire(timeout=20)
+    server.places.release(pdf_reader.MAX_AT_ONCE)
     assert pdf_reader.draw_page(SCAN, 1, address=reader)
 
 

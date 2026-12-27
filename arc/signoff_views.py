@@ -55,6 +55,14 @@ def _flash(request, fn, ok, error_tags=""):
     return result
 
 
+def _recorded(request, fn, ok) -> None:
+    """As ``_flash``, for an answer from a paper form: also says when the form is an old one."""
+    answer = _flash(request, fn, ok)
+    if answer is not None:
+        for words in signoffs.old_form_words([answer]):
+            messages.warning(request, words)
+
+
 def panel_context(user, req: ArcRequest) -> dict:
     """For the sign-off panel on the ARC detail page."""
     can_arrange = signoffs.can_arrange(user, req)
@@ -213,7 +221,7 @@ def arc_signoff_action(request, pk, action):
         if not policy.can(user, "arc.intake"):
             raise PermissionDenied
         signoff = get_object_or_404(_of(req), pk=request.POST.get("signoff"))
-        _flash(
+        _recorded(
             request,
             lambda: signoffs.respond(
                 signoff,
@@ -260,7 +268,7 @@ def arc_signoff_action(request, pk, action):
             target = None
             if request.POST.get("signoff"):
                 target = get_object_or_404(_of(req), pk=request.POST["signoff"])
-            _flash(
+            _recorded(
                 request,
                 lambda: signoffs.confirm_proposal(
                     proposal,

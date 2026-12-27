@@ -127,7 +127,7 @@ def test_the_seller_keeps_their_own_notice_after_the_buyer_gets_theirs(client, w
     letter = pdf_text(client.get(reverse("violation_letter", args=[v.pk])).content)
     assert w["seller"].person.display_name in letter
     assert w["buyer"].person.display_name not in letter
-    assert "Please correct this by" not in letter
+    assert f"Please correct this by {w['v'].cure_by:%B %-d, %Y}" in letter  # their own (#746)
     # The buyer never reads the seller's response.
     client.force_login(w["buyer"])
     assert (

@@ -430,7 +430,8 @@ def letter_after_sale(ownership: Ownership) -> bool:
         before = set(
             others.filter(start_date__lt=ownership.start_date).values_list("person_id", flat=True)
         )
-        stays = others.filter(start_date=ownership.start_date, person_id__in=before).exists()
+        # On the deed with them that day: recorded again by the transfer, or never off it.
+        stays = others.active(ownership.start_date).filter(person_id__in=before).exists()
     return bool(before) and not stays
 
 
@@ -590,6 +591,9 @@ def transfer_lot(
                 raise CommunityError(str(exc)) from exc
             # 0.88.0: the owners' "Sale to a new owner" request closes.
             close_transfer_requests(lot, actor=actor, request=request)
+            _close_sellers_requests(
+                current[0].account_id if current else None, actor=actor, request=request
+            )
             # Review 12-25 (#706): the sellers' open ARC requests close, and an
             # open violation notice waits for a notice of the buyer's own.
             _close_sellers_matters(lot, transfer_date)
@@ -4365,6 +4369,20 @@ def _signs_in_already(person: Person) -> bool:
     return user is not None and user.is_active and setup_again_refusal(person) is not None
 
 
+def needs_sign_in_reset(person: Person) -> bool:
+    """They have a login, set up before, with nothing left to sign in with: the
+    two-person sign-in reset lets them back in, never an invitation."""
+    from accounts.auth import has_strong_authenticator
+    from accounts.models import PhoneSignIn
+
+    if not _signs_in_already(person):
+        return False
+    with system_access("account change: can the person sign in"):
+        user = Person.objects.select_related("user").get(pk=person.pk).user
+        phone = PhoneSignIn.objects.filter(user=user).exists()
+    return not phone and not has_strong_authenticator(user)
+
+
 def _approve_owner_change(change, account: Account, *, actor, request):
     """Make an approved deed change through the ownership services. Returns
     the person added, if any."""
@@ -4580,6 +4598,48 @@ def close_transfer_requests(lot, *, actor, request=None) -> int:
             },
         )
     return len(ids)
+
+
+HOME_SOLD_NOTE = "The home changed hands, so the account this was asked for is closed."
+
+
+def _close_sellers_requests(account_id, *, actor, request=None) -> int:
+    """Called inside ``transfer_lot``'s transaction, for a sale: the sellers' waiting requests
+    to add, remove or rename someone close as declined. Their account is closed, so the board
+    could only have declined each by hand (#706)."""
+    from community.models import AccountChangeRequest
+
+    if account_id is None:
+        return 0
+    with system_access("close the sellers' account requests"):
+        waiting = list(
+            AccountChangeRequest.objects.select_for_update()
+            .filter(account_id=account_id, state="pending")
+            .order_by("pk")
+        )
+    for change in waiting:
+        with system_access("close the sellers' account requests"):
+            AccountChangeRequest.objects.filter(pk=change.pk).update(
+                state="declined",
+                decided_by=None if actor is SYSTEM else actor,
+                decided_at=timezone.now(),
+                decision_note=HOME_SOLD_NOTE,
+            )
+        change.refresh_from_db()
+        _audit(
+            "account.change_decided",
+            actor=actor,
+            request=request,
+            target=change.account,
+            metadata={
+                "action": change.action,
+                "decision": "declined",
+                "change_id": change.pk,
+                "how": "transfer_recorded",
+            },
+        )
+        transaction.on_commit(lambda change=change: _tell_change_requester(change))
+    return len(waiting)
 
 
 def _tell_change_requester(change) -> None:

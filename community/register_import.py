@@ -952,7 +952,14 @@ def check(sheet: Sheet, *, actor=None) -> Check:
             for email, name in lot["given"]
             if email in mine
         ]
-        if not any(same_person_name(name, n) for _number, name in listed for n in my_names):
+        # Their own row may carry another email, or none: then nobody else is them (#746).
+        whole = {services.name_key(n) for n in my_names}
+        own_row = any(
+            services.name_key(o["name"]) in whole for lot in lots.values() for o in lot["owners"]
+        )
+        if not own_row and not any(
+            same_person_name(name, n) for _number, name in listed for n in my_names
+        ):
             new = [(number, name) for number, name in listed if number not in owned]
             if any(not same_person_name(name, new[0][1]) for _number, name in new[1:]):
                 result.problems.append(

@@ -3323,6 +3323,31 @@ def actions_without_meeting(meeting) -> list[AgendaItem]:
     return [by_id[i] for i in ids if i in by_id]
 
 
+def private_consents_listed(meeting) -> list[AgendaItem]:
+    """The private written consents these minutes are about: those of today's reckoning
+    and any whose line stands in the minutes as written. An earlier meeting marked held
+    afterward takes a consent out of the reckoning, never out of the text (#775)."""
+    from governance.models import LiveMinutes
+
+    listed = [i for i in actions_without_meeting(meeting) if i.private]
+    written = (
+        LiveMinutes.objects.filter(meeting=meeting).values_list("private", flat=True).first() or ""
+    )
+    if not written:
+        return listed
+    seen = {i.pk for i in listed}
+    adopted = BoardDecisionResult.objects.filter(
+        decision__path=DecisionPath.CONSENT, outcome=DecisionOutcome.ADOPTED
+    )
+    others = _items().filter(pk__in=adopted.values("decision__item_id")).exclude(pk__in=seen)
+    return listed + [i for i in others if consent_line(i).rsplit(": ", 1)[0] + ": " in written]
+
+
+def consent_line(item) -> str:
+    """How the minutes list an item adopted by written consent."""
+    return f"- {item.title}: {item.get_state_display()}."
+
+
 def _reads_private(viewer):
     """``item -> bool``: may ``viewer`` read this item's executive session part?
     Not a member whose own matter it is, the chair included (owner 2026-12-23):
@@ -3343,7 +3368,7 @@ def private_notes_withheld(meeting, viewer) -> bool:
 
     reads = _reads_private(viewer)
     private = [i for i in meeting_items(meeting) if i.private]
-    private += [i for i in actions_without_meeting(meeting) if i.private]
+    private += private_consents_listed(meeting)
     # One withdrawn during the meeting may have been spoken about before.
     began = LiveMeeting.objects.filter(meeting=meeting).values_list("started_at", flat=True).first()
     if began is not None:
