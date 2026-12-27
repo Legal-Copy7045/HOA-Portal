@@ -30,7 +30,7 @@ def test_every_job_at_a_clock_time_is_read_in_the_community_zone():
         key for key, pt in app.periodic_registry.periodic_tasks.items() if FIXED_HOUR.match(pt.cron)
     ]
     assert fixed, "no daily jobs found"
-    assert set(fixed) <= schedule.LOCAL, set(fixed) - schedule.LOCAL
+    assert set(fixed) <= set(schedule.LOCAL), set(fixed) - set(schedule.LOCAL)
     # Every few minutes or hourly: the zone does not matter.
     for key, pt in app.periodic_registry.periodic_tasks.items():
         if key not in schedule.LOCAL:

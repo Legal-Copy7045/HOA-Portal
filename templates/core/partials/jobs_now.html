@@ -1,0 +1,2 @@
+{# D-JOB-TIMES: a restart lets running jobs finish. Needs running. #}
+<p class="small muted" data-testid="jobs-now">{% if running %}Running now, and finished before the restart: {{ running|join:"; " }}.{% else %}No background job is running now. One that starts meanwhile finishes first.{% endif %} <a href="{% url 'scheduled_jobs' %}">Scheduled jobs and restarts</a></p>

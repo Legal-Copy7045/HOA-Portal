@@ -216,6 +216,51 @@ class BackupSchedule(models.Model):
         return obj
 
 
+class JobTime(models.Model):
+    """A scheduled job a sysadmin moved to another time of day (D-JOB-TIMES,
+    ``core.job_times``). No row: the time it is written with. The time before counts
+    until ``starts_on``, so no day has two runs or none."""
+
+    name = models.CharField(max_length=128, unique=True)
+    run_at = models.TimeField()
+    before_at = models.TimeField()
+    starts_on = models.DateField()
+    # Times from before those two: [the day the next one started, "HH:MM"], oldest first.
+    # Whether a past month's charge posted by itself is worked out from its time then.
+    earlier = models.JSONField(default=list, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"job time: {self.name}"
+
+
+class RestartWindow(models.Model):
+    """The hour of the night restarts and updates wait for (D-JOB-TIMES,
+    ``core.restart_window``). One row (pk 1). The server's agent reads it for the weekly
+    update of the server's own software; ``zone`` is the community's, written with it."""
+
+    start_at = models.TimeField(default=datetime.time(1, 0))
+    end_at = models.TimeField(default=datetime.time(2, 0))
+    # Monday is 0. The night the server's own software is updated.
+    software_day = models.PositiveSmallIntegerField(default=6)
+    when_needed = models.BooleanField(default=False)
+    zone = models.CharField(max_length=64, blank=True, default="")
+    last_auto_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"restart window: {self.start_at:%H:%M} to {self.end_at:%H:%M}"
+
+
 class UpdateStatus(models.Model):
     """One row, kept by the VM's update agent (infra/poc/portal-agent.sh):
     which commit runs, whether GitHub has a newer one, and an install

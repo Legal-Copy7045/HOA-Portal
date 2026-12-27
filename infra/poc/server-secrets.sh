@@ -47,7 +47,9 @@ trap 'finish_env' EXIT
 # hidden by the next lines' success and the rollback never ran.
 recreate_app() {
   keep_running_version
+  drain_worker  # the jobs that are running finish first (D-JOB-TIMES)
   "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker || return 1
+  resume_worker || true
   cloudflared_edge_only
   egress_firewall_refresh
 }
@@ -221,12 +223,16 @@ rotate_db_password() {
   mkdir -p "$STATE_DIR"
   ( umask 077; printf 'HOA_APP_DB_PASSWORD=%s\nHOA_OWNER_DB_PASSWORD=%s\n' "$app_new" "$owner_new" >"$pending" ) \
     || { rm -f "$pending"; echo "Refusing: the server's disk could not be written to; nothing changed." >&2; exit 1; }
+  # The jobs that are running finish first, while their password still works (D-JOB-TIMES).
+  drain_worker
   echo "==> New passwords for the two database roles"
   if ! set_role_password "$app" "$app_old" "$app_new"; then
     rm -f "$pending"
+    resume_worker || true
     echo "ERROR: the app role's password could not be changed; nothing changed." >&2; exit 1
   fi
   if ! set_role_password "$owner" "$owner_old" "$owner_new"; then
+    resume_worker || true
     if set_role_password "$app" "$app_new" "$app_old"; then rm -f "$pending"
     else echo "ERROR: the app role still has its new password, kept on the server, readable by root only, in $pending." >&2; exit 1; fi
     echo "ERROR: the owner role's password could not be changed; nothing changed." >&2; exit 1
@@ -234,6 +240,7 @@ rotate_db_password() {
   if ! env_update "$ENV_FILE" HOA_APP_DB_PASSWORD "$app_new" HOA_OWNER_DB_PASSWORD "$owner_new"; then
     echo "ERROR: the new passwords could not be saved; the old ones are put back." >&2
     put_back_db_roles || true
+    resume_worker || true
     exit 1
   fi
   echo "==> Restarting the web server and the worker with them"

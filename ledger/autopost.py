@@ -27,8 +27,13 @@ from community.terms import charge_term, term_text
 POST_ANCHOR = "#post-monthly"
 # A board that posts by hand gets the 1st to do it before it is reminded.
 MANUAL_FROM_DAY = 2
-# When ledger.tasks.monthly_assessments_check runs each day (community time).
-DAILY_CHECK = datetime.time(7, 15)
+
+
+def daily_check(on: datetime.date | None = None) -> datetime.time:
+    """When ledger.tasks.monthly_assessments_check runs (community time, core.job_times)."""
+    from core import job_times
+
+    return job_times.time_of("monthly_assessments_check", on)
 
 
 def _now(now=None) -> datetime.datetime:
@@ -119,7 +124,7 @@ def next_run(status: dict) -> datetime.date:
     now = _now()
     today = now.date()
     # The next daily check from the day on posts it.
-    check = today if now.time() < DAILY_CHECK else today + datetime.timedelta(days=1)
+    check = today if now.time() < daily_check(today) else today + datetime.timedelta(days=1)
     return max(late, check)
 
 
@@ -169,7 +174,7 @@ def catch_up(now=None) -> int:
     month = status["month"]
     if status["homes"] or not status["missed"]:
         return 0
-    # Switched on after the 1st's run (05:23, ledger.tasks.monthly_assessments):
+    # Switched on after the 1st's run (ledger.tasks.monthly_assessments):
     # nothing was lost, and this month is the board's to post. It starts by
     # itself with the next 1st. Not so for the very first charge, when its date
     # was saved after that run: it posts on its day.

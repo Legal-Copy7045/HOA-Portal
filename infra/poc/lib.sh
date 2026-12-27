@@ -1509,6 +1509,43 @@ case "${0##*/}" in
     | set-smtp2go.sh | set-stripe-key.sh | set-usps.sh | set-vendor-key.sh) refuse_half_restored ;;
 esac
 
+# drain_worker (D-JOB-TIMES): stop the background worker once the jobs it is running have
+# finished, so no restart cuts one off. It can take a job until it is told to stop, none after;
+# what comes due then starts with it again. The portal says how long to wait (five minutes when
+# only hung jobs run; an idle worker stops at once). The marker makes the server agent start it again should the caller not get that far
+# (a failure, a power cut, the server's own restart). Needs COMPOSE.
+WORKER_DRAINED="${HOA_WORKER_DRAINED:-/var/lib/hoa-portal/worker-drained}"
+drain_worker() {
+  local id secs
+  id="$("${COMPOSE[@]}" ps -q worker </dev/null 2>/dev/null | head -1 | tr -cd '0-9a-f')" || true
+  [ -n "$id" ] || return 0
+  # A release from before this command, or a worker that doesn't answer: ten minutes.
+  secs="$(timeout 90 "${COMPOSE[@]}" exec -T worker python manage.py worker_drain_seconds \
+    </dev/null 2>/dev/null | tail -1 | tr -cd '0-9' | cut -c1-5)" || secs=""
+  if [ -z "$secs" ] || [ "$secs" -lt 10 ] || [ "$secs" -gt 1200 ]; then secs=600; fi
+  # Who stopped it, and in which run of the server: the agent leaves the worker alone while
+  # that script is still at it (resume_left_worker).
+  { mkdir -p "$(dirname "$WORKER_DRAINED")" && echo "$$ $(boot_id)" >"$WORKER_DRAINED"; } 2>/dev/null || return 0
+  echo "==> Letting the background jobs that are running finish (at most $secs seconds)"
+  "${COMPOSE[@]}" stop -t "$secs" worker </dev/null >/dev/null 2>&1 || true
+}
+boot_id() { tr -cd '0-9a-f-' 2>/dev/null </proc/sys/kernel/random/boot_id || true; }
+# resume_worker: start it again after a drain (nothing when none was made).
+resume_worker() {
+  [ -e "$WORKER_DRAINED" ] || return 0
+  ! half_restored || return 0
+  "${COMPOSE[@]}" start worker </dev/null >/dev/null 2>&1 || return 1
+  rm -f "$WORKER_DRAINED"
+}
+
+# resume_left_worker (the agent): resume_worker, once the script that stopped it is gone.
+resume_left_worker() {
+  local pid="" boot=""
+  read -r pid boot 2>/dev/null <"$WORKER_DRAINED" || true
+  if [[ "$pid" =~ ^[0-9]+$ ]] && [ "$boot" = "$(boot_id)" ] && kill -0 "$pid" 2>/dev/null; then return 0; fi
+  resume_worker
+}
+
 # image_holds_apply: add each service's hold.yml to COMPOSE while it holds an
 # image back. A hold on an image the checkout no longer pins (a newer one came
 # with an update) is dropped instead, so the new one is tried. Needs COMPOSE.

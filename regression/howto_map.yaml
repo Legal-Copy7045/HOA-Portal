@@ -135,3 +135,4 @@ features:
   ask_1225.yaml@0.202.0: ["Post an announcement", "Schedule an owners' or committee meeting"]
   drafts_1225.yaml@0.203.0: ["Post an announcement"]
   use_charges_1225.yaml@0.201.0: ["Send letters through PostGrid", "Let the portal settle a vendor that charges as you use it", "Check what PostGrid charges for letters"]
+  scheduled_jobs_1226.yaml@0.205.0: ["Change when a scheduled job runs", "Set the restart window"]

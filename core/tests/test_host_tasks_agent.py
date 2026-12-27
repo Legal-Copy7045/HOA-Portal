@@ -312,9 +312,9 @@ def test_agent_runs_tasks_after_the_update_logic_and_survives_a_missing_table():
     assert "|| return 0" in guard.split("SELECT 1 FROM core_hosttask", 1)[0]
     # Each task's time limit, with the way back of a restore, stays inside the
     # agent service's 75 minutes, with the 10 of the image guard before it (#524).
-    limits = [int(n) for n in re.findall(r"TASK_MINUTES=(\d+);", TASKS)]
-    grace = [int(n) for n in re.findall(r"TASK_GRACE_MINUTES=(\d+);", TASKS)]
-    assert limits and max(limits) + max(grace) + 10 < 75
+    limits = re.findall(r"TASK_MINUTES=(\d+);(?: TASK_GRACE_MINUTES=(\d+);)?", TASKS)
+    assert limits and all(int(most) + int(grace or 0) + 10 < 75 for most, grace in limits)
+    assert any(grace for _most, grace in limits)
     # The units are written by lib.sh install_agent_units since D136.
     assert "TimeoutStartSec=75min" in (POC / "lib.sh").read_text()
     assert 'install_agent_units "$APP_DIR"' in (POC / "start-portal.sh").read_text()
@@ -516,8 +516,7 @@ def test_only_the_exact_restart_kind_is_accepted(vm, kind):
 
 def test_restart_case_entry_and_script_use_both_compose_files():
     assert (
-        "    restart_app)\n      TASK_MINUTES=5; "
-        'TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;'
+        '      TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;'
     ) in TASKS
     assert (
         'COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml '

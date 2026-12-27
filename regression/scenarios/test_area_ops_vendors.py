@@ -123,6 +123,8 @@ OUTCOMES: dict[str, dict[str, str]] = {
     # The board confirms the envelope and never prints (asserted in its scenario).
     "ops.emergency_sheet": _decide((*BOARD, "sysadmin")),
     "ops.failed_work": _decide((*BOARD, "sysadmin")),
+    # The board reads the page and changes nothing (asserted in its scenario).
+    "ops.scheduled_jobs": _decide((*BOARD, "sysadmin")),
     "ops.provider_tests": _decide(("sysadmin",)),
     # Declaring and working an incident: board and sysadmin; the auditor reads only.
     "ops.incidents": _decide((*BOARD, "sysadmin", "auditor")),
@@ -1159,6 +1161,45 @@ def _tasks():
 
     with _sys():
         return list(HostTask.objects.order_by("id"))
+
+
+def _job_changes():
+    return (
+        (reverse("job_time", args=["late_fees"]), {"run_at": "11:40"}),
+        (reverse("restart_window"), {"start": "01:15", "end": "02:00", "software_day": "0"}),
+    )
+
+
+@pytest.mark.scenario("ops.scheduled_jobs")
+@pytest.mark.parametrize("who", allowed("ops.scheduled_jobs"))
+def test_the_sysadmin_moves_a_job_and_the_window_and_the_board_reads(world, as_, effects, who):
+    from core.models import JobTime, RestartWindow
+
+    client = as_(who)
+    effects.mark()
+    page = client.get(reverse("scheduled_jobs")).content.decode()
+    assert "Late fees" in page and "Restart window" in page
+    codes = [client.post(url, data).status_code for url, data in _job_changes()]
+    if who != "sysadmin":
+        assert codes == [403, 403] and not JobTime.objects.exists()
+        assert effects.audit("system.job_time_saved") == []
+        return
+    assert codes == [302, 302]
+    [moved] = effects.audit("system.job_time_saved")
+    assert (moved.metadata["job"], moved.metadata["to"]) == ("late_fees", "11:40")
+    assert len(effects.audit("system.restart_window_saved")) == 1
+    assert RestartWindow.objects.get().software_day == 0
+
+
+@pytest.mark.scenario("ops.scheduled_jobs")
+@pytest.mark.parametrize("who", refused("ops.scheduled_jobs"))
+def test_nobody_else_sees_or_moves_scheduled_jobs(world, as_, effects, who):
+    client = as_(who)
+    effects.mark()
+    expect_refused(client.get(reverse("scheduled_jobs")), "ops.scheduled_jobs", who)
+    for url, data in _job_changes():
+        expect_refused(client.post(url, data), "ops.scheduled_jobs", who)
+    assert effects.audit("system.job_time_saved") == []
 
 
 @pytest.mark.scenario("ops.server_tasks")

@@ -113,7 +113,7 @@ def test_confirmed_restart_is_requested_and_audited(client, admin):
     # The page shows progress.
     page = client.get(URL).content.decode()
     assert "Waiting for the server" in page and 'id="current-task"' in page
-    assert "Restart the portal now</button>" in page and " disabled " in page
+    assert "Restart the portal</button>" in page and " disabled " in page
 
 
 def test_finished_restart_is_audited_once_and_shown_with_its_result(client, admin):

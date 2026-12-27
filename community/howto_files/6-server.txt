@@ -73,3 +73,22 @@ words: restore drill recovery test quarterly automatic backup count 90 days
 1. Wait until one quarterly recovery test has passed.
 2. Open [[Automations]] and find Count the quarterly recovery test as the restore drill. It turns itself on once a test has passed.
 3. Nobody has to run the drill by hand while the tests pass. A failed or late test still shows on System status.
+
+### Change when a scheduled job runs
+for: system.run_task
+page: scheduled_jobs
+words: scheduled job time move earlier later assessment posting late fees reminders digest nightly automatic when does it run
+1. Open [[System administration]] (under Server) and choose [[Scheduled jobs and restarts]].
+2. Find the job and choose [[Change]].
+3. Enter the time of day and choose [[Save]]. The new time counts from tomorrow.
+The page says which times are possible, and which job has to come first. The day itself, such as the 1st for the monthly assessment, stays the same.
+
+### Set the restart window
+for: system.run_task
+page: restart_window
+words: restart window reboot maintenance night downtime update tonight automatic restart when needed
+1. Open [[System administration]] (under Server), choose [[Scheduled jobs and restarts]], then [[Change the restart window]].
+2. Enter the times, and the night for the server's own software.
+3. To have a needed restart happen by itself, check Restart in the window by itself when a restart is needed.
+4. Choose [[Save the window]].
+A window with a scheduled job in it is refused, and the page names the job.

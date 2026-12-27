@@ -37,7 +37,9 @@ KEYS=(EMAIL_PROVIDER SMTP2GO_API_KEY SMTP2GO_REGION DEFAULT_FROM_EMAIL)
 
 restart() {
   keep_running_version
-  "${COMPOSE[@]}" up -d --wait --wait-timeout 180 web worker >/dev/null
+  drain_worker  # the jobs that are running finish first (D-JOB-TIMES)
+  "${COMPOSE[@]}" up -d --wait --wait-timeout 180 web worker >/dev/null || return 1
+  resume_worker || true
 }
 
 if [ "${1:-}" = "--off" ]; then

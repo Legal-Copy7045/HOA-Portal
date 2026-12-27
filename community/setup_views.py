@@ -541,6 +541,15 @@ def _phone_signin_count() -> int:
     return count_users()
 
 
+def _restart_window() -> dict:
+    from core import restart_window
+
+    return {
+        "words": restart_window.current().words,
+        "when_needed": restart_window.row().when_needed,
+    }
+
+
 def _backup_schedule() -> dict:
     from core import backup_schedule
 
@@ -641,6 +650,7 @@ def _server_status():
         "test_email_ok": bool(test and test.metadata.get("ok")),
         "backups": host_tasks.backups_overview(),
         "schedule": _backup_schedule(),
+        "restart_window": _restart_window(),
         "offsite": offsite.configured(),
         "last_health": last_health,
         "stripe": stripe,

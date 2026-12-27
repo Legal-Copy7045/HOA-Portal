@@ -453,7 +453,7 @@ def test_health_names_the_connection_with_a_problem(w, stripe):
 def test_daily_task_syncs_every_connection_once(w):
     _link_all(w)
     assert feed.sync_all() == 3
-    assert feed.sync_all() == 0  # each synced in the last RESYNC_HOURS
+    assert feed.sync_all() == 0  # each synced today
 
 
 # --- An existing single SimpleFIN setup ----------------------------------------------------

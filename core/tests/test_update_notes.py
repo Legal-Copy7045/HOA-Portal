@@ -219,7 +219,7 @@ def test_review_page_lists_every_skipped_version_newest_first(client, admin):
     for testid in ("install-now", "install-tonight"):
         tag = page[page.rindex("<button", 0, page.index(f'data-testid="{testid}"')) :]
         assert " disabled " in tag.split(">")[0] + " "
-    assert "Install at 4:00 am tonight" in page
+    assert "Install at 1:00 AM tonight" in page
 
 
 @pytest.mark.django_db

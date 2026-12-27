@@ -3,7 +3,7 @@
 # security updates leave alone (D-UPDATES; owner 2026-12-21: "is there
 # anything else we should be checking for to keep updated?").
 #
-#   sudo bash /opt/hoa-portal/infra/poc/host-updates.sh run       # the weekly timer (Sunday 04:30)
+#   sudo bash /opt/hoa-portal/infra/poc/host-updates.sh run       # the weekly timer (the restart window)
 #   sudo bash /opt/hoa-portal/infra/poc/host-updates.sh report    # the agent, every minute
 #   sudo bash /opt/hoa-portal/infra/poc/host-updates.sh install-timer   # start-portal.sh
 #
@@ -211,6 +211,8 @@ run() {
   echo "Updating: ${upgrade[*]}"
   # The second try begins here, whichever run makes it; of other versions it is a first try.
   if [ "$(cat "$DIR/retry" 2>/dev/null)" = "$(versions)" ]; then mv -f "$DIR/retry" "$DIR/retried"; else rm -f "$DIR/retry"; fi
+  # A Docker update restarts every container: running jobs finish first (D-JOB-TIMES).
+  [ "$docker_changed" -eq 0 ] || drain_worker
   if ! apt-get install "${APT_OPTS[@]}" --only-upgrade "${upgrade[@]}" >/dev/null 2>&1; then
     problem="the packages did not install"
   elif [ "$docker_changed" -eq 1 ] && ! wait_healthy; then
@@ -219,6 +221,7 @@ run() {
     problem="intrusion monitoring did not start"
   fi
   if [ -z "$problem" ]; then
+    resume_worker || true  # up again with the check above
     for pkg in "${upgrade[@]}"; do record_pkg "$pkg" updated "${OLD[$pkg]}" "${NEW[$pkg]}"; done
     if [ "$OUTAGE" -eq 1 ]; then
       record_run updated-unchecked
@@ -235,6 +238,7 @@ run() {
     return 0
   fi
   undo
+  resume_worker || true
 }
 
 # versions: the packages of this update and their new versions, on one line.
@@ -420,6 +424,29 @@ UNIT
     || echo "WARNING: the check after a server restart could not be set up." >&2
 }
 
+# window <Mon..Sun> <HH:MM> <zone>: the weekly run in the restart window set on
+# Scheduled jobs and restarts (D-JOB-TIMES); the agent calls it every minute. Never
+# Persistent here: a new time already past this week would start a run at once, in daytime.
+TIMER="${HOST_UPDATES_TIMER:-/etc/systemd/system/hoa-host-updates.timer}"
+window() {
+  local day="$1" at="$2" zone="$3" new
+  [[ "$day" =~ ^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$ && "$at" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || return 0
+  [[ "$zone" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}$ ]] || return 0
+  if [ -e "$PAUSED" ] || [ ! -e "$TIMER" ]; then return 0; fi
+  new="$(printf '[Timer]\nOnCalendar=\nOnCalendar=%s *-*-* %s:00 %s\nRandomizedDelaySec=0\nPersistent=false' "$day" "$at" "$zone")"
+  [ "$(cat "$TIMER.d/window.conf" 2>/dev/null)" != "$new" ] || return 0
+  systemd-analyze calendar "$day *-*-* $at:00 $zone" >/dev/null 2>&1 || return 0
+  mkdir -p "$TIMER.d"
+  printf '%s\n' "$new" >"$TIMER.d/window.new" && mv -f "$TIMER.d/window.new" "$TIMER.d/window.conf"
+  # Taken away again when it could not be put into use, so the next minute tries once more.
+  if ! systemctl daemon-reload || ! systemctl restart hoa-host-updates.timer; then
+    rm -f "$TIMER.d/window.conf"
+    echo "WARNING: the weekly update's new time could not be set; trying again in a minute." >&2
+    return 1
+  fi
+  echo "The weekly update of the server's own software now runs $day at $at ($zone)."
+}
+
 case "${1:-}" in
   # A kept update is checked first; one undone just now isn't installed again at once (#597).
   run) recheck; [ "$UNDONE" -eq 1 ] || run ;;
@@ -427,6 +454,7 @@ case "${1:-}" in
   recheck) recheck ;;
   report) report ;;
   install-timer) install_timer ;;
+  window) window "${2:-}" "${3:-}" "${4:-}" ;;
   -h|--help) sed -n '2,33p' "$0" ;;
-  *) echo "Usage: host-updates.sh run|recheck|retry|report|install-timer" >&2; exit 2 ;;
+  *) echo "Usage: host-updates.sh run|recheck|retry|report|install-timer|window" >&2; exit 2 ;;
 esac

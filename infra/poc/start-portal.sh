@@ -132,11 +132,13 @@ write_credentials_public_key .env \
 install -d -m 755 /var/lib/hoa-portal/agent-pub
 if [ "$FULL_RESTART" -eq 1 ]; then
   echo "==> Stopping the old containers (data volumes are kept)"
+  drain_worker
   "${COMPOSE[@]}" down --remove-orphans
 fi
 # New networks (a first start, or after --full-restart's down) get the outbound
 # firewall before any container starts (D101, review EXP-001).
 egress_firewall_before_start oak-creek-portal "${COMPOSE[@]}"
+drain_worker
 echo "==> Starting (migrations run first, as the owner role; unchanged services keep running)"
 phase_run "starting the portal" \
   "Starting the portal. On a first install this sets up the database (usually 5-15 minutes) and ClamAV downloads its virus signatures (up to 10 minutes); later starts take about a minute..." \
@@ -155,6 +157,7 @@ if [ "$UP_OK" -eq 0 ] && database_setup_running; then
     && UP_OK=1 || UP_OK=0
 fi
 [ "$UP_OK" -eq 1 ] || echo "Some services are not healthy yet; status below." >&2
+resume_worker || true  # started above already, unless the start failed
 # cloudflared stays on the edge network only (security review E3/E9): undo a
 # hand-made `docker network connect <project>_default` (D91). Idempotent.
 cloudflared_edge_only

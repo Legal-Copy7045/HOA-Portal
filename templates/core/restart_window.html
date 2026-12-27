@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Restart window · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'scheduled_jobs' %}">Scheduled jobs and restarts</a> / Restart window</div>
+  <div class="page-head"><div><h1>Restart window</h1><p class="subtitle">The part of the night when the portal and the server may restart. Updates and restarts set for tonight start then too.</p></div></div>
+  <section class="card"><h2>Change the window</h2>
+    <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form.non_field_errors }}
+      {{ form.start.as_field_group }}{{ form.end.as_field_group }}
+      {{ form.software_day.as_field_group }}
+      {{ form.when_needed.as_field_group }}
+      <p class="small muted form-note">Between 30 minutes and 4 hours, in the community's time zone. A window with a scheduled job in it is refused, and the page names the job.</p>
+      <div class="form-actions"><button type="submit">Save the window</button><a class="btn secondary" href="{% url 'scheduled_jobs' %}">Cancel</a></div>
+    </form>
+  </section>
+{% endblock %}
