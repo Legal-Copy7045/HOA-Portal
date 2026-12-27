@@ -156,6 +156,7 @@
   "close_letters_of_ended_owner": {uses: 1, reason: "printed invitations: the ended owner's own open ones, to cancel them"}
   "create_invitation": {uses: 1, reason: "create_invitation"}
   "email_on_a_login": {uses: 1, reason: "email on a login"}
+  "email_taken": {uses: 1, reason: "invitation: whether its address already signs in to an account (yes or no only)"}
   "find_open_invitation": {uses: 1, reason: "find_open_invitation"}
   "issue_invitation_link": {uses: 1, reason: "issue_invitation_link"}
   "mark_opened": {uses: 1, reason: "invitation opened"}
@@ -2049,6 +2050,9 @@
   "standing": {uses: 1, reason: "former owner standing"}
   "statement_letters": {uses: 1, reason: "The month's own statement letters to former owners, for the delivery record the board and manager read"}
   "take_step": {uses: 1, reason: "former owner notice"}
+"ledger/go_live.py":
+  "awaiting_first_charge_date": {uses: 1, reason: "first charge: whether any monthly charge stands on the live portal (yes or no only)"}
+  "skipped_month": {uses: 1, reason: "first charge: which recent months have no charge on any home (a month only)"}
 "ledger/golive_views.py":
   "_own_left_out": {uses: 1, reason: "opening balances: labels of the board member's own homes in the file they checked (board page)"}
 "ledger/insights.py":

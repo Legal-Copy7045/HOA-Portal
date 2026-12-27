@@ -229,6 +229,11 @@ def invite_accept(request):
             return response
         just_confirmed = request.POST.get("step") == "code"
 
+    # Two owners on one inbox, the other already activated: said at once, with what to do
+    # (D-SHARED-INBOX). Only whoever holds the link emailed to that address sees this.
+    if invitation.channel != "paper" and services.email_taken(invitation):
+        return render(request, INVALID, {"why": "email_taken", "email": invitation.email})
+
     # Passwordless for everyone (D-OWNER-SETUP, owner 2026-12-19; owners 2026-12-20;
     # board, staff and the first sysadmin 2026-12-21, "make the initial sign up of the
     # sysadmin passwordless too"): Continue creates the login with no password; the
@@ -431,6 +436,7 @@ def _paper_email_step(request, invitation):
             "email": state.get("email", ""),
             "error": error,
             "setting_up_for": _setting_up_for(invitation),
+            "phone_codes": _phone_codes_offered(),
         },
         status=200,
     )

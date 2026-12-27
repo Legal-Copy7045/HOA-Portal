@@ -2,6 +2,8 @@
 owners in batches (``invite.send``, board only: D9 keeps the register of
 owners from the sysadmin). Every button checks again in the service."""
 
+import contextlib
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
@@ -88,6 +90,7 @@ def rollout_page(request):
         # Owner 2026-12-12: the letter asking for an email goes by mail too.
         "can_mail_email_requests": policy.can(request.user, "mail.print"),
         "mail_service": _mail_service(),
+        "invitation_mail_service": _mail_service(home_letters=True),
         # Owner 2026-12-01: the welcome letter opens every invitation; a link
         # to its wording for whoever may edit it.
         "can_edit_welcome": policy.can(request.user, "letters.manage"),
@@ -185,7 +188,7 @@ def _held_page(request, held, *, mail: bool):
             "person_ids": sorted(chosen),
             "others": held.others,
             "mail": mail,
-            "mail_service": _mail_service() if mail else None,
+            "mail_service": _mail_service(home_letters=True) if mail else None,
             "can_open_people": policy.can(request.user, "person.manage"),
         },
     )
@@ -243,10 +246,14 @@ def _today(invite: int, remind: int) -> dict:
     }
 
 
-def _mail_service() -> dict:
+def _mail_service(*, home_letters: bool = False) -> dict:
+    """``home_letters``: for the invitation letters, which go through the service while
+    sign-ups are open under the pre-launch message hold (G2)."""
+    from comms import mailhold
     from comms import services as comms
 
-    out = comms.print_mail_outlook(1, 2)
+    with mailhold.home_letters() if home_letters else contextlib.nullcontext():
+        out = comms.print_mail_outlook(1, 2)
     if out["prices"]:
         out["how"] = f"By First-Class mail through {out['name']}"
     return out

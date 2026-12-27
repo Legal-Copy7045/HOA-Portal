@@ -7,7 +7,7 @@
   <p>You're activating the account for <strong>{{ email }}</strong>.</p>
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   {# Passwordless by default (D-OWNER-SETUP, owner 2026-12-19). #}
-  <p>No password to remember: next you choose a passkey, an authenticator app{% if phone_codes %} or a code by text{% endif %}, and sign in with that.</p>
+  <p>No password to remember: next you choose a passkey{% if phone_codes %}, an authenticator app or a code by text{% else %} or an authenticator app{% endif %}, and sign in with that.</p>
   <form method="post" data-testid="passwordless-continue">{% csrf_token %}<input type="hidden" name="step" value="passwordless">
     <div class="form-actions"><button type="submit" class="block"{% clarity_unmask %}>Continue</button></div>
   </form>

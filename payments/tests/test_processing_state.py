@@ -125,3 +125,7 @@ def test_the_dashboard_part_payment_still_urges_pay_now(client, late):
     _bank(client, late, [late["c1"]])
     html = client.get(reverse("home")).content.decode()
     assert html.count('data-testid="owner-pay-now"') == 1 and "is processing" not in html
+    # Go-live rehearsal 2026-12-27: the part on its way is said beside it.
+    card = html.split('data-testid="owner-balance"', 1)[1].split("</section>", 1)[0]
+    assert "You owe $150.00." in card
+    assert "A bank payment of $100.00 is on its way and not taken off yet." in card
