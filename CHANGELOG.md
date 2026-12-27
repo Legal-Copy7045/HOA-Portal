@@ -29,6 +29,45 @@ Corrections from a practice year: better limits for regular bills, no second set
 - A mailing invoice that was never charged no longer stops a later charge for exactly one newer invoice from settling.
 - A mail service is no longer asked for a W-9 or proof of insurance.
 
+## 0.210.0 — 2026-12-27
+
+The manuals, step-by-step guides and help pages match today's portal, and the helper finds the right guide for more everyday questions.
+
+### Added
+
+- Step-by-step guides for signing out a lost or sold phone, charging a month again after it was reversed, and restarting the portal.
+
+### Changed
+
+- When Google Gemini can't be asked or picks nothing, the helper's own search finds the right guide for about three in four questions it was not prepared for, up from about half. A question told as a story gets the nearest guide, marked as close.
+- The sysadmin manual explains all 45 steps of the setup guide in their order.
+- The feature index lists every optional feature with its starting state.
+
+### Fixed
+
+- The manuals and help pages name today's menu paths, buttons and approvals. They no longer send owners to My items, which is the board's list; an owner's is For you to do.
+- The descriptions of six optional features say what they do today: the Neighbor directory, common area reservations, records retention, vendor onboarding, sign-in codes by phone and the encouragement to stronger sign-in.
+- Email addresses in the sysadmin manual's examples have their @ again.
+
+### Maintenance
+
+- Tests compare the manuals and guides with the portal: optional features, setup steps, menu sections and links.
+## 0.209.0 — 2026-12-27
+
+The scheduled jobs are shown as a timeline by day, week and month, with how long each one takes and what it overlaps. Autoschedule spaces all jobs out in one press.
+
+### Added
+
+- Scheduled jobs and restarts has a Day, Week and Month view. Day shows the whole 24 hours and each job in its hour, with how long it takes and any job that runs at the same time.
+- How long a job takes comes from its own runs in the last two weeks. A job that did not run in that time is marked as an estimate.
+- While a job's time is changed, the page names what else runs then and offers the nearest free time.
+- Autoschedule proposes new times that leave 3, 5 or 10 minutes between all jobs. It keeps the order of the jobs, messages in the daytime, and the restart window and the backup free. Jobs that run every few minutes or hours are never moved. One press applies what the page shows, from the next day.
+- Every job can be put back to its usual time in one press.
+
+### Changed
+
+- The jobs are listed by the hour they run in instead of by subject. A color shows the subject.
+
 ## 0.208.0 — 2026-12-27
 
 Emails that did not go out are sent again, and a set of small corrections across the portal.

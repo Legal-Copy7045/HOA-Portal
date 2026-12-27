@@ -397,7 +397,8 @@ def test_board_reads_server_tasks_on_sysadmin_activity(client, board):
     current = [i["label"] for _s, i in _entries(response) if i["current"]]
     assert current == ["Association overview"]
     page = response.content.decode()
-    assert "D35" not in page and "D36" not in page and ".sh" not in page
+    # As a word: the form's random token may hold these letters.
+    assert not re.search(r"\bD3[56]\b", page) and ".sh" not in page
     client.force_login(make_member(roles=[Role.AUDITOR]))
     assert 'id="server-tasks"' not in client.get(reverse("sysadmin_activity")).content.decode()
 

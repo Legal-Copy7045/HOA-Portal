@@ -827,4 +827,4 @@ def test_the_question_set_names_real_guides_and_the_search_keeps_its_score():
     for case in cases:
         assert set(case["guides"]) | set(case.get("or") or []) <= titles, case["ask"]
     right = sum(score.found_by_search(case) for case in cases)
-    assert len(cases) >= 50 and right >= 39, right
+    assert len(cases) >= 110 and right >= 97, right

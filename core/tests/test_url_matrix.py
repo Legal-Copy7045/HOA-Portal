@@ -678,6 +678,7 @@ PROTECTED = {
     # D-JOB-TIMES: the board reads every job's time; only sysadmins change one.
     "scheduled_jobs": ("GET", None),
     "job_time": ("POST", None),
+    "autoschedule": ("POST", None),
     "restart_window": ("POST", None),
     "recovery_kit": ("POST", None),
     "recovery_kit_download": ("POST", None),

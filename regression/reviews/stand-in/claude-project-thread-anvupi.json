@@ -1,0 +1,159 @@
+{
+ "branch": "claude/project-thread-anvupi",
+ "reviewed_commit": "dc9755fb779817dbdb63a0af45fb12ed25cafe9a",
+ "reviewed_at": "2026-12-27 11:36 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The new \"log in\" rewrite loses the right guide when a board member asks how to help someone who can't log in",
+   "file": "community/assistant.py",
+   "line": 1533,
+   "outcome": "fixed",
+   "note": "The words now read as sign in, tested with the two questions"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "In Board Mode, \"How do I log in?\" offers \"Invite owners to the portal\", and a question the search used to get right is now wrong",
+   "file": "community/assistant.py",
+   "line": 1533,
+   "outcome": "fixed",
+   "note": "Same fix, the log in question no longer offers Invite owners"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The setup guide's Account recovery step still says staff \"always use the two-board-member reset\"",
+   "file": "community/setup.py",
+   "line": 307,
+   "outcome": "fixed",
+   "note": "Says the board resets it"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Records retention and W-9 texts still promise two board members, against the feature description this branch corrected",
+   "file": "community/setup.py",
+   "line": 739,
+   "outcome": "fixed",
+   "note": "The board disposes of it, under its Approval rules"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "\"Charge a month again\" says the charge is dated today, but before the due day it is dated the due day",
+   "file": "community/howto_files/4-money.txt",
+   "line": 98,
+   "outcome": "fixed",
+   "note": "Names the due day when still ahead"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The feature index sends owners to a \"Request a resale certificate\" button that My account does not have",
+   "file": "docs/manual/feature-index.md",
+   "line": 211,
+   "outcome": "fixed",
+   "note": "Button named as on the page"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "\"How do I log into the portal?\" is not read as signing in, so the helper offers \"Record an inspection\"",
+   "file": "community/howtos.py",
+   "line": 270,
+   "outcome": "fixed",
+   "note": "log into and login are read as signing in"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Records retention and W-9 texts still promise two board members, against the feature description this branch corrected",
+   "file": "templates/operations/onboarding/retention.html",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "The retention page, My items and the menu say the board disposes"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "In Board Mode, \"How do I log in?\" offers \"Invite owners to the portal\", and a question the search used to get right is now wrong",
+   "file": "community/howtos.py",
+   "line": 271,
+   "outcome": "fixed",
+   "note": "Tested with four ways to ask"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The shortened-wait setting's new name says the board shortens it, but its help text still requires a second approver",
+   "file": "community/rules.py",
+   "line": 1641,
+   "outcome": "fixed",
+   "note": "Help text follows the Approval rules"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The security manual still says My items keeps asking everyone for a second sign-in method",
+   "file": "docs/manual/security.md",
+   "line": 40,
+   "outcome": "fixed",
+   "note": "Says it is for board members and staff"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Records retention and W-9 texts still promise two board members, against the feature description this branch corrected",
+   "file": "documents/retention.py",
+   "line": 933,
+   "outcome": "catch-up",
+   "note": "Low, wording or guide search",
+   "issue": "811"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The board's own cards still say a sign-in reset and a vendor's approval need two board members",
+   "file": "core/item_guide.py",
+   "line": 104,
+   "outcome": "catch-up",
+   "note": "Low, wording or guide search",
+   "issue": "811"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The bring-list form still tells the committee that the owner sees the request in My items",
+   "file": "templates/comms/event_detail.html",
+   "line": 190,
+   "outcome": "catch-up",
+   "note": "Low, wording or guide search",
+   "issue": "811"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The board's recovery page still says an assisted reset takes a second board member",
+   "file": "templates/accounts/board/recovery.html",
+   "line": 18,
+   "outcome": "catch-up",
+   "note": "Low, wording or guide search",
+   "issue": "811"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "\"How do I log out?\" is not read as signing out, so Board Mode offers \"Record an inspection\"",
+   "file": "community/howtos.py",
+   "line": 270,
+   "outcome": "catch-up",
+   "note": "Low, wording or guide search",
+   "issue": "811"
+  }
+ ]
+}

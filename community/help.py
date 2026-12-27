@@ -848,9 +848,9 @@ def _events(request=None) -> list[Section]:
                 'you. The list then shows "added by" them, and you can still change or remove it.',
                 "Nobody else can add a line in your name.",
                 "The committee may ask your home to bring something. You get an email and it "
-                "shows in My items and on the event's page, under What to bring. Anyone in "
-                "your home can Accept it, change how many or the note, or Decline it; a "
-                "decline takes it off the list and tells the committee.",
+                "shows under For you to do on your home page and on the event's page, under "
+                "What to bring. Anyone in your home can Accept it, change how many or the "
+                "note, or Decline it; a decline takes it off the list and tells the committee.",
             ],
         ),
         Section(

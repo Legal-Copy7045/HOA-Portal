@@ -5921,6 +5921,30 @@ Owner: "fix them", on the list of what a phone tryout of the board's pages found
 
 **Left as they are, on their issues**: points that need an unusual order of events or a second person acting in the same second, wording for people who changed a file by hand, and anything that adds an approval.
 
+## D-JOB-PLAN. The scheduled jobs as a timeline, and Autoschedule (owner, 2026-12-26)
+
+Owner: "can the scheduled jobs piece show a timeline, daily and weekly/monthly? I'd also like it to show the job and the duration, plus if I'm changing something, what it conflicts with - it would be good if there was an "autoschedule" feature that would adjust the schedule to be operable with spacing between jobs, without me having to move each one individually."
+
+**What was built**
+- *Lengths are measured*, from the worker's own record of the last two weeks: the longest run, without the one odd one once there are five, so a single slow night does not push every other job away. Nothing new is stored. A job without a run there counts as one minute and says it is an estimate.
+- *An overlap is advice*. Two jobs at once have always worked: the worker runs two and the rest wait. Refusing them would block changes for no gain. The rules of D-JOB-TIMES still refuse.
+- *Autoschedule moves as few jobs as it can*. A job with room stays, money jobs before the others; each other one goes to the free time nearest its own, those with the least choice first. Every single step keeps the order and the limits, so a job without a free time can stay where it is and is named.
+- *Jobs that run every few minutes or hours are never moved* (owner, 2026-12-27: "make sure it doesn't move anything that is designed to operate every X minutes"). Only a job with one time on its day is known to Autoschedule, and a test holds that.
+- *Shown before it is saved*. The page signs the times it shows, and Apply saves exactly those, all or none, and nothing when a time, the backup or the window changed meanwhile, even when it was changed back. Each moved job has its own line in the activity log.
+- *One press back* to the usual times, also for jobs moved by hand before. No second approval, as for a single time.
+
+
+## D-MANUALS-MATCH. The manuals match the portal, and tests keep them so (2026-12-26)
+
+A read of every manual, how-to and help page against a running portal found steps that had moved, setup steps in the old order, missing optional features and approvals that the Approval rules now decide.
+
+- *Corrected*, and four parts are now tested: the table of optional features, the setup guide's steps, the menu section a how-to or the feature index names, and links between the manuals.
+- *An owner's list is For you to do.* My items is the name of the board's and staff's list only.
+- *The word search offers the nearest how-to* when none covers most of the question but one shares two of its words and a quarter of its weight. It stands in when the AI can't be asked or picks nothing, and it is shown as "this looks close". A few questions about other subjects now get a how-to that doesn't help; before, more questions about the portal got nothing.
+- *The question set doubled.* The new questions were written before the search was changed, and are kept with those it still misses.
+
+*Not chosen*: a search by meaning for the fallback (another service or a larger image for the days the AI is off), and a test of every label on every page in the manuals (it would fail on each wording change).
+
 ## D-PRACTICE-YEAR-2. What the practice year on 0.205.0 found (2026-12-27)
 
 A year of an association's life was acted out on 0.205.0. No owner was charged wrongly. Of its ten small points (#808) these are fixed:

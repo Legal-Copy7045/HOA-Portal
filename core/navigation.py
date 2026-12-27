@@ -185,7 +185,7 @@ HUBS = {
             "records_retention",
             "clock",
             "records_retention.manage",
-            "How long each type of document is kept, disposal by two board members, legal holds.",
+            "How long each type of document is kept, disposal by the board, legal holds.",
         ),
         (
             "Export configuration",
@@ -455,6 +455,7 @@ SUBPAGES = {
         "backup_schedule",
         "scheduled_jobs",
         "job_time",
+        "autoschedule",
         "restart_window",
         "backup_now",
         "emergency_sheet",

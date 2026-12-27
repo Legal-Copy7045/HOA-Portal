@@ -1,383 +1,127 @@
 {
  "branch": "claude/project-thread-prs538",
- "reviewed_commit": "d7f2cee41d52bd194f85869f1763f9fffa470352",
- "reviewed_at": "2026-12-27 02:26 UTC",
- "reviewer": "stand-in",
+ "reviewed_commit": "f17fab24a48061c090aa329f289d5cae0c73d42e",
+ "reviewed_at": "2026-12-27 06:20 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 1,
+ "passes": 3,
  "findings": [
   {
-   "id": "BUG-001",
-   "severity": "medium",
-   "title": "The same-morning check does not post a missed charge when it runs within 30 minutes of the posting time",
-   "file": "ledger/services.py",
-   "line": 568,
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "Autoschedule says every job has room while it names jobs without room",
+   "file": "templates/core/autoschedule.html",
+   "line": 10,
    "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A backup or job that runs past midnight is not seen to overlap the jobs after midnight",
+   "file": "core/job_plan.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Autoschedule says every job has room while it lists jobs without room",
+   "file": "templates/core/autoschedule.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Overlaps across midnight are not seen",
+   "file": "core/job_plan.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Applying a proposal does not notice that the backup's time changed meanwhile",
+   "file": "core/job_times.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "'Nothing else runs at this time' leaves out jobs with several clock times and the recovery test",
+   "file": "core/job_plan.py",
+   "line": 429,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Undoing Autoschedule also discards times set by hand before it",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 854,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "A long job that overlaps is missing from 'What runs around'",
+   "file": "core/job_plan.py",
+   "line": 439,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Autoschedule with 10 minutes of space puts the ARC sweep after the meeting preparation that uses its result",
+   "file": "core/job_times.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
   },
   {
    "id": "BUG-002",
    "severity": "low",
-   "title": "A job set between 1:00 and 1:59 AM runs twice on the night clocks go back",
+   "title": "Autoschedule with 10 minutes of space moves the nightly records integrity check into the afternoon, and can raise a false alarm once",
    "file": "core/job_times.py",
-   "line": 49,
+   "line": 150,
    "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
+   "note": "fixed in bac1306bf, with a test"
   },
   {
    "id": "BUG-003",
-   "severity": "low",
-   "title": "Moving the bank feed more than about 4 hours earlier skips the next day's sync",
-   "file": "ledger/bankfeeds/feed.py",
-   "line": 602,
+   "severity": "info",
+   "title": "The two-hour view draws an overlap over midnight outside its track and misses near jobs across midnight",
+   "file": "core/job_plan.py",
+   "line": 487,
    "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
+   "note": "fixed in bac1306bf, with a test"
   },
   {
    "id": "BUG-004",
-   "severity": "low",
-   "title": "The Owners told line still uses the written-out 7:17 AM",
-   "file": "governance/resolution_summary.py",
-   "line": 51,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-005",
-   "severity": "low",
-   "title": "A second change of the posting time rewrites when this month's run was",
-   "file": "ledger/go_live.py",
-   "line": 369,
-   "outcome": "fixed",
-   "note": "every earlier time is kept with the day it ended; test",
-   "issue": "#793"
-  },
-  {
-   "id": "BUG-006",
-   "severity": "low",
-   "title": "The monthly charge shows Not run yet from two weeks after each run",
-   "file": "core/job_times.py",
-   "line": 361,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-007",
-   "severity": "low",
-   "title": "Install a preview can hit its 28-minute limit because of the new wait",
-   "file": "infra/poc/start-portal.sh",
-   "line": 140,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-008",
-   "severity": "low",
-   "title": "The server agent clears the drain marker during a restart run by hand",
-   "file": "infra/poc/portal-agent.sh",
-   "line": 36,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-009",
-   "severity": "low",
-   "title": "Several restarts still cut a running job, against the rule that any restart waits",
-   "file": "infra/poc/start-portal.sh",
-   "line": 133,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-010",
-   "severity": "low",
-   "title": "A portal restart set for the window can run in the daytime",
-   "file": "core/host_tasks.py",
-   "line": 436,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-011",
-   "severity": "low",
-   "title": "The weekly software update and restarts now start at the same minute",
-   "file": "infra/poc/host-updates.sh",
-   "line": 437,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-012",
-   "severity": "low",
-   "title": "A long drain raises false alarms and outdated words",
-   "file": "core/restart_window.py",
-   "line": 38,
-   "outcome": "catch-up",
-   "note": "worker check and wording fixed; the outside ping and the agent's state during a long wait are left",
-   "issue": "#793"
-  },
-  {
-   "id": "BUG-013",
-   "severity": "low",
-   "title": "An automatic restart is shown as asked by a login not in this data",
-   "file": "templates/core/system_restart.html",
-   "line": 16,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-014",
-   "severity": "low",
-   "title": "An automatic restart that meets another request ends as a failed job",
-   "file": "core/restart_window.py",
-   "line": 299,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "BUG-015",
-   "severity": "low",
-   "title": "The quarterly recovery test is left out of the page and of the window's check",
-   "file": "core/restart_window.py",
-   "line": 115,
-   "outcome": "fixed",
-   "note": "fixed in this release, with a test where it can have one"
-  },
-  {
-   "id": "SEC-001",
-   "severity": "low",
-   "title": "Moving the file store can run out of its time limit while the restart waits for running jobs",
-   "file": "infra/poc/file-store-move.sh",
-   "line": 57,
-   "outcome": "fixed",
-   "note": "fixed in this release"
-  },
-  {
-   "id": "SEC-002",
    "severity": "info",
-   "title": "The web-to-server boundary claim does not name the new row the agent acts on",
-   "file": "infra/poc/portal-agent.sh",
-   "line": 174,
+   "title": "'today at the earlier time' can read as the wrong time",
+   "file": "templates/core/partials/jobs_day.html",
+   "line": 17,
    "outcome": "fixed",
-   "note": "fixed in this release"
+   "note": "fixed in bac1306bf, with a test"
   },
   {
-   "id": "SEC-003",
-   "severity": "low",
-   "title": "A start run by hand can lose the marker that brings the background worker back",
-   "file": "infra/poc/lib.sh",
-   "line": 1531,
-   "outcome": "fixed",
-   "note": "fixed in this release"
-  },
-  {
-   "id": "EXP-001",
-   "severity": "low",
-   "title": "Restart of the server can cut off a backup, restore or update that began while the worker drained",
-   "file": "infra/poc/reboot-server.sh",
-   "line": 80,
-   "outcome": "fixed",
-   "note": "fixed in this release"
-  },
-  {
-   "id": "EXP-002",
-   "severity": "low",
-   "title": "The agent can use up the worker-drained marker while a hand-run start is still draining, so a failed start leaves the worker stopped",
-   "file": "infra/poc/portal-agent.sh",
-   "line": 36,
-   "outcome": "fixed",
-   "note": "fixed in this release"
-  },
-  {
-   "id": "EXP-003",
-   "severity": "low",
-   "title": "Moving the file store can now run out of time while its restart waits for jobs",
-   "file": "infra/poc/host-tasks.sh",
-   "line": 133,
-   "outcome": "fixed",
-   "note": "fixed in this release"
-  },
-  {
-   "id": "EXP-004",
-   "severity": "low",
-   "title": "A restart set for the window has no end time: it runs whenever the agent next can",
-   "file": "infra/poc/host-tasks.sh",
-   "line": 656,
-   "outcome": "fixed",
-   "note": "fixed in this release"
-  },
-  {
-   "id": "EXP-005",
+   "id": "SIR-801",
    "severity": "info",
-   "title": "The audit log does not say that a restart was set for the window",
-   "file": "core/host_tasks.py",
-   "line": 444,
+   "title": "Autoschedule can name late fees as having no free time although the same proposal solves it",
+   "file": "core/job_plan.py",
+   "line": 273,
    "outcome": "fixed",
-   "note": "fixed in this release"
-  },
-  {
-   "id": "SIR-001",
-   "severity": "medium",
-   "title": "Email set-up scripts no longer notice a failed restart, so the way back never runs",
-   "file": "infra/poc/set-ses.sh",
-   "line": 41,
-   "outcome": "fixed",
-   "note": "a failed start is returned, so the old settings go back; test"
-  },
-  {
-   "id": "SIR-002",
-   "severity": "medium",
-   "title": "Rotating the database password waits for running jobs after the password has changed, so the portal fails meanwhile",
-   "file": "infra/poc/server-secrets.sh",
-   "line": 50,
-   "outcome": "fixed",
-   "note": "the jobs finish before the passwords change; the worker comes back on every early exit"
-  },
-  {
-   "id": "SIR-003",
-   "severity": "low",
-   "title": "The hold on saving keys during a key-encryption key rotation (15 minutes) is shorter than the new wait (20 minutes)",
-   "file": "core/credentials.py",
-   "line": 1959,
-   "outcome": "fixed",
-   "note": "40 minutes, tested against the longest wait"
-  },
-  {
-   "id": "SIR-004",
-   "severity": "low",
-   "title": "A restart window over midnight shows the wrong day for the weekly software update",
-   "file": "templates/core/scheduled_jobs.html",
-   "line": 35,
-   "outcome": "fixed",
-   "note": "names the night and says after midnight; test"
-  },
-  {
-   "id": "SIR-005",
-   "severity": "medium",
-   "title": "Email set-up scripts no longer notice a failed restart, so the way back never runs",
-   "file": "infra/poc/set-smtp2go.sh",
-   "line": 42,
-   "outcome": "fixed",
-   "note": "the same in this script; test"
-  },
-  {
-   "id": "SIR-501",
-   "severity": "medium",
-   "title": "Changing the database passwords or the key-encryption key waits for running jobs after the change is made, not before",
-   "file": "infra/poc/server-secrets.sh",
-   "line": 50,
-   "outcome": "fixed",
-   "note": "passwords: waits first; key change: the site keeps working on its old keys while it waits, and saving is held 40 minutes"
-  },
-  {
-   "id": "SIR-502",
-   "severity": "medium",
-   "title": "Restart of the server can hold the worker stopped for up to three hours, then cuts the backup off after all",
-   "file": "infra/poc/reboot-server.sh",
-   "line": 82,
-   "outcome": "fixed",
-   "note": "the worker works on while the restart waits, and it gives up after three hours as before"
-  },
-  {
-   "id": "SIR-503",
-   "severity": "low",
-   "title": "A restart set for the window has no end time: it runs whenever the agent next can (fix incomplete)",
-   "file": "infra/poc/host-tasks.sh",
-   "line": 657,
-   "outcome": "fixed",
-   "note": "the agent starts it only while its window is open; test"
-  },
-  {
-   "id": "SIR-504",
-   "severity": "low",
-   "title": "Changing the restart window moves waiting restarts but not an update set for tonight",
-   "file": "core/restart_window.py",
-   "line": 185,
-   "outcome": "fixed",
-   "note": "moves with the window; test"
-  },
-  {
-   "id": "SIR-505",
-   "severity": "low",
-   "title": "With a window over midnight the page names the wrong day for the server's own update",
-   "file": "templates/core/scheduled_jobs.html",
-   "line": 35,
-   "outcome": "fixed",
-   "note": "names the night and says after midnight; test"
-  },
-  {
-   "id": "SIR-506",
-   "severity": "low",
-   "title": "A short window or a late restart still cuts off the week's software update",
-   "file": "core/restart_window.py",
-   "line": 60,
-   "outcome": "catch-up",
-   "note": "rare; the update runs a week later",
-   "issue": "#793"
-  },
-  {
-   "id": "SIR-507",
-   "severity": "low",
-   "title": "The restart window can still end up over the recovery test, and a backup at 5:00 AM is left out of the refusal",
-   "file": "core/restart_window.py",
-   "line": 138,
-   "outcome": "fixed",
-   "note": "checked also while the test is off, each with its own line; test"
-  },
-  {
-   "id": "SIR-508",
-   "severity": "low",
-   "title": "Restart the server still promises a restart within a couple of minutes",
-   "file": "core/browser_ops_views.py",
-   "line": 640,
-   "outcome": "fixed",
-   "note": "says it waits for running jobs"
-  },
-  {
-   "id": "SIR-509",
-   "severity": "medium",
-   "title": "The new JobTime.earlier field is not classified, so the masked test copy is refused",
-   "file": "core/maskcopy_fields.py",
-   "line": 1480,
-   "outcome": "fixed",
-   "note": "classified"
-  },
-  {
-   "id": "SIR-510",
-   "severity": "medium",
-   "title": "The new field JobTime.earlier is not classified for the masked copy, so making a test copy is refused and CI fails",
-   "file": "core/maskcopy_fields.py",
-   "line": 1480,
-   "outcome": "fixed",
-   "note": "classified"
-  },
-  {
-   "id": "SIR-511",
-   "severity": "low",
-   "title": "On the night the clocks go forward, a restart or update set for a window inside 2:00 to 3:00 AM never starts and moves a day",
-   "file": "infra/poc/host-tasks.sh",
-   "line": 659,
-   "outcome": "catch-up",
-   "note": "one night a year; it runs the night after",
-   "issue": "#793"
-  },
-  {
-   "id": "SIR-512",
-   "severity": "low",
-   "title": "The reference and the script comment still say an idle worker gets 30 seconds; it now gets 20 minutes",
-   "file": "infra/poc/lib.sh",
-   "line": 1514,
-   "outcome": "fixed",
-   "note": "both say it now"
-  },
-  {
-   "id": "SIR-601",
-   "severity": "info",
-   "title": "The reference still says 30 seconds when only hung jobs run; the wait is now 300 seconds",
-   "file": "docs/claude/operations.md",
-   "line": 29,
-   "outcome": "fixed",
-   "note": "says 5 minutes"
+   "note": "each stuck job is tried once more, with a test"
   }
  ]
 }

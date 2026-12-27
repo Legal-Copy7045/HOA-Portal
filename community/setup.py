@@ -304,15 +304,15 @@ STEPS: list[Step] = [
         "Account recovery rules",
         "How long a self-service account recovery waits before the person can finish it, "
         "and how long votes, proxies, contact details and automatic payments stay locked "
-        "afterwards. Staff roles always use the two-board-member reset.",
+        "afterwards. Board members and staff ask the board for a reset instead.",
         groups=("Account recovery",),
     ),
     Step(
         "charge",
         "The monthly charge",
         "What your covenants call the regular monthly charge, how much it is, the day it is "
-        "due, and whether the portal posts it on the 1st by itself. Late fees are the next "
-        "step.",
+        "due, and whether the portal posts it on the 1st by itself. Late fees have "
+        "a step of their own.",
         # The rest of the "Dues" group: the late-fee, collection and 1099
         # rules in it are claimed by key on their own steps.
         groups=("Dues",),
@@ -323,7 +323,7 @@ STEPS: list[Step] = [
         "How many days after the due date a payment counts as late, the late fee for each "
         "late month, and "
         "whether an owner's payment goes to the monthly charge before late fees and other "
-        "charges. Reminders and notices are the next step, Collections.",
+        "charges. Reminders and notices are in the Collections step.",
         # "Dues" is named only for its Pennsylvania note; the rules come by key.
         groups=("Dues",),
         keys=("late_fee.grace_days", "late_fee.", "ledger.assessments_before_fees"),
@@ -736,7 +736,7 @@ STEPS: list[Step] = [
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
         "and contract notice deadlines, any insurance minimums the documents set (optional, "
         "compared with the policies on file), and how long each type of document is kept "
-        "before two board members may dispose of it.",
+        "before the board may dispose of it.",
         groups=("Renewals", "Insurance requirements", "Document retention"),
         features=("renewals", "records_retention"),
         links=(

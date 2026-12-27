@@ -2496,7 +2496,7 @@ FUNCTIONS += (
         "Ask Acorn (AI help assistant): residents, the board and the manager ask and get "
         "an answer quoted from the documents; What people asked is the board's (no names); "
         "everyone else is refused",
-        ("help_assistant.yaml", "assistant_howtos.yaml"),
+        ("help_assistant.yaml", "assistant_howtos.yaml", "manuals_match_1226.yaml"),
         (
             *_BOARD,
             "manager",

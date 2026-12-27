@@ -51,7 +51,7 @@ It lists the resolution and each member's name, office, vote and time. Anyone yo
 ### Schedule a board meeting
 for: agenda.send
 page: board_agenda
-words: schedule meeting set date new board meeting executive session plan
+words: schedule meeting set date new board meeting executive session plan put a on the calendar
 1. Open [[Board agenda]] (under Publish & decide) and open [[Schedule a board meeting]].
 2. Fill in the title, type, start, end, and the place or the link to join.
 3. Check the waiting items to put on it.
@@ -133,7 +133,7 @@ words: live meeting chair start vote motion quorum screen share check-in attenda
 ### Finish and approve the minutes
 for: minutes.adopt
 page: calendar?manage=1&type=past
-words: minutes approve publish draft minutes secretary previous meeting edit upload
+words: minutes approve publish draft minutes secretary previous meeting edit upload type up write
 1. Open the meeting from the [[Calendar]], under [[Past meetings]].
 2. After a live meeting, choose [[Review and publish the minutes]] at its Meeting step. Read and edit the draft the portal wrote.
 3. Then choose [[Approve now]] so each member approves on their own device, or [[Approve at the next meeting]], and press [[Send to the board for approval]]. The person who ended the meeting does this. The approved minutes are filed in Documents and sent to owners.
