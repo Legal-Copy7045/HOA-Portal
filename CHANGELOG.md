@@ -83,7 +83,6 @@ Small faults left all over the portal, most of them rare: payments, late fees, s
 - The words about disposing of records, sign-in resets and approving a vendor follow today's Approval rules instead of always naming two board members. The helper understands "log out".
 - Sending permits asks its question once, and the check of a scheduled job's time says when it could not be made.
 
-## 0.218.0 — 2026-12-27
 ## 0.218.0 — 2026-12-28
 
 What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly. New servers download the portal from the association's own address.
@@ -113,6 +112,7 @@ What a review of the security and money code before launch found. Nothing seriou
 ### Security
 
 - An owner who is still signed in sees on every page that a recovery of their account was asked for, and can cancel it.
+
 ## 0.217.0 — 2026-12-27
 
 The weekly full check of the portal can finish and report again, and a page it found squeezed on a phone is fixed.
