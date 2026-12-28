@@ -466,24 +466,37 @@ def _tell(sale: Sale, to: datetime.date | None) -> tuple[list[str], list[str], l
                 held.append(person.display_name)
                 continue
             told.append(person.display_name)
-            _note_told(sale.lot, person)  # also of an earlier change they never heard of
+            note_told(sale.lot.pk, person.pk)  # also of an earlier change
         except Exception as exc:
             logger.warning("sale_change.notice_failed", extra={"exc_type": type(exc).__name__})
             not_told.append(person.display_name)
     return told, held, not_told
 
 
-def _note_told(lot: Lot, person) -> None:
-    """This email reached someone the board was still asked to tell: no longer."""
+def _changed_on(lot_id: int):
+    """When the home's sale was last changed, or None."""
+    from audit.models import AuditEvent
+
+    events = AuditEvent.objects.filter(action="ownership.sale_changed", metadata__lot_id=lot_id)
+    return events.order_by("-occurred_at").values_list("occurred_at", flat=True).first()
+
+
+def note_told(lot_id: int, person_id: int, *, written_at=None) -> None:
+    """An email with the sale's present day went to this person: My items never asks the
+    board to tell them. ``written_at``: when one the message hold kept was written; it says
+    nothing of a change made since."""
+    changed = _changed_on(lot_id)
+    if written_at is not None and changed is not None and changed > written_at:
+        return
     with system_access("a changed sale nobody was told of"):
-        waits = (lot.pk, person.pk) in untold(lot.pk)
-    if waits:
+        lot = Lot.objects.filter(pk=lot_id).first()
+    if lot is not None:
         services._audit(
             "ownership.sale_change_told",
             actor=SYSTEM,
             request=None,
             target=lot,
-            metadata={"lot_id": lot.pk, "person_id": person.pk},
+            metadata={"lot_id": lot_id, "person_id": person_id},
         )
 
 
@@ -507,9 +520,19 @@ def not_emailed(lot_id: int, person_id: int | None) -> bool:
     """The hold kept the email about a changed sale and it will never go (not
     chosen when mail opened, or kept too long): My items asks the board to tell
     that person another way, until a member says they did."""
+    from audit.models import AuditEvent
+
     lot = Lot.objects.unscoped("a changed sale nobody was told of").filter(pk=lot_id).first()
     if lot is None or person_id is None or (lot_id, person_id) in untold(lot_id):
         return False
+    told = AuditEvent.objects.filter(
+        action="ownership.sale_change_told",
+        metadata__lot_id=lot_id,
+        metadata__person_id=person_id,
+        occurred_at__gte=_changed_on(lot_id) or lot.created_at,
+    )
+    if told.exists():
+        return False  # a later email reached them with the day the sale has now
     services._audit(
         "ownership.sale_change_not_told",
         actor=SYSTEM,

@@ -940,6 +940,22 @@ def _never_emailed(payloads, *, paper: bool = False) -> None:
             logger.error("mailhold.board_not_asked", extra={"exc_type": type(exc).__name__})
 
 
+def _news_reached(held, payload) -> None:
+    """A kept email about a changed sale went out: the board isn't asked to tell that
+    person any more. Never fails the caller."""
+    from community import sale_change
+
+    area, _, pk = (getattr(payload, "source", "") or "").partition(":")
+    lot_id, _, person_id = pk.partition(".")
+    if area != sale_change.CHANGE_ABOUT or not (lot_id.isdigit() and person_id.isdigit()):
+        return
+    try:
+        with transaction.atomic():
+            sale_change.note_told(int(lot_id), int(person_id), written_at=held.held_at)
+    except Exception as exc:
+        logger.error("mailhold.news_not_noted", extra={"exc_type": type(exc).__name__})
+
+
 def _elsewhere(payload, address: str, people) -> set[int]:
     """Of ``people``, those the same notice went to at another address of
     theirs, or still waits to go to there and may."""
@@ -1437,6 +1453,8 @@ def _settle(release, held, payload) -> None:
             if timezone.now() <= release.decided_at + GIVE_UP:
                 raise NotNow from exc
         _never_emailed([payload] if payload is not None else [])
+    elif outcome == "released" and held.channel == "email":
+        _news_reached(held, payload)
     HeldOutcome.objects.create(
         held=held,
         release=release,

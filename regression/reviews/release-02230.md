@@ -2,7 +2,7 @@
 
 What the last review of the whole portal found (D-FINAL-REVIEW-1228): whose records are whose after a recorded sale is changed (D-SALE-CHANGED-ERA), whose money (D-SALE-MOVED-MONEY), news of a changed sale kept by the message hold (D-SALE-CHANGE-HELD), another teller for an amendment ballot (D-AMEND-TELLER), no result without the owners' meeting (D-AMEND-MEETING-HELD), the 1099 steps for years before the portal, and the helper never stating an owner's own standing. Migrations community 0067 (two columns) and governance 0068 (one trigger function). No new address, no dependency changed, no new approval.
 
-Two fresh read-only reviewers read the whole diff on 2026-12-28 (UTC), one for design and security claims, one line by line. **Counts:** critical 0, high 1 (found by both), medium 8 (two found by both), low 8. All are fixed but one low, which is on the leftovers issue (#830).
+Two fresh read-only reviewers read the whole diff on 2026-12-28 (UTC), one for design and security claims, one line by line. **Counts:** critical 0, high 1 (found by both), medium 8 (two found by both), low 8. All are fixed.
 
 ## Fixed
 
@@ -12,9 +12,10 @@ Two fresh read-only reviewers read the whole diff on 2026-12-28 (UTC), one for d
 - **SIR-004 (medium):** a teller with no login can be replaced once a paper ballot waits.
 - **SIR-506 (medium):** the new catalogue file was not mapped to its functions.
 - **SIR-006, SIR-508 to SIR-512 (low):** more wordings of an owner's own standing; one late day for a moved month everywhere; the Bylaws vote page says why it can't be certified yet; a board member without a home is asked for another teller too; the note on a notice set aside after a changed sale.
+- **SIR-005 (low):** when a sale moves, a capital contribution check already in the bank stays on the contribution: its charge is taken back and written again in one step.
 
-## Left, on the leftovers issue (#830)
+## Found by CodeRabbit on the pull request
 
-- **SIR-005 (low):** when a sale moves, a capital contribution check already in the bank can pay an older charge on the same account first. Totals stay right.
+Five larger points and nine small ones, all fixed: a co-owner's last day no longer counts as theirs; a step a teller began before the board named another one is refused under the ballot's lock; the bank point above (SIR-005); a test that read the real clock; an email about a changed sale that the hold releases or drops late, an outdated "I told them" page and news older than 60 days; the day the owners a notice named really left; the late list for a month moved long after it was due; and wordings.
 
 Gitleaks, bandit, pip-audit and the linter's security rules run in the ci stage: clean.

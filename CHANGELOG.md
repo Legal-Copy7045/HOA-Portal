@@ -31,7 +31,7 @@ What the last review of the whole portal found: whose records and money are whos
 - A seller's check comes back to the seller's account, with the month it paid, when a sale recorded with too early a day is corrected.
 - The fee for a buyer's check, or for its return, stays on the buyer's account when the sale is changed.
 - A monthly charge that reaches an account because a sale was changed gets its grace days before it appears on the board's list of late homes.
-- A capital contribution already in the bank keeps its day in the books when the sale moves.
+- A capital contribution already in the bank keeps its day in the books and still pays that contribution when the sale moves.
 - The help assistant no longer shows a sentence saying that an owner's own plans are approved or denied; it shows the document's own words.
 
 ## 0.222.0 — 2026-12-28

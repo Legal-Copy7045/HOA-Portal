@@ -603,7 +603,9 @@ def name_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> Amen
         return _replace_teller(ballot, person=person, actor=actor, request=request)
     if why := _teller_refused(person):
         raise AmendmentError(why)
-    AmendmentBallot.objects.filter(pk=ballot.pk).update(teller=person)
+    drafts = AmendmentBallot.objects.filter(pk=ballot.pk, status=AmendmentBallotStatus.DRAFT)
+    if not drafts.update(teller=person):  # opened a moment ago
+        return _replace_teller(ballot, person=person, actor=actor, request=request)
     record_event("amendment.teller_named", actor=actor, request=request, target=ballot)
     ballot.refresh_from_db()
     return ballot

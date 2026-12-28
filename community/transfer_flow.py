@@ -37,6 +37,7 @@ import logging
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1783,19 +1784,19 @@ def notice_not_emailed(lot_id: int, person_id: int | None = None) -> bool:
 
 
 def told_events(lot_id: int | None = None) -> list[tuple[str, dict]]:
-    """(action, metadata), oldest first, of the last ``ITEMS_DAYS`` days: who was told of a
-    sale or of its change. One read for both lists of My items (``waiting_forwarding``,
-    ``sale_change.untold``)."""
+    """(action, metadata), oldest first: who was told of a sale in the last ``ITEMS_DAYS``
+    days, and of a sale's change at any time. One read for both lists of My items
+    (``waiting_forwarding``, ``sale_change.untold``)."""
     from audit.models import AuditEvent
 
+    since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
     told = AuditEvent.objects.filter(
-        action__in=(
-            "transfer_flow.sellers_told",
-            "ownership.sale_changed",
-            "ownership.sale_change_not_told",
-            "ownership.sale_change_told",
-        ),
-        occurred_at__gte=timezone.now() - datetime.timedelta(days=ITEMS_DAYS),
+        Q(
+            action__in=("transfer_flow.sellers_told", "ownership.sale_changed"),
+            occurred_at__gte=since,
+        )
+        # Until a member says they told them, however long that takes.
+        | Q(action__in=("ownership.sale_change_not_told", "ownership.sale_change_told"))
     )
     if lot_id is not None:
         told = told.filter(metadata__lot_id=lot_id)

@@ -977,8 +977,8 @@ def my_items(user, today: datetime.date | None = None) -> list:
     detail = f"{len(rows)} vendor{'s' if len(rows) != 1 else ''} on the list"
     if not rows and _paid_elsewhere(year):
         detail = (
-            f"The portal has no vendor payments for {year}: ask the previous manager who files "
-            "these forms, and for each vendor's total and W-9"
+            f"The portal may not have all vendor payments for {year}: ask the previous manager "
+            "who files these forms, and for each vendor's total and W-9"
         )
     if missing:
         detail += f" · {missing} without a W-9"

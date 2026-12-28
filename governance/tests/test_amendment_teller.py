@@ -153,3 +153,17 @@ def test_a_board_member_without_a_home_is_asked_for_another_teller(pw):  # noqa:
     member = make_member(board=True, mfa=True)
     titles = [i.title for i in my_items.items_for(member)]
     assert f"Name another teller: {pw['ballot'].title}" in titles
+
+
+def test_a_step_begun_before_the_teller_changed_is_refused(pw, monkeypatch):  # noqa: F811
+    """Both the old teller's check and an old "draft" page meet the ballot as it is now."""
+    scan = _own_scan(pw)
+    other = paper.add_photo(pw["ref"], _png())
+    stale = type(pw["ballot"]).objects.get(pk=pw["ballot"].pk)
+    stale.status = "draft"
+    ballot = amendments.name_teller(stale, person=_person(pw["owners"][0]), actor=pw["board"])
+    assert AuditEvent.objects.filter(action="amendment.teller_replaced").count() == 1
+    monkeypatch.setattr(paper, "_checkable", lambda *a, **k: ballot)
+    for row in (scan, other):
+        with pytest.raises(PermissionDenied):
+            paper.reject(row, actor=pw["teller"], note="late")

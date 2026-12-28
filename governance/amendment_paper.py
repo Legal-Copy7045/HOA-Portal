@@ -681,6 +681,7 @@ def add_mailed(
 
     with transaction.atomic():
         ballot = _hold_ballot(ballot.pk)
+        _require_teller(actor, ballot)
         if amendments.certified(ballot):
             raise PaperBallotError("The count is already certified.")
         lock(HOME_LOCK, ref.lot_id)
@@ -954,11 +955,14 @@ def _lock_unchecked(scan: AmendmentPaperScan) -> None:
         )
 
 
-def _still_open(scan: AmendmentPaperScan) -> None:
-    """Under the ballot's lock: refuse once the count is certified."""
+def _still_open(scan: AmendmentPaperScan, actor) -> None:
+    """Under the ballot's lock: refuse once the count is certified, or once the board has
+    named another teller."""
     from governance import amendments
 
-    if amendments.certified(_hold_ballot(scan.ballot_id)):
+    ballot = _hold_ballot(scan.ballot_id)
+    _require_teller(actor, ballot)
+    if amendments.certified(ballot):
         raise PaperBallotError("The count is already certified.")
 
 
@@ -1003,7 +1007,7 @@ def check(
     from core.locks import lock
 
     with transaction.atomic():
-        _still_open(scan)
+        _still_open(scan, actor)
         lock(HOME_LOCK, scan.lot_id)
         _lock_unchecked(scan)
         if not late:
@@ -1082,7 +1086,7 @@ def reject(scan: AmendmentPaperScan, *, actor, note: str, request=None) -> Amend
     if not note:
         raise PaperBallotError("Say why the ballot is not valid.")
     with transaction.atomic():
-        _still_open(scan)
+        _still_open(scan, actor)
         _lock_unchecked(scan)
         with system_access("amendment paper check"):
             row = AmendmentPaperCheck.objects.create(
@@ -1112,6 +1116,7 @@ def return_to_inbox(
     if not note:
         raise PaperBallotError("Say why it goes back to the Inbox.")
     with transaction.atomic():
+        _still_open(scan, actor)
         _lock_unchecked(scan)
         with system_access("amendment paper check"):
             row = AmendmentPaperCheck.objects.create(

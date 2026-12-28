@@ -187,3 +187,52 @@ def test_a_payment_sent_in_the_moved_grace_days_is_never_late(w):
     ):
         assert services.late_fee_candidates(year=2027, month=5) == []
     assert seen == [D(2027, 6, 7)]  # May 1 + 16 days, + the 21 days it came late
+
+
+def test_a_banked_contribution_pays_the_moved_charge_before_an_open_month(w):
+    from ledger import accounting, allocation
+
+    rule("resale.capital_contribution_cents", 500_00)
+    with on_day(2027, 4, 20):
+        community.transfer_lot(
+            w["lot"],
+            new_owners=[w["buyer"]],
+            transfer_date=D(2027, 4, 20),
+            actor=w["board"],
+            contribution={"method": "closing", "check_reference": "4417"},
+        )
+    months(5)
+    with on_day(2027, 5, 4):
+        paid = LedgerEntry.objects.unscoped("t").get(kind=EntryKind.PAYMENT, amount_cents=-500_00)
+        accounting.create_deposit(entry_ids=[paid.pk], deposited_on=D(2027, 5, 4), actor=w["board"])
+    with on_day(2027, 5, 10):
+        sale_change.change(w["lot"], to=D(2027, 4, 25), expected=D(2027, 4, 20), actor=w["board"])
+        with system_access("t"):
+            left = allocation.state_as_of(w["lot"].pk, D(2027, 5, 10)).open
+            open_ = {
+                LedgerEntry.objects.get(pk=pk).kind: cents
+                for pk, cents in left.items()
+                if cents > 0
+            }
+    assert open_ == {EntryKind.ASSESSMENT: 45_00}
+
+
+def test_a_month_moved_long_after_it_was_due_still_reaches_the_boards_list(w):
+    """The later late day may fall months on; every other month keeps its own window."""
+    from ledger import late_fee_auto
+
+    def listed(day):
+        with on_day(2027, day.month, day.day):
+            rows = late_fee_auto.rows(day)
+        return [(r["entry"].period, r["entry"].moved_from_id is not None) for r in rows]
+
+    other = LotFactory(street_address="14 Juniper Court")  # its May is just as open
+    with on_day(2027, 3, 1):
+        make_member(lots=[other], since=LONG_AGO)
+    months(5)
+    with on_day(2027, 5, 10):
+        sell(w, D(2027, 5, 1))
+    with on_day(2027, 6, 20):
+        sale_change.change(w["lot"], to=D(2027, 5, 25), expected=D(2027, 5, 1), actor=w["board"])
+    assert ("2027-05", True) not in listed(D(2027, 7, 5))
+    assert listed(D(2027, 7, 6)) == [("2027-05", True)]

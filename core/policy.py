@@ -1298,11 +1298,9 @@ def _deed_within(created, end, history: list[tuple], first, until) -> tuple:
             known, since = value, made
     stop = until
     if known is not None:
-        # The whole of its last day, or until somebody recorded that it had ended.
+        # The end date is no longer theirs; one recorded late counts from its recording.
         over = datetime.datetime.combine(
-            known + datetime.timedelta(days=1),
-            datetime.time.min,
-            tzinfo=timezone.get_current_timezone(),
+            known, datetime.time.min, tzinfo=timezone.get_current_timezone()
         )
         stop = min(until, max(over, since or over))
     return max(first, created), stop

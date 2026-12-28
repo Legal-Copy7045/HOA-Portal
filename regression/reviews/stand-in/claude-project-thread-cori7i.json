@@ -48,8 +48,9 @@
    "title": "A banked capital contribution can pay other charges instead of the moved contribution",
    "file": "ledger/capital_contribution.py",
    "line": 449,
-   "outcome": "catch-up",
-   "issue": "830"
+   "outcome": "fixed",
+   "issue": "830",
+   "note": "Reversal and copy posted in one allocation pass (post_moved reversals); tested"
   },
   {
    "id": "SIR-006",

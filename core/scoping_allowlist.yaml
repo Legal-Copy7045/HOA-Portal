@@ -1011,10 +1011,10 @@
   "run": {uses: 2, reason: "the retention run, daily or by a board member's Run now (retention.manage checked): locks the former owners due, then clears their contact details"}
   "staff_cells": {uses: 1, reason: "who once had a staff role or seat, never a home, and holds nothing since 90 days (D-STAFF-CELL); returns ids to the nightly task only"}
 "community/sale_change.py":
-  "_note_told": {uses: 1, reason: "whether one person was still to be told of the sale a board member just changed (ids only)"}
   "change": {uses: 1, reason: "one home's sale, moved or called off by a board member the service checked (ownership.manage, own matters refused)"}
   "latest": {uses: 1, reason: "the home's own last sale, for the board's Change this sale page; its callers check ownership.manage"}
   "not_emailed": {uses: 1, reason: "the hold drops an email about a changed sale (no actor): the one home it names, for the audit event"}
+  "note_told": {uses: 1, reason: "the home an email about its changed sale was for, to record that it went (ids only)"}
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
@@ -2119,6 +2119,7 @@
 "ledger/late_fee_auto.py":
   "_posted": {uses: 1, reason: "automatic late fees: homes charged this month, counted against the board's limit"}
   "_typed": {uses: 1, reason: "automatic late fees: fees a person typed lately, so none is charged twice; ids and days only"}
+  "moved_months": {uses: 1, reason: "which months a changed sale moved to other owners, to look at their late day (periods only)"}
   "panel": {uses: 1, reason: "automatic late fees: what stopped the month and which homes wait, joined to the late list"}
   "recent": {uses: 1, reason: "automatic late fees: last six for the Automations page; no home named"}
 "ledger/legal.py":

@@ -2069,7 +2069,7 @@ _DECIDED = r"(?:pre-?)?(?:approved|denied|granted|rejected|declined|disapproved|
 _OWN_STANDING = re.compile(
     r"\b(?:you|your)\b(?:(?!\b(?:must|should|shall|needs?|to be)\b)[^.;:!?]){0,80}?"
     r"\b(?:is|are|was|were|has|have|had|got|gets?|been|being|['\u2019](?:s|re|ve))\s+"
-    r"(?:\w+\s+){0,3}?" + _DECIDED + r"\b"
+    r"(?:(?!to\b)\w+\s+){0,3}?" + _DECIDED + r"\b"
     # "approved your plans", "approved the plans you sent", "denied the request for your shed"
     r"|\b"
     + _DECIDED

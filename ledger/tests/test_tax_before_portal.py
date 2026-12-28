@@ -18,11 +18,11 @@ pytestmark = pytest.mark.django_db
     [(None, True), (datetime.date(2027, 3, 31), True), (datetime.date(2025, 3, 31), False)],
 )
 def test_the_board_is_sent_to_the_previous_manager_for_a_year_before_the_portal(start, asked):
-    board = make_member(board=True)
-    setup = AccountingSetup.get()
-    setup.opening_cash_on = start
-    setup.save()
     with time_machine.travel(datetime.datetime(2027, 1, 8, 15, tzinfo=datetime.UTC), tick=False):
+        board = make_member(board=True)
+        setup = AccountingSetup.get()
+        setup.opening_cash_on = start
+        setup.save()
         (item,) = tax.my_items(board)
         steps = [s["label"] for s in tax.checklist_1099(2026)]
     assert any("outside the portal" in s for s in steps) is asked

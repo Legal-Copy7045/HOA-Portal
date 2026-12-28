@@ -409,10 +409,11 @@ def _lock_entries(c: CapitalContribution) -> None:
         locks.lock(LedgerEntry, *ids)
 
 
-def _reverse(entry: LedgerEntry, why: str, *, actor) -> None:
+def _reverse(entry: LedgerEntry, why: str, *, actor, defer: bool = False) -> LedgerEntry:
+    """``defer``: ``allocation.post_moved`` applies it, together with the copies."""
     from ledger.books.periods import open_date
 
-    LedgerEntry.objects.create(
+    reversal = LedgerEntry(
         lot_id=entry.lot_id,
         posted_on=open_date(entry.posted_on),  # never into a closed month (D70)
         kind=EntryKind.REVERSAL,
@@ -421,6 +422,9 @@ def _reverse(entry: LedgerEntry, why: str, *, actor) -> None:
         description=f"{why}: #{entry.pk}"[:200],
         posted_by=_user(actor),
     )
+    reversal._defer_allocation = defer
+    reversal.save()
+    return reversal
 
 
 @internal("ledger service")
@@ -446,8 +450,8 @@ def sale_moved(account_id: int, to: datetime.date, *, actor) -> None:
     if not entries:
         return
     with transaction.atomic():
-        for _role, entry in entries:
-            _reverse(entry, "Moved to the new day of the sale", actor=actor)
+        why = "Moved to the new day of the sale"
+        reversals = [_reverse(entry, why, actor=actor, defer=True) for _role, entry in entries]
         copies = [banked] if banked is not None else []
         for role, entry in entries:
             copy = LedgerEntry(
@@ -469,6 +473,7 @@ def sale_moved(account_id: int, to: datetime.date, *, actor) -> None:
         allocation.post_moved(
             c.lot_id,
             [(e, [charge.pk] if charge and e.amount_cents < 0 else []) for e in copies],
+            reversals,
         )
 
 

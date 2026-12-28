@@ -5824,7 +5824,7 @@ class HomeDeeds:
                 d
                 for d in known
                 if d.account_id == span[0]
-                and ((then := ends.get(d.pk, d.end)) is None or then >= day)
+                and ((then := ends.get(d.pk, d.end)) is None or then > day)
             ]
         # A record entered after the moment (a first import): the dates alone tell.
         return [
@@ -5942,9 +5942,11 @@ def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
     # A start still ahead (they buy the home back next month) owns nothing yet.
     if any(d.start <= now and (d.end is None or d.end > now) for d in theirs):
         return None
+    left = [d.end for d in theirs if d.end is not None and d.end <= now]
     if (span := home.changed_at(at)) is not None and theirs:
-        return timezone.localdate(span[2])  # the day their sale was changed
-    return max((d.end for d in theirs if d.end is not None and d.end <= now), default=None)
+        # The day their sale was changed, or a later one on which they sold after all.
+        left.append(timezone.localdate(span[2]))
+    return max(left, default=None)
 
 
 def lot_letter_recipient(

@@ -18,7 +18,7 @@ from ledger.models import ResaleRequest
 pytestmark = pytest.mark.django_db
 EXEMPT = {"method": "exempt", "exemption": "other", "exemption_reason": "test"}
 DAY = datetime.timedelta(days=1)
-T0 = timezone.now().replace(hour=15, minute=0, second=0, microsecond=0) - 30 * DAY
+T0 = datetime.datetime(2026, 11, 28, 15, tzinfo=datetime.UTC)
 
 
 def at(n):
@@ -246,3 +246,45 @@ def test_a_co_owner_who_left_before_the_sale_never_reads_what_came_after(w):
         assert sees(gone, *filed) == (False, False)
         lot.refresh_from_db()
         assert services.letter_owner_ids(lot, moment) == [seller.person.pk]
+
+
+@pytest.mark.parametrize(("sold", "left"), [(None, 12), (20, 20)])
+def test_the_day_the_noticed_owners_left_is_when_they_really_did(w, sold, left):
+    """A sale moved while its buyers stay the owners took nobody away."""
+    board, lot, _seller, _buyer = w
+    with at(0):
+        sell(w, 0)
+    with at(12):
+        change(w, 0, 10 if sold else None)
+    with at(20):
+        if sold:
+            services.transfer_lot(
+                lot,
+                new_owners=[make_member(mfa=True).person],
+                transfer_date=d(sold),
+                actor=board,
+                contribution=EXEMPT,
+            )
+    with at(22):
+        assert services.owners_all_left(lot.pk, T0 + 5 * DAY) == d(left)
+
+
+def test_a_co_owners_last_day_is_no_longer_theirs(w):
+    from core.policy import SYSTEM
+
+    board, lot, seller, _buyer = w
+    with at(-5):
+        gone = make_member(mfa=True)
+        row = services.record_ownership(
+            person=gone.person, lot=lot, start_date=d(-300), actor=SYSTEM
+        )
+    with at(1):
+        services.end_ownership(row, end_date=d(5), actor=board)
+        sell(w, 20)
+    with at(5):
+        filed = file(lot, seller, "Seller")
+    with at(7):
+        change(w, 20, 5)
+    with at(8):
+        assert sees(seller, *filed) == (True, True)
+        assert sees(gone, *filed) == (False, False)

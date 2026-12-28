@@ -446,7 +446,8 @@ def _restart_held(v: Violation) -> int:
         was += f" (letter of {v.sent_on:%B %-d, %Y})." if v.sent_on else "."
     from community.services import home_deeds
 
-    if home_deeds(v.lot_id).changed_at(v.noticed_at) is not None:
+    span = home_deeds(v.lot_id).changed_at(v.noticed_at)
+    if span is not None and timezone.localdate(span[2]) == sold_on:
         note = (
             f"The sale recorded for the home was changed on {sold_on:%B %-d, %Y}; the notice "
             f"was addressed to people who don't own it.{was} Send the owner a notice of their "

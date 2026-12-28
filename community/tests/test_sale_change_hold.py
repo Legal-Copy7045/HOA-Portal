@@ -96,6 +96,8 @@ def test_a_held_notice_not_sent_is_asked_of_the_board(done, client):
     for who in ("seller", "buyer"):
         url = reverse("lot_transfer_forward", args=[lot.pk, done[who].person.pk])
         assert "called off" in client.get(url).content.decode()
+        assert client.post(url, {"day": "2020-01-01"}, follow=True).status_code == 200
+        assert transfer_flow.forwarding_items(done["board"])  # an outdated page changes nothing
         assert client.post(url).status_code == 302
     assert not transfer_flow.forwarding_items(done["board"])
     # An owner never reaches that page.
@@ -108,6 +110,8 @@ def test_a_held_notice_chosen_is_sent_to_both(done, django_capture_on_commit_cal
     with django_capture_on_commit_callbacks(execute=True):
         mailhold_release.run(release.pk)
     assert {m.to[0] for m in _sent()} == {done["seller"].email, done["buyer"].email}
+    lot = Lot.objects.unscoped("t").get(street_address="12 Juniper Court")
+    assert not sale_change.not_emailed(lot.pk, done["seller"].person.pk)
 
 
 def test_after_sixty_days_a_moved_sale_is_never_said_to_be_called_off(production):
@@ -141,5 +145,9 @@ def test_after_sixty_days_a_moved_sale_is_never_said_to_be_called_off(production
         titles = [i.title for i in transfer_flow.forwarding_items(board)]
         assert len(titles) == 3 and not [t for t in titles if "called off" in t]
         assert sum("Morgan Lake" in t or "Casey Lake" in t for t in titles) == 2
-        sale_change._note_told(lot, couple[0])
+        sale_change.note_told(lot.pk, couple[0].pk)
         assert len(transfer_flow.forwarding_items(board)) == 2
+        # An older email dropped later never asks about someone who has the news.
+        assert not sale_change.not_emailed(lot.pk, couple[0].pk)
+    with time_machine.travel(timezone.now() + 200 * DAY, tick=True):
+        assert len(transfer_flow.forwarding_items(board)) == 2  # until somebody tells them
