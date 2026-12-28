@@ -28,7 +28,7 @@ A PDF, such as a table or a checklist, can now go with a mailing, behind every p
 
 ### Security
 
-- An uploaded attachment is scanned and laid out again without links, scripts, form fields or hidden files. Only people who may read what it goes with can open it.
+- An uploaded attachment is scanned and laid out again without links, scripts, form fields or hidden files. Only the person who uploaded it and people who may read what it goes with can open it.
 
 ## 0.223.0 — 2026-12-28
 

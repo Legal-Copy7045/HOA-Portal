@@ -429,6 +429,16 @@ def test_a_notices_emails_wait_for_a_file_that_cannot_be_read(client, w):  # noq
     assert run.params["failed"] == people and run.done == len(people)
 
 
+def test_an_upload_whose_file_was_lost_is_stored_again(board):  # noqa: F811
+    data = make_pdf("Checklist")
+    made = mail_attachments.add(upload(data=data), actor=board)
+    lost = Attachment.objects.get()
+    lost.file.storage.delete(lost.file.name)
+    assert mail_attachments.add(upload(data=data), actor=board) == made
+    assert Attachment.objects.count() == 2
+    assert texts(mail_attachments.email_file(made)[1]) == ["Checklist"]
+
+
 def test_an_accent_in_the_name_stays_in_the_download(client, board):  # noqa: F811
     made = mail_attachments.add(upload("Caf\u00e9 menu.pdf"), actor=board)
     fresh(client, board)

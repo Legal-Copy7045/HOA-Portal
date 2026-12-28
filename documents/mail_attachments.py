@@ -82,14 +82,15 @@ def add(uploaded, *, actor, request=None) -> MailAttachment:
         "title": title_of(uploaded.name),
     }
     found = MailAttachment.objects.filter(**key).first()
-    if found is not None and ready(found):
+    if found is not None and _readable(found):
         return found
     laid = _laid_out(data)
     with removed_on_failure() as written, transaction.atomic():
         transaction.on_commit(written.clear)
-        lock(MailAttachment, actor.pk)
+        # Its own name: ``attach`` locks by the attachment's number, which may equal a person's.
+        lock("mail_attachment_upload", actor.pk)
         found = MailAttachment.objects.filter(**key).first()  # a double press
-        if found is not None and ready(found):
+        if found is not None and _readable(found):
             return found
         made = found or MailAttachment.objects.create(pages=laid.printed, **key)
         file = SimpleUploadedFile(f"{made.title}.pdf", laid.data, "application/pdf")
@@ -139,14 +140,21 @@ def _laid_out(data: bytes) -> pdf_sheets.Sheets:
 # --- Reading ------------------------------------------------------------------------------
 
 
-def _file(attachment: MailAttachment) -> Attachment | None:
-    return next(
-        (f for f in attachments_for(attachment) if scan_allows_download(current_scan(f))), None
-    )
+def _files(attachment: MailAttachment) -> list[Attachment]:
+    """Its scanned file; more than one when it was uploaded again after the file was lost."""
+    return [f for f in attachments_for(attachment) if scan_allows_download(current_scan(f))]
 
 
 def ready(attachment: MailAttachment) -> bool:
-    return _file(attachment) is not None
+    return bool(_files(attachment))
+
+
+def _readable(attachment: MailAttachment) -> bool:
+    try:
+        email_file(attachment)
+    except AttachmentError:
+        return False
+    return True
 
 
 def get(pk) -> MailAttachment | None:
@@ -156,15 +164,17 @@ def get(pk) -> MailAttachment | None:
 
 def email_file(attachment: MailAttachment) -> tuple[str, bytes, str]:
     """As ``EmailMessage`` takes it: wide pages are upright on a screen."""
-    found = _file(attachment)
-    if found is None:
+    files = _files(attachment)
+    if not files:
         raise AttachmentError("The attachment can't be used: it did not pass the malware scan.")
-    try:
-        with found.file.open("rb") as f:
-            data = f.read()
-    except Exception as exc:  # the file store's own errors are no OSError (S3: botocore's)
-        raise AttachmentError("The attachment's file can't be read.") from exc
-    return f"{attachment.title}.pdf", data, "application/pdf"
+    fault = None
+    for found in files:
+        try:
+            with found.file.open("rb") as f:
+                return f"{attachment.title}.pdf", f.read(), "application/pdf"
+        except Exception as exc:  # the file store's own errors are no OSError (S3: botocore's)
+            fault = exc
+    raise AttachmentError("The attachment's file can't be read.") from fault
 
 
 def sheets(attachment: MailAttachment) -> bytes:
