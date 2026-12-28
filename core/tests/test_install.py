@@ -593,7 +593,7 @@ def test_curl_bootstrap_clones_the_newest_release_and_hands_over_to_its_install_
 def test_the_bootstrap_address_is_pinned_to_a_release_tag_never_main():
     readme = (POC / "README.md").read_text()
     script = (POC / "install.sh").read_text()
-    pinned = r"https://raw\.githubusercontent\.com/Legal-Copy7045/HOA-Portal/v[0-9<]"
+    pinned = r"https://raw\.githubusercontent\.com/suspicious-goose/HOA-Portal/v[0-9<]"
     assert re.search(pinned + r"[^ ]*/infra/poc/install\.sh \| sudo bash", readme)
     assert re.search(pinned + r"[^ ]*/infra/poc/install\.sh \| sudo bash", script)
     for text in (readme, script, (POC / "provision-vm.sh").read_text()):
@@ -603,6 +603,18 @@ def test_the_bootstrap_address_is_pinned_to_a_release_tag_never_main():
     assert "tag --merged origin/main --list 'v*' | pick_release_tag" in lib
     assert 'checkout_release "$APP_DIR"' in script
     assert 'checkout_release "$APP_DIR" "$APP_USER"' in (POC / "provision-vm.sh").read_text()
+
+
+def test_no_install_or_recovery_address_names_the_old_github_account():
+    # The account was renamed on 2026-12-27. GitHub only redirects the old name until someone
+    # else takes it, and these addresses fetch code that runs as root (0.216.1 review SIR-001).
+    root = POC.parent.parent
+    files = [root / "core" / "emergency_sheet.py"]
+    for folder in (root / "infra", root / "docs" / "manual"):
+        files += [p for p in folder.rglob("*") if p.suffix in {".sh", ".md", ".py", ".yml"}]
+    assert len(files) > 10
+    old = [str(p.relative_to(root)) for p in files if "legal-copy7045" in p.read_text().lower()]
+    assert old == []
 
 
 def test_install_calls_the_step_scripts_instead_of_repeating_them():

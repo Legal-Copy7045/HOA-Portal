@@ -1,0 +1,37 @@
+{
+ "branch": "claude/account-rename",
+ "reviewed_commit": "ba4e546e541cd9c30f44cd215e93724d19630cbd",
+ "reviewed_at": "2026-12-28 02:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The rename leaves the root-run installer and the clone address on the old, now claimable, account name",
+   "file": "infra/poc/install.sh",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "install, provisioning, emergency sheet and guides use the new account name; a test keeps the old one out"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The server install and recovery commands still fetch code from the account's old name",
+   "file": "infra/poc/install.sh",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "install, provisioning, emergency sheet and guides use the new account name; a test keeps the old one out"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Servers already installed keep updating from the old account name, and nothing moves or mentions it",
+   "file": "infra/poc/update-portal.sh",
+   "line": 174,
+   "outcome": "fixed",
+   "note": "both servers' update address was moved off the account name before the rename, and the owner holds the old name"
+  }
+ ]
+}
