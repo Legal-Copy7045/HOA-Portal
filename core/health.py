@@ -170,7 +170,7 @@ def _errors():
 
 EMAIL_NOT_SET_UP = (
     "Not set up yet: no email service is connected, so no email can go out. "
-    "A sysadmin enters one on Keys and connections"
+    "A sysadmin connects one: Keys and connections"
 )
 # Django's own stand-ins (a developer's console, the tests' memory outbox):
 # nothing to set up, and nothing leaves the machine.
