@@ -478,9 +478,14 @@ def test_an_email_that_did_not_arrive_asks_for_mail(client, board, fake, to_owne
     assert 'data-testid="letter-email-problem"' in page and "Mail the letter instead" in page
 
 
-def test_a_letters_email_that_came_back_is_asked_for_once(
-    client, board, fake, to_owner, owner, home
-):  # noqa: F811
+def test_an_email_that_came_back_is_asked_for_once(
+    client,
+    board,  # noqa: F811
+    fake,  # noqa: F811
+    to_owner,
+    owner,
+    home,
+):
     """By the bounce mailbox: on the letter's page and in My items until it is mailed,
     never as a paper copy of an owners' notice too."""
     bl.email_to_owner(to_owner, actor=board)
