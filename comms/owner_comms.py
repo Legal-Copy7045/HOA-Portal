@@ -558,7 +558,16 @@ def prelaunch_mailing(mailing_id) -> bool:
         return False
     with system_access("pre-launch send"):
         release = CommunicationRelease.objects.filter(mailing_id=mailing_id).first()
-    return release is not None and _released_prelaunch(release.communication_id) is not None
+        # Also the letter made afterwards for an owner whose email of that send
+        # bounced or was refused (``_paper_copy``): the same approved send (C6).
+        copies = set(
+            CommunicationDelivery.objects.filter(
+                mailing_id=mailing_id, channel=DeliveryChannel.PAPER
+            ).values_list("communication_id", flat=True)
+        )
+    if release is not None:
+        copies.add(release.communication_id)
+    return any(_released_prelaunch(comm_id) is not None for comm_id in sorted(copies))
 
 
 def prelaunch_preview() -> dict:
