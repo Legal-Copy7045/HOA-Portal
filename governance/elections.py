@@ -29,7 +29,7 @@ from community.rules import rule
 from community.services import _refuse_read_only
 from core import capacity, policy
 from core.policy import can, require, roles_for
-from core.scoping import system_access
+from core.scoping import owned_at, system_access
 from core.text import single_line
 from governance.models import (
     OWNER_MEETING_KINDS,
@@ -784,7 +784,8 @@ def my_lots_participation(election: Election, user) -> tuple[list, list]:
             .order_by("lot__number")
         )
         for row in rows:
-            ours = row.lot_id in since and timezone.localdate(row.cast_at) >= since[row.lot_id]
+            # From the moment the sale was recorded, also one recorded late.
+            ours = row.lot_id in since and owned_at(roles, row.lot_id, row.cast_at)
             (mine if ours else earlier).append(row)
     return mine, earlier
 

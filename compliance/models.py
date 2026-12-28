@@ -124,7 +124,7 @@ class Violation(ScopedModel):
             .exclude(lot_id__in=roles.account_lot_ids, pk__in=cls._set_aside())
             .exclude(pk__in=sellers)
             .filter(
-                owner_era_q(now_theirs, created_field="noticed_at")
+                owner_era_q(now_theirs, created_field="noticed_at", late=False)
                 | unresolved
                 | models.Q(pk__in=shared)
                 | models.Q(pk__in=cls.noticed_in_former_time(roles))
@@ -211,7 +211,7 @@ class Violation(ScopedModel):
         from core.scoping import owner_era_q, system_access
 
         in_time = models.Case(
-            models.When(owner_era_q(roles, created_field="noticed_at"), then=True),
+            models.When(owner_era_q(roles, created_field="noticed_at", late=False), then=True),
             default=False,
             output_field=models.BooleanField(),
         )
@@ -220,7 +220,9 @@ class Violation(ScopedModel):
                 cls._decided(lots)
                 .annotate(in_time=in_time)
                 .filter(
-                    models.Q(owner_era_q(roles, created_field="decided_at"), in_time=False)
+                    models.Q(
+                        owner_era_q(roles, created_field="decided_at", late=False), in_time=False
+                    )
                     | models.Q(cls._recorded_late(), in_time=True, lot_id__in=roles.account_lot_ids)
                 )
                 .values_list("pk", "lot_id", "noticed_at", "decided_at", "in_time")

@@ -193,7 +193,7 @@ def _violations(v: View) -> list[HomeDocument]:
 
         # The era is the notice's, as in Violation.scope_for_owner.
         roles = policy.roles_for(v.user)
-        ours = owner_era_q(roles, created_field="noticed_at") | Q(
+        ours = owner_era_q(roles, created_field="noticed_at", late=False) | Q(
             pk__in=Violation.noticed_in_former_time(roles)
         )
         era = Case(When(ours, then=True), default=False, output_field=BooleanField())

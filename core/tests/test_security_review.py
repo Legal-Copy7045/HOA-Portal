@@ -466,29 +466,38 @@ def test_violation_dismissed_before_notice_stays_internal(db):
 
 
 def test_seller_loses_their_arc_request_after_selling(db):
-    """R6: the applicant clause ignored ownership."""
+    """R6: the applicant clause ignored ownership. Filing gives no access by
+    itself: a request filed for a home after its sale was recorded is never
+    the seller's. One filed while they were still the owner on record stays
+    theirs, read-only, also when the sale is then recorded with an earlier
+    date (review 2026-12-28 D2, D-SALE-RECORDED-LATE), and is never the
+    buyer's."""
     from django.utils import timezone
 
     from arc import services as arc
     from arc.models import ArcRequest
     from community import services
-    from community.tests.factories import LotFactory, PersonFactory, make_member
+    from community.tests.factories import LotFactory, make_member
     from core.policy import SYSTEM
+    from core.scoping import system_access
 
     sold, kept = LotFactory(), LotFactory()
-    seller = make_member(lots=[sold, kept])
+    seller, buyer = make_member(lots=[sold, kept]), make_member()
     req = arc.create_request(lot=sold, title="Deck", description="x", actor=seller)
-    # The sale took effect yesterday (recorded today), so the request is not
-    # from the seller's own period; filing it gives them no access (EXP-002,
-    # 0.109.0: a record made on the sale day before the transfer is recorded
-    # stays the seller's, read-only).
     services.transfer_lot(
         sold,
-        new_owners=[PersonFactory()],
+        new_owners=[buyer.person],
         transfer_date=timezone.localdate() - datetime.timedelta(days=1),
         actor=SYSTEM,
     )
-    assert not ArcRequest.objects.for_user(seller).filter(pk=req.pk).exists()
+    assert ArcRequest.objects.for_user(seller).filter(pk=req.pk).exists()
+    assert not ArcRequest.objects.for_user(buyer).filter(pk=req.pk).exists()
+    # Made in the applicant's name after the sale was recorded: not theirs.
+    with system_access("test"):
+        after = ArcRequest.objects.create(
+            lot=sold, applicant=seller.person, title="Fence", description="x"
+        )
+    assert not ArcRequest.objects.for_user(seller).filter(pk=after.pk).exists()
 
 
 @pytest.mark.parametrize(
