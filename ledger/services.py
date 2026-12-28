@@ -1986,6 +1986,24 @@ def account_periods_change(lot_id: int, *, actor, request=None):
         _period_change.reset(token)
 
 
+# The account whose payments stay where they are while a recorded sale is moved or
+# called off: the buyers' own money stays theirs (D-SALE-MOVED).
+_payments_stay: contextvars.ContextVar[frozenset] = contextvars.ContextVar(
+    "payments_stay", default=frozenset()
+)
+
+
+@contextlib.contextmanager
+def payments_stay_on(holder: list):
+    """While open, payments on the accounts named in ``holder`` (filled in by the
+    caller once it knows them) are not moved by a change of account periods."""
+    token = _payments_stay.set(holder)
+    try:
+        yield
+    finally:
+        _payments_stay.reset(token)
+
+
 def _without_closing_payments(lot_id: int, plan: list) -> list:
     """The payment recorded from a seller's payoff page stays on the seller's
     account when the sale is recorded for the same day or an earlier one
@@ -1995,7 +2013,12 @@ def _without_closing_payments(lot_id: int, plan: list) -> list:
     if not any(e.kind == EntryKind.PAYMENT for e, _t in plan):
         return plan
     closing = payoffs.closing_payment_ids(lot_id)
-    return [(e, target) for e, target in plan if e.pk not in closing]
+    stay = set(_payments_stay.get())
+    return [
+        (e, target)
+        for e, target in plan
+        if e.pk not in closing and not (e.kind == EntryKind.PAYMENT and e.account_id in stay)
+    ]
 
 
 @internal("ledger service")

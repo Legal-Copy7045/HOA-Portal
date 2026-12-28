@@ -397,6 +397,21 @@ def test_the_buyers_own_check_for_the_contribution_stays_theirs(w, to):
         assert open_charges(lot.pk) == []
 
 
+@pytest.mark.parametrize("to", [6, None])
+def test_the_buyers_own_check_for_dues_stays_theirs(w, to):
+    """A check the buyers gave for more than the contribution never pays the
+    sellers' charges when the sale moves later or is called off."""
+    lot = w["lot"]
+    _sell(w, _day(-5))
+    first, second = (a[0] for a in _accounts(lot))
+    ledger.record_payment(
+        lot=lot, amount_cents=90000, received_on=_day(-2), reference="222", actor=w["board"]
+    )
+    _change(w, _day(-5), _day(to) if to else None)
+    assert _owed(lot, second, "payment") == [("payment", -90000, _day(-2))]
+    assert _owed(lot, first, "payment") == []
+
+
 def test_a_sale_never_reaches_into_an_earlier_owners_time(w):
     """The home had no owner for a while between the two (first case), and one of the
     sellers left before the others (second)."""

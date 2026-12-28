@@ -213,7 +213,7 @@ def election_action(request, pk, action):
             with system_access("nominee"):
                 ownership = (
                     Ownership.objects.active()
-                    .filter(person_id=int(raw) if raw.isdigit() else 0)
+                    .filter(person_id=int(raw) if raw.isdecimal() else 0)
                     .select_related("person")
                     .first()
                 )
@@ -236,7 +236,7 @@ def election_action(request, pk, action):
         raw = request.POST.get("candidate", "")
         candidate = get_object_or_404(
             Candidate.objects.unscoped("election action: candidates"),
-            pk=int(raw) if raw.isdigit() else 0,
+            pk=int(raw) if raw.isdecimal() else 0,
             election=election,
         )
         if action == "remind":
@@ -267,7 +267,7 @@ def election_action(request, pk, action):
         raw = request.POST.get("candidate", "")
         candidate = get_object_or_404(
             Candidate.objects.unscoped("election action: candidates"),
-            pk=int(raw) if raw.isdigit() else 0,
+            pk=int(raw) if raw.isdecimal() else 0,
             election=election,
         )
         _flash(
@@ -367,7 +367,7 @@ def election_action(request, pk, action):
         raw = request.POST.get("meeting", "")
         target = get_object_or_404(
             Meeting.objects.for_user(user).filter(kind__in=OWNER_MEETING_KINDS),
-            pk=int(raw) if raw.isdigit() else 0,
+            pk=int(raw) if raw.isdecimal() else 0,
         )
         _flash(
             request,

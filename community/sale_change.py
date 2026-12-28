@@ -141,10 +141,14 @@ def change(
     page showed. Returns {"sale", "to", "told", "not_told", "letter"} (names of
     the owners emailed and of those to tell by hand; whether a waiting letter
     was taken out of Paper mail)."""
+    from ledger.services import payments_stay_on
+
     guard(actor, lot, latest(lot), request)
+    theirs: list[int] = []  # the buyers' account: their own payments stay on it
     with (
         transaction.atomic(),
         system_access("change a recorded sale"),
+        payments_stay_on(theirs),
         services._periods_change(lot.pk, actor=actor, request=request),
     ):
         Lot.objects.select_for_update().get(pk=lot.pk)
@@ -156,6 +160,7 @@ def change(
         ):
             raise CommunityError("This home's sale changed since you opened the page. Check again.")
         guard(actor, lot, sale, request)  # the owners as they are now
+        theirs.append(sale.account.pk)
         _refuse_date(sale, to)
         _refuse_first_charges(sale)
         if to is None:
