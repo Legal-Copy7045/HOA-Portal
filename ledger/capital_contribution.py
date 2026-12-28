@@ -66,6 +66,7 @@ from ledger.models import (
     ContributionMethod,
     EntryKind,
     LedgerEntry,
+    PaymentApplication,
 )
 
 AMOUNT_RULE = "resale.capital_contribution_cents"
@@ -265,8 +266,8 @@ def _posting_date(day):
     return timezone.localdate() if is_closed(day) else day
 
 
-def _post(c: CapitalContribution, *, actor, collected: bool) -> list[LedgerEntry]:
-    on = _posting_date(c.transfer_date)
+def _post(c: CapitalContribution, *, actor, collected: bool, on=None) -> list[LedgerEntry]:
+    on = _posting_date(on or c.transfer_date)
     charge = LedgerEntry.objects.create(
         lot_id=c.lot_id,
         account_id=c.account_id,
@@ -401,6 +402,13 @@ def _standing(c: CapitalContribution, role: str) -> LedgerEntry | None:
     return row.entry if row else None
 
 
+def _lock_entries(c: CapitalContribution) -> None:
+    """Before reading which of them stand: one being reversed by hand finishes first."""
+    ids = CapitalContributionEntry.objects.filter(contribution=c).values_list("entry_id", flat=True)
+    if ids:
+        locks.lock(LedgerEntry, *ids)
+
+
 def _reverse(entry: LedgerEntry, why: str, *, actor) -> None:
     from ledger.books.periods import open_date
 
@@ -425,13 +433,13 @@ def sale_moved(account_id: int, to: datetime.date, *, actor) -> None:
     c = CapitalContribution.objects.filter(account_id=account_id).first()
     if c is None:
         return
+    _lock_entries(c)
     on = _posting_date(to)
     entries = [(role, _standing(c, role)) for role in ("charge", "payment")]
     entries = [(role, e) for role, e in entries if e is not None and e.posted_on != on]
     if not entries:
         return
     with transaction.atomic():
-        locks.lock(LedgerEntry, *[e.pk for _role, e in entries])
         for _role, entry in entries:
             _reverse(entry, "Moved to the new day of the sale", actor=actor)
         copies = []
@@ -472,6 +480,7 @@ def take_back_unheld(lot_id: int, *, actor) -> int:
         lot_id=lot_id, account__closed_on=F("account__opened_on")
     )
     for c in unheld:
+        _lock_entries(c)
         charge, payment = _standing(c, "charge"), _standing(c, "payment")
         if payment is not None and payment_banked(payment):
             payment = None
@@ -493,13 +502,30 @@ def recorded_amount(account_id: int) -> int | None:
     )
 
 
+@internal("ledger service")
+def was_exempt(account_id: int) -> bool:
+    """The board approved an exemption for the sale that opened this account."""
+    return CapitalContribution.objects.filter(
+        account_id=account_id, decision__approve=True
+    ).exists()
+
+
 def entry_ids(lot_id: int) -> set[int]:
-    """The entries of the home's contributions: always the buyers' of that sale,
-    whatever day it is dated, so a change of dates never moves them."""
-    return set(
+    """The entries of the home's contributions, and the payments that ever paid
+    one (a buyer's own check): always the buyers' of that sale, whatever day it
+    is dated, so a change of dates never moves them."""
+    own = set(
         CapitalContributionEntry.objects.unscoped("contributions stay with their sale")
         .filter(contribution__lot_id=lot_id)
         .values_list("entry_id", flat=True)
+    )
+    if not own:
+        return own
+    # Undone applications count too: a sale moved to another day has just reversed
+    # the charge the check paid.
+    paid = PaymentApplication.objects.unscoped("contributions stay with their sale")
+    return own | set(
+        paid.filter(lot_id=lot_id, charge_id__in=own).values_list("source_id", flat=True)
     )
 
 
@@ -520,12 +546,28 @@ def status(c: CapitalContribution) -> str:
     return "exempt" if decision.approve else "charged_after_decline"
 
 
-def _unheld(c: CapitalContribution) -> bool:
-    """The sale was called off: its buyers never held the home."""
+def _buyers_account(c: CapitalContribution):
     from community.models import Account
 
-    with system_access("capital contribution: a sale called off"):
-        account = Account.objects.get(pk=c.account_id)
+    with system_access("capital contribution: the buyers' account"):
+        return Account.objects.get(pk=c.account_id)
+
+
+def _sale_day(c: CapitalContribution) -> datetime.date:
+    """The sale's day as it is now, after any move."""
+    return _buyers_account(c).opened_on
+
+
+def _lock_home(lot_id: int) -> None:
+    from community.models import Lot
+
+    with system_access("capital contribution: lock the home"):
+        list(Lot.objects.select_for_update().filter(pk=lot_id).values_list("pk"))
+
+
+def _unheld(c: CapitalContribution) -> bool:
+    """The sale was called off: its buyers never held the home."""
+    account = _buyers_account(c)
     return account.closed_on is not None and account.closed_on == account.opened_on
 
 
@@ -591,6 +633,7 @@ def decide(
             started_at=c.created_at,
         )
     with transaction.atomic():
+        _lock_home(c.lot_id)  # a sale being moved or called off finishes first
         locks.lock(CapitalContribution, c.pk)
         if c.method != ContributionMethod.EXEMPT or status(c) != "awaiting":
             raise ContributionError(waiting_only)
@@ -602,7 +645,8 @@ def decide(
             contribution=c, approve=bool(approve), note=note, decided_by=actor
         )
         if not approve:
-            _post(c, actor=actor, collected=False)
+            # The sale may have moved since the transfer was recorded (D-SALE-MOVED).
+            _post(c, actor=actor, collected=False, on=_sale_day(c))
         record_event(
             "capital_contribution.exemption_decided",
             actor=actor,

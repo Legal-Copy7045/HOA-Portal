@@ -131,13 +131,16 @@ def change(
     *,
     to: datetime.date | None,
     expected: datetime.date,
+    account_id: int | None = None,
     tell: bool = True,
     actor,
     request=None,
 ) -> dict:
     """Move the home's latest sale to the day ``to``, or call it off (None).
-    ``expected``: the day the page showed. Returns {"sale", "to", "told",
-    "not_told"} (names of the owners emailed, and of those to tell by hand)."""
+    ``expected`` and ``account_id``: the day and the new owners' account the
+    page showed. Returns {"sale", "to", "told", "not_told", "letter"} (names of
+    the owners emailed and of those to tell by hand; whether a waiting letter
+    was taken out of Paper mail)."""
     guard(actor, lot, latest(lot), request)
     with (
         transaction.atomic(),
@@ -146,8 +149,13 @@ def change(
     ):
         Lot.objects.select_for_update().get(pk=lot.pk)
         sale = latest(lot)
-        if sale is None or sale.on != expected:
+        if (
+            sale is None
+            or sale.on != expected
+            or (account_id is not None and sale.account.pk != account_id)
+        ):
             raise CommunityError("This home's sale changed since you opened the page. Check again.")
+        guard(actor, lot, sale, request)  # the owners as they are now
         _refuse_date(sale, to)
         _refuse_first_charges(sale)
         if to is None:
@@ -162,28 +170,26 @@ def change(
             move_capital_contribution(sale.account.pk, to, actor=actor)
         _access_follows(sale, to, actor=actor, request=request)
         # A notice of the old date still waiting to be printed is not mailed.
-        _discard_letters(sale, request=request)
+        letter = _discard_letters(sale, request=request)
+        services._audit(
+            "ownership.sale_changed",
+            actor=actor,
+            request=request,
+            target=lot,
+            metadata={
+                "lot_id": lot.pk,
+                "old_date": services._iso(sale.on),
+                "new_date": services._iso(to),
+                "account_id": sale.account.pk,
+                "seller_account_id": sale.seller_account.pk if sale.seller_account else None,
+            },
+        )
     if to is not None:
         from ledger.services import post_first_month
 
         post_first_month(lot, actor=actor, request=request)
     told, not_told = _tell(sale, to) if tell else ([], [])
-    services._audit(
-        "ownership.sale_changed",
-        actor=actor,
-        request=request,
-        target=lot,
-        metadata={
-            "lot_id": lot.pk,
-            "old_date": services._iso(sale.on),
-            "new_date": services._iso(to),
-            "account_id": sale.account.pk,
-            "seller_account_id": sale.seller_account.pk if sale.seller_account else None,
-            "told": len(told),
-            "not_told": len(not_told),
-        },
-    )
-    return {"sale": sale, "to": to, "told": told, "not_told": not_told}
+    return {"sale": sale, "to": to, "told": told, "not_told": not_told, "letter": letter}
 
 
 def _refuse_date(sale: Sale, to: datetime.date | None) -> None:
@@ -191,13 +197,21 @@ def _refuse_date(sale: Sale, to: datetime.date | None) -> None:
         return
     if to == sale.on:
         raise CommunityError("That is the day already recorded. Enter the new day.")
-    for o in Ownership.objects.filter(account=sale.seller_account).exclude(
-        end_date=F("start_date")
+    for o in (
+        Ownership.objects.filter(lot=sale.lot)
+        .exclude(account=sale.account)
+        .exclude(end_date=F("start_date"))
     ):
         if o.start_date >= to:
             raise CommunityError(
                 "A previous owner's time on this home began on "
                 f"{services._long_date(o.start_date)}. Enter a later day."
+            )
+        # One who left before this sale: another owner's day, never changed by it.
+        if o.end_date is not None and to < o.end_date < sale.on:
+            raise CommunityError(
+                f"A previous owner had the home until {services._long_date(o.end_date)}. "
+                "Enter that day or a later one."
             )
     for o in sale.buyers:
         if o.end_date is not None and o.end_date <= to:
@@ -225,8 +239,9 @@ def _refuse_first_charges(sale: Sale) -> None:
 def _void_buyers(sale: Sale) -> None:
     """They never owned the home: every record on their account ends as it began."""
     for o in sale.buyers:
-        o.end_date = o.start_date
-        o.save(update_fields=["end_date"])
+        # One added after the sale too: nobody's time outlasts the account's.
+        o.start_date = o.end_date = sale.on
+        o.save(update_fields=["start_date", "end_date"])
     AccountContact.objects.filter(account=sale.account).filter(
         Q(end_date__isnull=True) | Q(end_date__gt=F("start_date"))
     ).update(end_date=F("start_date"))
@@ -258,14 +273,15 @@ def _sellers_until(sale: Sale, to: datetime.date | None) -> None:
     contacts = AccountContact.objects.filter(account=sale.seller_account, end_date=sale.on).exclude(
         person_id__in=[o.person_id for o in sale.sellers]
     )
-    # Taken off by the sale itself, never by a person that same day.
+    # Taken off by the sale itself, never by a person that day or since (a sale
+    # recorded late cuts back whoever was taken off after its day).
     from audit.models import AuditEvent
 
     by_hand = AuditEvent.objects.filter(
         action="account.contact_ended",
         target_type=sale.seller_account._meta.label_lower,
         target_id=str(sale.seller_account.pk),
-        occurred_at__date=sale.on,
+        occurred_at__date__gte=sale.on,
     ).values_list("metadata__person_id", flat=True)
     back = list(contacts.exclude(person_id__in=list(by_hand)).values_list("pk", flat=True))
     for o in sale.sellers:
@@ -299,11 +315,13 @@ def _access_follows(sale: Sale, to: datetime.date | None, *, actor, request) -> 
     transaction.on_commit(services._open_turns_of_leavers)
 
 
-def _discard_letters(sale: Sale, *, request) -> None:
-    """The "Your home's transfer is recorded" letter still waiting in Paper mail."""
+def _discard_letters(sale: Sale, *, request) -> bool:
+    """The "Your home's transfer is recorded" letter still waiting in Paper
+    mail is taken out. Whether there was one."""
     from comms import papermail
     from community.transfer_flow import LETTER_SUBJECT
 
+    gone = False
     for mailing in papermail.open_mailings():
         if mailing.only_lot_id != sale.lot.pk or mailing.subject != LETTER_SUBJECT:
             continue
@@ -312,6 +330,8 @@ def _discard_letters(sale: Sale, *, request) -> None:
                 papermail.record_mailed(mailing, actor=SYSTEM, discard=True, request=request)
         except papermail.PaperMailError:
             continue  # with the mail service already: it can't be called back
+        gone = True
+    return gone
 
 
 # --- Telling the owners --------------------------------------------------------------
@@ -351,6 +371,10 @@ def _paragraphs(sale: Sale, to: datetime.date | None, *, seller: bool) -> list[s
             "Automatic payments and saved bank details ended when the earlier date passed. If you "
             "used them, please set them up again under My account. Requests that were waiting for "
             "an answer were closed too: please send again any you still need."
+        )
+    elif seller and to is None:
+        paras.append(
+            "If you pay automatically, please check under My account that it is still set up."
         )
     paras.append(f"For any question, contact {pdf.letter_contact()}.")
     return paras
@@ -396,13 +420,20 @@ def amount_note(sale: Sale, to: datetime.date) -> str:
     """When the capital contribution depends on the monthly amount and that
     differs on the new day: the board is told, since the recorded one stays."""
     from core.money import format_cents
-    from ledger.capital_contribution import recorded_amount
+    from ledger.capital_contribution import recorded_amount, was_exempt
     from ledger.services import capital_contribution_terms
 
     recorded = recorded_amount(sale.account.pk)
     terms = capital_contribution_terms(to)
     due = terms.amount_cents if terms else 0
-    if recorded is None or recorded == due:
+    if recorded is None:
+        if not due or was_exempt(sale.account.pk):
+            return ""
+        return (
+            f"For the new day a capital contribution of {format_cents(due)} is due. None was "
+            "recorded with this sale: charge it on the new owners' account."
+        )
+    if recorded == due:
         return ""
     return (
         f"The capital contribution stays at {format_cents(recorded)} as recorded. For the new day "

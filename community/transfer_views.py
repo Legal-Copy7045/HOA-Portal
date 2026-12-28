@@ -509,6 +509,7 @@ def lot_sale_change(request, pk):
         tell = request.POST.get("tell") == "1"
         form = forms.SaleChangeForm(None if call_off else request.POST)
         if call_off or form.is_valid():
+            shown = request.POST.get("account", "")[:18]
             to = None if call_off else form.cleaned_data["new_date"]
             try:
                 expected = datetime.date.fromisoformat(request.POST.get("expected", ""))
@@ -516,7 +517,13 @@ def lot_sale_change(request, pk):
                 expected = datetime.date.min
             try:
                 done = sale_change.change(
-                    lot, to=to, expected=expected, tell=tell, actor=request.user, request=request
+                    lot,
+                    to=to,
+                    expected=expected,
+                    account_id=int(shown) if shown.isdecimal() else 0,
+                    tell=tell,
+                    actor=request.user,
+                    request=request,
                 )
             except CommunityError as exc:
                 messages.error(request, str(exc))
@@ -548,6 +555,12 @@ def _say_changed(request, done: dict) -> None:
     if done["not_told"]:
         messages.warning(
             request, f"Not emailed: {', '.join(done['not_told'])}. Tell them another way."
+        )
+    if done["letter"]:
+        messages.info(
+            request,
+            "The letter with the old date was still waiting in Paper mail, so it was taken out. "
+            "Write to the previous owners if they need the news on paper.",
         )
     note = sale_change.amount_note(sale, to) if to is not None else ""
     if note:

@@ -323,22 +323,26 @@ def test_the_board_moves_and_calls_off_a_sale_from_the_home_page(w, client):
     assert url in client.get(reverse("lot_detail", args=[lot.pk])).content.decode()
     page = client.get(url).content.decode()
     assert "The closing is on another day" in page and "Call off the sale" in page
-    r = client.post(url, {"action": "move", "expected": _day(7).isoformat(), "new_date": ""})
+    with system_access("test"):
+        account = Account.objects.get(lot=lot, closed_on=None).pk
+    data = {"action": "move", "account": account, "new_date": _day(14).isoformat()}
+    # A page showing another sale of the same day changes nothing.
+    r = client.post(url, {**data, "expected": _day(7).isoformat(), "account": account + 1})
+    assert "changed since you opened the page" in r.content.decode()
+    r = client.post(url, {**data, "expected": _day(7).isoformat(), "new_date": ""})
     assert "Enter the new transfer date" in r.content.decode()
     mail.outbox = []
     r = client.post(
         url,
-        {
-            "action": "move",
-            "expected": _day(7).isoformat(),
-            "new_date": _day(14).isoformat(),
-        },
+        {**data, "expected": _day(7).isoformat()},
         follow=True,
     )
     assert "The sale is now recorded for" in r.content.decode()
     assert mail.outbox == []  # the box was not ticked
     r = client.post(
-        url, {"action": "call_off", "expected": _day(14).isoformat(), "tell": "1"}, follow=True
+        url,
+        {**data, "action": "call_off", "expected": _day(14).isoformat(), "tell": "1"},
+        follow=True,
     )
     assert "The sale is called off." in r.content.decode()
     assert len(mail.outbox) == 2
@@ -372,3 +376,95 @@ def test_the_old_notice_waiting_in_paper_mail_is_not_sent(w):
     assert meta["transfer_date"] == _day(14).isoformat()
     _change(w, _day(14), None)
     assert transfer_flow.waiting_forwarding(lot.pk) == {}
+
+
+@pytest.mark.parametrize("to", [6, None])
+def test_the_buyers_own_check_for_the_contribution_stays_theirs(w, to):
+    lot = w["lot"]
+    _sell(w, _day(-5))
+    first, second = (a[0] for a in _accounts(lot))
+    ledger.record_payment(
+        lot=lot, amount_cents=50000, received_on=_day(-2), reference="221", actor=w["board"]
+    )
+    _change(w, _day(-5), _day(to) if to else None)
+    assert _balance(lot, first) == 0
+    assert _owed(lot, second, "payment") == [("payment", -50000, _day(-2))]
+    # Moved: it still pays the contribution. Called off: theirs to get back.
+    assert _balance(lot, second) == (0 if to else -50000)
+    if to:
+        from ledger.allocation import open_charges
+
+        assert open_charges(lot.pk) == []
+
+
+def test_a_sale_never_reaches_into_an_earlier_owners_time(w):
+    """The home had no owner for a while between the two (first case), and one of the
+    sellers left before the others (second)."""
+    lot = w["lot"]
+    with system_access("test"):
+        [own] = Ownership.objects.filter(lot=lot)
+    community.end_ownership(own, end_date=_day(-20), actor=w["board"])
+    _sell(w, _day(-10))
+    with pytest.raises(CommunityError, match="had the home until"):
+        _change(w, _day(-10), _day(-25))
+    _change(w, _day(-10), _day(-20))
+    assert [a[1:] for a in _accounts(lot)] == [(LONG_AGO, _day(-20)), (_day(-20), None)]
+
+
+def test_a_co_owner_who_left_earlier_keeps_their_day(w):
+    lot = w["lot"]
+    partner = PersonFactory(display_name="Dana Fields")
+    row = community.record_ownership(person=partner, lot=lot, start_date=LONG_AGO, actor=w["board"])
+    community.end_ownership(row, end_date=_day(-20), actor=w["board"])
+    _sell(w, _day(-10))
+    with pytest.raises(CommunityError, match="had the home until"):
+        _change(w, _day(-10), _day(-25))
+    _change(w, _day(-10), None)
+    assert {name for name, _n in _owners(lot, _day(0))} == {w["seller"].person.display_name}
+
+
+def test_an_exemption_declined_after_a_move_charges_the_new_day(w):
+    lot, other = w["lot"], make_member(board=True)
+    _sell(w, _day(5), method="exempt", exemption="trust", exemption_reason="Own trust")
+    _change(w, _day(5), _day(12))
+    [row] = cc.for_lot(lot.pk)
+    cc.decide(row["c"], approve=False, note="No trust deed", actor=other)
+    assert _owed(lot, _accounts(lot)[1][0], "capital_contrib") == [
+        ("capital_contrib", 50000, _day(12))
+    ]
+
+
+def test_a_tenant_the_board_took_off_before_a_late_recording_stays_off(w):
+    lot = w["lot"]
+    with system_access("test"):
+        account = Account.objects.get(lot=lot)
+    contact = community.add_account_contact(
+        account=account,
+        person=PersonFactory(display_name="Terry Vale"),
+        kind=ContactKind.TENANT,
+        start_date=LONG_AGO,
+        actor=w["board"],
+    )
+    community.end_account_contact(contact, actor=w["board"])
+    _sell(w, _day(-6))
+    _change(w, _day(-6), None)
+    with system_access("test"):
+        contact = AccountContact.objects.get(pk=contact.pk)
+    assert contact.end_date is not None
+
+
+def test_a_co_owner_added_after_the_sale_never_held_the_home_either(w):
+    lot = w["lot"]
+    _sell(w, _day(-10))
+    community.record_ownership(
+        person=PersonFactory(display_name="Robin Okoro"),
+        lot=lot,
+        start_date=_day(-4),
+        actor=w["board"],
+    )
+    _change(w, _day(-10), None)
+    with system_access("test"):
+        buyers = Ownership.objects.filter(lot=lot, start_date__gte=_day(-10))
+        days = {(o.start_date, o.end_date) for o in buyers}
+    assert days == {(_day(-10), _day(-10))}
+    assert _accounts(lot)[1][1:] == (_day(-10), _day(-10))

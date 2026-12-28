@@ -59,8 +59,6 @@ _SPECS = [
         "new_date",
         "account_id",
         "seller_account_id",
-        "told",
-        "not_told",
     ),
     _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
