@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-fa7yr3",
- "reviewed_commit": "077534229ba1493a80d6124345e549922bacc84e",
- "reviewed_at": "2026-12-28 16:35 UTC",
+ "reviewed_commit": "fd9b8eefbbedefeae4c2236c549097e839073553",
+ "reviewed_at": "2026-12-28 16:51 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -205,6 +205,30 @@
    "line": 1601,
    "outcome": "fixed",
    "note": "0ac9b2f9"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "The person a letter is to can still put it aside after it was agreed, when they started it: change it first",
+   "file": "documents/board_letters.py",
+   "line": 513,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Refusing to agree a letter to oneself leaves no audit record, unlike every other step",
+   "file": "documents/board_letters.py",
+   "line": 684,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A bounced official notice sent up to two minutes before a board letter is taken for the letter's, so its paper copy is never asked for",
+   "file": "comms/bounces.py",
+   "line": 1068,
+   "outcome": "open"
   }
  ]
 }

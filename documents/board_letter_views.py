@@ -264,6 +264,7 @@ def board_letter(request, pk):
     recipient = bl.recipient_lines(st.version)
     way = bl.owner_way(st.version) if not st.end else None
     own = st.status not in (bl.MAILED, bl.SET_ASIDE) and bl.own_letter(st.version, request.user)
+    theirs = not own or bl.still_theirs(letter, request.user)
     return render(
         request,
         "documents/letters/detail.html",
@@ -288,9 +289,8 @@ def board_letter(request, pk):
             "can_mail": policy.can(request.user, "mail.print") and not own,
             "own_letter": own,
             "own_words": bl.OWN_LETTER,
-            "can_set_aside": not own
-            or (st.status == bl.DRAFT and letter.created_by_id == request.user.pk),
-            "can_change": not own or letter.created_by_id == request.user.pk,
+            "can_change": theirs,
+            "can_set_aside": theirs,
             "other_name": way is not None and bl.other_name(st.version, way),
             "owner_way": way,
             "owner_email_held": way is not None and bl.owner_email_held(way),

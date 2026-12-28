@@ -476,6 +476,7 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
         ("Mrs. Casey Reed", "Casey Ann Reed", True),
         ("Casey and Morgan Reed", "Casey Reed", True),
         ("Morgan Reed", "Casey Reed", False),
+        ("Joann Leeds", "Ann Lee", False),
         ("", "Casey Reed", False),
     ],
 )

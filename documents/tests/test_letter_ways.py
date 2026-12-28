@@ -407,10 +407,25 @@ def test_a_board_member_never_handles_a_letter_to_themself(client, board, board2
     assert not any(letter.ref in i.title for i in bl.my_items(third))
     assert any(letter.ref in i.title for i in bl.my_items(board))
     refused = AuditEvent.objects.filter(metadata__area=bl.ABOUT)
-    assert refused.count() == 5
+    assert refused.count() == 6
     page = page_of(client, third, letter)
     assert 'data-testid="letter-not-yours"' in page
     assert 'data-testid="email-owner"' not in page and 'value="set_aside"' not in page
+
+
+def test_a_letter_to_its_own_writer_is_theirs_until_its_wording_is_agreed(board, board2, home):  # noqa: F811
+    writer = make_member(board=True, lots=[home])
+    signers = [f"person:{person_of(board2).pk}"]
+    fields = {**PLAIN, "signers": signers, "owner": key(writer, home)}
+    dropped = bl.create(actor=writer, **fields)
+    bl.set_aside(dropped, actor=writer, reason="Not needed")
+    letter = bl.create(actor=writer, **fields)
+    bl.revise(letter, actor=writer, **{**fields, "subject": "Changed"})
+    bl.agree(letter, actor=board, version_number=2)
+    with pytest.raises(bl.LetterError, match="another board member"):
+        bl.revise(letter, actor=writer, **fields)
+    with pytest.raises(bl.LetterError, match="another board member"):
+        bl.set_aside(letter, actor=writer, reason="No")
 
 
 def test_the_writers_household_at_another_home_counts_as_their_own(home):

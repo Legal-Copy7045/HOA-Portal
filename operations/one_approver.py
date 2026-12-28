@@ -169,9 +169,13 @@ def same_name(to: str, name: str) -> bool:
     if not x or not y:
         return False
     # Without initials and titles: "Ms. Casey Reed" is Casey A. Reed.
-    long_x, long_y = ({w for w in t.split() if len(w) > 1 and w not in TITLES} for t in (x, y))
+    long_x, long_y = (
+        {w for w in t.split() if (len(w) > 1 or w.isdigit()) and w not in TITLES} for t in (x, y)
+    )
     same = min(len(long_x), len(long_y)) >= 2 and (long_x <= long_y or long_y <= long_x)
-    return y in x or x in y or same or bills.similar_name(to, name)
+    # Whole words: "Ann Lee" is not in "Joann Leeds".
+    held = f" {y} " in f" {x} " or f" {x} " in f" {y} "
+    return held or same or bills.similar_name(to, name)
 
 
 def still_within(kind: str, fits, error) -> None:

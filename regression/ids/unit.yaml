@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65841
+# highest issued: UNIT-65843
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30021,3 +30021,5 @@ UNIT-65838: "documents/tests/test_letter_ways.py::test_the_page_warns_when_the_l
 UNIT-65839: "documents/tests/test_letter_ways.py::test_choosing_an_owner_later_keeps_what_was_typed"
 UNIT-65840: "documents/tests/test_letter_ways.py::test_a_letter_to_an_owner_whose_records_were_merged"
 UNIT-65841: "documents/tests/test_letter_ways.py::test_an_email_that_came_back_is_asked_for_once"
+UNIT-65842: "documents/tests/test_letter_ways.py::test_a_letter_to_its_own_writer_is_theirs_until_its_wording_is_agreed"
+UNIT-65843: "operations/tests/test_one_approver.py::test_names_written_a_little_differently[Joann Leeds-Ann Lee-False]"

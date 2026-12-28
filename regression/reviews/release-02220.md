@@ -15,9 +15,14 @@ Three fresh read-only reviewers (bugs line by line, security claims, exposure) r
 
 A fourth reader checked the fixes: critical 0, high 0, medium 5, low 4, all fixed but one low. The person a letter is to can't change it either and so take it over; a returned email is matched to the letter's own message; a home number inside a longer one (2 and 12 on one street) no longer counts as the same home, an old fault; a step taken alone is recorded with the step.
 
+## Third round
+
+Three low points on the second fixes; two fixed (somebody who started a letter to themself keeps it only until its wording is agreed, and a refused agreement is audited).
+
 ## Left, on the leftovers issue (#830)
 
 - **BUG-007 (low):** if the server stops in the second between sending the email and recording it, the letter can be emailed twice.
 - **SIR-506 (low):** My items reads every home, person and vendor for each open letter to tell whose own it is.
+- **SIR-603 (low):** a returned email is matched to a letter by address and a two-minute window, so another document emailed to the same owner in the two minutes before a letter, with both returned, is not asked for on paper.
 
 Of the 53 security claims, 16 were checked closely and 37 carried from the audit of 0.221.0 the same day: code this release doesn't change. The deployment and workflow surface is unchanged. Gitleaks, bandit and pip-audit: clean in the ci stage.

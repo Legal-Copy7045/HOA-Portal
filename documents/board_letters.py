@@ -510,7 +510,7 @@ def revise(letter: BoardLetter, *, actor, request=None, **fields) -> BoardLetter
     policy.require(actor, "letters.write")
     before = letter.versions.order_by("-number").first()
     own = ""
-    if letter.created_by_id != actor.pk:
+    if not still_theirs(letter, actor):
         own = _refuse_own(letter, actor=actor, action="revise", request=request)
     owner = (fields.get("owner") or "").strip()
     earlier = owner_key_now(before)
@@ -602,6 +602,15 @@ def own_letter(version: BoardLetterVersion, user) -> bool:
     )
 
 
+def still_theirs(letter: BoardLetter, user) -> bool:
+    """Whether ``user`` started the letter and nobody has agreed any of its wording yet:
+    they may change it or put it aside, also when it is to themself."""
+    return (
+        letter.created_by_id == user.pk
+        and not letter.events.filter(kind=BoardLetterEventKind.AGREED).exists()
+    )
+
+
 def _refuse_own(letter: BoardLetter, *, actor, action: str, request) -> str:
     """Nobody sends or puts aside a letter to themself with board powers (D65), but in
     setup mode or as the sole board member: that basis is returned, for ``_alone`` once
@@ -651,6 +660,10 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
 
     policy.require(actor, "letters.agree")
     approval_rules.require_fresh(AGREE_RULE, request, error=LetterError)
+    if own_letter(state(letter).version, actor):  # refused below: this record stays
+        from core import conflicts
+
+        conflicts.audit_refusal(actor, letter, area=ABOUT, action="agree", request=request)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
@@ -975,7 +988,7 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
     if not reason:
         raise LetterError("Say why the letter is not being sent.")
     own = ""
-    if state(letter).status != DRAFT or letter.created_by_id != actor.pk:  # their own draft goes
+    if not still_theirs(letter, actor):
         own = _refuse_own(letter, actor=actor, action="set_aside", request=request)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
