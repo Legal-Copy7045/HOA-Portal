@@ -459,16 +459,21 @@ def statement_paragraphs(
     coming = [c for c in open_rows if c.due_on > as_of and c not in paid_ahead]
     # A payment plan being kept is never asked for in full (#653). The resale certificate's
     # copy goes to the buyer: it never speaks of the seller's plan or automatic payments.
-    from ledger import payment_plans
+    from ledger import payment_plans, plan_money
 
-    later, plan_words, in_plan = 0, "", frozenset()
+    later, plan_words, still = 0, "", None
     if balance > 0 and not certificate:
         later, plan_words = payment_plans.statement_words(lot.pk, account, as_of)
         plan = payment_plans.kept_plan(lot.pk, account, as_of)
-        in_plan = frozenset(int(pk) for pk in plan.charge_ids) if plan is not None else in_plan
-    overdue = [c.due_on for c in open_rows if c.due_on < as_of and c.entry.pk not in in_plan]
+        if plan is not None:
+            # Months whose money went to the plan's older charges were paid (D-PLAN-KEPT).
+            stands = plan_money.standing(plan, as_of)
+            due_days = {c.entry.pk: c.due_on for c in charges}
+            still = [due_days.get(pk, stands.days[pk]) for pk in stands.others]
+    asked = [c.due_on for c in open_rows] if still is None else still
+    overdue = [day for day in asked if day < as_of]
     past_due_since = min(overdue) if balance > 0 and overdue else None
-    others = [c.due_on for c in due_rows if c.entry.pk not in in_plan]
+    others = [c.due_on for c in due_rows] if still is None else [d for d in still if d <= as_of]
     pay_by = min(others, default=as_of)
     from ledger.services import dues_current_amount
 

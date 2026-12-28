@@ -1,0 +1,449 @@
+{
+ "branch": "claude/project-thread-4obsuq",
+ "reviewed_commit": "05dd6039674247e953c0de9cb88927345008b756",
+ "reviewed_at": "2026-12-28 05:22 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "An installment nobody paid reads 'Paid' from its due day, and a plan can complete with its last installment unpaid",
+   "file": "ledger/payment_plans.py",
+   "line": 208,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "The printed statement of an owner who keeps the plan says 'Past due since' a month they paid",
+   "file": "ledger/letters.py",
+   "line": 475,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "A seller's paid-off plan stays active while the buyer has anything past due, which blocks a collection case for the home",
+   "file": "ledger/payment_plans.py",
+   "line": 590,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "During the go-live grace period an owner on a plan gets no friendly reminder for months they did not pay",
+   "file": "ledger/collection_policy.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An installment turns \"Paid\" on its due day with no payment, and the plan can complete with its last installment unpaid",
+   "file": "ledger/payment_plans.py",
+   "line": 208,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "From an installment's due day until it is paid, the printed statement of a kept plan says \"Past due since\" a month the owner paid",
+   "file": "ledger/letters.py",
+   "line": 472,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The amount a fee took of an installment is asked for before the plan's end, against D-LAW-ORDER",
+   "file": "ledger/payment_plans.py",
+   "line": 702,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A plan completes early on the day the dues post, with an installment still to come",
+   "file": "ledger/payment_plans.py",
+   "line": 594,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The early end of a seller's plan depends on the buyer's account",
+   "file": "ledger/payment_plans.py",
+   "line": 590,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "During the go-live grace period, a home on a kept plan gets no friendly reminder for a month it did not pay",
+   "file": "ledger/collection_policy.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A bounced notice email still queues a new paper letter after the meeting was canceled",
+   "file": "comms/owner_comms.py",
+   "line": 1378,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "Money received shortly before the month's charge is posted is counted for a later installment, and the paid month is asked for again",
+   "file": "ledger/plan_money.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "A home carried over as 'with the attorney' loses that at the sale: the portal then offers a first notice to the former owner",
+   "file": "ledger/former_owners.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "A returned check from before the plan opens its unused credit as a debt, so the reminder asks for more than is owed",
+   "file": "ledger/plan_money.py",
+   "line": 127,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "low",
+   "title": "Uploading the register again puts back a citation the board corrected by hand, and marks the stage as the file's",
+   "file": "community/register_import.py",
+   "line": 146,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A check from before the plan that bounces during it is left out of the reminder",
+   "file": "ledger/collection_policy.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "medium",
+   "title": "Credit kept for a refund when the plan is prepared is misread afterward",
+   "file": "ledger/plan_money.py",
+   "line": 92,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The reminder can ask for too little after several returned payments",
+   "file": "ledger/collection_policy.py",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "An owner on a kept plan who pays a few days before the month begins is asked for that month again",
+   "file": "ledger/plan_money.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "medium",
+   "title": "Closing the seller's case, as Collections asks, starts statements and notices to a seller who is with the attorney",
+   "file": "ledger/former_owners.py",
+   "line": 274,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "medium",
+   "title": "A seller whose account was with the attorney under the previous manager gets a first notice after the sale",
+   "file": "ledger/former_owners.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "Refunding a payment made twice by mistake asks a plan's owner to pay the refund back at once",
+   "file": "ledger/plan_money.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "low",
+   "title": "A returned check whose credit the books used since the plan began is counted twice",
+   "file": "ledger/plan_money.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-806",
+   "severity": "low",
+   "title": "A former owner's paper statement doesn't name the bank payment on its way",
+   "file": "ledger/former_owners.py",
+   "line": 446,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-807",
+   "severity": "low",
+   "title": "A notice for the full debt is offered while a bank payment of all of it is on its way",
+   "file": "ledger/former_owners.py",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-808",
+   "severity": "low",
+   "title": "A former owner's statement says nothing is due yet, then 'Please pay it'",
+   "file": "ledger/former_owners.py",
+   "line": 447,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "A fee during the plan leaves the last installment short for an owner who pays before each month",
+   "file": "ledger/plan_money.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "A seller handed to the attorney by the previous manager can't be taken off 'with counsel' while that balance is open",
+   "file": "ledger/former_owners.py",
+   "line": 267,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A hand-corrected stage that no longer applies after the books' start moved is reported as kept",
+   "file": "community/register_import.py",
+   "line": 139,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "An owner with an old balance who pays each month's dues more than 10 days early now gets a late fee",
+   "file": "ledger/allocation.py",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-001",
+   "severity": "low",
+   "title": "The repair command on the emergency sheet has no GitHub address beside it",
+   "file": "core/emergency_sheet.py",
+   "line": 319,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-002",
+   "severity": "low",
+   "title": "The sheet doesn't say to paste the tunnel token when asked",
+   "file": "core/emergency_sheet.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-003",
+   "severity": "low",
+   "title": "The installer's fallback covers only the clone, not the fetch after a stopped run",
+   "file": "infra/poc/install.sh",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-004",
+   "severity": "low",
+   "title": "An address that accepts the connection but never answers holds the install",
+   "file": "infra/poc/install.sh",
+   "line": 361,
+   "outcome": "catch-up",
+   "note": "unlikely; low",
+   "issue": "#825"
+  },
+  {
+   "id": "UPD-005",
+   "severity": "low",
+   "title": "The disaster recovery guide doesn't name the new address",
+   "file": "docs/disaster-recovery.md",
+   "line": 29,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "Money sent for a charge dated later counted toward a plan's installments",
+   "file": "ledger/plan_money.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "medium",
+   "title": "Co-owners who split a month paid well ahead got a late fee",
+   "file": "ledger/allocation.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "The search for amounts that add up had no limit",
+   "file": "ledger/books/coding.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1004",
+   "severity": "low",
+   "title": "A merge approved during the certification put the seat on the hidden record",
+   "file": "governance/elections.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1005",
+   "severity": "low",
+   "title": "A payment on its way was not counted for the charge it was sent for",
+   "file": "ledger/collection_policy.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1006",
+   "severity": "low",
+   "title": "A seller's plan asked for a fee although the installment was on its way",
+   "file": "ledger/former_owners.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1007",
+   "severity": "low",
+   "title": "The last installment was demanded although its payment was on its way",
+   "file": "ledger/payment_plans.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1008",
+   "severity": "low",
+   "title": "A bounce after the meeting was canceled still asks for a paper copy",
+   "file": "comms/bounces.py",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-1009",
+   "severity": "low",
+   "title": "An installation cut off after the fallback keeps GitHub as its address",
+   "file": "infra/poc/install.sh",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-1010",
+   "severity": "low",
+   "title": "A stage corrected while a register is imported can be replaced",
+   "file": "community/register_import.py",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "One day's payments together could hide late fees",
+   "file": "ledger/allocation.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "A payment on its way for a later charge was not set aside",
+   "file": "ledger/plan_money.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "low",
+   "title": "The words say the payment on its way covers the installment whatever it was sent for",
+   "file": "ledger/payment_plans.py",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  }
+ ]
+}

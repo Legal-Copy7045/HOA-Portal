@@ -113,6 +113,16 @@ def test_releases_url_never_keeps_credentials_or_odd_hosts():
     assert agent.releases_url("https://github.com/o/r.git") == "https://github.com/o/r/releases"
     assert agent.releases_url("git@github.com:o/r.git") == "https://github.com/o/r/releases"
     assert agent.releases_url("https://tok:x@github.com/o/r") == "https://github.com/o/r/releases"
+    # The association's own address (D-UPDATES-ADDRESS): the agent and the page allow the same.
+    own = agent.releases_url("https://updates.oakcreekhoa.com/HOA-Portal.git")
+    assert own == "https://updates.oakcreekhoa.com/HOA-Portal/releases"
+    for url in (own, "https://github.com/o/r/releases"):
+        assert update_notes._REPO.match(url)
+    for odd in (
+        "https://updates.oakcreekhoa.com/other",
+        "https://updates-oakcreekhoa.com/HOA-Portal",
+    ):
+        assert agent.releases_url(odd) == "" and not update_notes._REPO.match(odd + "/releases")
     assert agent.releases_url("https://evil.example/o/r") == ""
     assert agent.releases_url("file:///srv/repo") == ""
 

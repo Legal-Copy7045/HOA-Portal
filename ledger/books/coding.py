@@ -351,11 +351,99 @@ def _vendor_bill_open(lines) -> set[int]:
     return out
 
 
+def _recorded_already(lines) -> set[int]:
+    """Money out that names someone the portal already recorded paying, for the amount of
+    those payments or of several together (one transfer for three bills), and money out of
+    an approved expense claim's amount that names its claimant. A rule would put the cost in
+    the books a second time (D-RULE-ONCE): the match takes the line, or a person books it."""
+    from ledger.bankfeeds import matching
+
+    lines = [x for x in lines if x.amount_cents < 0]
+    if not lines:
+        return set()
+    owed, payments = _paid_people()
+    before = datetime.timedelta(days=matching.PAYMENT_DAYS_BEFORE)
+    after = datetime.timedelta(days=matching.PAYMENT_DAYS_AFTER)
+    out = set()
+    for line in lines:
+        words, cents = set(_WORD.findall(_text(line.description))), -line.amount_cents
+        for name in owed.keys() | payments.keys():
+            if not _names_payee(name, words):
+                continue
+            near = [
+                amount
+                for day, amount in payments.get(name, [])
+                if line.posted_on - before <= day <= line.posted_on + after
+            ]
+            if _adds_up(cents, [*owed.get(name, []), *near]):
+                out.add(line.pk)
+                break
+    return out
+
+
+_WORD = re.compile(r"[A-Z0-9]+")
+
+
+def _names_payee(name: str, words: set[str]) -> bool:
+    from operations.service_topups import _named
+
+    return _named(name, words)
+
+
+def _paid_people() -> tuple[dict[str, list[int]], dict[str, list[tuple[datetime.date, int]]]]:
+    """(name -> what approved expense claims still owe, name -> the payments recorded that no
+    bank line is matched to, as (day, cents)): vendors, and the claimants of expense claims."""
+    from ledger.bankfeeds import matching
+    from operations import reimbursements
+    from operations.models import InvoicePayment, ReimbursementClaim, ReimbursementInvoice
+
+    items = [c for c in matching._open_items(timezone.localdate()) if c.kind == "payment"]
+    ids = [pk for c in items for pk in (c.object_id, *c.others)]
+    found = InvoicePayment.objects.filter(pk__in=ids).select_related("invoice__vendor")
+    owed: dict[str, list[int]] = {}
+    payments: dict[str, list[tuple[datetime.date, int]]] = {}
+    with system_access("bank rules: who was paid"):
+        found = list(found)
+        claimant = {
+            link.invoice_id: link.claim.claimant.display_name
+            for link in ReimbursementInvoice.objects.filter(
+                invoice_id__in=[p.invoice_id for p in found]
+            ).select_related("claim__claimant")
+        }
+        for p in found:
+            name = claimant.get(p.invoice_id) or p.invoice.vendor.name
+            payments.setdefault(name, []).append((p.paid_on, p.amount_cents))
+        approved = ReimbursementClaim.objects.filter(
+            pk__in=ReimbursementInvoice.objects.values("claim_id")
+        ).select_related("claimant")
+        states = reimbursements.states(approved)
+        for claim in approved:
+            left = claim.amount_cents - states[claim.pk]["paid_cents"]
+            if states[claim.pk]["status"] == "approved" and left > 0:
+                owed.setdefault(claim.claimant.display_name, []).append(left)
+    return owed, payments
+
+
+def _adds_up(cents: int, amounts: list[int]) -> bool:
+    """Whether one or more of ``amounts`` make ``cents`` exactly. With too many to try, yes:
+    a person books that line."""
+    sums = {0}
+    for amount in amounts:
+        sums |= {s + amount for s in sums if s + amount <= cents}
+        if cents in sums or len(sums) > _MOST_SUMS:
+            return True
+    return False
+
+
+_MOST_SUMS = 20_000  # about 14 different amounts; a day's lines never fill the worker's memory
+
+
 def apply_rules(lines=None) -> int:
     """Code every unhandled line a rule matches (as SYSTEM, by that rule).
     Left alone: a prepaid service's top-ups, which have their own limits
     (D-SERVICE-TOPUPS), and a line that names a vendor with an open bill, which
-    would be booked twice (``_vendor_bill_open``). Lines that pay an approved bill
+    would be booked twice (``_vendor_bill_open``), or money the portal recorded
+    already (``_recorded_already``). Lines that pay an approved bill
     are recorded as its payment first (D-BILL-SETTLE)."""
     from comms import mail_prices
     from ledger.bankfeeds import settle
@@ -371,9 +459,11 @@ def apply_rules(lines=None) -> int:
     done = 0
     lines = unhandled_lines() if lines is None else lines
     held = settle.elsewhere(lines) | settle.held_for_person() | _vendor_bill_open(lines)
-    for line in lines:
-        r = first_rule_for(line, rules)
-        if r is None or line.pk in held or service_topups.invoiced(line):
+    found = [(x, first_rule_for(x, rules)) for x in lines if x.pk not in held]
+    found = [(x, r) for x, r in found if r is not None]
+    held = _recorded_already([x for x, _r in found])
+    for line, r in found:
+        if line.pk in held or service_topups.invoiced(line):
             continue
         try:
             code_line(line, r.category, actor=SYSTEM, rule_obj=r)

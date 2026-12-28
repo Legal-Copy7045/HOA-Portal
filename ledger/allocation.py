@@ -402,7 +402,8 @@ def month_paid(
     (``_law_first``), and that alone never makes a month late (D-LAW-ORDER). True when either
 
     * what they paid for this month, from ``PAID_AHEAD_DAYS`` before it was due, pays it, or
-    * all they ever paid pays it once fees are left out of the account (paid ahead).
+    * all they ever paid pays it once fees are left out of the account (paid ahead), less what
+      paid an opening balance, a fine or another charge they owed then (D-PAID-ONCE).
 
     A payment the payer sent for other charges counts for those, and money refunded since
     counts for nothing. ``in_time``: bank payments
@@ -479,7 +480,26 @@ def month_paid(
         if e.kind == "payment":
             chosen[e.id] = _meant_for(rows[e.id], charges, fees, days, chosen[e.id])
     money = [e for e in paid if not (e.kind != "payment" and fees & set(chosen[e.id]))] + fakes
-    wanted = {c for e in money for c in chosen[e.id]}
+    # An opening balance, fine or repair cost owed when the money came was paid by it, and that
+    # part pays no later month a second time (D-PAID-ONCE). One charged afterward took money
+    # paid ahead, which still counts for the months, and so does a payment of one or more
+    # months' dues that was not all there was to pay.
+    sent = {
+        e.id: e.posted_on
+        for e in money
+        if e.id not in rows or not _of_months([rows[e.id]], charge, charges, days)
+    }
+    by_day = defaultdict(list)  # co-owners who split a month pay it together, each a part
+    for pk in sent.keys() & rows.keys():
+        if -rows[pk].amount < charge.amount_cents:
+            by_day[sent[pk]].append(rows[pk])
+    for together in by_day.values():
+        if len(together) > 1 and _of_months(together, charge, charges, days):
+            for e in together:
+                del sent[e.id]
+    other = {e.id: e.posted_on for e in charges if e.kind not in LAW_DUES and e.id not in fees}
+    settled = [r for r in applied if r[0] in sent and r[1] in other and other[r[1]] <= sent[r[0]]]
+    wanted = {c for e in money for c in chosen[e.id]} | {r[1] for r in settled}
     return pays(
         [
             e
@@ -487,7 +507,29 @@ def month_paid(
             if e.id in wanted or (e.id not in fees and e.posted_on <= charge.posted_on)
         ],
         money,
+        settled,
     )
+
+
+def _of_months(payments: list[_Entry], month, charges: list[_Entry], days: list) -> bool:
+    """Whether one day's ``payments`` make ``month``'s dues, once or for several months, and
+    not what the other charges (with or without the dues) came to that day."""
+    cents, dues = -sum(e.amount for e in payments), month.amount_cents
+    if (
+        any(e.kind != "payment" for e in payments)
+        or month.kind != "assessment"
+        or dues <= 0
+        or cents % dues
+    ):
+        return False
+    day, first = payments[0].posted_on, min(e.id for e in payments)
+    left = {e.id: e.amount for e in charges if e.posted_on <= day}
+    for on, source, target, paid in days:
+        if target in left and (on < day or (on == day and source < first)):
+            left[target] -= paid
+    others = [max(left[e.id], 0) for e in charges if e.id in left and e.kind not in LAW_DUES]
+    every = sum(max(c, 0) for c in left.values())
+    return cents not in {sum(others), every, *others}
 
 
 def _meant_for(

@@ -160,6 +160,10 @@ class Standing:
     due_on: datetime.date | None = None
     status: str = ""
     bankrupt: bool = False  # sold on hold for a bankruptcy: nobody writes until it is lifted
+    with_counsel: bool = False  # their case is with the attorney: nobody writes from here
+    later_cents: int = 0  # in a payment plan being kept, not due yet
+    plan_words: str = ""
+    coming_cents: int = 0  # bank payments on their way
 
     @property
     def lot(self):
@@ -260,9 +264,58 @@ def _email_missed(account: Account, sent: dict, today: datetime.date) -> frozens
     return frozenset(missed)
 
 
+def _with_counsel(account: Account, charges) -> bool:
+    """The case about this account, opened before the sale, is with the attorney, or the
+    previous manager had handed it over (D169) and some of that balance (``charges``: open
+    ones, as (day, cents)) is still owed."""
+    from ledger import legal
+    from ledger.accounts import case_account_id
+    from ledger.models import CarriedCollectionStage, CarriedStage, CollectionCase
+
+    with system_access("former owner standing: case"):
+        cases = list(CollectionCase.objects.filter(lot_id=account.lot_id).exclude(state="closed"))
+        carried = (
+            CarriedCollectionStage.objects.filter(lot_id=account.lot_id, account_id=account.pk)
+            .order_by("-id")
+            .first()
+        )
+        if any(case_account_id(c) == account.pk and legal.is_with_counsel(c) for c in cases):
+            return True
+    return (
+        carried is not None
+        and carried.stage == CarriedStage.ATTORNEY
+        and any(cents > 0 and on <= carried.as_of for on, cents in charges)
+    )
+
+
+def _processing(account: Account) -> int:
+    from payments import bank_status
+
+    return max(bank_status.all_processing_cents(account.lot_id, account_id=account.pk), 0)
+
+
+def _on_its_way(cents: int) -> str:
+    return (
+        f"A bank payment of {format_cents(cents)} is on its way and will be taken off when it "
+        "arrives."
+    )
+
+
+def _what_to_do(s: Standing) -> list[str]:
+    """On a statement: what of the balance isn't asked for now, and how to pay the rest."""
+    out = [s.plan_words] if s.plan_words else []
+    if s.coming_cents:
+        out.append(_on_its_way(s.coming_cents))
+    if s.balance_cents - s.later_cents - s.coming_cents > 0:
+        out.append(_how_to_pay())
+    else:
+        out.append("There is nothing to pay now.")
+    return out
+
+
 def standing(account: Account, today: datetime.date | None = None) -> Standing:
     """The account's past-due amount, who is told how, and the next step."""
-    from ledger import allocation, collection_holds, collection_policy, go_live
+    from ledger import allocation, collection_holds, collection_policy, go_live, payment_plans
     from ledger.services import balance
 
     today = today or timezone.localdate()
@@ -302,10 +355,23 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
         s.bankrupt, s.status = True, "Former owner: on hold since the sale (bankruptcy)"
         s.statement_due = s.not_mailed = False
         return s
+    if _with_counsel(account, charges):
+        s.with_counsel, s.status = True, "Former owner: with counsel"
+        s.statement_due = s.not_mailed = False
+        return s
     s.status = "Former owner: balance due"
+    s.coming_cents = _processing(account)
+    plan = payment_plans.kept_plan(account.lot_id, account.pk, today)
+    if plan is not None:
+        # Kept as agreed: no notice, and a statement asks only for what is due.
+        s.later_cents, s.plan_words = payment_plans.statement_words(
+            account.lot_id, account.pk, today, coming=s.coming_cents
+        )
+        s.status = "Former owner: payment plan in good standing"
+        return s
     # Balances held at go-live get no notice here either (stand-in SIR-4505).
     asked = [(on, cents) for on, cents in late if not go_live.is_held(on, today)]
-    s.asked_cents = sum(cents for _on, cents in asked)
+    s.asked_cents = max(sum(cents for _on, cents in asked) - s.coming_cents, 0)
     s.asked_days = (today - min(on for on, _c in asked)).days if asked else 0
     if owed > 0 and not asked:
         s.status = go_live.paused_words(
@@ -315,6 +381,9 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
     if owed <= 0 or not collection_policy.active():
         return s
     owed = s.asked_cents
+    if owed <= 0:
+        s.status += " · a bank payment for it is on its way"
+        return s
     minimum = rule(collection_policy.MIN_RULE) or 0
     if owed < minimum:
         s.status += f" · below the policy's minimum ({format_cents(minimum)})"
@@ -377,10 +446,10 @@ def _how_to_pay() -> str:
     return "Please contact the board to arrange payment."
 
 
-def pay_lines() -> tuple:
+def pay_lines(due: int = 1) -> tuple:
     """How to pay, on a former owner's statement that goes by itself (#538)."""
     return (
-        _how_to_pay(),
+        *([_how_to_pay()] if due > 0 else []),
         f"If you have already paid, thank you. For any question, contact {_contact()}.",
     )
 
@@ -398,7 +467,7 @@ def statement_words(s: Standing, today: datetime.date) -> tuple[str, str]:
             f"Our records show {format_cents(s.balance_cents)} still due on the account from "
             f"your time as owner of {a.lot.street_address} (account {a.number}), as of "
             f"{today:%B} {today.day}, {today.year}. Your statement is enclosed.",
-            _how_to_pay(),
+            *_what_to_do(s),
             f"If you have already paid, thank you. For any question, contact {_contact()}.",
         ]
     )
@@ -437,6 +506,7 @@ def notice_words(s: Standing, kind: str) -> tuple[str, str, bool]:
 
 
 def _statement_args(account: Account, as_of: datetime.date, names: str) -> dict:
+    from ledger import payment_plans
     from ledger.services import period_statement
 
     with system_access("former owner statement"):
@@ -446,6 +516,10 @@ def _statement_args(account: Account, as_of: datetime.date, names: str) -> dict:
             as_of + datetime.timedelta(days=1),
             account=account.pk,
         )
+    coming = _processing(account)
+    _later, plan_words = payment_plans.statement_words(
+        account.lot_id, account.pk, as_of, coming=coming
+    )
     return {
         "name": names,
         "lot": account.lot,
@@ -459,6 +533,8 @@ def _statement_args(account: Account, as_of: datetime.date, names: str) -> dict:
             f"The account from your time as owner of {account.lot.street_address}. It closed "
             f"on {account.closed_on:%B} {account.closed_on.day}, {account.closed_on.year}, "
             "when the home was sold; the balance is still due."
+            + (f" {plan_words}" if plan_words else "")
+            + (f" {_on_its_way(coming)}" if coming else "")
         ),
         "heading": f"Account statement: your former home, {account.lot.street_address}",
     }
@@ -505,7 +581,7 @@ def enclosure_paragraphs(
     """(paragraphs, margin) of the statement a Paper mail letter carries, or, with
     ``to`` (names, address), of the statement that goes by itself (#538)."""
     from community.services import _names
-    from ledger import letters
+    from ledger import letters, payment_plans
     from ledger.letters import STATEMENT_MARGIN
 
     try:
@@ -521,14 +597,17 @@ def enclosure_paragraphs(
         return None
     names = _names([found[i] for i in ids if i in found])
     args = _statement_args(account, as_of, names)
+    coming = _processing(account)
+    later, _words = payment_plans.statement_words(account.lot_id, account.pk, as_of, coming=coming)
+    due = max(args["statement"].balance - later - coming, 0)
     if to:
         args |= {
             "heading": f"Statement of your account as of {as_of:%B} {as_of.day}, {as_of.year}",
             "mailed": letters.Mailed(
                 *to,
-                due=args["statement"].balance,
+                due=due,
                 due_on=as_of,
-                pay=pay_lines(),
+                pay=pay_lines(due),
                 side=tuple(side),
                 paper_fee=tuple(paper_fee),
                 current=False,
@@ -552,7 +631,7 @@ def email_statements(*, year: int, month: int) -> int:
     sent_total = 0
     for account in due_accounts(today):
         s = standing(account, today)
-        if not s.emailed or s.bankrupt:
+        if not s.emailed or s.bankrupt or s.with_counsel:
             continue
         sent, missed = _email_statement(account, s, period, today)
         # Once the emails are on record: a letter that can't be made never has
@@ -588,7 +667,7 @@ def _email_statement(
             f"Our records show {format_cents(s.balance_cents)} still due on the account "
             f"from your time as owner of {account.lot.street_address} "
             f"(account {account.number}).",
-            _how_to_pay(),
+            *_what_to_do(s),
             "Your statement is attached (PDF). If you have already paid, thank you. For "
             f"any question, contact {_contact()}.",
             f"-- \n{settings.SITE_NAME}",
@@ -1014,7 +1093,7 @@ def my_items(user, today: datetime.date | None = None) -> list:
     today = today or timezone.localdate()
     out = []
     for s in standings(today):
-        if own(user, s.account) or s.bankrupt:
+        if own(user, s.account) or s.bankrupt or s.with_counsel:
             continue
         url = reverse("collections") + f"#account-{s.account.pk}"
         home = s.lot.street_address

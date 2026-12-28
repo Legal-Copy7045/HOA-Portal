@@ -110,6 +110,8 @@ def test_a_kept_payment_plan_is_not_asked_for_in_full(h):
 
 
 def test_the_statements_pay_link_opens_the_amount_it_asks_for(h, monkeypatch):
+    import ledger.views  # noqa: F401  (first: it keeps the name it finds at import)
+
     monkeypatch.setattr("payments.services.online_payments_enabled", lambda: True)
     monkeypatch.setattr("ledger.go_live.before_first_charge", lambda: None)
     assert statement_email._pay_url(h["account"], h["owed"]).endswith("?all=1")
@@ -359,8 +361,11 @@ def test_the_last_installment_in_its_grace_days_is_not_past_due_on_paper(h):
     plan, total = _plan(h, TODAY() + datetime.timedelta(days=10))
     with system_access("t"):
         last = plan.installments.order_by("-number").first()
-    paid = mock.patch.object(payment_plans, "paid_cents", return_value=total - last.amount_cents)
-    with system_access("t"), paid:
+    before = total - last.amount_cents
+    services.record_payment(
+        lot=h["lot"], amount_cents=before, received_on=TODAY(), actor=h["board"]
+    )
+    with system_access("t"):
         paras, _due = letters.statement_paragraphs(h["lot"], as_of=last.due_on)
     text = " ".join(str(p) for p in paras)
     assert f"{_money(last.amount_cents)} of this is the last installment of your payment" in text
@@ -378,8 +383,8 @@ def test_a_month_an_automatic_payment_is_about_to_charge_is_left_out(h):
 # --- Points from CodeRabbit's review (0.189.7) ---------------------------------------------
 
 
-def test_a_payment_toward_the_plan_leaves_a_new_charge_to_pay(h, monkeypatch):
-    """Money on its way for later installments isn't for the charge outside the plan."""
+def test_a_payment_on_its_way_pays_a_new_charge_before_a_later_installment(h, monkeypatch):
+    """D-PLAN-KEPT: money pays what is due now first, also when it goes to the plan's charges."""
     from payments import bank_status
 
     plan, _total = _plan(h, TODAY() + datetime.timedelta(days=10))
@@ -388,11 +393,11 @@ def test_a_payment_toward_the_plan_leaves_a_new_charge_to_pay(h, monkeypatch):
     ids = [int(pk) for pk in plan.charge_ids]
     monkeypatch.setattr(bank_status, "all_on_the_way", lambda lot_id: [(3000, ids)])
     line = _line(h)
-    assert (line.due_cents, line.to_pay_cents, line.on_the_way) == (4000, 4000, False)
+    assert (line.due_cents, line.to_pay_cents) == (4000, 1000)
 
 
-def test_an_automatic_payment_of_a_plans_charge_leaves_a_new_fee_to_pay(h, monkeypatch):
-    """The plan's part that automatic payments pay isn't taken off twice."""
+def test_an_automatic_payment_of_a_plans_charge_pays_a_new_fee_first(h, monkeypatch):
+    """D-PLAN-KEPT: what is due now first, then the later installments."""
     from payments import autopay
 
     plan, total = _plan(h, TODAY() + datetime.timedelta(days=10))
@@ -402,7 +407,7 @@ def test_an_automatic_payment_of_a_plans_charge_leaves_a_new_fee_to_pay(h, monke
     pays = {int(plan.charge_ids[0]): paid}
     monkeypatch.setattr(autopay, "statement_line", lambda account: ("Paid automatically.", left))
     monkeypatch.setattr(autopay, "shortfall", lambda lot_id: {"pays": pays})
-    assert _line(h).to_pay_cents == 1000
+    assert _line(h).to_pay_cents == 0
 
 
 def test_an_installment_already_on_its_way_is_not_announced_as_the_next_one(h, monkeypatch):
@@ -430,8 +435,20 @@ def test_what_a_newer_fee_took_of_an_installment_waits_for_the_plans_end(h):
         )
     first = payment_plans.schedule(plan)[0]["cumulative_cents"]
     services.record_payment(lot=h["lot"], amount_cents=first, received_on=TODAY(), actor=h["board"])
-    assert payment_plans.paid_cents(plan) == first - 1000
     later, nxt = payment_plans.not_due_yet(plan)
     assert later == total - first + 1000 and nxt["installment"].number == 2
     line = _line(h)
     assert (line.due_cents, line.to_pay_cents) == (0, 0)
+
+
+def test_credit_kept_for_a_refund_is_not_asked_for(h, monkeypatch):
+    """The balance counts it (D-REFUND-HOLD), so the reminder asks for no more than that."""
+    services.record_payment(
+        lot=h["lot"], amount_cents=h["owed"] + 5000, received_on=TODAY(), actor=h["board"]
+    )
+    monkeypatch.setattr(
+        "payments.services.approved_refunds_by_account", lambda lot_id: {h["account"].pk: 3000}
+    )
+    owe(h["lot"], days=5, cents=9000)
+    assert sum(c for c, _on in cp._late_charges(h["lot"].pk, TODAY()).values()) == 7000
+    assert _asks(h) == services.balance(h["lot"].pk) == 4000

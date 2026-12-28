@@ -118,6 +118,7 @@
   "complete": {uses: 1, reason: "complete account recovery"}
   "deliver_started": {uses: 1, reason: "The recovery alert's own recipients (the person and the board), sent by the worker for a recovery already started; ids only in the audit"}
   "find_link": {uses: 1, reason: "recovery link"}
+  "for_every_page": {uses: 1, reason: "the signed-in person's own waiting recovery, for the notice on their own pages; nobody else's is read"}
   "has_recovery_on_record": {uses: 1, reason: "recovery on record"}
   "link_from_session": {uses: 1, reason: "recovery link from session"}
   "locked_until": {uses: 1, reason: "recovery lock"}
@@ -193,6 +194,7 @@
   "phone_signin_state": {uses: 1, reason: "sign-in and security page"}
 "accounts/views.py":
   "_setting_up_for": {uses: 1, reason: "sign-up: the name and home of the invitation the visitor holds in this session"}
+  "_signups_closed_for": {uses: 1, reason: "sign-up while closed: whether the typed address is the invited person's own on record, yes or no only; the answer is the same for any other address"}
   "invite_accept": {uses: 1, reason: "invitation sign-up: the pending invitation this session holds"}
 "analytics/setup_funnel.py":
   "_covered": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): homes paid automatically; no name, id or home leaves the module"}
@@ -536,6 +538,7 @@
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
   "_mailing": {uses: 1, reason: "held mail review (board only): the mailing a kept message is about, to say whether it is gone or closed; none of its words are shown"}
   "_notice_ended": {uses: 1, reason: "held mail review (board only): whether the notice a kept message carries was withdrawn or canceled since (yes or no only)"}
+  "_notice_over": {uses: 1, reason: "held mail review (board only): whether the meeting or announcement of a kept notice is over (yes or no only)"}
   "_on_paper_instead": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_paper_for_the_others": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_person": {uses: 1, reason: "held mail: recipient"}
@@ -905,6 +908,7 @@
   "_contact_rows": {uses: 1, reason: "merge: contacts"}
   "_do_merge": {uses: 1, reason: "merge people"}
   "_do_unmerge": {uses: 1, reason: "undo a merge"}
+  "_elected_refusal": {uses: 1, reason: "merging two records (board only): whether the one to hide stands in an election or waits for a seat, yes or no only"}
   "_get": {uses: 1, reason: "merge: person"}
   "_has_active_login": {uses: 1, reason: "merge: login"}
   "_moved_ties": {uses: 1, reason: "merge: moved homes"}
@@ -1502,6 +1506,7 @@
   "accept_nomination": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "ballot_candidates": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "cast_election_ballot": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "certify": {uses: 1, reason: "the elected candidate's own record, to follow a merge approved a moment before the seat is proposed; the actor was checked and only the kept record's id is used"}
   "consents_awaiting": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consents awaiting a signer"}
   "election_quorum": {uses: 2, reason: "quorum of one election: homes that took part, counted, never how anyone voted"}
   "grant_proxy": {uses: 1, reason: "grant proxy"}
@@ -1671,8 +1676,10 @@
   "my_ballots": {uses: 3, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes); my lots' ballots"}
   "notice_deadlines": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "record_attendance": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
+  "register_notice.over": {uses: 1, reason: "whether the meeting a notice is about was canceled (yes or no only)"}
   "requester_homes": {uses: 1, reason: "records request: requester's home"}
   "results": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
+  "stands_in_open_election": {uses: 1, reason: "merging two records (board only): whether a person stands in an election not certified yet, yes or no only"}
   "submit_records_request": {uses: 1, reason: "submit records request"}
   "submit_records_request_for_owner": {uses: 1, reason: "records request for owner"}
   "take_records_step": {uses: 1, reason: "fulfil: lock"}
@@ -1816,6 +1823,7 @@
   "fund_positions": {uses: 1, reason: "books: fund_positions"}
   "run": {uses: 1, reason: "books: run"}
 "ledger/books/coding.py":
+  "_paid_people": {uses: 1, reason: "names of vendors and of people whose expense claims were paid, compared with a bank line's words by the worker; none is shown"}
   "reconciled_check_lines": {uses: 1, reason: "ids of bank lines whose check a finished statement already has; no person or home is read"}
 "ledger/books/filing.py":
   "filed_document": {uses: 2, reason: "books: the filed statements document, looked up by folder and title for the system and the statements page (board readers only)"}
@@ -2041,6 +2049,7 @@
   "_on_paper": {uses: 1, reason: "which people of one former owner's account this month's own letters were addressed to, so nobody gets the statement twice"}
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
+  "_with_counsel": {uses: 1, reason: "whether a former owner's own account is with the attorney (its case or the carried-over stage), yes or no only"}
   "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}
   "enclosure_paragraphs": {uses: 1, reason: "paper mail: former owner statement"}
   "former_owners": {uses: 1, reason: "former owners of a dormant account"}
@@ -2117,7 +2126,6 @@
 "ledger/payment_plans.py":
   "_case": {uses: 1, reason: "payment plan case"}
   "_events": {uses: 1, reason: "payment plan events"}
-  "_taken_by_law": {uses: 1, reason: "what one plan's own account paid of fees since the plan began, an amount"}
   "acknowledge": {uses: 1, reason: "payment plan home"}
   "active_on_current_account": {uses: 1, reason: "payment plans on the account"}
   "approve": {uses: 2, reason: "plan approval; plan count"}
@@ -2130,13 +2138,12 @@
   "late_fee_suspended": {uses: 1, reason: "late fees suspended"}
   "late_fee_suspended_lots": {uses: 1, reason: "late fees suspended"}
   "not_due_yet": {uses: 1, reason: "amounts of a plan the caller already read, for the same home's statement"}
-  "on_the_way": {uses: 1, reason: "what bank payments on their way pay of a plan the caller already read, same home"}
-  "paid_cents": {uses: 1, reason: "payment plan progress"}
   "plan_for_case": {uses: 1, reason: "payment plan of a case"}
   "plan_kept": {uses: 1, reason: "payment plan kept"}
   "prepare": {uses: 2, reason: "the collection case a payment plan is prepared for, read as it is today and again under its lock, after payment_plan.prepare and the own-matter check"}
   "schedule": {uses: 1, reason: "payment plan schedule"}
   "statement_words": {uses: 1, reason: "a statement whose caller already read the account: its own plan's next installment in one sentence"}
+  "toward_plan": {uses: 1, reason: "amounts of a plan the caller already read: what its own account paid toward it"}
 "ledger/payment_slips.py":
   "homes": {uses: 1, reason: "payment slips: every home"}
   "slips": {uses: 1, reason: "payment slips: the home's installments"}
@@ -2149,6 +2156,8 @@
   "pays": {uses: 1, reason: "yes or no only, for a request the caller already holds"}
 "ledger/period_statements.py":
   "download": {uses: 1, reason: "period statement account"}
+"ledger/plan_money.py":
+  "standing": {uses: 1, reason: "amounts of a plan the caller already read: its own account's entries since it was prepared"}
 "ledger/prepaid_gap.py":
   "gap_for": {uses: 1, reason: "an account the caller already read: its own credit and posted months, for its statement and My account"}
   "left_by_a_rise": {uses: 1, reason: "open charges of the one account the yearly payment is worked out for"}

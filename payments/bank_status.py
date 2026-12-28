@@ -31,12 +31,13 @@ from core.site_name import short_name
 from payments.models import AutopayAttempt, CheckoutState, Method, PendingCheckout
 
 
-def _on_current_account(rows, lot_id: int):
+def _on_current_account(rows, lot_id: int, account_id: int | None = None):
     """Bank payments still processing on this home's current account (the
-    one selection for My account and the year-ahead limit)."""
+    one selection for My account and the year-ahead limit), or on ``account_id``
+    (a former owner's)."""
     from ledger.accounts import current_account_id
 
-    account_id = current_account_id(lot_id)
+    account_id = account_id or current_account_id(lot_id)
     rows = rows.filter(lot_id=lot_id, state=CheckoutState.PROCESSING)
     return rows.filter(account_id=account_id) if account_id else rows.filter(account__isnull=True)
 
@@ -53,11 +54,13 @@ def one_time_processing_cents(lot_id: int) -> int:
     return sum(rows.exclude(pk__in=automatic).values_list("base_cents", flat=True))
 
 
-def all_processing_cents(lot_id: int) -> int:
+def all_processing_cents(lot_id: int, *, account_id: int | None = None) -> int:
     """Every bank payment still processing on the account, automatic ones
     included (their base): money on its way that autopay's shortfall note
     must not ask for again (Aikido PR 264). A sum only, never per payer."""
-    rows = _on_current_account(PendingCheckout.objects.unscoped("autopay shortfall"), lot_id)
+    rows = _on_current_account(
+        PendingCheckout.objects.unscoped("autopay shortfall"), lot_id, account_id
+    )
     return sum(rows.values_list("base_cents", flat=True))
 
 
