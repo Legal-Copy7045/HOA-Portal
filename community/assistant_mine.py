@@ -292,6 +292,7 @@ def _arc_line(r, request) -> Line:
 def _balance(user, request) -> Mine | None:
     from community.models import Lot
     from ledger import accounts, services
+    from payments import opening_hold
 
     if not policy.can(user, "ledger.view_own"):
         return None
@@ -312,7 +313,11 @@ def _balance(user, request) -> Mine | None:
         elif balance < 0:
             words = f"{where}you're {_money(-balance)} in credit"
         else:
-            words = f"{where}nothing is owed"
+            words = f"{where}nothing is owed" + (
+                " through the portal; older balances aren't loaded yet"
+                if opening_hold.balance_unknown(lot.pk)
+                else ""
+            )
         out.lines.append(Line(words + "."))
         coming = list(services.upcoming_within(balance, lot_id=lot.pk, days=60))
         if coming:
@@ -335,6 +340,7 @@ def _next_payment(user, request) -> Mine | None:
     cover (looking a year ahead, Aikido PR 238), and when autopay takes the next payment if it
     is on. From the person's own account only."""
     from ledger import accounts, services
+    from payments import opening_hold
     from payments import services as payments
 
     if not policy.can(user, "ledger.view_own"):
@@ -373,7 +379,12 @@ def _next_payment(user, request) -> Mine | None:
                 )
             )
         elif not owed:
-            out.lines.append(Line(f"{where}Nothing is owed and no charges are scheduled yet."))
+            owes = (
+                "Nothing is owed through the portal (older balances aren't loaded yet)"
+                if opening_hold.balance_unknown(lot.pk)
+                else "Nothing is owed"
+            )
+            out.lines.append(Line(f"{where}{owes} and no charges are scheduled yet."))
         info = payments.payment_method_summary(user, lot)
         if not info:
             continue

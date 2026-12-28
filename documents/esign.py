@@ -1359,7 +1359,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
                 )
     except services.InfectedUpload as exc:
         # Its audit record went with the step that was undone.
-        services.record_infected(envelope.document, actor=actor, request=request)
+        exc.recorded = services.record_infected(envelope.document, actor=actor, request=request).pk
         raise EsignError(str(exc)) from exc
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc

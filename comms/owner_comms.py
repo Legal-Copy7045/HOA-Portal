@@ -724,6 +724,20 @@ def approval_refusal(
     return None
 
 
+def check_first(comm: OwnerCommunication, actor, request) -> bool:
+    """Whether ``actor`` could send it alone (setup mode, the only board member) but for a
+    recent passkey or authenticator check: asked for before anything is recorded."""
+    from core import approval_rules
+
+    st = status(comm)
+    if st.state != WAITING or not policy.can(actor, APPROVE) or not _alone_needed(st, actor):
+        return False
+    rule = rule_of(comm)
+    return approval_rules.could_fall_back(
+        rule, actor, started_at=comm.drafted_at
+    ) and not approval_rules.fallback(rule, actor, request, started_at=comm.drafted_at)
+
+
 def approve(
     comm: OwnerCommunication, *, actor, note: str = "", waits: bool = False, request=None
 ) -> Status:
@@ -1904,9 +1918,10 @@ def emails_left(comm: OwnerCommunication) -> str:
     run = _email_run(comm)
     if run is None:
         return ""
-    if run.state in (BackgroundRun.State.QUEUED, BackgroundRun.State.RUNNING):
-        return "waiting"
-    return "stopped" if run.params.get("stopped") else ""
+    if run.params.get("stopped"):  # recorded a moment before the run ends (#810)
+        return "stopped"
+    waiting = run.state in (BackgroundRun.State.QUEUED, BackgroundRun.State.RUNNING)
+    return "waiting" if waiting else ""
 
 
 def _email_run(comm: OwnerCommunication):

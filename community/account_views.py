@@ -523,6 +523,12 @@ def _approved_message(change) -> tuple[str, str]:
         )
     if change.adds_person and change.will_invite:
         # No invitation was needed (services._signs_in_already).
+        if change.person is not None and services.needs_sign_in_reset(change.person):
+            return (
+                "warning",
+                "Approved: the account is updated. They have a login but no working way to sign"
+                " in to it: start a sign-in reset for them from their record under People.",
+            )
         return (
             "success",
             "Approved: the account is updated. They sign in with the login they already have.",
@@ -614,6 +620,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
     My history and its statement PDF, so both show the same figures)."""
     from ledger.accounts import ALL
     from ledger.services import period_statement
+    from payments import opening_hold
 
     with system_access("my history"):
         # The account of this period (someone who sold, bought back and
@@ -658,6 +665,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
         "sold_balance": sold.balance,
         "credit_owed": -statement.balance if dormant and statement.balance < 0 else 0,
         "dormant": dormant,
+        "balance_unknown": opening_hold.balance_unknown(lot_id),
     }
 
 

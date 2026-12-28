@@ -372,9 +372,10 @@ bootstrap() {
     # in lib.sh's checkout_release: a v-tag on another branch is never run.
     if ! run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git -C "$APP_DIR" fetch --quiet --tags origin main </dev/null; then
       # A run that stopped right after its download, and the default address is down now.
-      [ -n "$MIRROR_URL" ] \
-        && [ "$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" remote get-url origin)" = "$REPO_URL" ] \
-        || fail "Could not fetch the code from $REPO_URL." "Check the server's internet access, then run this again."
+      if [ -z "$MIRROR_URL" ] \
+        || [ "$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" remote get-url origin)" != "$REPO_URL" ]; then
+        fail "Could not fetch the code from $REPO_URL." "Check the server's internet access, then run this again."
+      fi
       warn "Could not download from $REPO_URL; fetching from $MIRROR_URL instead."
       release_as "$user" git -C "$APP_DIR" remote set-url origin "$MIRROR_URL"
       run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git -C "$APP_DIR" fetch --quiet --tags origin main </dev/null \

@@ -134,13 +134,14 @@ def test_what_the_next_month_will_cost(approved):
 
 
 def test_a_refund_of_another_amount_ends_it(approved):
-    """The board records that one by hand, then cancels the request."""
+    """The board records that one by hand, then cancels the request: until then only the
+    $10.00 that went back is kept (#744)."""
     approved["fake"].refunds[approved["payment"].charge_id] = [
         {"id": "re_test_other1", "amount": 1_000, "status": "succeeded"}
     ]
     sync.poll_recorded()
     dues = _post_month(approved)
-    assert _open(approved) == {dues.pk: 15_000}
+    assert _open(approved) == {dues.pk: 16_000}
 
 
 def test_a_refund_of_another_amount_pays_the_month_posted_before_it(approved):
@@ -150,7 +151,7 @@ def test_a_refund_of_another_amount_pays_the_month_posted_before_it(approved):
         {"id": "re_test_other2", "amount": 1_000, "status": "succeeded"}
     ]
     sync.poll_recorded()
-    assert _open(approved) == {dues.pk: 15_000}
+    assert _open(approved) == {dues.pk: 16_000}
 
 
 def test_a_check_refund_never_leaves_the_kept_credit_short(approved):

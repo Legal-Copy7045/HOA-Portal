@@ -28,7 +28,7 @@ from community.models import BoardSeat, Lot, Ownership, Person
 from community.rules import rule
 from community.services import _refuse_read_only
 from core import capacity, policy
-from core.policy import can, require
+from core.policy import can, require, roles_for
 from core.scoping import system_access
 from core.text import single_line
 from governance.models import (
@@ -815,6 +815,13 @@ def cast_election_ballot(
         valid = set(ballot_candidates(locked).values_list("pk", flat=True))
         if not set(candidate_ids) <= valid:
             raise ElectionError("Choose from the candidates on the ballot.")
+        if allowed[lot_id]:
+            from governance.services import GovernanceError, _hold_proxy
+
+            try:
+                _hold_proxy(locked.meeting_id, lot_id, roles_for(actor).person_id)
+            except GovernanceError as exc:
+                raise ElectionError(str(exc)) from exc
         try:
             with transaction.atomic():
                 ElectionParticipation.objects.unscoped(
@@ -880,6 +887,7 @@ def tally(election: Election) -> dict:
     return {
         "rows": rows,
         "ballots": ballots,
+        "homes": homes_counted(election),
         "tie_for_last": tie_for_last,
         "pending": pending,
         "quorum": quorum,
@@ -889,6 +897,50 @@ def tally(election: Election) -> dict:
 def _quorum_percent() -> int:
     """The quorum rule (Bylaws), else the Act's 20% (68 Pa.C.S. § 5309(a)(1))."""
     return int(rule("vote.quorum_percent") or 20)
+
+
+def _homes_counted_at(election: Election):
+    """When the homes were counted: at Open voting, which can come before a
+    voting window that starts later (#765)."""
+    from audit.models import AuditEvent
+
+    starts = election.voting_opens_at
+    if not election.homes_not_counted:
+        return starts
+    pressed = (
+        AuditEvent.objects.filter(
+            action="election.voting_opened",
+            target_type="governance.election",
+            target_id=str(election.pk),
+        )
+        .order_by("occurred_at")
+        .values_list("occurred_at", flat=True)
+        .first()
+    )
+    return min(t for t in (starts, pressed) if t) if starts or pressed else None
+
+
+def _late_homes(election: Election, homes: set[int]) -> int:
+    from governance.services import late_homes
+
+    if not homes or not election.homes_not_counted:
+        return 0
+    return late_homes(homes, _homes_counted_at(election), election.homes_not_counted)
+
+
+def homes_counted(election: Election) -> int:
+    """The homes its ballots are measured against: those with an owner when voting opened,
+    and any home that got its first owner since and voted (as for a formal vote)."""
+    base = election.eligible_lots or 0
+    if not base or not election.homes_not_counted:
+        return base
+    with system_access("homes counted: election turnout"):
+        voted = set(
+            ElectionParticipation.objects.unscoped("homes counted: election turnout")
+            .filter(election=election)
+            .values_list("lot_id", flat=True)
+        )
+    return base + _late_homes(election, voted)
 
 
 def election_quorum(election: Election) -> dict:
@@ -911,12 +963,8 @@ def election_quorum(election: Election) -> dict:
             in_person, by_proxy = _represented_lots(meeting)
             homes |= in_person | by_proxy
     percent = election.quorum_percent or _quorum_percent()
-    from governance.services import late_homes
-
     # A home that got its first owner since voting opened counts on both sides.
-    eligible = (election.eligible_lots or 0) + late_homes(
-        homes, election.voting_opens_at, election.homes_not_counted
-    )
+    eligible = (election.eligible_lots or 0) + _late_homes(election, homes)
     needed = -(-eligible * percent // 100)
     # Those who attend are a quorum only once the meeting was held.
     held = meeting is not None and meeting.status == MeetingStatus.HELD

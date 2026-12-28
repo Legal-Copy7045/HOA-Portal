@@ -34,7 +34,7 @@ from documents.models import (
     Valuation,
     VendorCertificate,
 )
-from documents.services import DocumentError, InfectedUpload, record_infected
+from documents.services import DocumentError, note_infected
 
 
 def _dollars(cents):
@@ -565,8 +565,7 @@ def policy_new(request):
                 # Kept in the same database: gone with the policy if this fails.
                 cache.set(pressed, values, timeout=86_400)
         except (renewals.RenewalError, DocumentError) as exc:
-            if isinstance(exc, InfectedUpload):
-                record_infected(None, actor=request.user, request=request)
+            note_infected(exc, actor=request.user, request=request)
             form.add_error(None, str(exc))
         else:
             messages.success(request, "Policy recorded.")

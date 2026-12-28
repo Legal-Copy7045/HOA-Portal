@@ -53,7 +53,10 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "core/browser_ops_views.py": (1, "who asked for a server task"),
     "core/bulk_views.py": (1, "only the one who started a bulk run follows it"),
     "core/keys_views.py": (1, "the one who asked cancels a key change"),
-    "documents/board_letter_views.py": (2, "the writer agrees alone when the rule allows it"),
+    "documents/board_letter_views.py": (
+        3,
+        "the writer agrees alone, or is told what waits on them",
+    ),
     "governance/letter_views.py": (1, "or the sender when they could finish it alone"),
     "ledger/books/views.py": (3, "words for the one who asked; the templates offer the button"),
     "ledger/books/views_journal.py": (2, "the one who entered it withdraws, others refuse"),

@@ -203,7 +203,7 @@ def _late_fees(lot_id, account, today, through, coming) -> list:
     from ledger.payment_plans import late_fee_suspended
     from operations import standing
     from operations.standing_specs import LATE_FEES
-    from payments.bank_status import paid_but_for_fees
+    from payments.bank_status import fell_through, paid_but_for_fees
 
     fee, grace = rule("late_fee.cents"), rule("late_fee.grace_days")
     if (
@@ -221,7 +221,11 @@ def _late_fees(lot_id, account, today, through, coming) -> list:
     if hold is not None and hold.account_id in (None, account):
         return []
     since = late_fee_auto._since()
-    typed = late_fee_auto._typed(late_fee_auto.first_months(today.replace(day=1))[0])
+    firsts = late_fee_auto.first_months(today.replace(day=1))
+    refused = late_fee_auto.refused_months(firsts[0], today.replace(day=1))
+    refused_periods = {f"{m:%Y-%m}" for m in refused}
+    news = late_fee_auto.refused_from(today.replace(day=1), since)
+    typed = late_fee_auto._typed((refused + firsts)[0])
     past_holds = collection_holds.PastHolds()
     charged = set(
         LedgerEntry.objects.filter(lot_id=lot_id, kind=EntryKind.LATE_FEE).values_list(
@@ -261,15 +265,17 @@ def _late_fees(lot_id, account, today, through, coming) -> list:
         if any(past_holds.cover(lot_id, account, day) for day in (fell_due, late_from)):
             continue  # it fell due while the home was on hold
         # The daily job looks at its own month's assessment and those before it that the
-        # grace days reach, and at these only when they fell late since it was turned on.
+        # grace days reach, and at these only when they fell late since it was turned on; also
+        # at a month whose bank payment was refused or came back lately.
         on = max(late_from, today)
         this = on.replace(day=1)
         oldest = f"{late_fee_auto.first_months(this)[0]:%Y-%m}"
-        if period < oldest:
-            continue
         start = this if period == oldest else min(since, this)
-        if period < f"{this:%Y-%m}" and late_from < start:
-            continue
+        if period < oldest or (period < f"{this:%Y-%m}" and late_from < start):
+            looked_at = period >= oldest or period in refused_periods
+            after = news if period in refused_periods else None
+            if entry.pk < 0 or not looked_at or not fell_through(entry, late_from, since=after):
+                continue
         if (lot_id, account) in late_fee_suspended(on):
             continue
         if any(go_live.late_fee_waived(posted_on, day, on) for day in (fell_due, late_from)):

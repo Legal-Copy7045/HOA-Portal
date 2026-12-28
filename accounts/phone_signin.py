@@ -496,7 +496,12 @@ def last_code_was_a_text(row: PhoneSignIn) -> bool:
         occurred_at__lte=row.last_verified_at,
     ).order_by("-occurred_at", "-pk")
     event = sent.first()
-    return event is not None and event.metadata.get("channel") == SMS
+    if event is None:
+        return False
+    # The record doesn't say which number each code went to: a call in the minutes before the
+    # last one may have been the code that was typed, so it counts as a call (#756).
+    near = sent.filter(occurred_at__gte=event.occurred_at - datetime.timedelta(minutes=10))
+    return all(e.metadata.get("channel") == SMS for e in near)
 
 
 def _check(
@@ -907,11 +912,42 @@ def pending_number(request) -> str:
     return str(pending(request).get("number") or "")
 
 
+def _save_number(user, row, number: str, now, *, request) -> tuple[PhoneSignIn, str]:
+    """Save the checked number: (its row, the number that worked until now or "")."""
+    from accounts import enrollment
+
+    first_in_window = row is None and not _has_strong(user) and enrollment.allowed(request)
+    usable_from = now if first_in_window else now + NEW_NUMBER_WAIT
+    old = row.usable_number(now) if row is not None else ""
+    if row is None:
+        row = PhoneSignIn.objects.create(
+            user=user, number=number, usable_from=usable_from, last_verified_at=now
+        )
+    else:
+        old_verified = getattr(row, row.verified_field(old))
+        row.previous_number = old if old != number else ""
+        row.previous_verified_at = old_verified if old != number else None
+        row.number = number
+        row.usable_from = now if old == number else usable_from
+        row.last_verified_at = now
+        row.updated_at = now
+        row.save()
+    record_event(
+        "phone_signin.number_set",
+        request=request,
+        actor=user,
+        target=user,
+        metadata={
+            "replaced": bool(old),
+            "wait_hours": 0 if row.usable_from <= now else 24,
+        },
+    )
+    return row, old
+
+
 def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
     """The code came back: save the number. A login that already had a way
     to sign in waits 24 hours before the new number works."""
-    from accounts import enrollment
-
     reason = enrol_refusal(user)
     if reason:
         raise _refuse(user, request, reason, "setup")
@@ -924,40 +960,24 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
         raise PhoneSignInError("wrong_code")
     request.session.pop(PENDING_KEY, None)
     now = timezone.now()
+    refused = False
     with transaction.atomic(), system_access("phone sign-in setup"):
-        _lock(user)
+        locked = _lock(user)
         row = method_of(user)
+        # Signed out everywhere while this waited ("This wasn't me"): save nothing (#780).
         # Decided again under the lock (0.60.1 review SEC-001): a number saved
         # meanwhile by another session makes this a change, which needs the
         # fresh check like any other.
-        if row is not None and not fresh(request):
-            raise _refuse(user, request, "not_fresh", "setup")
-        first_in_window = row is None and not _has_strong(user) and enrollment.allowed(request)
-        usable_from = now if first_in_window else now + NEW_NUMBER_WAIT
-        old = row.usable_number(now) if row is not None else ""
-        if row is None:
-            row = PhoneSignIn.objects.create(
-                user=user, number=number, usable_from=usable_from, last_verified_at=now
-            )
+        if (
+            locked is None
+            or locked.session_generation != user.session_generation
+            or (row is not None and not fresh(request))
+        ):
+            refused = True  # said after the block, so its audit record stays
         else:
-            old_verified = getattr(row, row.verified_field(old))
-            row.previous_number = old if old != number else ""
-            row.previous_verified_at = old_verified if old != number else None
-            row.number = number
-            row.usable_from = now if old == number else usable_from
-            row.last_verified_at = now
-            row.updated_at = now
-            row.save()
-        record_event(
-            "phone_signin.number_set",
-            request=request,
-            actor=user,
-            target=user,
-            metadata={
-                "replaced": bool(old),
-                "wait_hours": 0 if row.usable_from <= now else 24,
-            },
-        )
+            row, old = _save_number(user, row, number, now, request=request)
+    if refused:
+        raise _refuse(user, request, "not_fresh", "setup")
     if old and old != number:
         notify_change(user, "phone", old_number=old)
     elif not old:

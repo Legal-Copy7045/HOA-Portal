@@ -39,10 +39,15 @@ class Gap:
     def text(self, today: datetime.date | None = None) -> str:
         today = today or timezone.localdate()
         verb = "rises" if self.changes_on > today else "rose"
+        covers = (
+            f"covers only {format_cents(self.covered_cents)} of {self.due_on:%B %Y}"
+            if self.covered_cents
+            else f"is used up before {self.due_on:%B %Y}"
+        )
         out = (
             f"The monthly {{term}} {verb} from {format_cents(self.old_cents)} to "
             f"{format_cents(self.new_cents)} in {self.changes_on:%B %Y}. The money you paid ahead "
-            f"covers only {format_cents(self.covered_cents)} of {self.due_on:%B %Y}, so "
+            f"{covers}, so "
             f"{format_cents(self.short_cents)} is left to pay"
         )
         if self.yearly_on is None:
@@ -122,6 +127,7 @@ def only_the_rise_is_open(entry, on: datetime.date, unposted=(), arriving=()) ->
     )
     # Two payments made at the same amount (two owners, or one in parts) count as one.
     together: dict[int, dict[str, int]] = {}
+    since: dict[int, str] = {}  # the month of the last of them
     joint_fees: dict[int, list[tuple[str, int]]] = {}  # (last month its payment paid, cents)
     for source, months in paid.items():
         months = {m: cents for m, cents in months.items() if cents > 0}
@@ -130,11 +136,13 @@ def only_the_rise_is_open(entry, on: datetime.date, unposted=(), arriving=()) ->
         # paid the fees in it on purpose.
         ahead = any(f"{m}-01" > f"{paid_on[source]}" for m in months)
         fee = fees.get(source, 0) if ahead else 0
-        if _rise_since(entry.period, months, then, dues, fee) >= open_cents:
+        own = f"{paid_on[source]:%Y-%m}"
+        if _rise_since(entry.period, months, then, dues, fee, own=own) >= open_cents:
             return True
         if fee:
             joint_fees.setdefault(then, []).append((max(months), fee))
         joint = together.setdefault(then, {})
+        since[then] = max(since.get(then, own), own)
         for m, cents in months.items():
             joint[m] = joint.get(m, 0) + cents
     # From each month on: one paid in part long ago takes nothing from the later ones.
@@ -145,6 +153,7 @@ def only_the_rise_is_open(entry, on: datetime.date, unposted=(), arriving=()) ->
             then,
             dues,
             sum(cents for last, cents in joint_fees.get(then, []) if last >= first),
+            own=since[then],
         )
         >= open_cents
         for then, months in together.items()
@@ -241,19 +250,25 @@ def _amount_then(months: dict[str, int], day: datetime.date, dues) -> int:
     return next((c for d in (day, first) if (c := dues.amount_for(d.year, d.month) or 0) > 0), 0)
 
 
-def _rise_since(period: str, months: dict[str, int], then: int, dues, fees: int = 0) -> int:
+def _rise_since(
+    period: str, months: dict[str, int], then: int, dues, fees: int = 0, *, own: str = ""
+) -> int:
     """What the monthly amount rose by from ``then``, over the months this money covers up
     to ``period``, and what of it went to older ``fees``; 0 when it doesn't reach that
-    month, or nothing rose (``allocation.month_paid`` answers for the fees alone)."""
+    month, or nothing rose (``allocation.month_paid`` answers for the fees alone). ``own``:
+    the month the money was paid in: what was dearer up to then is no rise, and holds no
+    more than a month of the money (#760)."""
     if then <= 0 or not months or min(months) > period:
         return 0
+    months = {m: min(cents, then) if m <= own else cents for m, cents in months.items()}
     first = datetime.date.fromisoformat(f"{min(months)}-01")
     last = dues.add_months(first, (sum(months.values()) + fees) // then - 1)
     if f"{last:%Y-%m}" < period:
         return 0
     risen, month = 0, first
     while f"{month:%Y-%m}" <= period:
-        risen += max((dues.amount_for(month.year, month.month) or 0) - then, 0)
+        if f"{month:%Y-%m}" > own:
+            risen += max((dues.amount_for(month.year, month.month) or 0) - then, 0)
         month = dues.add_months(month, 1)
     return risen + fees if risen else 0
 
@@ -299,9 +314,10 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     for c in services._upcoming_specials(account.lot_id, today):
         specials[c.due_on] = specials.get(c.due_on, 0) + c.amount_cents
     for _ in range(MONTHS_AHEAD):
+        before = credit
         for due_on in [d for d in specials if d < month.replace(day=day)]:
             credit -= specials.pop(due_on)
-        if credit <= 0:
+        if credit < 0 or credit == 0 < before:
             return None  # the installments use it up, not the rise
         if closes is not None and month.replace(day=day) >= closes:
             return None  # a planned sale: the buyers' charges from that day on
@@ -320,17 +336,37 @@ def gap_for(account, today: datetime.date | None = None) -> Gap | None:
     else:
         return None
     rise = _rise(month)
-    if credit <= 0 or rise is None:
-        return None  # it ends with a whole month
+    if rise is None:
+        return None
     old, new, changes_on = rise
     short = amount - credit
-    if short > (new - old) * 12:
+    if credit <= 0:  # it ends with a whole month
+        if not _rise_took_it(account.pk, month, old, new, changes_on):
+            return None
+    elif short > (new - old) * 12:
         return None  # more than a year of the difference: not the rise's doing
     collected = yearly_on is None or (
         not autopay.yearly_refused(account, yearly_on)
         and f"{month:%Y-%m}" in left_to_come(account, f"{yearly_on:%Y-%m}", st)
     )
     return Gap(short, credit, month.replace(day=day), old, new, changes_on, yearly_on, collected)
+
+
+def _rise_took_it(account_id, month, old: int, new: int, changes_on) -> bool:
+    """Whether ``month``, before which the money paid ahead ends exactly, was covered at the
+    old amount: every payment is from before the rise, and the raise took at least a month
+    of it since (#760)."""
+    from ledger.models import EntryKind, LedgerEntry
+
+    since = (month.year - changes_on.year) * 12 + month.month - changes_on.month
+    payments = LedgerEntry.objects.filter(
+        account_id=account_id, kind=EntryKind.PAYMENT, reversed_by__isnull=True
+    )
+    return (
+        since * (new - old) >= old
+        and payments.exists()
+        and not payments.filter(posted_on__gte=changes_on).exists()
+    )
 
 
 def line(account, today: datetime.date | None = None) -> str:

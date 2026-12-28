@@ -468,8 +468,8 @@ def invoice_block_reason(vendor) -> str | None:
     profile = profile_of(vendor)
     if profile is not None and profile.approved_at is None:
         return (
-            f"{vendor.name} isn't an approved vendor yet: its onboarding needs two board "
-            "members' approval before its invoices can be approved or paid."
+            f"{vendor.name} isn't an approved vendor yet: its onboarding needs the board's "
+            "approval before its invoices can be approved or paid."
         )
     return f"{vendor.name} is inactive, so its invoices can't be approved or paid."
 

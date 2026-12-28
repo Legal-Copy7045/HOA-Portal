@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import transaction
+from django.db.models import F, Value
 from django.utils import timezone
 
 from audit.services import record_event
@@ -71,11 +72,22 @@ def _learns() -> bool:
 
 
 def _rules_set_at() -> dict[str, datetime.datetime]:
+    """When each price's own value last changed: saving it unchanged, or only its note,
+    keeps what the charges taught (#786)."""
     from community.models import GoverningRule
 
     names = {_rule_key(k): k for k in KEYS}
-    rows = GoverningRule.objects.filter(key__in=names).values_list("key", "updated_at")
-    return {names[k]: at for k, at in rows}
+    kept = GoverningRule.history.filter(key__in=names).annotate(last=Value(0), at=F("history_date"))
+    # The rule itself last: one kept without its history (a reseeded server) counts too.
+    now = GoverningRule.objects.filter(key__in=names).annotate(last=Value(1), at=F("updated_at"))
+    fields = ("last", "at", "key", "value")
+    out, value = {}, {}
+    for _last, at, key, said in sorted(
+        kept.order_by().values_list(*fields).union(now.values_list(*fields), all=True)
+    ):
+        if value.get(key) != said:
+            out[names[key]], value[key] = at, said
+    return out
 
 
 def _rows() -> list[MailPrice]:

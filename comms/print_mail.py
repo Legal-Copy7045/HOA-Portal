@@ -1012,7 +1012,7 @@ def on_hold(mailing: Mailing) -> str:
     if case is None:
         return ""
     if account is not None and collection_holds.bankrupt(account):  # also after a sale
-        return "Collection is on hold for this account. The board lifts the hold."
+        return collection_holds.HELD_WORDS  # one wording for every hold: never which kind
     return collection_holds.refusal(case.lot_id)
 
 

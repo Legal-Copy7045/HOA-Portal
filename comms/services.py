@@ -102,6 +102,33 @@ def correct_announcement(
     return correction
 
 
+def _other_correction(announcement: Announcement) -> Announcement | None:
+    """The correction owners read instead of this one: posted for the same announcement while
+    this one was taken down (#785). None when this one has a correction of its own."""
+    noted = Announcement.objects.all()._noted()
+    if noted.get(pk=announcement.pk).corrected_by is not None:
+        return None
+    for pk in _corrects(announcement.pk):
+        if (other := noted.standing_correction(noted.get(pk=pk).corrected_by)) is not None:
+            return other
+    return None
+
+
+def _corrects(pk: int) -> list[int]:
+    """The announcements this one corrects, nearest first: a correction can itself be one
+    of a correction."""
+    from comms.models import AnnouncementChange
+
+    found: list[int] = []
+    while pk := (
+        AnnouncementChange.objects.filter(correction_id=pk)
+        .values_list("announcement_id", flat=True)
+        .first()
+    ):
+        found.append(pk)
+    return found
+
+
 def set_taken_down(announcement: Announcement, *, down: bool, actor, request=None) -> bool:
     """Take an announcement down, or put it back: owners stop or start seeing it, the board
     always does. Returns False when it already is that way."""
@@ -109,7 +136,10 @@ def set_taken_down(announcement: Announcement, *, down: bool, actor, request=Non
 
     require(actor, "announcement.publish")
     with transaction.atomic():
-        locked = Announcement.objects.select_for_update().get(pk=announcement.pk)
+        # The ones it corrects too: a new correction of those is posted under their lock.
+        chain = [announcement.pk, *_corrects(announcement.pk)]
+        rows = Announcement.objects.select_for_update().filter(pk__in=chain).order_by("pk")
+        locked = next(row for row in rows if row.pk == announcement.pk)
         last = (
             AnnouncementChange.objects.filter(announcement=locked, correction__isnull=True)
             .order_by("-at", "-id")
@@ -117,6 +147,11 @@ def set_taken_down(announcement: Announcement, *, down: bool, actor, request=Non
         )
         if bool(last and last.taken_down) == down:
             return False
+        if not down and (other := _other_correction(locked)) is not None:
+            raise CommsError(
+                f"Not put back: another correction, \u201c{other.title}\u201d, was posted in its "
+                "place. Take that one down first."
+            )
         AnnouncementChange.objects.create(announcement=locked, taken_down=down, by=actor)
         record_event(
             "announcement.taken_down" if down else "announcement.put_back",
@@ -131,17 +166,7 @@ def set_taken_down(announcement: Announcement, *, down: bool, actor, request=Non
 def shown_again(announcement: Announcement) -> bool:
     """Whether taking this correction down brought an earlier announcement back to owners'
     dashboards: the one it corrected, or the first of a chain of corrections."""
-    from comms.models import AnnouncementChange
-
-    pk = announcement.pk
-    while pk := (
-        AnnouncementChange.objects.filter(correction_id=pk)
-        .values_list("announcement_id", flat=True)
-        .first()
-    ):
-        if Announcement.objects.current().filter(pk=pk).exists():
-            return True
-    return False
+    return Announcement.objects.current().filter(pk__in=_corrects(announcement.pk)).exists()
 
 
 STATEMENT_KIND = "statement"  # comms CommunicationKind

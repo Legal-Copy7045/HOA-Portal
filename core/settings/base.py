@@ -203,6 +203,8 @@ MIDDLEWARE = [
     "core.features.FeatureGateMiddleware",
     "core.middleware.EmailUnavailableMiddleware",
     "core.preview.OwnerPreviewMiddleware",
+    # A flagged upload stays on record when the form's own changes are undone.
+    "documents.services.FlaggedUploadsMiddleware",
     # A formal communication sent without the question box's script is asked
     # about on a page of its own (D-ASK).
     "core.send_confirm.SendConfirmMiddleware",

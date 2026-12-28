@@ -97,7 +97,7 @@ def _send_to_self(user, person) -> bool:
         try:
             # Checks again that nothing was ever set up (setup_again_refusal), and that
             # the address on the record is the login's own.
-            create_invitation(person=person, actor=SYSTEM)
+            create_invitation(person=person, actor=SYSTEM, by_worker=True)
         except InvitationError:
             return False
         record_event(

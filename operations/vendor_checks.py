@@ -626,6 +626,7 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
                 INVOICE.apply(
                     invoice, "payment_voided", actor=SYSTEM, note=f"Check #{check.number} voided"
                 )
+        _tell_voided(check, reason)  # kept with the void, or neither (#759)
     record_event(
         "vendor_check.voided",
         actor=actor,
@@ -637,7 +638,6 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
             "reversal_id": reversals[0].pk,
         },
     )
-    _tell_voided(check, reason)
     return event
 
 

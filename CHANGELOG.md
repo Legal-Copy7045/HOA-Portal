@@ -11,6 +11,78 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.219.0 — 2026-12-28
+
+Small faults left all over the portal, most of them rare: payments, late fees, statements and the books; minutes, documents, home sales and backups; announcements, reminders, letters and sign-in. None charged an owner twice. One closes a privacy gap for board members' own matters. Nothing needs to be done after installing.
+
+### Changed
+
+- Until the opening balances are loaded, or the board records that there are none, the portal never states in writing that a home owes nothing: no resale certificate or payoff page is issued, and statements, emails and the notice to a previous owner say that the older balances aren't loaded yet.
+- When the email about a month that was posted late can't reach the person who pays, the automatic payment waits, and after a week the board gets an item to ask them to pay that month themselves. A co-owner's copy no longer counts.
+- "There are no opening balances to load" can't be recorded while a file of opening balances waits for its second board member, and the whole board gets an email when it is recorded.
+- A bank payment recorded by hand after a restore, with its Stripe reference, is followed: when the bank refuses it, the portal takes it off the account and tells the board.
+- When the bank refuses a payment months later, the month it was for shows on Late this month again for two months.
+- An invoice that waited for its vendor's approval is approved by itself only while the automation or person behind it still could do so.
+- The yearly summary, My requests and the Violation notices list show a former owner each notice by the status it had when they left.
+- When a home is sold, the sellers' waiting requests to add, remove or rename someone close by themselves on the day of the sale, and the owner who asked is told.
+- Reminders to finish setting up and reminders to sign wait after a restore from a backup, like the other reminders.
+- Backups no longer keep who was using the portal at that moment.
+- Invitations offers no printed letter to an owner whose code would be refused (the home has other owners, and this owner also has a role, a seat or another home). It asks for their own email instead.
+- While the portal is in setup mode, "Approve and send" on an owner notice asks for the passkey or app check first, instead of recording one of two approvals and sending nothing.
+- When a review ends with a permit already uploaded, the committee's email says the review time ran out, not that the homeowner sent the permit.
+- A passkey made in Safari on a Mac or an iPad is named "Mac or iPad", because an iPad says it is a Mac.
+
+### Fixed
+
+- One payment that can't be read no longer stops the day's reconciliation for every home.
+- Clearing the first portal charge date says what happens now: automatic posting waits for the date.
+- My items stops asking for a month that was never charged once its books are closed.
+- A yearly payment's second try also waits for the first portal charge date.
+- A refund of another amount than the approved one keeps its credit until the board records it; closing its item frees the credit at once.
+- Giving back only the card surcharge no longer stops an approved refund from being recorded by itself.
+- "Dispute to answer" closes when the bank closes its question in the association's favor.
+- When every opening balance was reversed, the board reads why automatic payments wait again.
+- The next automatic payment shown is the first one to be charged when two months were posted late.
+- No late fee is lost because a month was posted while a failed bank payment was on its way, and no home that is behind is spared one after the monthly amount went down.
+- An owner reads why, when a higher monthly amount uses up the money they paid ahead exactly.
+- "Send reminder now" leaves out what a kept payment plan or an automatic payment covers.
+- The printed statement no longer calls past due what a raise left for the yearly automatic payment, nor asks at once for what waits until the end of a payment plan.
+- A statement sent by hand for an older month no longer stops this month's refused statement from being sent again, and a letter for a bounced statement is not made once a newer statement went.
+- The treasurer reads when a payment was recorded as the closing's, and refusals about a payoff page call it that.
+- Undoing a reserve transfer that paid two months takes each back on its own day.
+- The refund page also names recent bank payments the board moved to another account.
+- A co-owner of the claimant who may only decline a claim sees the Decline button.
+- A check is voided only together with the email that tells its holder not to cash it.
+- Saving a mailing price without changing it keeps what the portal learned from the charges.
+- "Accept the difference" is not offered on a charge whose difference another invoice already holds.
+- A tax number after "Fed. ID No." or "SS No." is recognized, so such a page is not read by the AI service.
+- Privacy: a board member could read the title and outcome of a private written consent about their own home, once an earlier meeting was marked held.
+- Home sales: the seller's copy of a violation letter keeps the date they were given, and they can open the hearing and decision letters of their own time again. A notice sent just before the sale was recorded no longer disappears from their history.
+- Home sales: a notice that was set aside at the sale can't be sent to the buyer by mistake; the buyer gets one of their own.
+- A co-owner added after a violation notice finds the later hearing and decision letters under the home's documents.
+- An owner who stays on the deed no longer gets the letter for new owners when a spouse is added.
+- Approving a new person whose login can't sign in any more now says so, and where to help them.
+- Elections: a home that gets its first owner after Open voting is pressed, before voting starts, counts in the total too. The sentence about a vote's quorum shows the same number of homes as its result.
+- A proxy taken back at the moment its ballot is saved no longer votes, in votes and in elections.
+- The base calendar counts the days to send the adopted budget from the day it was adopted.
+- Minutes: "Approve and publish" is not offered while a vote taken by phone is disputed; the page says what they wait for.
+- Certified minutes name the day the offices in the table are of.
+- Board letters: the page says why a letter to its own writer waits for another board member.
+- Architectural requests: the committee is told when a paper form was signed before the neighbors were asked again about a changed project.
+- Dues: an old page can't charge a month again that was charged and reversed twice, and a first part month stays with the right owner.
+- Search finds an owner's older messages behind many of an earlier owner's.
+- Owner import: a person's own email on somebody else's row is no longer taken for them when their own row is in the file.
+- Files: a form that fails leaves no stray copy behind, a file refused by the malware scan is always on record, and Word files are read with a time limit.
+- Announcements: people recorded as not emailed because an announcement was taken down are not emailed later without the page saying so. A correction can't be put back beside another one posted in its place.
+- Reminders: a phone alert already waiting is not sent once its event is canceled. An event changed and changed back before anyone was told is announced to nobody. A hearing that was moved is not announced twice after a failed email. While outgoing mail is held, only one reminder of an approval waits.
+- Invitations: no reminder goes to an address another account uses by now, reminders sent again count toward the daily limit, and a failed invitation tried again no longer replaces the link the board has sent since.
+- Printed letters: a letter that was never printed marks no other owner as mailed, and a mailing address with a unit number is recognized as the home it belongs to.
+- Drafts: Delete keeps a draft that was saved again since the page was opened. A reply too long to keep, a correction's changed title and an urgent text that can't be kept are given back.
+- Sign-in: a new sign-in phone is not saved when "This wasn't me" is used at the same moment, and the refusal is on record. Texts stopped in another tab are not turned on again without a new code.
+- My account shows no empty "How to pay" heading before the first charge. The opening statement says when the first charge is paid automatically. Two bank payments on their way are said as two.
+- The words about disposing of records, sign-in resets and approving a vendor follow today's Approval rules instead of always naming two board members. The helper understands "log out".
+- Sending permits asks its question once, and the check of a scheduled job's time says when it could not be made.
+
 ## 0.218.0 — 2026-12-28
 
 What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly. New servers download the portal from the association's own address.

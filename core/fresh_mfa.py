@@ -384,6 +384,8 @@ REGISTRY: dict[str, str] = {
     "comms.owner_comms:approve": "Approve a pre-launch send past the message hold",
     "comms.owner_comms_views:owner_communication_approve": "Approve a pre-launch send past the "
     "message hold",
+    # Setup mode or the only board member: the page said it sends now (#788).
+    "comms.owner_comms_views:_needs_check_first": "Approve a notice to owners alone",
     # D-GOLIVE-SIGNUP (G6, owner 2026-12-21): one board member stops every
     # automatic payment at once (release 0.155 review SEC-001).
     "payments.autopay_pause:pause": "Pause every automatic payment",

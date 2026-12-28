@@ -317,8 +317,15 @@ def draft_delete(request, kind, pk):
     from comms import threads
 
     draft = get_object_or_404(SavedDraft, pk=pk, user=request.user, kind=kind)
-    draft.delete()
-    messages.success(request, "Draft deleted.")
+    if request.POST.get("draft", drafts.ref(draft)) != drafts.ref(draft):
+        messages.error(
+            request,
+            "Not deleted: this draft was saved again since you opened that page. Look at it "
+            "first, then delete it.",
+        )
+    else:
+        draft.delete()
+        messages.success(request, "Draft deleted.")
     if kind == drafts.CORRECTION:
         return redirect("announcement_detail", draft.key)
     if kind == drafts.REPLY:
@@ -414,7 +421,7 @@ def _send_text(request, announcement, text: str) -> None:
             request=request,
         )
     except sms.SmsError as exc:
-        kept = ""
+        kept = f" You wrote: {text}"  # they have the most drafts one may keep (#810)
         with contextlib.suppress(drafts.DraftError):  # the words are not lost (#789)
             link = f"announcement:{announcement.pk}"
             drafts.save(request.user, drafts.URGENT_TEXT, {"message": text, "link": link})
@@ -527,7 +534,11 @@ def announcement_take_down(request, pk):
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     policy.require(request.user, "announcement.publish")
     down = request.POST.get("action") != "put_back"
-    services.set_taken_down(announcement, down=down, actor=request.user, request=request)
+    try:
+        services.set_taken_down(announcement, down=down, actor=request.user, request=request)
+    except services.CommsError as exc:
+        messages.error(request, str(exc))
+        return redirect("announcement_detail", pk=announcement.pk)
     if down:
         words = "Taken down. Owners no longer see it; the board still does."
         words += " Emails already sent can't be taken back."
@@ -839,9 +850,14 @@ def thread_post(request, kind, pk):
     if drafts.asked(request):
         acc = threads.access(kind, obj, request.user)  # as threads.post: no box, no draft
         if not (acc.post_internal if request.POST.get("internal") == "on" else acc.post):
-            messages.error(request, "You can read this thread but not post to it.")
+            words = request.POST.get("body", "").strip()
+            why = "You can read this thread but not post to it."
+            messages.error(request, f"{why} You wrote: {words}" if words else why)
             return redirect(back)
-        return _save_draft(request, drafts.REPLY, back, key=key) or redirect(back)
+        saved = _save_draft(request, drafts.REPLY, back, key=key)
+        if saved is None and (words := request.POST.get("body", "").strip()):
+            messages.info(request, f"You wrote: {words}")  # too long to keep (#789)
+        return saved or redirect(back)
     try:
         threads.post(
             kind,

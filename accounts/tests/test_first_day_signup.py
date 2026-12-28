@@ -677,6 +677,8 @@ def test_the_apps_own_files_queue_no_message_during_setup(client, name):
         ("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)", "iPhone"),
         ("Mozilla/5.0 (Linux; Android 16; Pixel)", "Android device"),
         ("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Windows computer"),
+        ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/19 Safari/605", "Mac or iPad"),
+        ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/140.0 Safari/537", "Mac"),
         ("", "Passkey"),
     ],
 )

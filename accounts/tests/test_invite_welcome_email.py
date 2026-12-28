@@ -54,6 +54,8 @@ def _send(person, actor, reminder=False):
     services.send_invitation_email(invitation.pk)
     if reminder:
         mail.outbox = []
+        with mock.patch("accounts.tasks.send_invitation.defer"):  # clears the old link first
+            services.resend_invitation(invitation, actor=actor, reminder=True)
         services.send_invitation_email(invitation.pk, reminder=True)
     assert len(mail.outbox) == 1
     return mail.outbox[-1]

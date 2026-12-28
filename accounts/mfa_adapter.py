@@ -27,6 +27,10 @@ _DEVICES = (
 
 def device_name(user_agent: str) -> str:
     """ "iPhone", "Windows computer" ... (the kind of device only), or "Passkey"."""
+    agent = user_agent or ""
+    # Safari on an iPad says it is a Mac; Chrome and Firefox name themselves on a real one.
+    if "Macintosh" in agent and not ("Chrome/" in agent or "Firefox/" in agent):
+        return "Mac or iPad"
     return next((name for sign, name in _DEVICES if sign in (user_agent or "")), "Passkey")
 
 

@@ -466,17 +466,20 @@ class Vote(models.Model):
         choice gets at least 51% of the ballots cast." "" before opening."""
         if self.quorum_percent is None or self.pass_percent is None:
             return ""
+        from governance.services import homes_counted
+
+        homes = homes_counted(self)  # as the result counts them (#765)
         quorum = f"At least {self.quorum_percent}% of homes must vote"
-        if self.eligible_lots:
+        if homes:
             # total * 100 >= quorum * eligible, so the smallest whole number.
-            needed = -(-self.quorum_percent * self.eligible_lots // 100)
-            quorum += f" ({needed} of {self.eligible_lots})"
+            needed = -(-self.quorum_percent * homes // 100)
+            quorum += f" ({needed} of {homes})"
         share = "two-thirds" if self.pass_two_thirds else f"{self.pass_percent}%"
         if self.threshold_basis == "all":
             # G-02: measured against every home that can vote.
             passing = f"at least {share} of all homes that can vote"
-            if self.eligible_lots:
-                passing += f" ({self.votes_needed(self.eligible_lots)})"
+            if homes:
+                passing += f" ({self.votes_needed(homes)})"
         elif self.pass_percent == 50:
             passing = "at least half of the ballots cast"
         elif self.pass_percent >= 100:

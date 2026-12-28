@@ -292,7 +292,9 @@ def test_a_template_missing_an_append_only_trigger_is_not_used():
     with connection.creation._nodb_cursor() as cursor:
         try:
             cursor.execute(f"DROP DATABASE IF EXISTS {quote(empty)}")
-            cursor.execute(f"CREATE DATABASE {quote(empty)}")
+            # From template0: nobody can be connected to it, as another worker making a
+            # database, or a check of the server, can be to template1 at that moment (#497).
+            cursor.execute(f"CREATE DATABASE {quote(empty)} TEMPLATE template0")
             assert not template_db._protected(connection, empty)
         finally:
             cursor.execute(f"DROP DATABASE IF EXISTS {quote(empty)} WITH (FORCE)")

@@ -31,12 +31,7 @@ import io
 import logging
 import re
 import unicodedata
-import zipfile
 from dataclasses import dataclass, field
-from xml.sax.handler import (  # nosec B406 - names only; defusedxml parses
-    ContentHandler,
-    feature_namespaces,
-)
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -431,51 +426,10 @@ def _pdf_pages(data: bytes) -> list[str] | None:
     return pages if any(p.strip() for p in pages) else None
 
 
-class _WordText(ContentHandler):
-    """The words of a Word file's paragraphs, a line for each."""
-
-    NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-
-    def __init__(self):
-        super().__init__()
-        self.out: list[str] = []
-        self.in_text = 0
-        self.started = False
-
-    def startElementNS(self, name, qname, attrs):
-        if name == (self.NS, "t"):
-            self.in_text += 1
-        elif name == (self.NS, "p"):
-            if self.started:
-                self.out.append("\n")
-            self.started = True
-
-    def endElementNS(self, name, qname):
-        if name == (self.NS, "t"):
-            self.in_text -= 1
-
-    def characters(self, content):
-        if self.in_text:
-            self.out.append(content)
-
-
 def _docx_pages(data: bytes) -> list[str] | None:
-    from defusedxml import sax
+    from community.docx_text import docx_text  # in a process of its own (#513)
 
-    handler = _WordText()
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        info = archive.getinfo("word/document.xml")
-        if info.file_size > 20 * 1024 * 1024:
-            return None
-        # Read as a stream, each letter once: a small file can hold millions of
-        # parts, or paragraphs inside paragraphs, and an emailed one is read by
-        # itself (D-EMAIL-DOC).
-        parser = sax.make_parser()
-        parser.setFeature(feature_namespaces, True)
-        parser.setContentHandler(handler)
-        with archive.open(info) as part:
-            parser.parse(part)
-    text = "".join(handler.out)
+    text = docx_text(data)
     return [text] if text.strip() else None
 
 

@@ -1041,7 +1041,7 @@ Optional feature `cashflow_forecast` (off by default), board, manager and audito
 
 ## D82. Liens and legal collection inside the collection case (2026-11-27)
 
-Optional feature `collections_legal` (off by default). The collection case and its Workflow are unchanged; once the board refers a case, each step with counsel is an append-only `LegalEvent` (`ledger/models_options.py`, model guard, trigger, runtime grants): attorney referral (firm, attorney, reference, fee arrangement), demand letter, lien (68 Pa.C.S. § 5315: the lien arises without filing, so the record says what was filed: nothing, a notice/statement of lien, or a judgment; court, docket, date, amount, the recorded document as an upload through the scanned attachment path), lawsuit, hearing (date and a My item 14 days ahead; not on the Calendar), judgment, costs and attorney fees (with whether the Declaration lets them be charged), money recovered, release, notes and corrections. Board only (`legal.view`, `legal.record`): owners see only charges on their account and letters sent to them; the manager does not see the panel. Charging a cost to the owner (`legal.post_costs`, board) needs rule `legal.costs_chargeable` recorded with its citation, is refused on one's own home (D65), posts one `legal_cost` entry per cost (unique) and records a `cost_posted` event. My items asks the board to file the release when a case with a filed, unreleased lien reaches a zero balance. PA and federal notes: § 5315 (lien, three-year limit, costs and fees per the Declaration), FDCPA and the PA Fair Credit Extension Uniformity Act for counsel, SCRA.
+Optional feature `collections_legal` (off by default). The collection case and its Workflow are unchanged; once the board refers a case, each step with counsel is an append-only `LegalEvent` (`ledger/models_options.py`, model guard, trigger, runtime grants): attorney referral (firm, attorney, reference, fee arrangement), demand letter, lien (68 Pa.C.S. § 5315: the lien arises without filing, so the record says what was filed: nothing, a notice/statement of lien, or a judgment; court, docket, date, amount, the recorded document as an upload through the scanned attachment path), lawsuit, hearing (date and a My item 14 days ahead; not on the Calendar), judgment, costs and attorney fees (with whether the Declaration lets them be charged), money recovered, release, notes and corrections. Board only (`legal.view`, `legal.record`): owners see only charges on their account and letters sent to them; the manager does not see the panel. Charging a cost to the owner (`legal.post_costs`, board) needs rule `legal.costs_chargeable` recorded with its citation, is refused on one's own home (D65), posts one `legal_cost` entry per cost (unique) and records a `cost_posted` event. My items asks the board to file the release when a case with a filed, unreleased lien reaches a zero balance. PA and federal notes: § 5315 (lien, four-year limit under § 5315(e), first written here as three, costs and fees per the Declaration), FDCPA and the PA Fair Credit Extension Uniformity Act for counsel, SCRA.
 
 ## D83. Capital projects with approvals, change orders and an owner summary (2026-11-27)
 
@@ -5995,6 +5995,24 @@ The domain, its registration, the tunnels, Access and the off-site backups were 
 
 *Not chosen*: a default account in `policy.json` (the live zone is found without it), and turning DNSSEC on by itself some days after a move (someone must first see that the old nameservers are no longer in use).
 
+## D-FULLCHECK-GREEN. The weekly full check can pass again (owner, 2026-12-22 and 2026-12-27)
+
+**Asked**: the owner, 2026-12-22, on trimming what the weekly check repeats: "Yeah fix all of it and clean up, but be sure you're cleaning up properly before you do"; 2026-12-27: as much useful work as possible, this check first among it. It had failed on all four of its Sundays.
+
+**Found** (run of 2026-12-27, 0.206.0): no portal fault. The tests ran out of their four hours and the simulation out of its 4 h 40 min, in month 8 of 18, because both shared one four-core machine with the page walk. 49 layout points came from the machine's font, 11 page timeouts from the load: the nightly walk of the same commit had none. CI's own Sunday run failed only on five made-up keys in two old branch commits.
+
+**Decision**:
+
+- *The tests and the page crawl are not run twice* (D-RETIRE-REPEATS, the weekly check's half of it): CI's Sunday run does both on main the same day. The simulation, the walk, the quick checks and the reviewers' briefs stay, and the report says which stages ran elsewhere.
+- *The walk reads pages in Liberation Sans* (`regression/fonts.conf`), which has Arial's widths. GitHub's machine answers "the reader's own font" with DejaVu Sans, wider than any reader's.
+- *What the walk found once its font was right* (0.217.0): on a phone, the Scheduled jobs page and each job's page squeezed "Takes" into what the job's title left free. The title keeps its own line now. Three smaller points went with it: the long status on Keys and connections is a short one with a line beside it, the email limits keep each label over its box, and a yearly limit has its own row on Automations.
+- *In the simulation a job runs at most 8 times a day, not 24* (owner, 2026-12-27: "Yes, 8 times a day"). 35 jobs fire every hour or oftener: 840 of a day's 940 runs. Repeats of such a job are tested less often; the events and the checks after each day stay.
+- *What all 18 months showed* (2 h 54 min on four cores): 398 checks passed and three failed, each a gap in the simulation. Jobs that ask which try they are on got no answer, so no ARC review email was sent; the board tried to draft a meeting notice the portal had drafted that morning, instead of approving it; and the buyer of the sold home, elected to the board in month 17, was reported for seeing what the board sees. The privacy check now looks at the buyer's homeowner side.
+- *The two commits are named in `.gitleaks.toml`*, as one was before; no pattern is allowed and main builds such values from parts.
+
+**Trade-off**: the full check alone no longer holds a week's test results; Monday's review reads them from CI's Sunday run.
+
+
 ## D-FIRST-CHARGE-WAITS. What the second go-live rehearsal found (2026-12-27)
 
 The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from the owner import to the first charges and the end of the period without late fees.
@@ -6023,23 +6041,6 @@ Nothing is kept between pages or shared between people. A form that is sent and 
 
 **Not done**: about half of the reads that are left return nothing, because each kind of waiting work is asked for by itself. One question for all of them would save more, but every kind would then have its rule in two places.
 
-## D-FULLCHECK-GREEN. The weekly full check can pass again (owner, 2026-12-22 and 2026-12-27)
-
-**Asked**: the owner, 2026-12-22, on trimming what the weekly check repeats: "Yeah fix all of it and clean up, but be sure you're cleaning up properly before you do"; 2026-12-27: as much useful work as possible, this check first among it. It had failed on all four of its Sundays.
-
-**Found** (run of 2026-12-27, 0.206.0): no portal fault. The tests ran out of their four hours and the simulation out of its 4 h 40 min, in month 8 of 18, because both shared one four-core machine with the page walk. 49 layout points came from the machine's font, 11 page timeouts from the load: the nightly walk of the same commit had none. CI's own Sunday run failed only on five made-up keys in two old branch commits.
-
-**Decision**:
-
-- *The tests and the page crawl are not run twice* (D-RETIRE-REPEATS, the weekly check's half of it): CI's Sunday run does both on main the same day. The simulation, the walk, the quick checks and the reviewers' briefs stay, and the report says which stages ran elsewhere.
-- *The walk reads pages in Liberation Sans* (`regression/fonts.conf`), which has Arial's widths. GitHub's machine answers "the reader's own font" with DejaVu Sans, wider than any reader's.
-- *What the walk found once its font was right* (0.217.0): on a phone, the Scheduled jobs page and each job's page squeezed "Takes" into what the job's title left free. The title keeps its own line now. Three smaller points went with it: the long status on Keys and connections is a short one with a line beside it, the email limits keep each label over its box, and a yearly limit has its own row on Automations.
-- *In the simulation a job runs at most 8 times a day, not 24* (owner, 2026-12-27: "Yes, 8 times a day"). 35 jobs fire every hour or oftener: 840 of a day's 940 runs. Repeats of such a job are tested less often; the events and the checks after each day stay.
-- *What all 18 months showed* (2 h 54 min on four cores): 398 checks passed and three failed, each a gap in the simulation. Jobs that ask which try they are on got no answer, so no ARC review email was sent; the board tried to draft a meeting notice the portal had drafted that morning, instead of approving it; and the buyer of the sold home, elected to the board in month 17, was reported for seeing what the board sees. The privacy check now looks at the buyer's homeowner side.
-- *The two commits are named in `.gitleaks.toml`*, as one was before; no pattern is allowed and main builds such values from parts.
-
-**Trade-off**: the full check alone no longer holds a week's test results; Monday's review reads them from CI's Sunday run.
-
 ## D-LAUNCH-REVIEW. What the review of security and money code before launch changed (2026-12-27)
 
 Four independent reviewers read everything changed from 0.183.1 to 0.215.0, with random runs of homes over many months. No critical or high finding. Each point below was first shown by a failing test.
@@ -6065,3 +6066,82 @@ The owner renamed the GitHub account and asked for updates to come from `updates
 4. **If the domain is down.** A fresh install (`install.sh`) falls back to GitHub for its first download, also when an earlier run stopped right after it, then sets the git remote to the default address; `provision-vm.sh` on its own takes `REPO_URL`. The emergency sheet and the guides print the GitHub address too.
 
 **Trade-off** (approved by the owner, 2026-12-27, for new servers too): whoever controls the association's Cloudflare zone could now point installs and updates at other code (before, only whoever controls the GitHub account). An installed server still refuses a changed tag or a history that doesn't follow its own, but not a new release made up on top of it. The same goes for whoever gets the domain itself. That code runs as root, so this is more than control of the portal's address. They could also hide a new release. The domain and its Cloudflare zone are in one account of the association: keep its holders few.
+
+## D-BALANCE-UNKNOWN. No balance is stated before the old ones are loaded (2026-12-27)
+
+In the second go-live rehearsal a home was sold in March, before the balances from the earlier records were loaded. The portal wrote to the seller that nothing was owed, with a settlement statement to match. It could not know that.
+
+- *Until the opening balances are loaded, or the board records that there are none*, the notice to previous owners states no balance and has no settlement statement, and a resale certificate or payoff page can't be issued. An account statement and My history say that the older balances aren't loaded yet. So do the monthly email, a statement for a period and the opening statement: "Nothing to pay through the portal", never just "Nothing to pay", and My history promises no refund. A month posted in the meantime changes nothing about that. A certificate that says nothing is owed can bind the association (68 Pa.C.S. § 5407(c)).
+- *Not chosen*: a warning only. The person who reads the certificate never sees the board's warning.
+- *One home's balance reversed*: that home's balance is unknown again, also when all others are loaded; one moved to another account of the home stands. The board loads the file again for it, or, when it had none, records on Community settings that there are none left to load. Automatic payments don't wait for it: the board that reversed it corrects it.
+- *One or the other*: no file can be checked or sent while "there are none to load" is recorded; the page names the setting. Otherwise the homes a file leaves out would count as known.
+
+## D-SWEEP-MONEY-1228. Small faults in payments, late fees and the books (2026-12-28)
+
+Points left on the issues of earlier reviews, each checked against today's code. All were rare; none charged an owner twice.
+
+- *Refunds*: a refund of another amount than the approved one keeps its credit until the board records it or closes its item, because that money has left. A surcharge given back by itself no longer stops the approved refund, and an item about a payment already reversed says there is nothing to record.
+- *A month posted late* is charged only when the person who pays was reached; a co-owner's email isn't enough, also after the board approved the amount. No day is promised while nothing would be charged on it (setup mode, a balance still to load), and an amount that grew past the approved one goes to the board. After seven refusals the board gets one item and the payer is asked to pay that month themselves.
+- *Late fees*: a payment the bank refuses months later brings its month back to Late this month for two months (looking four months further back), and is judged by the account as it stood on the last day in time, with the other bank payments sent by then that cleared later. A payoff page looks at the same months. *Trade-off*: a refusal later than that, or for one of those older months from before the automation was turned on, is left to the board.
+- *Opening balances*: "there are none to load" is refused while a file waits for its second board member, and the board is told when it is recorded. It still needs one board member: a new approval step was not worth it for a setting used once.
+- *Recorded by hand after a restore*: a bank payment recorded with its Stripe reference while it was on its way is asked about daily for 30 days, and reversed when Stripe itself says it failed, with one item for the board for each entry. Nothing else is taken off an account this way.
+- *What a raise left open* for the yearly automatic payment is no longer called past due on the printed statement, as My account and the reminders already had it.
+- *A payment that can't be read* no longer stops the day's reconciliation for every home. The step still ends as failed, and the look back stays as wide until that payment is read.
+- *Authorized costs*: an invoice that waited for its vendor is approved only while the automation or person behind it still could; else it needs the usual approvals, and its fund and expense line can be changed until then. An automation counts while it was on without a break, by the approval in force now: a changed limit doesn't turn it off. The difference of a bank charge is judged once, as a difference, never again for the whole invoice.
+- *"Pay by"* is printed on a statement only when something is due that no sentence above it asks for.
+
+**Left, and why**: a late fee typed for a month also spares the home's late installments (it favors the owner, and the board can post that fee on the assessment); PDF files of a meeting packet that was rolled back (a few files, no harm); a statement cut off in the second between its mark and its email; interest of a few cents after a yearly payment cleared; which charges a card payment pays while a bank payment is on its way (the page says so now); a "Record all" button after a restore (the homes and surcharges would be guesses).
+
+## D-SWEEP-RECORDS-1228. Catch-up: records, minutes, home sales and backups (issues #513, #640, #706, #746, #756, #765, #768, #771, #773, #775, #788)
+
+**Privacy first**
+
+- A private written consent stays withheld from the member whose own matter it is once an earlier meeting is marked held. The consents the minutes are about are now also read from the minutes as written (`agenda.private_consents_listed`), so no new field was needed. The title is matched as the minutes wrote it; a line the chair rewrote falls back to today's reckoning, as before.
+- No log line holds an exception's own words; a test reads every log call. Four kinds of the portal's own errors are allowed by name.
+
+**Home sales**
+
+- A seller reads their notice as it stood: their own date to fix it by (kept in the sale's history note), the letters of their own time, and the Open and Closed lists and yearly summary by the status when they left. A notice sent after the deed's date, before anybody recorded the sale, stays the seller's.
+- The board can't send the letter of a notice that was set aside at the sale; the buyer gets one of their own.
+- One rule says what a former owner reads of a notice (`community.services.former_period_at`): the page, lists, letters, files, messages and the yearly summary all ask it. It goes by who was the owner on record when each thing happened. A sale recorded late leaves the seller what came until it was recorded, steps and outcome included; an owner between two sales recorded late together never reads the first owner's notice.
+- The seller's letter keeps the days and rules it named until the buyer is sent a notice; after that the record holds the buyer's rules, so the seller's copy keeps the date and leaves the rules out. The sale's history note now also says the date of the letter.
+- The sellers' waiting requests to add, remove or rename someone close as declined with the sale, and the owner who asked is told. Approving them was already impossible. For a sale dated ahead they stay open until that day; the daily pass closes them then.
+- A sale and a decision on such a request take the home's row first, so two board members never wait for each other.
+- An owner who stays is never sent the letter for new owners.
+
+**Votes, budget and minutes**
+
+- A home that got its first owner between Open voting and a later start counts on both sides of an election's quorum. The moment is the audit record of the press, not a new field.
+- A proxy is locked with the ballot it casts. The base calendar follows the day the budget was adopted. A certified copy's "Office on" heading names the day its offices are of; the text approved then doesn't change.
+- "Approve and publish" is not offered while a phone vote is disputed, and a page that said the approval waits never publishes once the dispute is settled.
+
+**Files, backups and the server**
+
+- A form that fails removes the file it stored, also one stored a step further down (`core/leftover_files.py`). A flagged file is on record whichever form it came through, once: the record is made again after the form was handled if the form's own changes were undone (`documents.services.FlaggedUploadsMiddleware`), so a new form cannot miss it.
+- The warning on an old paper form gives no reason for asking again (the home may only have been put back on the list), and also shows while the neighbors still have to be asked again.
+- Word files are read in a process of their own with time and memory limits (`community/docx_text.py`), as PDFs are. *Trade-off*: a file it can't finish in 20 seconds has no text; before, it could hold the worker.
+- Backups leave out the rows that say who was using the portal at that moment. The table itself is kept, so a restore needs nothing.
+- Owner setup reminders, signature reminders and new board members' standing acknowledgments wait after a restore and on the test portal, like the other people-facing jobs. Finishing what everybody signed does not wait.
+
+**Left, and why**
+
+- #746 point 4 (same household as a trust): the portal can't tell that from a sale; the board opens the request again. Point 8 (collection notices after a restore): feature-sized, and the board is told to look. Point 10: needs two sales and a late record. Point 16: the restored records don't know of the later key change, so the mark has to live outside the database. Point 21: ledger wording, in work elsewhere.
+- #771 points 5, 6 and 7: each needs two things in the same second and heals at the next page or build.
+- #768 point 3: the 15-second limit contains it. #793 points 2 and 3: a pause of at most 20 minutes, and one friendly reminder too many.
+- #706 point 10: a certificate for a sale is meant for the buyer too, so it can still be sent after the closing. Bookings: there is no bookable place today.
+- #612 SEC-003: nothing recorded says whether a failed import's file had left before it failed. #710: voiding a secret vote is a feature of its own.
+
+## D-SWEEP-MESSAGES-1228. Small points left on messages, requests and sign-ups (2026-12-28)
+
+Low points from the reviews of 0.186.0 to 0.215.0, each checked against today's code. No new page, setting, approval or migration.
+
+- *A stop is final for that run.* Whoever an announcement's email run recorded as "not emailed" stays so, also when the announcement is put back a moment later: the page and what happened agree. *Not chosen*: sending to them after all, which the page would not say.
+- *One correction shows at a time.* A correction taken down is not put back while another one, posted for the same announcement, stands.
+- *An invitation job sends only while no link is out.* Every new send first clears the old link, so a job tried again, or run late, finds a link and leaves it alone. The daily cap counts a reminder sent again.
+- *No letter whose code would be refused.* Where a home has other owners, an owner who also has a role, a seat or another home needs an email of their own; Invitations says so instead of offering a letter.
+- *One approval reminder in the message hold.* While one waits there, the daily run keeps no second copy, so a release can't go over the most allowed.
+- *A code by call within ten minutes before a text counts as a call.* The record doesn't say which number each code went to, and keeping the number, even hashed, in the audit log for this would be worse than one more code.
+- *Setup mode asks for the fresh check first*, where one person can finish an approval alone, instead of recording half of it.
+- *A passkey made in Safari on a Mac is named "Mac or iPad"*: an iPad says it is a Mac.
+
+*Left as it is*: a second day-before reminder when an event is moved and moved back while email is down; a co-owner on the board who gets no approval reminder while another owner's copy waits in the hold before go-live; a chain of five or more corrections with the ones between taken down (785 point 2: each step further doubles the time of every announcement query); an earlier "This wasn't me" link after a later one was used (780 point 5; needs more than the event's order); a reply address told by its mailbox (777 point 5: an address of an earlier mailbox would show again); the number a waiting text went to (777 point 6: needs a stored number); a STOP kept per person (756 point 4: a new record); an email about several deadlines naming one finished since (818 point 2); what a weekly summary in the message hold still lists (818 point 3); a second violation decision's phone alert (810 point 8: its email goes).

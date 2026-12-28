@@ -236,33 +236,24 @@ def in_owners_era(lot_id, at, user) -> bool:
     """A buyer reads a notice that carried over from the seller, but not the
     seller's earlier messages on it (CodeRabbit sweep; security review
     2026-11 A4): only what came once their ownership began, the sale day
-    split at the moment the transfer was recorded (EXP-002)."""
+    split at the moment the transfer was recorded (EXP-002), and never what an
+    earlier owner still on record wrote or got before the sale was recorded.
+    A former owner: ``community.services.former_period_at``."""
+    from community.services import former_period_at, home_deeds
+
     roles = policy.roles_for(user)
-    moments = {(lot, day): when for lot, day, when in roles.era_moments}
-    day = timezone.localdate(at)
     since = roles.lot_since.get(lot_id)
-    if since is not None:
-        moment = moments.get((lot_id, since))
-        if moment is None or day != since:
-            if day >= since:
-                return True
-        elif at >= moment:
-            return True
-    periods = [(start, end) for lot, start, end in roles.former_periods if lot == lot_id]
-    if since is None and not periods:
-        return True  # not an owner-side reader of this home (handled by access)
-    # A seller who can still open a carried notice reads only what came in
-    # their own time, never the buyer's messages after the sale (SIR-001).
-    ends = {period[:3]: period[3:] for period in roles.former_moments}
-    for start, end in periods:
-        began, moment = ends.get((lot_id, start, end), (None, None))
-        if day == start and began is not None and at < began:
-            continue  # their own seller's, that morning
-        if start <= day < end:
-            return True
-        if day == end and moment is not None and at < moment:
-            return True
-    return False
+    if since is None:
+        if not any(lot == lot_id for lot, _start, _end in roles.former_periods):
+            return True  # not an owner-side reader of this home (handled by access)
+        # A seller who can still open a carried notice reads only what came in
+        # their own time, never the buyer's messages after the sale (SIR-001).
+        return former_period_at(roles, lot_id, at) is not None
+    day = timezone.localdate(at)
+    moment = {(lot, on): when for lot, on, when in roles.era_moments}.get((lot_id, since))
+    if day < since or (day == since and moment is not None and at < moment):
+        return False
+    return not home_deeds(lot_id).another_owners(roles.filer_person_id, at)
 
 
 def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=None):
@@ -653,6 +644,11 @@ STAFF_EVENTS = {
     "permit_submitted": (
         "township permit sent",
         "The homeowner sent the township permit for {name}.",
+        "Check the permit against the approved plans on the request's page.",
+    ),
+    "permit_to_check": (
+        "township permit to check",
+        "The review time for {name} ran out with the township permit already uploaded.",
         "Check the permit against the approved plans on the request's page.",
     ),
     "late_acknowledgement": (

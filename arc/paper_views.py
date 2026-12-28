@@ -72,8 +72,10 @@ def arc_paper_check(request, pk, scan_id, action):
                         comment=request.POST.get(f"comment_{sid}", ""),
                     )
                 )
-            paper.confirm(scan, user, rows, request=request)
+            check = paper.confirm(scan, user, rows, request=request)
             messages.success(request, "Checked. The acknowledgments are recorded from the form.")
+            for words in paper.old_form_words(check):
+                messages.warning(request, words)
         elif action == "keep":
             paper.keep_only(scan, user, note=request.POST.get("note", ""), request=request)
             messages.success(request, "Kept with the request. Nothing was recorded from it.")

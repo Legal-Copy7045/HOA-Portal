@@ -383,6 +383,11 @@ def _first_bill_only(invoice: Invoice) -> bool:
 
 def approvals_required(invoice: Invoice) -> int:
     if invoice.required_approvals is not None:
+        if invoice.required_approvals == 0 and invoice.state == "pending_approval":
+            from operations import authorize
+
+            if authorize.no_longer(invoice):  # its cost was authorized once (#786)
+                return _approvals_by_rule(invoice)
         return invoice.required_approvals
     return _approvals_by_rule(invoice)
 
@@ -943,8 +948,15 @@ def _books_details(fund, covers_from, covers_months):
 
 
 def approval_given(invoice: Invoice) -> bool:
-    """A board member approved it as it is: here, or by the send that made it."""
-    return invoice.approvals.exists() or SpendAuthorization.objects.filter(invoice=invoice).exists()
+    """A board member approved it as it is: here, or by the send that made it, unless that
+    doesn't stand any more and people approve it (``authorize.no_longer``)."""
+    from operations import authorize
+
+    if invoice.approvals.exists():
+        return True
+    if not SpendAuthorization.objects.filter(invoice=invoice).exists():
+        return False
+    return invoice.state != "pending_approval" or not authorize.no_longer(invoice)
 
 
 def set_books_details(

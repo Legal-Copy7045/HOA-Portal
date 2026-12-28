@@ -165,7 +165,14 @@ def _refuse_while_closed(email: str) -> None:
 
 
 def enqueue_reminder(invitation: Invitation) -> None:
-    """Send a reminder's email again: the first try failed, so nobody has its link."""
+    """Send a reminder's email again: the first try failed, so nobody has its link. Audited,
+    so it counts toward the day's cap (``rollout.sent_today``, #760)."""
+    record_event(
+        "invite.resent",
+        target=invitation,
+        channel=Channel.WORKER,
+        metadata={"person_id": invitation.person_id, "reminder": True},
+    )
     _enqueue_send(invitation, reminder=True)
 
 
@@ -180,6 +187,7 @@ def create_invitation(
     send_email: bool = True,
     channel: str = InvitationChannel.EMAIL,
     keep_pending: bool = False,
+    by_worker: bool = False,
 ) -> Invitation:
     """A new invitation for ``person``; it cancels their pending ones, unless
     ``keep_pending``: then a pending one refuses the new one (checked under the
@@ -251,7 +259,7 @@ def create_invitation(
             request=request,
             target=invitation,
             metadata={"person_id": person.pk, "setup_again": setup_again, "channel": channel},
-            channel=Channel.WEB if request else Channel.CLI,
+            channel=Channel.WORKER if by_worker else Channel.WEB if request else Channel.CLI,
         )
         if send_email and not paper:
             _enqueue_send(invitation)
@@ -407,9 +415,12 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
             return False
         if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
             return False
-        reminded, sent = invitation.reminded_at, invitation.sent_at
-        if reminder and invitation.token_hash and reminded and sent and sent > reminded:
-            return False  # queued twice, and it went: this link stays good
+        if invitation.token_hash:
+            # Every send first clears the old link, so this one went meanwhile (queued twice,
+            # or the board sent it again after a failed try): that link stays good (#766).
+            return False
+        if reminder and email_taken(invitation):
+            return False  # its link could never be used (D-SHARED-INBOX, #822)
         from comms import mailhold
 
         if mailhold.invitation_held(invitation.email):

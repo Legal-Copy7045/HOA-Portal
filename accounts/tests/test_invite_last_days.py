@@ -112,6 +112,8 @@ def test_the_daily_cap_counts_them(pat):
         assert invite_last_days.send() == 1
         assert rollout.remaining_today() == 0
         assert _inv(other).reminded_at is None
+        # It went: one that did not is sent again first and takes the next day's room (#760).
+        assert services.send_invitation_email(_inv(pat).pk, reminder=True)
     with _later(days=6, hours=1):
         assert invite_last_days.send() == 1  # the next day's run
         assert _inv(other).reminded_at is not None

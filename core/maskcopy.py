@@ -258,6 +258,14 @@ def default_value(model, fld) -> str:
     return str(getattr(importlib.import_module(module), name))
 
 
+def own_words(model, fld) -> str | None:
+    """The portal's own sentence kept in this ``TEXT`` field (``F.OWN_WORDS``), if any."""
+    import importlib
+
+    place = F.OWN_WORDS.get((_base_label(model) or model._meta.label, fld.name))
+    return str(getattr(importlib.import_module(place[0]), place[1])) if place else None
+
+
 def dropped(model) -> bool:
     return model._meta.label in F.DROPPED or model._meta.db_table in F.DROPPED_TABLES
 
@@ -693,7 +701,11 @@ class _Masker:
             # An online refund's system-written description names its Stripe refund,
             # which is how its receipt finds it (D-REFUND-RECEIPT): it gets the same
             # masked id as StripeEvent.stripe_id, never the real one.
-            out = refund.group(1) + self._ref(refund.group(2)) if refund else placeholder(raw)
+            if refund:
+                out = refund.group(1) + self._ref(refund.group(2))
+            else:
+                own = own_words(fld.model, fld) if fld is not None else None
+                out = raw if raw == own else placeholder(raw)
         elif cat == F.REF:
             out = self._ref(raw)
         elif cat == F.HASH:

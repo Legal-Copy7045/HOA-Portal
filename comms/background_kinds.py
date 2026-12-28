@@ -29,7 +29,9 @@ def owner_communication(run, progress):
     left = run.params.get("left")
     failed = list(run.params.get("failed") or [])
     passed = list(run.params.get("passed") or [])  # no longer get it by email
-    stopped: list[int] = []  # taken down, corrected or canceled before their turn
+    # Taken down, corrected or canceled before their turn. Once recorded they stay "not
+    # emailed", also when the server stopped then and the announcement was put back (#810).
+    stopped: list[int] = list(run.params.get("stopped") or [])
 
     def note(person_id: int) -> None:  # saved at once: a restart never loses one
         failed.append(person_id)
@@ -39,15 +41,16 @@ def owner_communication(run, progress):
         passed.append(person_id)
         _keep(run, dealt_with=True, passed=passed)
 
-    owner_comms.deliver_emails(
-        comm,
-        progress=progress,
-        skip=run.done,
-        only=left,
-        failed=note,
-        passed=pass_over,
-        stopped=stopped.extend,
-    )
+    if not stopped:
+        owner_comms.deliver_emails(
+            comm,
+            progress=progress,
+            skip=run.done,
+            only=left,
+            failed=note,
+            passed=pass_over,
+            stopped=stopped.extend,
+        )
     if stopped or (failed and owner_comms.withdrawn(comm)):
         unsent = set(stopped) | set(failed)
         _keep(run, stopped=sorted(unsent))  # the notice's page says who did not get it

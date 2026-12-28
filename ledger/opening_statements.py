@@ -81,6 +81,12 @@ def figures(lot, day: datetime.date) -> dict:
     }
 
 
+def _none(lot) -> str:
+    from payments import opening_hold
+
+    return "not loaded yet" if opening_hold.balance_unknown(lot.pk) else "none"
+
+
 def intro_paragraphs(lot, day: datetime.date) -> list:
     """The opening block under the address: what was carried over on day 0,
     the credit paid ahead and the next charge."""
@@ -109,7 +115,7 @@ def intro_paragraphs(lot, day: datetime.date) -> list:
             )
         )
     else:
-        paras.append(("normal", f"Balance carried over on {_long(day)}: none."))
+        paras.append(("normal", f"Balance carried over on {_long(day)}: {_none(lot)}."))
     nxt = f["next"]
     if nxt is not None:
         paras.append(
@@ -132,6 +138,16 @@ def statement_pdf(lot, day: datetime.date, *, recipient=None) -> bytes:
     )
 
 
+def _autopay_line(lot) -> str | None:
+    """How the first charge is paid when automatic payments are already set up (#822)."""
+    from community.models import Account
+    from ledger.statement_email import autopay_line
+
+    with system_access("opening statement: automatic payments"):
+        account = Account.objects.active().filter(lot=lot).first()
+        return autopay_line(account) if account is not None else None
+
+
 def email_body(lot, day: datetime.date) -> str:
     from ledger import go_live
 
@@ -147,7 +163,7 @@ def email_body(lot, day: datetime.date) -> str:
             "next charges."
         )
     else:
-        lines.append(f"Balance carried over on {_long(day)}: none.")
+        lines.append(f"Balance carried over on {_long(day)}: {_none(lot)}.")
     if f["next"] is not None:
         lines.append(
             f"Next charge: {format_cents(f['next'].amount_cents)} due {_long(f['next'].due_on)}."
@@ -157,10 +173,14 @@ def email_body(lot, day: datetime.date) -> str:
         lines.append(grace)
     from payments.services import email_pay_lines
 
+    automatic = _autopay_line(lot)
     pay = email_pay_lines(
         pay_link=base + reverse("my_account"),
         check_where="The attached statement says who to make it out to and where to send it.",
+        has_autopay=automatic is not None,
     )
+    if automatic:
+        lines += ["", automatic]
     lines += ["", *(pay or ["See your account online:", base + reverse("my_account")])]
     lines += [
         "",

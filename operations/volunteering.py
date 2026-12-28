@@ -1745,10 +1745,11 @@ class _Run:
     ``_once`` calls belongs to the first."""
 
     def __init__(self):
-        self.notice, self.before, self.lost = None, (0, 0), 0
+        self.notice, self.before, self.lost, self.reminder = None, (0, 0), 0, ""
 
-    def start(self, notice, counts) -> None:
+    def start(self, notice, counts, reminder="") -> None:
         self.notice, self.before = notice, (counts.sent, counts.failed)
+        self.reminder = reminder
 
     def settle(self, counts, *, stopped: bool = False) -> None:
         """``stopped``: an error ended the run in the middle of this notice, so it counts
@@ -1761,7 +1762,9 @@ class _Run:
             return
         if failed and not sent:
             self.lost += 1
-        else:
+        elif sent or reminders.still(self.reminder):
+            # Not when it stopped being needed just before it went: if the gap opens again,
+            # it is sent then (#818).
             _record_notice(*notice)
 
 
@@ -1781,7 +1784,7 @@ def _once(activity, turn, kind, reminder="") -> bool:
     run.settle(counts)
     if VolunteerNotice.objects.filter(activity=activity, turn=turn, kind=kind).exists():
         return False
-    run.start((activity, turn, kind), counts)
+    run.start((activity, turn, kind), counts, reminder)
     return True
 
 

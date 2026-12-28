@@ -204,6 +204,7 @@ CLEARED = {
 def run(notice_id: int, now=None, *, first: bool = False) -> bool:
     """One try; True when the notice has now gone to every address. Never raises."""
     now = now or timezone.now()
+    wanted = True
     try:
         notice = _claim(notice_id, now, first=first)
     except Exception:
@@ -229,7 +230,8 @@ def run(notice_id: int, now=None, *, first: bool = False) -> bool:
         with transaction.atomic():
             # Written only while the claim is still this try's own (#325).
             if failed == []:
-                return bool(_ours(notice).update(sent_at=timezone.now(), **CLEARED))
+                closed = _ours(notice).update(sent_at=timezone.now(), **CLEARED)
+                return bool(closed and wanted)  # one nobody needed any more didn't go
             if notice.tries >= MAX_TRIES:
                 if _ours(notice).update(given_up_at=now, **CLEARED):
                     _given_up(notice, notice.tries)

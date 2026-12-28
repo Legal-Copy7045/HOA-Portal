@@ -647,6 +647,9 @@ def not_due_yet(
     return stands.later_cents, later[0] if later else None
 
 
+PAY_NOW = "Please pay it now."
+
+
 @internal("payment plan: what a statement says")
 def statement_words(
     lot_id: int, account_id, on: datetime.date, *, coming: int = 0
@@ -658,19 +661,22 @@ def statement_words(
         return 0, ""
     later, nxt = not_due_yet(plan, on, coming=coming)
     if nxt is None:
-        # The last installment, due and within its grace days.
+        # The last installment, due and within its grace days, less what waits until the
+        # plan's end because a fee took that much of the installments (#763).
         rest = plan.total_cents - toward_plan(plan, on)
         rows = schedule(plan, on)
+        waits = (
+            f"{format_cents(later)} of this is due when your payment plan ends." if later else ""
+        )
         if rest <= 0 or not rows or rows[-1]["status"] != "due":
-            waits = f"{format_cents(later)} of this is due when your payment plan ends."
-            return later, waits if later else ""
+            return later, waits
         day = rows[-1]["installment"].due_on
         covered = not sum(plan_money.standing(plan, on, coming=coming).open)
+        pay = "The payment on its way covers it." if covered else PAY_NOW
         return later, (
             f"{format_cents(rest)} of this is the last installment of your payment plan, due "
-            f"{day:%B} {day.day}, {day.year}."
-            + (" The payment on its way covers it." if covered else " Please pay it now.")
-        )
+            f"{day:%B} {day.day}, {day.year}. {pay} {waits}"
+        ).strip()
     day = nxt["installment"].due_on
     return later, (
         f"{format_cents(later)} of this is in your payment plan and not due yet. The next "

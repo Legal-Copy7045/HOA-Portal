@@ -127,6 +127,16 @@ def owner_communication_letter(request, pk):
     return pdf_response(data, f"owner-notice-{comm.pk}-letter-preview.pdf")
 
 
+def _needs_check_first(comm, request) -> bool:
+    from core import fresh_mfa
+
+    return (
+        not request.POST.get("waits")
+        and not fresh_mfa.is_fresh(request)
+        and owner_comms.check_first(comm, request.user, request)
+    )
+
+
 @login_required
 @require_POST
 def owner_communication_approve(request, pk):
@@ -139,6 +149,11 @@ def owner_communication_approve(request, pk):
 
         if not fresh_mfa.is_fresh(request):
             return fresh_mfa.ask(request)
+    elif _needs_check_first(comm, request):
+        # The page said it sends now: with the check, one person may finish it (#788).
+        from core import fresh_mfa
+
+        return fresh_mfa.ask(request)
     try:
         st = owner_comms.approve(
             comm,

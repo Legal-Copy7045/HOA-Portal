@@ -51,8 +51,9 @@ def due(now=None) -> list[Invitation]:
 
 
 def _still_theirs(found) -> list[Invitation]:
-    """Those a new link may go to today: not after a sale, to a bouncing address or while
-    the message hold would drop it."""
+    """Those a new link may go to today: not after a sale, to a bouncing address,
+    to one another account signs in with, or while the message hold would drop it."""
+    from accounts import services
     from comms import bounces
 
     left = _left_every_home([inv.person_id for inv in found])
@@ -61,6 +62,7 @@ def _still_theirs(found) -> list[Invitation]:
         for inv in found
         if inv.person_id not in left
         and _passes_the_hold(inv)
+        and not services.email_taken(inv)  # another account uses it now (#822)
         and inv.email.lower() not in {b["address"].lower() for b in bounces.bouncing(inv.person)}
     ]
 
@@ -118,7 +120,7 @@ def send(now=None) -> int:
     from core.policy import SYSTEM
 
     now = now or timezone.now()
-    for invitation in _never_went(now):
+    for invitation in _never_went(now)[: rollout.remaining_today(now)]:
         services.enqueue_reminder(invitation)
     items = due(now)
     if not items:

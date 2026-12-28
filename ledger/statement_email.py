@@ -241,6 +241,9 @@ def _autopay_parts(account) -> tuple[str, int] | None:
 
 def _nothing_to_pay(account: Account, owed: int, *, period: str) -> str:
     from ledger.services import balance
+    from payments import opening_hold
+
+    nothing = opening_hold.nothing_to_pay(account.lot_id)
 
     with system_access("statement email charge"):
         charge = (
@@ -262,10 +265,10 @@ def _nothing_to_pay(account: Account, owed: int, *, period: str) -> str:
         )
         if before <= -charge.amount_cents:
             return (
-                "Nothing to pay: this month is covered by your prepaid credit "
+                f"{nothing}: this month is covered by your prepaid credit "
                 f"(credit left after this month: {format_cents(-owed)})."
             )
-    return "Nothing to pay."
+    return f"{nothing}."
 
 
 def _body(
@@ -275,6 +278,7 @@ def _body(
     base = settings.PORTAL_BASE_URL
     month_name = datetime.date(year, month, 1).strftime("%B %Y")
     from ledger import go_live
+    from payments import opening_hold
 
     grace = go_live.owner_line(account.lot_id)
     lines = [
@@ -283,6 +287,7 @@ def _body(
         f"Amount due now: {format_cents(line.due_cents)}"
         + (" (payment on its way)" if line.on_the_way else ""),
         line.text,
+        *([opening_hold.STATEMENT_NOTE] if opening_hold.balance_unknown(account.lot_id) else []),
         *([grace] if grace else []),
         "",
     ]
@@ -563,6 +568,11 @@ def _owed_a_letter(account: Account, send) -> set[int]:
         profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=owners)}
         signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
         returned = statement_again.returned(marker) & went if marker is not None else set()
+        if returned and (
+            account.pk != current_account_id(account.lot_id)
+            or StatementEmail.objects.filter(account=account, period__gt=marker.period).exists()
+        ):
+            returned = set()  # sold, or a newer statement followed, while this letter waited (#766)
         have_it = statement_again.on_paper_already(marker) if marker is not None else set()
     missed = marker is None or len(went) < marker.recipients
     blocked = Blocked()

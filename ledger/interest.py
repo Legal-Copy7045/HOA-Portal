@@ -135,7 +135,9 @@ def current_policy() -> Policy:
         grace_days=rule("interest.grace_days") or 0,
         min_cents=rule("interest.min_balance_cents") or 0,
         include_fees=bool(rule("interest.include_fees")),
-        posting_day=min(max(rule("interest.posting_day") or 1, 1), 28),
+        # 27 at the latest, also one saved before that limit: posted the day after, on the 28th
+        # of February it would find the month closed (#744).
+        posting_day=min(max(rule("interest.posting_day") or 1, 1), 27),
         suspend_on_plan=bool(rule("interest.suspend_on_payment_plan")),
     )
 

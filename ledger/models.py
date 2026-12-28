@@ -373,7 +373,10 @@ class CollectionCase(ScopedModel):
 
 class ResaleRequest(ScopedModel):
     scope_lot_path = "lot"
-    conflict_noun = "resale certificate"  # own matters (D65)
+
+    @property
+    def conflict_noun(self) -> str:  # own matters (D65)
+        return "payoff page" if self.payoff_only else "resale certificate"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):

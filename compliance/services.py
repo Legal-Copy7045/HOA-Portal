@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import copy
 import datetime
 import logging
+import re
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -83,8 +86,10 @@ def _tell_owners(event: str):
                 fresh = Violation.objects.select_related("lot").get(pk=obj.pk)
             for address in threads.owner_side_hashes("violation", fresh):
                 if not email_owner(fresh, event, address):
+                    hearing = fresh.hearing_at if event == "hearing" else None
+                    when = {"hearing": hearing.isoformat()} if hearing else {}
                     send_violation_email.configure(schedule_in={"minutes": 5}).defer(
-                        violation_id=obj.pk, event=event, address=address
+                        violation_id=obj.pk, event=event, address=address, **when
                     )
 
         transaction.on_commit(tell)
@@ -107,11 +112,14 @@ def email_owner(violation: Violation, event: str, address: str, again: bool = Fa
     return not counts.failed
 
 
-def email_owner_again(violation_id: int, event: str, address: str) -> bool:
-    """The worker's try, while the step still stands and they may still see it."""
+def email_owner_again(violation_id: int, event: str, address: str, hearing: str = "") -> bool:
+    """The worker's try, while the step still stands and they may still see it. ``hearing``:
+    the time it was set for; one moved since was emailed by itself (#810)."""
     with system_access("violation: tell the owners"):
         fresh = Violation.objects.select_related("lot").filter(pk=violation_id).first()
     if fresh is None or fresh.state not in _STILL[event]:
+        return True
+    if hearing and (fresh.hearing_at is None or fresh.hearing_at.isoformat() != hearing):
         return True
     return email_owner(fresh, event, address, again=True)
 
@@ -422,10 +430,20 @@ def home_sold(lot=None) -> int:
 
 def _restart_for_buyer(v: Violation) -> int:
     """One open notice of a sold home back to "Reported" (1), or left alone (0)."""
+    with transaction.atomic():
+        # Held while its note is written: a date changed at that moment is in it (#746).
+        rows = Violation.objects.unscoped("a sold home's notice").filter(pk=v.pk)
+        held = rows.select_for_update(of=("self",)).first()
+        return 0 if held is None else _restart_held(held)
+
+
+def _restart_held(v: Violation) -> int:
     sold_on = _sold_on(v)
     if sold_on is None:
         return 0
-    was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}." if v.cure_by else ""
+    was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}" if v.cure_by else ""
+    if was:
+        was += f" (letter of {v.sent_on:%B %-d, %Y})." if v.sent_on else "."
     note = (
         f"The home was sold on {sold_on:%B %-d, %Y}; the notice was addressed to the "
         f"former owner.{was} Send the new owner a notice of their own, or withdraw it."
@@ -474,12 +492,20 @@ def in_readers_time(user, v: Violation, at) -> bool:
 def _restarted_at(user, v: Violation, history: list):
     """For the owners after a sale: when the seller's notice was set aside
     (steps and the seller's own files before it are not theirs to read), else
-    None. The board and the manager read it all."""
+    None. The board and the manager read it all. An owner who sold in turn: the
+    sale to them, not their own."""
     from core.policy import can
 
-    if user is SYSTEM or can(user, "violation.view_all") or former_owner_reader(user, v):
+    if user is SYSTEM or can(user, "violation.view_all"):
         return None
-    return max((e.created_at for e in history if e.action == "home_sold"), default=None)
+    return max(
+        (
+            e.created_at
+            for e in history
+            if e.action == "home_sold" and in_readers_time(user, v, e.created_at)
+        ),
+        default=None,
+    )
 
 
 def history_for(user, v: Violation) -> list:
@@ -527,6 +553,23 @@ def rows_as_read(user, rows) -> list:
         as_it_stood(user, v, history_for(user, v)) if former_owner_reader(user, v) else v
         for v in rows
     ]
+
+
+def open_as_read(user, open_states):
+    """The notices that are open as ``user`` reads them: for a former owner by the status
+    when they left, as their pages and lists show it (#746)."""
+    states = [*open_states]
+    lots = {lot_id for lot_id, _start, _end in roles_for(user).former_periods}
+    if not lots:
+        return Q(state__in=states)
+    rows = [
+        v
+        for v in Violation.objects.for_user(user).filter(lot_id__in=lots)
+        if former_owner_reader(user, v)
+    ]
+    theirs = {v.pk: v.state for v in rows_as_read(user, rows)}
+    still = [pk for pk, state in theirs.items() if state in states]
+    return Q(pk__in=still) | (Q(state__in=states) & ~Q(pk__in=[*theirs]))
 
 
 OWNER_FIX_LABEL = "Owner photo of the fix"
@@ -629,9 +672,56 @@ DECISION_WORDS = {
 }
 
 
+_EARLIER_DATE = re.compile(
+    r"The earlier date to fix it by was (\w+ \d{1,2}, \d{4})"
+    r"(?: \(letter of (\w+ \d{1,2}, \d{4})\))?\."
+)
+
+
+def _note_day(words: str | None) -> datetime.date | None:
+    return datetime.datetime.strptime(words, "%B %d, %Y").date() if words else None
+
+
+def _for_reader(v: Violation, reader) -> Violation:
+    """The notice a former owner's letters are about: the one sent to them, with the steps
+    of their own time. Once it was set aside at a sale the record's dates and words are the
+    new owner's, if any; the date they were given is in that step's note (#746). Everyone
+    else: the record as it is."""
+    if reader is None or not former_owner_reader(reader, v):
+        return v
+    out = copy.copy(v)
+    out.own_steps = history_for(reader, v)
+    sent = Violation.noticed_in_former_time(roles_for(reader)).get(v.pk)
+    if sent is None:
+        return out
+    later = list(
+        VIOLATION.history(v)
+        .filter(action__in=("home_sold", "send_notice"), created_at__gt=sent)
+        .order_by("created_at", "pk")
+    )
+    if not later:
+        heard = VIOLATION.history(v).filter(action="schedule_hearing").order_by("pk").last()
+        if heard is not None and heard.pk not in {e.pk for e in out.own_steps}:
+            # A co-owner stayed and the hearing was set or moved since: not theirs to read.
+            out.hearing_at, out.hearing_place = None, ""
+        return out
+    dates = _EARLIER_DATE.search(later[0].note or "")
+    out.noticed_at, out.hearing_at, out.hearing_place = sent, None, ""
+    out.cure_by, out.sent_on = map(_note_day, dates.groups()) if dates else (None, None)
+    if any(e.action == "send_notice" for e in later):
+        # The record's words are the new notice's.
+        out.notice_words_kept, out.notice_citation, out.hearing_citation = True, "", ""
+    elif out.sent_on is None and days_given(out) != rule("violation.cure_days"):
+        # When its letter went out isn't known, so neither are the days it gave.
+        out.notice_words_kept, out.notice_citation = True, ""
+    return out
+
+
 def _step(v: Violation, *actions):
     """The latest such step since the home was last sold: an earlier one was
     about the seller's notice, never the one on the record now (#706)."""
+    if (own := getattr(v, "own_steps", None)) is not None:  # a former owner's (``_for_reader``)
+        return next((e for e in reversed(own) if e.action in actions), None)
     history = VIOLATION.history(v).order_by("-created_at", "-pk")
     step = history.filter(action__in=(*actions, "home_sold")).first()
     return step if step is not None and step.action != "home_sold" else None
@@ -641,8 +731,8 @@ def _letter_step(v: Violation, part: str):
     """The step this letter tells: never one taken after everybody the notice was
     sent to had left the home, or it would tell the buyer of the seller's matter."""
     step = _step(v, *(("schedule_hearing",) if part == "hearing" else DECISION_WORDS))
-    if step is None:
-        return None
+    if step is None or hasattr(v, "own_steps"):
+        return step
     left = _sold_on(v)
     if left is None or before_sale(v.lot_id, step.created_at, left):
         return step
@@ -653,9 +743,11 @@ def _letter_step(v: Violation, part: str):
     return upheld if upheld and before_sale(v.lot_id, upheld.created_at, left) else None
 
 
-def letter_moment(v: Violation, part: str = "notice") -> datetime.datetime | None:
+def letter_moment(v: Violation, part: str = "notice", *, reader=None) -> datetime.datetime | None:
     """When what this letter tells happened, or None while there is no such letter.
-    The letter is dated and addressed as of then (SEC-001)."""
+    The letter is dated and addressed as of then (SEC-001). ``reader``: a former owner's
+    letters are those of their own time."""
+    v = _for_reader(v, reader)
     if v.noticed_at is None or part not in LETTERS:
         return None
     if part == "notice":
@@ -667,11 +759,12 @@ def letter_moment(v: Violation, part: str = "notice") -> datetime.datetime | Non
 def letters_for(v: Violation, user) -> list[str]:
     """The letters ``user`` may open: staff every one; an owner the notice, and the
     hearing's and decision's when they owned the home at the time (their own letter)."""
+    v = _for_reader(v, user)
     parts = [p for p in LETTERS if letter_moment(v, p) is not None]
     if policy.can(user, "violation.view_all") and not conflicts.own_matter(user, v):
         return parts
-    if v.lot_id in roles_for(user).account_lot_ids:
-        return parts
+    if v.lot_id in roles_for(user).account_lot_ids or hasattr(v, "own_steps"):
+        return parts  # a former owner's: only the steps of their own time are there
     from community.services import letter_owner_ids
 
     with system_access("violation letters: whose"):
@@ -780,19 +873,32 @@ def _decision_paragraphs(v: Violation) -> list:
     return body
 
 
+def _owners_when(v: Violation, moment, reader) -> dict:
+    """Whose names the letter carries, for ``lot_letter_recipient``: the owners at
+    ``moment``. A former owner's letter of the days between the deed and its recording
+    went to them, though the register now has the new owner from the deed's date (#746)."""
+    if reader is not None and former_owner_reader(reader, v):
+        from community.services import former_period_at
+
+        period = former_period_at(roles_for(reader), v.lot_id, moment)
+        if period is not None and period[1] < timezone.localdate(moment):
+            start, end = period
+            return {"on": max(start, end - datetime.timedelta(days=1))}
+    return {"at": moment}
+
+
 def notice_letter(
     v: Violation, part: str = "notice", *, reader=None, going_out: bool = False
 ) -> bytes:
     """The notice, or (``part``) the hearing's or the decision's letter.
     ``reader``: a former owner downloading their own time's notice again
     after the board sent the new owner one (#706): the letter as it went to
-    them, never the new owner's name or date. ``going_out``: the copy that is emailed or
-    mailed; until the first has gone, it is dated today and the days count from today."""
-    earlier = None
-    if part == "notice" and reader is not None and former_owner_reader(reader, v):
-        earlier = Violation.noticed_in_former_time(roles_for(reader)).get(v.pk)
+    them, with their own date, never the new owner's name or date. ``going_out``: the copy
+    that is emailed or mailed; until the first has gone, it is dated today and the days
+    count from today."""
+    v = _for_reader(v, reader)
     profile = CommunityProfile.get()
-    moment = earlier or letter_moment(v, part) or timezone.now()
+    moment = letter_moment(v, part) or timezone.now()
     with system_access("violation notice letter"):
         lot = v.lot
     from community.services import lot_letter_recipient
@@ -800,10 +906,9 @@ def notice_letter(
     # The owners of record when the notice went out (SEC-001: never later
     # owners, since a former owner may download their era's notice again).
     # The moment, not the day: a notice sent on the morning of a sale is the seller's.
-    names, _salutation, address = lot_letter_recipient(lot, at=moment)
-    # The date to fix it by now on the record is the new owner's, not theirs.
-    dated, cure_by = timezone.localdate(moment), None if earlier else v.cure_by
-    if part == "notice" and not earlier:
+    names, _salutation, address = lot_letter_recipient(lot, **_owners_when(v, moment, reader))
+    dated, cure_by = timezone.localdate(moment), v.cure_by
+    if part == "notice":
         dated = v.notice_on or dated
         if going_out and still_to_go(v):
             dated, cure_by = _dates_if_sent(v, timezone.localdate())

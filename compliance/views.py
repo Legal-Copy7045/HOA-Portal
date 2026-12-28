@@ -16,6 +16,8 @@ from documents import attachments
 from governance import record_sources
 from governance.statute_rules import parse_local
 
+OPEN_STATES = ("open", "noticed", "responded", "hearing")
+
 
 class ReportForm(forms.Form):
     lot = HomeField(label="Home")  # picked by street address (D96)
@@ -68,7 +70,8 @@ def violations(request):
         request,
         rows,
         date_field="observed_on",
-        open_states=("open", "noticed", "responded", "hearing"),
+        open_states=OPEN_STATES,
+        open_q=services.open_as_read(request.user, OPEN_STATES),
     )
     if wants_csv(request) and staff and not mine:
         return csv_response(

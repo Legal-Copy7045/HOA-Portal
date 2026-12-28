@@ -9,13 +9,20 @@
   if (!input || !box) { return; }
   var timer = null, asked = 0;
 
+  function failed() {
+    box.textContent = "This time couldn't be checked now. It is checked when you save.";
+  }
+
   function check() {
     var value = input.value, mine = asked;
     fetch(form.getAttribute("data-job-time") + "?run_at=" + encodeURIComponent(value), {
       credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" }
     }).then(function (r) { return r.ok && !r.redirected ? r.text() : null; })
-      .then(function (html) { if (html !== null && mine === asked) { box.innerHTML = html; } })
-      .catch(function () {});
+      .then(function (html) {
+        if (mine !== asked) { return; }
+        if (html === null) { failed(); } else { box.innerHTML = html; }
+      })
+      .catch(function () { if (mine === asked) { failed(); } });
   }
 
   input.addEventListener("input", function () {

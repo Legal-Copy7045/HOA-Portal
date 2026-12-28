@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from core.tests.script_env import script_env
+
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 GIT = shutil.which("git")
@@ -665,7 +667,7 @@ def test_a_first_download_falls_back_to_github_only_from_the_default_address(
         input=script,
         capture_output=True,
         text=True,
-        env=env,
+        env=script_env(env),
         cwd=tmp_path,
         start_new_session=True,
         timeout=3 * 3600,

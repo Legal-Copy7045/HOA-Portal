@@ -205,6 +205,21 @@ def _dues_account(lot_id: int, period: str):
     return rows[0] if rows else _NONE
 
 
+def day_charged_again(rows, period: str) -> datetime.date:
+    """The day that says whose a month charged again after its reversal is, on plain account
+    rows: its due day, or the day the home's first owner started when that is later in the
+    month (#775)."""
+    from community.rules import rule
+
+    first = datetime.date(*(int(x) for x in period.split("-")), 1)
+    due = first.replace(day=min(rule("dues.due_day") or 1, 28))
+    if pick(rows, first) is None and pick(rows, due) is None:
+        start = min((opened for _pk, opened, _closed in rows), default=due)
+        if start > due and (start.year, start.month) == (due.year, due.month):
+            return start
+    return due
+
+
 @internal("ledger accounts")
 def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     """The entries to move after the lot's account periods changed from
@@ -227,7 +242,6 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     (D-CLAIM-CREDIT) stay with the person whose money it is; a late
     fee moves with the month's dues it penalises."""
     from community.models import Account
-    from community.rules import rule
     from ledger.models import LedgerEntry, SpecialAssessmentCharge
     from operations.claim_credit import claims_on
     from payments.services import online_entry_ids
@@ -253,15 +267,10 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     )
     # A month charged again after its reversal is whose the month was, not the day's it was
     # posted (``services.charge_month_again``).
-    due_day = min(rule("dues.due_day") or 1, 28)
-    dated.update(
-        (e.pk, datetime.date(*(int(x) for x in e.period.split("-")), due_day))
-        for e in entries
-        if e.kind == "assessment" and e.again and e.period
-    )
+    again = {e.pk: e.period for e in entries if e.kind == "assessment" and e.again and e.period}
     copied_from = {e.pk: e.moved_from_id for e in entries if e.moved_from_id}
 
-    def day(e):
+    def day(e, rows):
         """The date the rule places ``e`` by: a moved copy's is its first
         original's, since a closed month dates the copy today (0.117 review
         BUG-003; every copy, not only those on no account: CodeRabbit sweep)."""
@@ -269,19 +278,19 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
         while copied_from.get(pk) in dated and pk not in seen:
             seen.add(pk)
             pk = copied_from[pk]
-        return dated[pk]
+        return day_charged_again(rows, again[pk]) if pk in again else dated[pk]
 
     def placed_by_rule(e) -> bool:
-        old = pick(before, day(e))
+        old = pick(before, day(e, before))
         if e.account_id == old:
             return True
-        if old is not None or e.account_id != last_closed(before, day(e)):
+        if old is not None or e.account_id != last_closed(before, day(e, before)):
             return False
         recorded = closed_at.get(e.account_id)
         return recorded is None or e.created_at < recorded
 
     def by_date(e) -> int | None:
-        new = pick(after, day(e))
+        new = pick(after, day(e, after))
         if new not in (None, e.account_id) and placed_by_rule(e):
             return new
         return None

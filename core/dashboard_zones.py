@@ -1126,6 +1126,16 @@ def _long_date(day: datetime.date, today: datetime.date) -> str:
     return f"{day:%B} {day.day}" + (f", {day.year}" if day.year != today.year else "")
 
 
+def _bank_payments(on_way) -> str:
+    """ "A bank payment of $40.00", "2 bank payments of $80.00 together"."""
+    from core.money import format_cents
+
+    total = format_cents(sum(b["amount_cents"] for b in on_way))
+    if len(on_way) == 1:
+        return f"A bank payment of {total}"
+    return f"{len(on_way)} bank payments of {total} together"
+
+
 def owner_balances(user, homes, items, *, today: datetime.date | None = None) -> list[dict]:
     """The homeowner's balance in plain words, first on the page, always as
     an amount (owner, 2026-12-02: never "paid up"): "$0.00: nothing due.",
@@ -1138,6 +1148,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     from core.money import format_cents
     from core.my_items import payer_lot_ids
     from ledger.services import amount_due
+    from payments import opening_hold
     from payments.autopay import shortfall as autopay_shortfall
     from payments.bank_status import covers_balance
     from payments.bank_status import processing as bank_processing
@@ -1184,16 +1195,16 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 # What happens to the money leads, never "You owe" (#671).
                 headline = f"{format_cents(sum(b['amount_cents'] for b in on_way))} is on its way."
                 line = (
-                    f"A bank payment of {format_cents(sum(b['amount_cents'] for b in on_way))}"
-                    f" is processing (started {timezone.localtime(started):%b} "
+                    f"{_bank_payments(on_way)} {'is' if len(on_way) == 1 else 'are'} "
+                    f"processing (started {timezone.localtime(started):%b} "
                     f"{timezone.localtime(started).day}). It shows on your account once "
                     "your bank sends it."
                 )
                 tone, url, step = "info", "", False
             elif on_way:  # part of it: said before they pay the whole again (go-live 12-27)
                 line += (" " if line else "") + (
-                    f"A bank payment of {format_cents(sum(b['amount_cents'] for b in on_way))}"
-                    " is on its way and not taken off yet."
+                    f"{_bank_payments(on_way)} {'is' if len(on_way) == 1 else 'are'} on "
+                    f"{'its' if len(on_way) == 1 else 'their'} way and not taken off yet."
                 )
             if not url and due is not None and not processing:
                 # Online payment not available (WD-HOME-001): say so plainly;
@@ -1214,6 +1225,11 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             # still offers paying ahead.
             tone, url = "success", ""
             step = False
+            if balance == 0 and opening_hold.balance_unknown(lot.pk):
+                # Never that nothing is owed before the older balances are in (D-BALANCE-UNKNOWN).
+                headline = f"{format_cents(0)} due through the portal."
+                line += (" " if line else "") + "Older balances aren't loaded yet."
+                tone = "info"
         if nxt is not None:
             line += (" " if line else "") + (
                 f"Your next payment is {format_cents(nxt.amount_cents)}"

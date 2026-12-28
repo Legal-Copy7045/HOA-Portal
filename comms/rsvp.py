@@ -1222,15 +1222,26 @@ def tell_going_changed(event: Event, changed, was) -> bool:
         return False
     emails, no_login = _going(event)
     tomorrow = timezone.now() + timezone.timedelta(days=1)
+    near = was[0] <= tomorrow
+    was = [was[0].isoformat(), _place_mark(was[1])]
     soon = event.starts_at <= tomorrow
-    if "starts_at" in changed:
+    moved = "starts_at" in changed
+    if moved:
         told = soon and bool(emails or no_login)
         event.rsvp_reminded_at = timezone.now() if told else None
         event.save(update_fields=["rsvp_reminded_at"])
     if not emails and not no_login:
         return False
-    if soon or was[0] <= tomorrow:  # people may be about to set out
-        _forget_waiting(event)  # they are told what is true now
+    if soon or near:  # people may be about to set out
+        if (told_before := _forget_waiting(event)) is not None:  # they are told what is true now
+            # What they last knew is from before the change nobody was told of yet (#810).
+            was = told_before
+            changed = _differs(event, was)
+            if not changed:
+                if moved:  # nobody was reminded of this day yet
+                    event.rsvp_reminded_at = None
+                    event.save(update_fields=["rsvp_reminded_at"])
+                return False
         transaction.on_commit(lambda: _tell_now(event, changed, was, emails, no_login))
     else:
         _tell_later(event, was)
@@ -1247,14 +1258,21 @@ def _tell_now(event: Event, changed, was, emails, no_login) -> None:
         _tell_later(event, was)
 
 
-def _forget_waiting(event: Event) -> None:
+def _forget_waiting(event: Event) -> list | None:
+    """Drop the email that waits; the time and place its readers last knew, or None."""
+    import json
+
     from django.db import connection
 
     with connection.cursor() as cursor:
         cursor.execute(
-            "DELETE FROM procrastinate_jobs WHERE status = 'todo' AND queueing_lock = %s",
+            "DELETE FROM procrastinate_jobs WHERE status = 'todo' AND queueing_lock = %s"
+            " RETURNING args",
             [_waiting(event)],
         )
+        row = cursor.fetchone()
+    args = (json.loads(row[0]) if isinstance(row[0], str) else row[0]) if row else {}
+    return args.get("was")
 
 
 def _waiting(event: Event) -> str:
@@ -1272,21 +1290,17 @@ def _tell_later(event: Event, was) -> None:
 
     from comms.tasks import tell_event_changed
 
-    starts_at, place = was
     seconds = int(TELL_AFTER.total_seconds())
     job = tell_event_changed.configure(
         queueing_lock=_waiting(event), schedule_in={"seconds": seconds}
     )
     with contextlib.suppress(AlreadyEnqueued), transaction.atomic():  # one waits already
-        job.defer(event_id=event.pk, was=[starts_at.isoformat(), _place_mark(place)])
+        job.defer(event_id=event.pk, was=was)
 
 
-def tell_changed_since(event_id: int, was: list) -> bool:
-    """The worker's part of ``_tell_later``: what differs from before the first change."""
-    event = Event.objects.filter(pk=event_id, cancelled=False).first()
-    if event is None or event.starts_at <= timezone.now():
-        return False
-    changed = {
+def _differs(event: Event, was: list) -> set[str]:
+    """What is no longer as in ``was`` (the time and the place's mark)."""
+    return {
         name
         for name, before, now in (
             ("starts_at", datetime.datetime.fromisoformat(was[0]), event.starts_at),
@@ -1294,6 +1308,14 @@ def tell_changed_since(event_id: int, was: list) -> bool:
         )
         if before != now
     }
+
+
+def tell_changed_since(event_id: int, was: list) -> bool:
+    """The worker's part of ``_tell_later``: what differs from before the first change."""
+    event = Event.objects.filter(pk=event_id, cancelled=False).first()
+    if event is None or event.starts_at <= timezone.now():
+        return False
+    changed = _differs(event, was)
     emails, no_login = _going(event)
     if not changed or not (emails or no_login):
         return False

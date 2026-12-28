@@ -106,11 +106,15 @@ def _below(kept: dict, new: dict) -> dict:
     """``new`` below what is ``kept``. An internal note among them keeps it all internal."""
     was, now = kept.get("body", ""), new.get("body", "").strip()
     title, other = kept.get("title", ""), new.get("title", "").strip()
-    pressed_twice = was.strip() == now or was.rstrip().endswith(f"\n\n{now}")
+    # With the other title kept below it, or above it as this function writes it.
+    ends = (now, f"{now}\n\n{other}", f"{other}\n{now}" if other else now)
+    pressed_twice = was.strip() in ends or was.rstrip().endswith(tuple(f"\n\n{e}" for e in ends))
     if now and not pressed_twice:
         if title and other and other != title.strip():
             now = f"{other}\n{now}"  # a correction's title, which has one box
         was = f"{was}\n\n{now}" if was.strip() else now
+    elif title and other and other != title.strip() and other not in was.splitlines():
+        was = f"{was}\n\n{other}" if was.strip() else other  # only the title differs (#789)
     if len(was) > MAX_CHARS:
         raise DraftError("You saved a longer draft here on another page. Nothing was changed.")
     return {**new, **kept, "body": was}

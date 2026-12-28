@@ -149,10 +149,13 @@ BEFORE="$("${COMPOSE[@]}" "${WEB[@]}" python manage.py backup_manifest 2>/dev/nu
 # order, but the row is ciphertext. Keep .env apart from these backups, and
 # restore with the same DJANGO_SECRET_KEY (or it in
 # DJANGO_SECRET_KEY_FALLBACKS) or pooled ballots cannot be counted.
+# Who is using the portal at this moment (core_portalpresence, D-BUSY) is of no
+# use after a restore: the table goes in the dump empty.
 # The password goes through the environment, not the command line, so it
 # never shows in the host's process list (SEC-008).
 PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
   pg_dump -h 127.0.0.1 -U "$OWNER_USER" -d "$DB_NAME" -Fc --no-owner \
+  --exclude-table-data=core_portalpresence \
   | encrypt > "$DEST/db.dump.enc"
 
 if [ -n "$BEFORE" ]; then

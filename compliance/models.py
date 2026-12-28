@@ -4,6 +4,7 @@ No fines are assessed here (decision: tracking only until PA law is reviewed).
 """
 
 import datetime
+from dataclasses import replace
 
 from django.conf import settings
 from django.db import models
@@ -116,12 +117,14 @@ class Violation(ScopedModel):
         # owners see it only once they are sent one of their own (never when
         # the board withdraws it instead).
         shared, sellers = cls._decided_matters(roles)
+        # A former owner's by the one rule for it, not by the dates alone.
+        now_theirs = replace(roles, former_periods=(), former_moments=())
         return (
             queryset.filter(noticed_at__isnull=False)
             .exclude(lot_id__in=roles.account_lot_ids, pk__in=cls._set_aside())
             .exclude(pk__in=sellers)
             .filter(
-                owner_era_q(roles, created_field="noticed_at")
+                owner_era_q(now_theirs, created_field="noticed_at")
                 | unresolved
                 | models.Q(pk__in=shared)
                 | models.Q(pk__in=cls.noticed_in_former_time(roles))
@@ -256,36 +259,36 @@ class Violation(ScopedModel):
 
     @classmethod
     def noticed_in_former_time(cls, roles) -> dict:
-        """{violation id: when its notice went out to them} for notices first
-        sent while this person owned the home and sent again to a later owner
-        after a sale (review 12-25, #706: ``noticed_at`` is then the buyer's).
+        """{violation id: when its notice went out to them} for the notices sent while this
+        person owned the home, or was still the owner on record
+        (``community.services.former_period_at``), also when it was sent again to a later
+        owner after a sale (review 12-25, #706: ``noticed_at`` is then the buyer's).
         The seller keeps theirs as history, as it stood when they left."""
+        from community.services import former_period_at
+
         lots = {lot_id for lot_id, _start, _end in roles.former_periods}
         if not lots:
             return {}
         from core.models import WorkflowEvent
 
-        homes = dict(
-            cls._base_manager.filter(lot_id__in=lots, noticed_at__isnull=False).values_list(
-                "pk", "lot_id"
-            )
-        )
-        if not homes:
+        rows = {
+            pk: (lot_id, noticed_at)
+            for pk, lot_id, noticed_at in cls._base_manager.filter(
+                lot_id__in=lots, noticed_at__isnull=False
+            ).values_list("pk", "lot_id", "noticed_at")
+        }
+        if not rows:
             return {}
-        ends = {period[:3]: period[3:] for period in roles.former_moments}
         out = {}
         for object_id, at in WorkflowEvent.objects.filter(
-            workflow="violation", action="send_notice", object_id__in=[str(pk) for pk in homes]
+            workflow="violation", action="send_notice", object_id__in=[str(pk) for pk in rows]
         ).values_list("object_id", "created_at"):
-            pk, day = int(object_id), timezone.localdate(at)
-            for lot_id, start, end in roles.former_periods:
-                if lot_id != homes[pk]:
-                    continue
-                began, moment = ends.get((lot_id, start, end), (None, None))
-                if day == start and began is not None and at < began:
-                    continue  # their own seller's, that morning
-                if start <= day < end or (day == end and moment is not None and at < moment):
-                    out[pk] = max(at, out.get(pk, at))
+            pk = int(object_id)
+            if former_period_at(roles, rows[pk][0], at) is not None:
+                out[pk] = max(at, out.get(pk, at))
+        for pk, (lot_id, noticed_at) in rows.items():  # a record without its steps
+            if pk not in out and former_period_at(roles, lot_id, noticed_at) is not None:
+                out[pk] = noticed_at
         return out
 
     class Meta:

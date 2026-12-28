@@ -94,6 +94,13 @@ PLACES: dict[str, Place] = {
             aliases=("Reserve plan",),
             in_prose=False,
         ),
+        Place(
+            "opening_balances",
+            "Opening balances",
+            "ledger_opening_import",
+            "ledger.credit_owner",
+            in_prose=False,
+        ),
         Place("features", "Features", "feature_settings", "features.manage", in_prose=False),
         Place("branding", "Branding", "branding_settings", "branding.manage", in_prose=False),
         Place("lot_map", "Lot map", "lot_map_settings", "lot_map.manage", in_prose=False),

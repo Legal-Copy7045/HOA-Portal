@@ -824,6 +824,9 @@ def refuse_new_fiscal_year_start(*, error=LedgerError) -> None:
     from ledger.books import periods
     from ledger.models import Budget
 
+    # Adopting a budget and closing a month take the same lock, so neither slips in after
+    # this check (#775).
+    periods.lock_books()
     with system_access("fiscal year start: is it in use"):
         adopted = Budget.objects.filter(adopted_on__isnull=False).exists()
     # Months and years closed with the imported history count too.
@@ -896,14 +899,20 @@ def charge_month_again(
         choice = _months_to_charge_again(entry.lot, [entry.period]).get(entry.period)
         if choice is None:
             raise LedgerError("This month is already charged, or this home isn't charged for it.")
-        cents, words, start = choice
+        cents, words, _start = choice
         if seen_cents is not None and seen_cents != cents:
             raise LedgerError("The amount for this month has changed. Check it and try again.")
-        due = start.replace(day=max(start.day, min(rule("dues.due_day") or 1, 28)))
+        due = accounts.day_charged_again(accounts.periods(entry.lot_id), entry.period)
         with system_access("months whose charge was reversed"):
             charges = LedgerEntry.objects.filter(
                 kind=EntryKind.ASSESSMENT, lot_id=entry.lot_id, period=entry.period
             )
+            # A page from before a later charge of the month was reversed too (#775).
+            if charges.filter(pk__gt=entry.pk).exists():
+                raise LedgerError(
+                    "This month was charged and reversed again since you opened this page. "
+                    "Open the page again to charge it."
+                )
             before = charges.count()
             # Whose month it was by the sales on record now: a charge moved to the buyer by
             # a sale recorded late never goes back to the seller.
@@ -2795,12 +2804,15 @@ def adopt_budget(
     # 0.55.0: the Declaration's cap on a yearly increase of the monthly
     # charge; above it only with the owners' vote linked (ledger/dues_cap.py).
     from ledger import dues_cap
+    from ledger.books import periods as book_periods
 
     try:
         dues_cap.refuse_over_cap(budget, actor=actor, request=request)
     except dues_cap.CapError as exc:
         raise LedgerError(str(exc)) from exc
     with transaction.atomic():
+        # The year the budget is for keeps its months (``refuse_new_fiscal_year_start``).
+        book_periods.lock_books()
         # Checked again under the budget's lock: a line saved meanwhile is seen,
         # and none is saved after.
         budget_versions.lock_draft(budget)
