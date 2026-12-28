@@ -102,10 +102,15 @@ def _waiting(user) -> frozenset:
 def has_passkey(user, exclude: frozenset = frozenset()) -> bool:
     from allauth.mfa.models import Authenticator
 
-    return (
-        Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN)
-        .exclude(pk__in=list(_waiting(user) | frozenset(exclude)))
-        .exists()
+    from core import request_cache
+
+    without = _waiting(user) | frozenset(exclude)
+    # Asked for each matter on a list (``sole_board``): read once while a page is only read.
+    return request_cache.remember(
+        f"fresh_mfa.passkey:{user.pk}:{','.join(map(str, sorted(without)))}",
+        lambda: Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN)
+        .exclude(pk__in=list(without))
+        .exists(),
     )
 
 
