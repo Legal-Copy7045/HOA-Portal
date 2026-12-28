@@ -95,6 +95,8 @@ HOW_SELLER = {
     "way",
     "no_letter": "No letter: Paper mail could not prepare it; tell them another way",
 }
+# The previous owners' letter in Paper mail (found again when the sale is changed).
+LETTER_SUBJECT = "Your home's transfer is recorded"
 FORWARD_MAX_LINES, FORWARD_MAX_LINE = 5, 80
 
 
@@ -1446,7 +1448,7 @@ def _prepare_letters(
         mailing = papermail.create_mailing(
             actor=actor,
             defaults=papermail.source_defaults(),
-            subject="Your home's transfer is recorded",
+            subject=LETTER_SUBJECT,
             body=body,
             lot_id=lot.pk,
             groups=letters,
@@ -1695,11 +1697,21 @@ def waiting_forwarding(lot_id: int | None = None) -> dict[tuple[int, int], dict]
     from audit.models import AuditEvent
 
     since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
-    told = AuditEvent.objects.filter(action="transfer_flow.sellers_told", occurred_at__gte=since)
+    told = AuditEvent.objects.filter(
+        action__in=("transfer_flow.sellers_told", "ownership.sale_changed"),
+        occurred_at__gte=since,
+    )
     if lot_id is not None:
         told = told.filter(metadata__lot_id=lot_id)
     wanted: dict[tuple[int, int], dict] = {}
-    for meta in told.order_by("occurred_at", "id").values_list("metadata", flat=True):
+    for action, meta in told.order_by("occurred_at", "id").values_list("action", "metadata"):
+        if action == "ownership.sale_changed":  # D-SALE-MOVED: another day, or no notice at all
+            for key in [k for k in wanted if k[0] == int(meta.get("lot_id") or 0)]:
+                if meta.get("new_date"):
+                    wanted[key] = {**wanted[key], "transfer_date": meta["new_date"]}
+                else:
+                    del wanted[key]
+            continue
         for pid in (meta.get("no_address") or "").split(","):
             if pid.isdigit():
                 wanted[(int(meta.get("lot_id") or 0), int(pid))] = meta

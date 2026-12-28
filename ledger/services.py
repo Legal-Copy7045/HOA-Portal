@@ -1975,6 +1975,9 @@ def account_periods_change(lot_id: int, *, actor, request=None):
             yield
             move_entries(lot_id, before, actor=actor, request=request)
             detach_before_ownership(lot_id, actor=actor, request=request)
+            from ledger import capital_contribution
+
+            capital_contribution.take_back_unheld(lot_id, actor=actor)  # D-SALE-MOVED
             # Automatic payments end with the ownership account (D46).
             from payments.services import ownership_changed
 
@@ -4436,6 +4439,20 @@ def record_capital_contribution(**kwargs):
         return capital_contribution.record_on_transfer(**kwargs)
     except capital_contribution.ContributionError as exc:
         raise LedgerError(str(exc)) from exc
+
+
+def move_capital_contribution(account_id: int, to, *, actor) -> None:
+    """The sale moved to another day (``community.sale_change``)."""
+    from ledger import capital_contribution
+
+    capital_contribution.sale_moved(account_id, to, actor=actor)
+
+
+def payment_banked(entry: LedgerEntry) -> bool:
+    """Whether this owner payment went to the bank (it is in a deposit)."""
+    from ledger.accounting import _deposited_ids
+
+    return entry.pk in _deposited_ids()
 
 
 def capital_contribution_terms(on=None):

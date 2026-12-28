@@ -48,6 +48,7 @@ import re
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -384,11 +385,131 @@ def record_on_transfer(
     return c
 
 
+# --- A sale that moved to another day, or fell through (D-SALE-MOVED) --------------------
+
+
+def _standing(c: CapitalContribution, role: str) -> LedgerEntry | None:
+    """The contribution's charge or closing payment that still counts, or None."""
+    row = (
+        CapitalContributionEntry.objects.filter(
+            contribution=c, role=role, entry__reversed_by__isnull=True
+        )
+        .select_related("entry")
+        .order_by("-pk")
+        .first()
+    )
+    return row.entry if row else None
+
+
+def _reverse(entry: LedgerEntry, why: str, *, actor) -> None:
+    from ledger.books.periods import open_date
+
+    LedgerEntry.objects.create(
+        lot_id=entry.lot_id,
+        posted_on=open_date(entry.posted_on),  # never into a closed month (D70)
+        kind=EntryKind.REVERSAL,
+        amount_cents=-entry.amount_cents,
+        reverses=entry,
+        description=f"{why}: #{entry.pk}"[:200],
+        posted_by=_user(actor),
+    )
+
+
+@internal("ledger service")
+def sale_moved(account_id: int, to: datetime.date, *, actor) -> None:
+    """The recorded sale moved to another day: the contribution (and the title
+    company's payment of it) is dated that day too, by a reversal and a copy
+    on the same account. The amount stays as recorded."""
+    from ledger import allocation
+
+    c = CapitalContribution.objects.filter(account_id=account_id).first()
+    if c is None:
+        return
+    on = _posting_date(to)
+    entries = [(role, _standing(c, role)) for role in ("charge", "payment")]
+    entries = [(role, e) for role, e in entries if e is not None and e.posted_on != on]
+    if not entries:
+        return
+    with transaction.atomic():
+        locks.lock(LedgerEntry, *[e.pk for _role, e in entries])
+        for _role, entry in entries:
+            _reverse(entry, "Moved to the new day of the sale", actor=actor)
+        copies = []
+        for role, entry in entries:
+            copy = LedgerEntry(
+                lot_id=entry.lot_id,
+                account_id=entry.account_id,
+                posted_on=on,
+                kind=entry.kind,
+                amount_cents=entry.amount_cents,
+                description=entry.description,
+                reference=entry.reference,
+                moved_from=entry,
+                posted_by=_user(actor),
+            )
+            copy._defer_allocation = True  # applied below, all together
+            copy.save()
+            CapitalContributionEntry.objects.create(contribution=c, entry=copy, role=role)
+            copies.append(copy)
+        charge = _standing(c, "charge")
+        allocation.post_moved(
+            c.lot_id,
+            [(e, [charge.pk] if charge and e.amount_cents < 0 else []) for e in copies],
+        )
+
+
+@internal("ledger service")
+def take_back_unheld(lot_id: int, *, actor) -> int:
+    """A sale whose owners never held the home (it ended the day it began: it
+    fell through, or was recorded on the wrong home) owes no contribution: the
+    charge is reversed, and the title company's payment with it unless the
+    bank already has that check (then it stays as a credit to refund). Run
+    after every change of the home's account periods. Returns how many."""
+    from ledger.services import payment_banked
+
+    count = 0
+    unheld = CapitalContribution.objects.filter(
+        lot_id=lot_id, account__closed_on=F("account__opened_on")
+    )
+    for c in unheld:
+        charge, payment = _standing(c, "charge"), _standing(c, "payment")
+        if payment is not None and payment_banked(payment):
+            payment = None
+        for entry in (charge, payment):
+            if entry is not None:
+                _reverse(entry, "The sale did not go ahead", actor=actor)
+                count += 1
+    return count
+
+
+@internal("ledger service")
+def recorded_amount(account_id: int) -> int | None:
+    """The contribution recorded for the sale that opened this account, or None."""
+    return (
+        CapitalContribution.objects.filter(account_id=account_id)
+        .exclude(decision__approve=True)
+        .values_list("amount_cents", flat=True)
+        .first()
+    )
+
+
+def entry_ids(lot_id: int) -> set[int]:
+    """The entries of the home's contributions: always the buyers' of that sale,
+    whatever day it is dated, so a change of dates never moves them."""
+    return set(
+        CapitalContributionEntry.objects.unscoped("contributions stay with their sale")
+        .filter(contribution__lot_id=lot_id)
+        .values_list("entry_id", flat=True)
+    )
+
+
 # --- The exemption decision -------------------------------------------------------------
 
 
 def status(c: CapitalContribution) -> str:
-    """charged, paid_at_closing, awaiting, exempt or charged_after_decline."""
+    """charged, paid_at_closing, awaiting, exempt, charged_after_decline or called_off."""
+    if _unheld(c):
+        return "called_off"
     if c.method == ContributionMethod.CHARGE:
         return "charged"
     if c.method == ContributionMethod.CLOSING:
@@ -399,7 +520,17 @@ def status(c: CapitalContribution) -> str:
     return "exempt" if decision.approve else "charged_after_decline"
 
 
+def _unheld(c: CapitalContribution) -> bool:
+    """The sale was called off: its buyers never held the home."""
+    from community.models import Account
+
+    with system_access("capital contribution: a sale called off"):
+        account = Account.objects.get(pk=c.account_id)
+    return account.closed_on is not None and account.closed_on == account.opened_on
+
+
 STATUS_WORDS = {
+    "called_off": "Nothing due: the sale did not go ahead",
     "charged": "Charged to the buyers' account",
     "paid_at_closing": "Paid at closing by the title company",
     "awaiting": "Exemption waiting for a second board member",
@@ -515,7 +646,9 @@ def board_items(user) -> list:
         waiting = list(
             CapitalContribution.objects.filter(
                 method=ContributionMethod.EXEMPT, decision__isnull=True
-            ).select_related("lot")[:50]
+            )
+            .exclude(account__closed_on=F("account__opened_on"))  # the sale was called off
+            .select_related("lot")[:50]
         )
     for c in waiting:
         if c.recorded_by_id == user.pk or conflicts.own_matter(user, c):

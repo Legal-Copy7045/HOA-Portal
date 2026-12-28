@@ -12,7 +12,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
@@ -384,6 +384,46 @@ def close_letters_of_ended_owner(person_id: int, lot_id: int, *, actor, request=
                 request=request,
                 target=invitation,
                 metadata={"person_id": person_id, "reason": "ownership_ended"},
+            )
+            count += 1
+    return count
+
+
+def close_invitations_of_called_off_sale(person_id: int, *, actor, request=None) -> int:
+    """The sale to this person was called off (``community.sale_change``): their
+    emailed invitation stops working, unless they have another home or role."""
+    from community.models import AccountContact, Ownership
+    from community.services import positions_held
+
+    now = timezone.now()
+    count = 0
+    with transaction.atomic(), system_access("invitations: the sale was called off"):
+        person = Person.objects.get(pk=person_id)
+        others = (
+            Ownership.objects.filter(person=person)
+            .exclude(end_date=F("start_date"))
+            .exclude(end_date__lte=timezone.localdate())
+            .exists()
+            or AccountContact.objects.filter(person=person).active().exists()
+            or positions_held(person)
+        )
+        if others:
+            return 0
+        for invitation in (
+            Invitation.objects.select_for_update()
+            .filter(person=person, channel=InvitationChannel.EMAIL)
+            .pending()
+        ):
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            invitation.set_token_hash("")
+            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash", "past_hashes"])
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": person_id, "reason": "sale_called_off"},
             )
             count += 1
     return count

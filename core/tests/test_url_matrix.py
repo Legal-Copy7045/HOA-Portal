@@ -424,6 +424,8 @@ PROTECTED = {
     "lot_transfer_owners": ("POST", "lot"),
     "lot_transfer_review": ("POST", "lot"),
     "lot_transfer_done": ("GET", "lot"),
+    # D-SALE-MOVED: a recorded sale moves to another day or is called off.
+    "lot_sale_change": ("GET", "lot"),
     "lot_transfer_statement": ("GET", "lot"),
     # BUG-001 (0.58.0 review): a previous owner's notice waiting for an address.
     "lot_transfer_forward": ("GET", "lot"),

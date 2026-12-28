@@ -50,6 +50,18 @@ _SPECS = [
         "ended_count",
         "new_owner_count",
     ),
+    # D-SALE-MOVED: a recorded sale given another day, or called off (new_date null).
+    _spec(
+        "ownership.sale_changed",
+        "Recorded sale moved to another day or called off",
+        "lot_id",
+        "old_date",
+        "new_date",
+        "account_id",
+        "seller_account_id",
+        "told",
+        "not_told",
+    ),
     _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
     ),
