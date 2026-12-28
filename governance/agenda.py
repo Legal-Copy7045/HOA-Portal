@@ -2981,7 +2981,7 @@ def _apply(item, resolution, actor, request, *, outcome: str = "") -> None:
 def apply_again(item, *, record_outcome: str = "", actor, request=None):
     """Apply an adopted item to its record again. ``record_outcome``: what the board
     decided on an ARC request when the adopted motion's decision carries no outcome (one
-    adopted before 0.222.0), so such an item is never stuck (review G3)."""
+    adopted before 0.220.0), so such an item is never stuck (review G3)."""
     require(actor, "agenda.decide")
     if item.state != AgendaState.ADOPTED:
         raise AgendaError("Only an adopted item waiting to be applied can be applied.")
