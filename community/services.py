@@ -631,10 +631,14 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
         Lot.objects.select_for_update().get(pk=lot.pk)
         current = list(Ownership.objects.select_for_update().filter(lot=lot).active(transfer_date))
         continuing = {o.person_id for o in current} & {p.pk for p in new_owners}
-        if continuing and {(o.person_id, o.ownership_type) for o in current} == {
-            (p.pk, ownership_type) for p in new_owners
-        }:
-            # A sale recorded ahead reads so on a later day: nothing would change (D-SALE-MOVED).
+        if (
+            continuing
+            and all(o.end_date is None for o in current)
+            and {(o.person_id, o.ownership_type) for o in current}
+            == {(p.pk, ownership_type) for p in new_owners}
+        ):
+            # A sale recorded ahead reads so on a later day: nothing would change
+            # (D-SALE-MOVED). One whose end is planned may be kept on this way.
             raise CommunityError(
                 f"These people already own the home on {_long_date(transfer_date)}, so nothing "
                 "would change. To move a sale to another day, use Change this sale on the "
