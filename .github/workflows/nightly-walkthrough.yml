@@ -59,7 +59,7 @@ jobs:
   # Decided on GitHub's runner, before any checkout, from the event and the inputs only (E1, E4, E6).
   where:
     # This repository only (a fork's copy never reaches the PC); the schedule only while NIGHTLY_WALK is "on".
-    if: github.repository == 'legal-copy7045/hoa-portal' && (github.event_name != 'schedule' || vars.NIGHTLY_WALK == 'on')
+    if: github.repository == 'suspicious-goose/hoa-portal' && (github.event_name != 'schedule' || vars.NIGHTLY_WALK == 'on')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     outputs:

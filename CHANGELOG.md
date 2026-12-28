@@ -74,6 +74,24 @@ What a review of the security and money code before launch found. Nothing seriou
 ### Security
 
 - An owner who is still signed in sees on every page that a recovery of their account was asked for, and can cancel it.
+## 0.216.1 — 2026-12-27
+
+The project's GitHub account has a new name, and every install and recovery address uses it. No page changes.
+
+- Action needed: print the emergency sheet again. The command on an older print names the old account.
+
+### Changed
+
+- A board member's front page reads their passkey from the database once instead of once for each waiting item. Forms still read it every time.
+
+### Security
+
+- The install command, the emergency sheet and the setup guide fetch the portal from the account's new name, so they don't depend on GitHub passing the old name on.
+- The example install commands name this release: older ones still fetch the portal from the old name.
+
+### Maintenance
+
+- The build, the nightly walk and the weekly scan use the new name, and a test keeps the old one out of the install addresses.
 
 ## 0.216.0 — 2026-12-27
 

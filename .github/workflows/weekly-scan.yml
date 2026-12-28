@@ -46,7 +46,7 @@ concurrency:
 jobs:
   where:
     # This repository only (a fork's copy never reaches the PC).
-    if: github.repository == 'legal-copy7045/hoa-portal'
+    if: github.repository == 'suspicious-goose/hoa-portal'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     outputs:
