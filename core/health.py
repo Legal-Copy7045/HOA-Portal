@@ -46,6 +46,9 @@ class Result:
     label: str
     ok: bool
     detail: str
+    # Not a failure and nobody is emailed, but not working yet either: it waits
+    # to be set up (full review 1228 O4: outgoing email on a new portal).
+    waiting: bool = False
 
 
 def _database():
@@ -165,6 +168,36 @@ def _errors():
     return total < ERRORS_PER_HOUR, f"{total} server error(s) in the last hour"
 
 
+EMAIL_NOT_SET_UP = (
+    "Not set up yet: no email service is connected, so no email can go out. "
+    "A sysadmin enters one on Keys and connections"
+)
+# Django's own stand-ins (a developer's console, the tests' memory outbox):
+# nothing to set up, and nothing leaves the machine.
+_STAND_IN_BACKENDS = ("locmem.EmailBackend", "console.EmailBackend", "dummy.EmailBackend")
+
+
+def email_set_up() -> bool:
+    """Whether the portal has something to send email with (full review 1228 O4):
+    the chosen API's keys, or a mail server other than the built-in default. A
+    brand-new portal has neither; that is not a failure (nobody is emailed about
+    it and the monitored health check stays green), but the pages say so."""
+    from django.conf import settings
+
+    from comms import email_api
+    from core import credentials
+    from core.email import transport_backend
+
+    api = email_api.selected()
+    if api is not None:
+        return bool(api.config().configured)
+    if settings.EMAIL_BACKEND.endswith(_STAND_IN_BACKENDS) or not transport_backend().endswith(
+        "smtp.EmailBackend"
+    ):
+        return True
+    return credentials.method_configured(credentials.METHOD_SMTP)
+
+
 def _email():
     from django.core.cache import cache
 
@@ -180,6 +213,10 @@ def _email():
         problem = email_backup.health_problem()
         if problem:
             return False, problem
+        if not email_set_up():
+            # Green on purpose: a new portal pages nobody. The words, the row's
+            # "waiting" mark and the Setup guide's step say it plainly.
+            return True, EMAIL_NOT_SET_UP
         return True, f"No send failures in the last day{via}"
     when, kind = failed
     words = email_api.failure_words(kind)
@@ -630,7 +667,7 @@ def run_checks() -> list[Result]:
             ok, detail = result
         except Exception as exc:  # a broken check is itself a failure
             ok, detail = False, f"Check failed ({type(exc).__name__})"
-        out.append(Result(key, label, ok, detail))
+        out.append(Result(key, label, ok, detail, waiting=ok and detail == EMAIL_NOT_SET_UP))
     # Automated provider tests (D107): one check per configured provider,
     # read from the newest stored result (the hourly task runs the tests).
     try:
