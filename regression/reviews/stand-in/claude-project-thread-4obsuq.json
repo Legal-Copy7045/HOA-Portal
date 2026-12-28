@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-4obsuq",
- "reviewed_commit": "84e4e70129abb37d4ca100fcfaecbe04a20d8985",
- "reviewed_at": "2026-12-28 04:04 UTC",
+ "reviewed_commit": "dd8754313ff6235cd9b4627be75a085555fa6436",
+ "reviewed_at": "2026-12-28 04:58 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
