@@ -538,7 +538,7 @@ def _unsaved(
         from documents import mail_attachments
 
         if enclosure or document or not takes_attachment(defaults["kind"]):
-            raise PaperMailError("An attachment can't go with this kind of mailing.")
+            raise PaperMailError("An attachment can't go with this mailing.")
         shared[ATTACHMENT] = attachment.pk
         body = f"{body}\n\n{mail_attachments.line(attachment)}"
     return Mailing(
