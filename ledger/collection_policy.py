@@ -232,7 +232,9 @@ def reminder_asks(lot_id: int, today: datetime.date) -> int:
     sent = max(bank_status.all_processing_cents(lot_id), 0)
     if plan is not None:  # first: a plan always has a case, often with a notice
         # A month whose money went to the plan's older charges was paid (D-PLAN-KEPT).
-        stands = plan_money.standing(plan, today, coming=sent)
+        stands = plan_money.standing(
+            plan, today, coming=sent, coming_for=bank_status.all_on_the_way(lot_id)
+        )
         held = go_live.held_before(today)
         late = {
             pk: (cents, stands.days[pk])

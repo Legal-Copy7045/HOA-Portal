@@ -487,8 +487,15 @@ def month_paid(
     sent = {
         e.id: e.posted_on
         for e in money
-        if e.id not in rows or not _of_months(rows[e.id], charge, charges, days)
+        if e.id not in rows or not _of_months([rows[e.id]], charge, charges, days)
     }
+    by_day = defaultdict(list)  # co-owners who split a month pay it together
+    for pk in sent.keys() & rows.keys():
+        by_day[sent[pk]].append(rows[pk])
+    for together in by_day.values():
+        if len(together) > 1 and _of_months(together, charge, charges, days):
+            for e in together:
+                del sent[e.id]
     other = {e.id: e.posted_on for e in charges if e.kind not in LAW_DUES and e.id not in fees}
     settled = [r for r in applied if r[0] in sent and r[1] in other and other[r[1]] <= sent[r[0]]]
     wanted = {c for e in money for c in chosen[e.id]} | {r[1] for r in settled}
@@ -503,16 +510,21 @@ def month_paid(
     )
 
 
-def _of_months(payment: _Entry, month, charges: list[_Entry], days: list) -> bool:
-    """Whether the payment's amount is ``month``'s dues, once or for several months, and not
-    what the other charges (with or without the dues) came to that day."""
-    cents, dues = -payment.amount, month.amount_cents
-    if payment.kind != "payment" or month.kind != "assessment" or dues <= 0 or cents % dues:
+def _of_months(payments: list[_Entry], month, charges: list[_Entry], days: list) -> bool:
+    """Whether one day's ``payments`` make ``month``'s dues, once or for several months, and
+    not what the other charges (with or without the dues) came to that day."""
+    cents, dues = -sum(e.amount for e in payments), month.amount_cents
+    if (
+        any(e.kind != "payment" for e in payments)
+        or month.kind != "assessment"
+        or dues <= 0
+        or cents % dues
+    ):
         return False
-    day = payment.posted_on
+    day, first = payments[0].posted_on, min(e.id for e in payments)
     left = {e.id: e.amount for e in charges if e.posted_on <= day}
     for on, source, target, paid in days:
-        if target in left and (on < day or (on == day and source < payment.id)):
+        if target in left and (on < day or (on == day and source < first)):
             left[target] -= paid
     others = [max(left[e.id], 0) for e in charges if e.id in left and e.kind not in LAW_DUES]
     every = sum(max(c, 0) for c in left.values())

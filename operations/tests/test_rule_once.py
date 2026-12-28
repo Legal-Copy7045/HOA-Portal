@@ -117,3 +117,4 @@ def test_amounts_that_add_up():
     assert coding._adds_up(300, [100, 200, 500])
     assert not coding._adds_up(250, [100, 200])
     assert not coding._adds_up(100, [])
+    assert coding._adds_up(10**12, [2**n for n in range(39)])  # too many to try: a person looks

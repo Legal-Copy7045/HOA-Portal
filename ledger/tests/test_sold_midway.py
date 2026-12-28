@@ -228,3 +228,21 @@ def test_a_bank_payment_on_its_way_is_named_on_paper_and_not_asked_for(m, monkey
         assert "A bank payment of $600.00 is on its way" in note
         _subject, body = former_owners.statement_words(s, D(2027, 4, 20))
         assert "nothing to pay now" in body and "Please pay it" not in body
+
+
+def test_a_kept_plan_whose_payment_is_on_its_way_asks_for_nothing(m, monkeypatch):
+    _p, old = _kept_sale(m)
+    with on_day(2027, 4, 2), system_access("t"):
+        LedgerEntry.objects.create(
+            lot=m["lot"],
+            account=old,
+            kind=EntryKind.LATE_FEE,
+            amount_cents=1000,
+            posted_on=D(2027, 4, 2),
+            description="Late fee",
+        )
+    monkeypatch.setattr(former_owners, "_processing", lambda account: 100_00)
+    with on_day(2027, 4, 10):
+        s = former_owners.standing(old)
+        assert s.later_cents == 310_00
+        assert former_owners._what_to_do(s)[-1] == "There is nothing to pay now."

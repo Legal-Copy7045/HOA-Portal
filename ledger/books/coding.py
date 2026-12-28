@@ -425,13 +425,17 @@ def _paid_people() -> tuple[dict[str, list[int]], dict[str, list[tuple[datetime.
 
 
 def _adds_up(cents: int, amounts: list[int]) -> bool:
-    """Whether one or more of ``amounts`` make ``cents`` exactly."""
+    """Whether one or more of ``amounts`` make ``cents`` exactly. With too many to try, yes:
+    a person books that line."""
     sums = {0}
     for amount in amounts:
         sums |= {s + amount for s in sums if s + amount <= cents}
-        if cents in sums:
+        if cents in sums or len(sums) > _MOST_SUMS:
             return True
     return False
+
+
+_MOST_SUMS = 20_000  # about 14 different amounts; a day's lines never fill the worker's memory
 
 
 def apply_rules(lines=None) -> int:

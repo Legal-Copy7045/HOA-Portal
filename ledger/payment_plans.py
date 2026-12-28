@@ -648,13 +648,15 @@ def not_due_yet(
 
 
 @internal("payment plan: what a statement says")
-def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, str]:
+def statement_words(
+    lot_id: int, account_id, on: datetime.date, *, coming: int = 0
+) -> tuple[int, str]:
     """(what is not due yet, the sentence for the printed statement) of a plan being kept,
-    or (0, "")."""
+    or (0, ""). ``coming``: money on its way to the account."""
     plan = kept_plan(lot_id, account_id, on)
     if plan is None:
         return 0, ""
-    later, nxt = not_due_yet(plan, on)
+    later, nxt = not_due_yet(plan, on, coming=coming)
     if nxt is None:
         # The last installment, due and within its grace days.
         rest = plan.total_cents - toward_plan(plan, on)
@@ -663,9 +665,11 @@ def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, st
             waits = f"{format_cents(later)} of this is due when your payment plan ends."
             return later, waits if later else ""
         day = rows[-1]["installment"].due_on
+        covered = not sum(plan_money.standing(plan, on, coming=coming).open)
         return later, (
             f"{format_cents(rest)} of this is the last installment of your payment plan, due "
-            f"{day:%B} {day.day}, {day.year}. Please pay it now."
+            f"{day:%B} {day.day}, {day.year}."
+            + (" The payment on its way covers it." if covered else " Please pay it now.")
         )
     day = nxt["installment"].due_on
     return later, (
