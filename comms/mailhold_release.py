@@ -825,10 +825,11 @@ def _recipient_problem(person, content: dict) -> str:
     from core.email import ACCOUNT, NOTICE, STATEMENT
 
     address, kind = content["to"], content.get("kind", "")
-    first = _email_problem(person, address, kind)
+    about = content.get("about") or ""
+    first = _email_problem(person, address, kind, about=about)
     if not first or person is None:
         return first
-    emailed = owner_comms.emailed(content.get("about") or "")
+    emailed = owner_comms.emailed(about)
     personal = kind in (NOTICE, STATEMENT, ACCOUNT) or content.get("private", True)
     if personal and not emailed:
         return first
@@ -836,8 +837,8 @@ def _recipient_problem(person, content: dict) -> str:
     if emailed:
         people = [p for p in people if p.pk in emailed]
         if people and person not in people:
-            first = _email_problem(people[0], address, kind)
-    return "" if any(not _email_problem(p, address, kind) for p in people) else first
+            first = _email_problem(people[0], address, kind, about=about)
+    return "" if any(not _email_problem(p, address, kind, about=about) for p in people) else first
 
 
 def _on_paper_instead(payload, reason: str) -> None:
@@ -958,8 +959,11 @@ def _contact(person):
         return ContactProfile.objects.filter(person=person).first()
 
 
-def _email_problem(person, address: str, kind: str) -> str:
-    from comms import bounces
+def _email_problem(person, address: str, kind: str, *, about=None) -> str:
+    """Why an email may not go to this person now, or "". ``about`` (the
+    record the held email names; None: an owner notice, as ``NOTICE`` always
+    was) decides which of the send's own rules apply again."""
+    from comms import bounces, owner_comms
     from core.email import NOTICE, STATEMENT
 
     if person is None:
@@ -972,7 +976,12 @@ def _email_problem(person, address: str, kind: str) -> str:
     if address.lower() in [b["address"].lower() for b in bounces.bouncing(person)]:
         return "bouncing"
     contact = _contact(person)
-    if kind == NOTICE and not (contact and contact.electronic_notice_consent):
+    # The email choice is asked again only of mail that was sent because of
+    # it (an owner communication). An official notice the send addresses
+    # whatever the choice (an ARC decision to its applicant, the notice of a
+    # sale to the previous owners) goes as it would have without the hold (C7).
+    by_choice = about is None or bool(owner_comms.emailed(about))
+    if kind == NOTICE and by_choice and not (contact and contact.electronic_notice_consent):
         return "no_consent"
     if kind == STATEMENT:
         from community.services import EMAIL, delivery_choice
