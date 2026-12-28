@@ -20,6 +20,7 @@ The letters are gone by then, so nothing here ever undoes the send.
 from __future__ import annotations
 
 import logging
+from contextvars import ContextVar
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
@@ -31,6 +32,9 @@ from core.policy import SYSTEM, can
 from operations.models import Invoice, SpendAuthorization
 
 logger = logging.getLogger(__name__)
+# The invoice ``authorize`` is approving now: its caller judged what it authorizes, which for
+# a bank charge's difference is less than the whole invoice.
+_JUDGED: ContextVar[int | None] = ContextVar("authorized_now", default=None)
 OVER_CENTS = 25_00  # what a send may cost more than its estimate, or half of it if more
 
 
@@ -106,7 +110,11 @@ def authorize(
             },
         )
         services.INVOICE.apply(invoice, "submit", actor=SYSTEM)
-        return _finish(row)
+        token = _JUDGED.set(invoice.pk)
+        try:
+            return _finish(row)
+        finally:
+            _JUDGED.reset(token)
 
 
 def _finish(row: SpendAuthorization) -> Invoice:
@@ -134,19 +142,28 @@ def finish_waiting() -> int:
 
 
 def _stands(row: SpendAuthorization) -> bool:
-    """Whether what authorized it still carries it (#786): the automation is on with the
-    same people behind it, and nobody behind it took an interest in the vendor since."""
-    from operations import services
-    from operations.standing import still
+    """Whether what authorized it still carries it (#786): the person may still approve such
+    an invoice alone, or the automation was on ever since and the approval in force now (a
+    changed limit replaces it) has the people for it, none with an interest in the vendor."""
+    from operations import standing
 
-    if row.standing_id is not None:
-        return still(row.standing_id) and approval_carries(row.standing, row.invoice)
-    return not services.own_interest(row.person, row.invoice)
+    if row.standing_id is None:
+        return may_authorize(row.person, row.invoice)
+    kind, vendor_id = row.standing.kind, row.standing.vendor_id
+    now, since = standing.in_force(kind, vendor_id), standing.on_since(kind, vendor_id)
+    return (
+        now is not None
+        and since is not None
+        and since <= row.at
+        and approval_carries(now.approval, row.invoice)
+    )
 
 
 def no_longer(invoice: Invoice) -> bool:
     """Whether an authorization of this invoice is on record that doesn't stand any more:
     the board approves it, with as many members as any invoice of its amount needs."""
+    if _JUDGED.get() == invoice.pk:
+        return False
     row = SpendAuthorization.objects.filter(invoice=invoice).first()
     return row is not None and not _stands(row)
 

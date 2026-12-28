@@ -681,6 +681,9 @@ def not_due_yet(
     return left, later[0] if later else None
 
 
+PAY_NOW = "Please pay it now."
+
+
 @internal("payment plan: what a statement says")
 def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, str]:
     """(what is not due yet, the sentence for the printed statement) of a plan being kept,
@@ -705,7 +708,7 @@ def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, st
         day = rows[-1]["installment"].due_on
         return later, (
             f"{format_cents(rest)} of this is the last installment of your payment plan, due "
-            f"{day:%B} {day.day}, {day.year}. Please pay it now. {waits}"
+            f"{day:%B} {day.day}, {day.year}. {PAY_NOW} {waits}"
         ).strip()
     day = nxt["installment"].due_on
     return later, (

@@ -155,7 +155,7 @@ def test_the_daily_job_looks_again_when_stripe_did_not_answer_about_a_payment(cl
             mock.patch.object(
                 stripe_api, "retrieve_charge", side_effect=stripe_api.StripeError(500)
             ),
-            pytest.raises(stripe_api.StripeError),
+            pytest.raises(sync.PaymentsUnread),
         ):
             sync.poll_missed_refunds()
         assert _reversals(payment) == 0

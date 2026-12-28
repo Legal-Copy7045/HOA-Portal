@@ -21,6 +21,7 @@ from ledger import (
     letters,
     models,
     payment_plans,
+    payoff,
     prepaid_gap,
     reserve_due,
     services,
@@ -36,9 +37,11 @@ from ledger.tests.test_payoff_page import (  # noqa: F401 (fixtures)
     _ask,
     _charge,
     _issue,
+    _late_by_itself,
     _rules_before_0870,
     days_ago,
     home,
+    mid_month,
     w,
 )
 from ledger.tests.test_prepaid_gap import (
@@ -61,15 +64,18 @@ from ledger.tests.test_statement_again import (  # noqa: F401 (fixtures)
     refuse,
     signed_up,
 )
-from payments.models import CheckoutState
+from payments.models import CheckoutState, StripePayment
 
 pytestmark = pytest.mark.django_db
 D = datetime.date
 
 
+def _noon(year, month, day):
+    return datetime.datetime(year, month, day, 12, tzinfo=timezone.get_default_timezone())
+
+
 def _at(year, month, day):
-    noon = datetime.datetime(year, month, day, 12, tzinfo=timezone.get_default_timezone())
-    return time_machine.travel(noon, tick=True)
+    return time_machine.travel(_noon(year, month, day), tick=True)
 
 
 @pytest.fixture
@@ -112,6 +118,55 @@ def test_a_failed_payment_is_judged_by_the_day_it_was_sent(f):  # noqa: F811
         paying.save()
         rows = late_fee_auto.rows(timezone.localdate())
         assert (f["late"].pk, "2027-07") in {(r["lot"].pk, r["entry"].period) for r in rows}
+
+
+@pytest.mark.usefixtures("july")
+def test_a_payment_that_cleared_late_still_counts_beside_a_refused_one(f):  # noqa: F811
+    """Release review SIR-001: two payments held the fee, one cleared after the last day in
+    time, the other failed; the fee was lost because the first counted nowhere."""
+    cleared = bank_payment(f["late"], 20_00, D(2027, 7, 14))
+    refused = bank_payment(f["late"], 25_00, D(2027, 7, 14))
+    entry = services.record_payment(
+        lot=f["late"], amount_cents=20_00, received_on=D(2027, 7, 19), actor=f["board"]
+    )
+    StripePayment.objects.create(
+        checkout=cleared,
+        lot=f["late"],
+        entry=entry,
+        payment_intent_id="pi_1228",
+        charge_id="ch_1228",
+        method="bank",
+        base_cents=20_00,
+    )
+    cleared.state = CheckoutState.PAID
+    cleared.save()
+    with on_day(2027, 8, 3):
+        assert late_fee_auto.rows(timezone.localdate()) == []
+        refused.state, refused.state_changed_at = CheckoutState.FAILED, timezone.now()
+        refused.save()
+        [row] = late_fee_auto.rows(timezone.localdate())
+        assert (row["lot"], row["entry"].period) == (f["late"], "2027-07")
+
+
+def test_a_payoff_page_has_the_late_fee_of_an_older_refused_month(home, mid_month, settings):  # noqa: F811
+    """Release review SIR-509: the next daily run posted it, so the closing's check was short."""
+    _late_by_itself(home, settings)
+    _charge(home, 45_00, D(2027, 2, 1), period="2027-02", created_at=_noon(2027, 2, 1))
+    obj = _ask(home)
+    paying = bank_payment(home["lot"], 45_00, D(2027, 2, 10))
+
+    def old_fees():
+        found = payoff.figures(obj, mid_month).added
+        return [x for x in found if x == ("Late fee", mid_month, 25_00)]
+
+    def job():
+        months = late_fee_auto._months(mid_month, late_fee_auto._since())
+        return len(months.get((2027, 2), []))
+
+    assert (len(old_fees()), job()) == (0, 0)
+    paying.state, paying.state_changed_at = CheckoutState.FAILED, _noon(2027, 5, 8)
+    paying.save()
+    assert (len(old_fees()), job()) == (1, 1)
 
 
 @pytest.mark.usefixtures("december")
@@ -218,6 +273,43 @@ def test_the_paper_statement_says_what_a_fee_took_waits_for_the_plans_end(h, mon
         later, words = payment_plans.statement_words(h["lot"].pk, h["account"].pk, today)
     assert later == 15_00
     assert words.startswith("$15.00 of this is in your payment plan and not due yet: a fee took")
+
+
+@pytest.mark.parametrize("last", [True, False])
+def test_pay_by_is_said_only_for_an_installment_nobody_asked_for_yet(h, last):
+    """Release review SIR-508: under "please pay it now" and "not due yet" stood today's
+    date. A fee took $15.00 of the first installment."""
+    _late_rules()
+    today = timezone.localdate()
+    due = [today + datetime.timedelta(days=n) for n in (5, 20, 50)]
+    parts = [60_00, 30_00] if last else [30_00, 30_00, 30_00]
+    case = services.open_case(lot=h["lot"], actor=h["board"])
+    plan = payment_plans.prepare(
+        case, installments=list(zip(due, parts, strict=False)), actor=h["board"]
+    )
+    payment_plans.approve(plan, actor=h["board2"])
+    noon = datetime.time(12)
+    with time_machine.travel(timezone.make_aware(datetime.datetime.combine(due[0], noon))):
+        services.post_charge(
+            lot=h["lot"],
+            kind=models.EntryKind.LATE_FEE,
+            amount_cents=15_00,
+            description="Late fee",
+            posted_on=due[0],
+            actor=SYSTEM,
+        )
+        services.record_payment(
+            lot=h["lot"], amount_cents=parts[0], received_on=due[0], actor=h["board"]
+        )
+    with (
+        time_machine.travel(timezone.make_aware(datetime.datetime.combine(due[1], noon))),
+        system_access("t"),
+    ):
+        paras, _due = letters.statement_paragraphs(h["lot"])
+        said = " ".join(str(p) for p in paras)
+        assert "$15.00 of this is in your payment plan and not due yet" in said or not last
+        assert ("Please pay it now." in said) is last
+        assert ("Pay by:" in said) is not last
 
 
 # --- Statements ---------------------------------------------------------------------------------

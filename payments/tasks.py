@@ -48,10 +48,17 @@ def daily_sync(timestamp: int) -> int:
     def balance_refunds_and_reconcile() -> int:
         # One step: the reconciliation reads the balance lines and says how far the next look
         # back goes, so there is none when Stripe gave no balance or no list of refunds and
-        # disputes (poll_missed_refunds).
+        # disputes (poll_missed_refunds). One payment that can't be read doesn't stop it for
+        # every home: the step still ends as failed, and that payment is asked about again.
         sync.sync_balance()
-        count = sync.poll_missed_refunds()
+        count, unread = 0, None
+        try:
+            count = sync.poll_missed_refunds()
+        except sync.PaymentsUnread as exc:
+            unread = exc
         sync.reconcile()
+        if unread is not None:
+            raise unread
         return count
 
     ended, polled, by_hand, _reminded, refunds = run_all(

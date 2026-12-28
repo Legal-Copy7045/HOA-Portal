@@ -948,8 +948,15 @@ def _books_details(fund, covers_from, covers_months):
 
 
 def approval_given(invoice: Invoice) -> bool:
-    """A board member approved it as it is: here, or by the send that made it."""
-    return invoice.approvals.exists() or SpendAuthorization.objects.filter(invoice=invoice).exists()
+    """A board member approved it as it is: here, or by the send that made it, unless that
+    doesn't stand any more and people approve it (``authorize.no_longer``)."""
+    from operations import authorize
+
+    if invoice.approvals.exists():
+        return True
+    if not SpendAuthorization.objects.filter(invoice=invoice).exists():
+        return False
+    return invoice.state != "pending_approval" or not authorize.no_longer(invoice)
 
 
 def set_books_details(

@@ -183,7 +183,7 @@ def typed_for(typed: list, home: tuple, start, late_from, first) -> bool:
 REFUSED_MONTHS = 4  # how far back a refused bank payment's month is looked at
 
 
-def _months_refused(before: datetime.date, this: datetime.date) -> list[datetime.date]:
+def refused_months(before: datetime.date, this: datetime.date) -> list[datetime.date]:
     """The months before ``before`` to look at too, oldest first, while a bank payment
     failed or came back this month or last: a bank can take 60 days and more (#759)."""
     from payments.bank_status import refused_since
@@ -209,7 +209,7 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     since = min(since or this, this)
     firsts = first_months(this, automatic=automatic)
     added = firsts[0]
-    refused = _months_refused(firsts[0], this)
+    refused = refused_months(firsts[0], this)
     firsts = refused + firsts
     typed = list(_typed(firsts[0]))
 

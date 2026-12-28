@@ -5,6 +5,7 @@ import datetime
 from types import SimpleNamespace
 
 import pytest
+import time_machine
 from django.urls import reverse
 from django.utils import timezone
 
@@ -18,10 +19,10 @@ from core.scoping import system_access
 from ledger import allocation, disbursements, opening_import
 from ledger import services as ledger
 from ledger.models import EntryKind, LedgerEntry
-from payments import autopay, autopay_review, opening_hold, refund_requests, sync
+from payments import autopay, autopay_review, opening_hold, refund_requests, sync, tasks
 from payments import services as payments
-from payments.models import AlertKind, AutopayReview, PaymentAlert
-from payments.tests.test_autopay import _account, _enrol, _intent_posts, _post_dues
+from payments.models import AlertKind, AutopayReview, PaymentAlert, StripeReconciliation
+from payments.tests.test_autopay import _account, _enrol, _events, _intent_posts, _post_dues
 from payments.tests.test_autopay_annual import _enrol as _enrol_yearly
 from payments.tests.test_autopay_annual import _limit
 from payments.tests.test_autopay_posted_late import LATE, _notices, _told, on  # noqa: F401
@@ -108,6 +109,33 @@ def test_a_day_with_an_unread_payment_is_not_called_done(client, w, monkeypatch)
     sync.poll_recent_refunds()  # the quarter-hour check goes on as before
 
 
+def test_one_unread_payment_does_not_stop_the_days_reconciliation(client, w, monkeypatch):
+    """Release review SIR-511: every home's reconciliation stopped. The payment is asked about
+    until it is read, however many days later and however old it is."""
+    _payment, ch_id = _paid(client, w)
+    refunded = timezone.now() + datetime.timedelta(days=sync.WATCH_DAYS + 10)
+    w["fake"].refunds[ch_id] = [
+        {
+            "id": "re_test_1228f",
+            "amount": 1_000,
+            "status": "succeeded",
+            "created": int(refunded.timestamp()),
+        }
+    ]
+    days = 12
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, "_watch", lambda _p: 1 / 0)
+        for n in range(1, days):
+            at = refunded + datetime.timedelta(days=n)
+            with time_machine.travel(at, tick=False), pytest.raises(sync.PaymentsUnread):
+                tasks.daily_sync(0)
+            assert StripeReconciliation.objects.count() == n
+    assert not _alerts(AlertKind.REFUND)
+    with time_machine.travel(refunded + datetime.timedelta(days=days), tick=False):
+        tasks.daily_sync(0)
+    assert len(_alerts(AlertKind.REFUND)) == 1
+
+
 def test_a_banks_question_answered_for_the_association_closes_its_item(client, w):
     """#744: "Dispute to answer" stayed on My items for good."""
     _payment, ch_id = _paid(client, w)
@@ -169,6 +197,38 @@ def test_an_approved_month_also_waits_for_the_payers_email(client, aw, on, monke
     assert not _intent_posts(aw["fake"])
     assert on(LATE + 3, autopay.charge_approved) == 0  # told again first
     assert on(LATE + 3 + autopay.NOTICE_DAYS, autopay.charge_approved) == 1
+
+
+@pytest.mark.usefixtures("fixed_day")
+@pytest.mark.parametrize("why", ["balance to load", "setup mode", "grown"])
+def test_no_day_is_promised_for_an_approved_month_that_is_not_charged(
+    client,
+    aw,
+    on,  # noqa: F811
+    monkeypatch,
+    why,
+):
+    """Release review SIR-510: "it will be charged on March 9", and it wasn't."""
+    _enrol(client, aw)
+    monkeypatch.setattr(autopay, "review_cents", lambda: 10_000)
+    on(LATE, lambda: _post_dues(aw))
+    on(LATE)
+    on(LATE + 3)
+    with system_access("t"):
+        review = AutopayReview.objects.get()
+    on(LATE + 3, lambda: autopay_review.approve(make_member(board=True), review.pk))
+    monkeypatch.setattr(autopay, "_was_told", lambda *a, **k: False)
+    if why == "balance to load":
+        monkeypatch.setattr(opening_hold, "waiting_lot_ids", lambda: {aw["lot"].pk})
+    elif why == "setup mode":
+        monkeypatch.setattr(autopay, "_no_real_money", lambda: True)
+    else:
+        monkeypatch.setattr(autopay, "_late_cost", lambda *a: (30_000, 0))
+    told = len(_notices())
+    assert on(LATE + 3, autopay.charge_approved) == 0
+    assert len(_notices()) == told and not _intent_posts(aw["fake"])
+    alerts = [a.detail for a in _alerts(AlertKind.AUTOPAY) if "it is now $300.00" in a.detail]
+    assert len(alerts) == (why == "grown")
 
 
 @pytest.mark.usefixtures("fixed_day")
@@ -278,6 +338,15 @@ def test_a_bank_payment_recorded_by_hand_that_fails_comes_off_the_account(client
         assert LedgerEntry.objects.filter(reverses__kind=EntryKind.PAYMENT).count() == 1
 
 
+def test_every_entry_with_one_reference_has_its_own_item(client, w):
+    """Release review SIR-512: the second one was reversed without telling the board."""
+    _by_hand(w, status="canceled")
+    assert sync.poll_recorded_by_hand() == 1
+    _by_hand(w, status="canceled")  # recorded once more by mistake
+    assert sync.poll_recorded_by_hand() == 1
+    assert len(_alerts(AlertKind.RETURNED)) == 2
+
+
 @pytest.mark.parametrize("case", ["paid", "test mode", "not Stripe's", "another home's"])
 def test_nothing_else_recorded_by_hand_is_touched(client, w, case):
     before = _by_hand(
@@ -330,7 +399,8 @@ def test_a_yearly_payments_second_try_waits_for_the_first_charge_date_too(client
     """#822: only its first try did, so a reversed month and a soft decline took a year."""
     aw["fake"].outcomes.clear()
     _limit(aw, 1_000_000)
-    pm = _enrol_yearly(client, aw).payment_method_id
+    _enrol_yearly(client, aw)
+    pm = _events()[0].payment_method_id
     aw["fake"].outcomes[pm] = ["decline:insufficient_funds"]
     autopay.run()
     sent = len(_intent_posts(aw["fake"]))

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65156
+# highest issued: UNIT-65178
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29415,3 +29415,25 @@ UNIT-65147: "payments/tests/test_catch_up_money_1228.py::test_nothing_else_recor
 UNIT-65154: "payments/tests/test_catch_up_money_1228.py::test_a_yearly_payments_second_try_waits_for_the_first_charge_date_too"
 UNIT-65155: "ledger/tests/test_first_charge_posting.py::test_clearing_the_date_on_the_live_portal_says_that_posting_waits"
 UNIT-65156: "ledger/tests/test_first_charge_posting.py::test_a_month_whose_books_are_closed_is_not_asked_for"
+UNIT-65157: "payments/tests/test_balance_unknown.py::test_one_homes_reversed_balance_is_unknown_until_it_is_settled"
+UNIT-65158: "payments/tests/test_balance_unknown.py::test_a_balance_moved_with_a_sale_still_counts_as_loaded"
+UNIT-65159: "payments/tests/test_balance_unknown.py::test_no_file_is_sent_while_there_are_none_to_load"
+UNIT-65160: "payments/tests/test_balance_unknown.py::test_every_statement_says_that_old_balances_are_missing[0]"
+UNIT-65161: "payments/tests/test_balance_unknown.py::test_every_statement_says_that_old_balances_are_missing[-4500]"
+UNIT-65162: "payments/tests/test_balance_unknown.py::test_my_history_promises_no_refund_while_the_balance_is_unknown[-4500]"
+UNIT-65163: "payments/tests/test_balance_unknown.py::test_my_history_promises_no_refund_while_the_balance_is_unknown[4500]"
+UNIT-65164: "payments/tests/test_catch_up_money_1228.py::test_one_unread_payment_does_not_stop_the_days_reconciliation"
+UNIT-65165: "payments/tests/test_catch_up_money_1228.py::test_no_day_is_promised_for_an_approved_month_that_is_not_charged[balance to load]"
+UNIT-65166: "payments/tests/test_catch_up_money_1228.py::test_no_day_is_promised_for_an_approved_month_that_is_not_charged[setup mode]"
+UNIT-65167: "payments/tests/test_catch_up_money_1228.py::test_no_day_is_promised_for_an_approved_month_that_is_not_charged[grown]"
+UNIT-65168: "payments/tests/test_catch_up_money_1228.py::test_every_entry_with_one_reference_has_its_own_item"
+UNIT-65169: "ledger/tests/test_catch_up_money_1228.py::test_a_payment_that_cleared_late_still_counts_beside_a_refused_one"
+UNIT-65170: "ledger/tests/test_catch_up_money_1228.py::test_a_payoff_page_has_the_late_fee_of_an_older_refused_month"
+UNIT-65171: "ledger/tests/test_catch_up_money_1228.py::test_pay_by_is_said_only_for_an_installment_nobody_asked_for_yet[True]"
+UNIT-65172: "ledger/tests/test_catch_up_money_1228.py::test_pay_by_is_said_only_for_an_installment_nobody_asked_for_yet[False]"
+UNIT-65173: "operations/tests/test_catch_up_money_1228.py::test_a_changed_limit_leaves_an_authorized_cost_authorized"
+UNIT-65174: "operations/tests/test_catch_up_money_1228.py::test_a_sender_who_could_not_approve_it_now_authorizes_nothing[the seat ended]"
+UNIT-65175: "operations/tests/test_catch_up_money_1228.py::test_a_sender_who_could_not_approve_it_now_authorizes_nothing[two approvals now]"
+UNIT-65176: "operations/tests/test_catch_up_money_1228.py::test_a_small_difference_on_a_large_invoice_settles[the automation]"
+UNIT-65177: "operations/tests/test_catch_up_money_1228.py::test_a_small_difference_on_a_large_invoice_settles[a person]"
+UNIT-65178: "operations/tests/test_catch_up_money_1228.py::test_a_guess_with_a_held_difference_leaves_the_other_invoices"

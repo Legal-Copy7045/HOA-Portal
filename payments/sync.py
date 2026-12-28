@@ -260,7 +260,7 @@ def poll_recorded_by_hand(now=None) -> int:
                 )
             _alert(
                 AlertKind.RETURNED,
-                entry.reference,
+                f"{entry.reference}-{entry.pk}",  # two entries may name one payment
                 lot_id=entry.lot_id,
                 amount=-entry.amount_cents,
                 ref=entry.reference,
@@ -426,6 +426,11 @@ def _returned(payment: StripePayment) -> None:
         email_returned(payment, reversed_=done)
 
 
+class PaymentsUnread(RuntimeError):
+    """The lists of refunds and disputes were read, but not every payment they name."""
+
+
+REFUNDS_READ = "payments_refunds_read"  # Heartbeat: up to when the daily check read them all
 RECENT_HOURS = 2  # the 15-minute check looks back this far (missed runs, clock skew)
 
 
@@ -481,14 +486,15 @@ def poll_recent_refunds(now=None, since=None, limit_pages: int = 5, *, strict: b
         try:
             if not watch_one(payment) and strict:
                 # As ``poll_recorded``: the daily check then isn't recorded as finished (#744).
-                unread = unread or RuntimeError("A payment could not be checked")
+                unread = unread or PaymentsUnread("A payment could not be checked")
                 continue
         except stripe_api.StripeError as exc:
-            unread = exc
+            unread = PaymentsUnread("Stripe did not answer about a payment")
+            unread.__cause__ = exc
             continue
         count += 1
     if strict and unread is not None:
-        raise unread  # the others are done; the next daily check looks back as far
+        raise unread  # the others are done
     return count
 
 
@@ -498,13 +504,25 @@ def poll_missed_refunds(now=None) -> int:
     any age (``poll_recorded`` reads each payment only for ``WATCH_DAYS``): back a week, or
     to a day before the last daily check that finished when the portal was down for longer,
     however long that was. When Stripe gives no list it fails, so that day's check is not
-    recorded as finished and the next one looks back as far."""
+    recorded as finished and the next one looks back as far. A payment that can't be read
+    (``PaymentsUnread``) doesn't stop the day's reconciliation: ``REFUNDS_READ`` then stays,
+    so the payment is asked about every day until it is read."""
+    from core.models import Heartbeat
+
     now = now or timezone.now()
-    since = now - datetime.timedelta(days=DAILY_LOOK_BACK_DAYS)
+    day = datetime.timedelta(days=1)
+    since = now - day * DAILY_LOOK_BACK_DAYS
     last = StripeReconciliation.objects.order_by("-ran_at").values_list("ran_at", flat=True).first()
-    if last is not None:
-        since = min(since, last - datetime.timedelta(days=1))
-    return poll_recent_refunds(now, since, ALL_PAGES, strict=True)
+    read = Heartbeat.objects.filter(name=REFUNDS_READ).values_list("at", flat=True).first()
+    since = min([since, *(at - day for at in (last, read) if at is not None)])
+    try:
+        count = poll_recent_refunds(now, since, ALL_PAGES, strict=True)
+    except PaymentsUnread:
+        if read is None:
+            Heartbeat.objects.create(name=REFUNDS_READ, at=since + day)
+        raise
+    Heartbeat.objects.update_or_create(name=REFUNDS_READ, defaults={"at": now})
+    return count
 
 
 def watch_one(payment: StripePayment) -> bool:

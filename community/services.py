@@ -3162,6 +3162,12 @@ def set_rule(
         # as it stands under the lock, and ``expected`` (the workbook's
         # preview) refuses a change someone made since.
         locked = GoverningRule.objects.select_for_update().filter(key=key).first()
+        if none_to_load:  # not while a file is being sent (``opening_import.send``)
+            from core.locks import lock
+
+            lock("ledger.opening_import", 1)
+            if problem := refuse_none(actor):
+                raise CommunityError(problem)
         now = [locked.value, locked.citation] if locked is not None else ["", ""]
         if expected is not None and now != list(expected):
             raise CommunityError("Changed by someone since the preview: upload the workbook again.")

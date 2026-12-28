@@ -241,10 +241,21 @@ def fell_through(entry, late_from) -> bool:
         .filter(checkout__in=[c.pk for c in sent], entry__posted_on__lte=day)
         .values_list("checkout_id", flat=True)
     )
+    # One sent in time that cleared after that day held the fee too, as in ``sent_by``.
+    cleared = set(
+        StripePayment.objects.unscoped("late fees: cleared since")
+        .filter(
+            checkout__in=[c.pk for c in sent],
+            entry__posted_on__gt=day,
+            entry__reversed_by__isnull=True,
+        )
+        .values_list("checkout_id", flat=True)
+    )
     waiting = [
         (c.base_cents, c.charge_ids)
         for c in sent
-        if c.pk not in posted and (c.pk in lost or c.state == CheckoutState.PROCESSING)
+        if c.pk not in posted
+        and (c.pk in lost or c.pk in cleared or c.state == CheckoutState.PROCESSING)
     ]
     account = entry.account_id or allocation.ALL
     return allocation.covered_by(entry, day, waiting, account=account, known=True)

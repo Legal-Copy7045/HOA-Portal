@@ -2833,18 +2833,31 @@ def _charge_posted_late(account, st: State, today: datetime.date) -> bool:
     return False
 
 
-def _approved_may_go(account, st: State, period: str, today: datetime.date) -> bool:
+def _approved_may_go(account, st: State, review, today: datetime.date) -> bool:
     """A month posted late that the board approved: whether the payers' email still stands.
     Another card or bank account set up since, or an email that never reached its owner:
-    they are told again first (#744)."""
+    they are told again first (#744), unless nothing would be charged on that day."""
+    from payments import opening_hold
+
+    period = review.period
     notice = _late_notice(account, period)
     if notice is None:
         return True
     if notice.created_at >= st.method.created_at and _was_told(notice, _paying(account, st)):
         return today >= notice.charge_on
     if today > timezone.localdate(notice.created_at) or notice.created_at < st.method.created_at:
+        if (
+            not account.is_active
+            or _no_real_money()
+            or account.lot_id in opening_hold.waiting_lot_ids()
+        ):
+            return False
         base, surcharge = _late_cost(account, st, period)
-        if base >= flow.MIN_CENTS and not _late_given_up(account, st, period):
+        if base < flow.MIN_CENTS:
+            return False
+        if base + surcharge > max(review.total_cents, review_cents()):
+            _grown(account, review, base + surcharge)  # the board looks again, as in ``_charge``
+        elif not _late_given_up(account, st, period):
             _tell_posted_late(account, st, period, today, base, surcharge)
     return False
 
@@ -3016,7 +3029,7 @@ def charge_approved(now=None) -> int:
             continue  # approved, but no month is charged by itself yet
         if review.schedule == MONTHLY and (
             covered_by_annual(account.pk, review.period, st)
-            or not _approved_may_go(account, st, review.period, _today())
+            or not _approved_may_go(account, st, review, _today())
         ):
             continue
         if (

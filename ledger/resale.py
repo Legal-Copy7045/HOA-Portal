@@ -63,9 +63,10 @@ RENEWALS_FIRST = Need(
 ALTERATIONS = ("unapproved", "structure")  # item 10: alterations and improvements
 # D-BALANCE-UNKNOWN: a certificate or payoff page would say that nothing is owed.
 BALANCE_FIRST = Need(
-    "The balances from before the portal aren't loaded yet, so this would say that nothing is "
-    "owed: load the opening balances, or say on Community settings that there are none. Until "
-    "then, whoever keeps the earlier accounts states the balance.",
+    "This home's balance from before the portal isn't loaded, so this would say that nothing is "
+    "owed: load the opening balances (again, if this home's was reversed), or say on Community "
+    "settings that there are none left to load. Until then, whoever keeps the earlier accounts "
+    "states the balance.",
     "opening_balances",
     action="Load them",
 )

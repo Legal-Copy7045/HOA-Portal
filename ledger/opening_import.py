@@ -177,7 +177,11 @@ def _amount(text: str) -> int:
 
 def check(data: bytes, *, as_of: datetime.date | None) -> Check:
     """Read and check the file; posts nothing."""
+    from payments.opening_hold import refuse_file
+
     out = Check()
+    if problem := refuse_file():
+        out.problems.append(problem)
     if as_of is None:
         out.problems.append("Enter the as-of day: the day the balances are true at the end of.")
     elif as_of > timezone.localdate():
@@ -377,6 +381,10 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
         rows = _clean_lines(lines)
         if pending() is not None:
             raise ImportError_("Opening balances are already waiting for a second board member.")
+        from payments.opening_hold import refuse_file
+
+        if problem := refuse_file():
+            raise ImportError_(problem)
         mine = own_lot_ids(actor, [r[0] for r in rows], as_of)
         rows = [r for r in rows if r[0] not in mine]
         if not rows:

@@ -65,14 +65,30 @@ def refuse_none(actor) -> str:
     )
 
 
+def refuse_file() -> str:
+    """Why no file of opening balances can be sent now, or "": the setting says there are
+    none, and then no home's balance would be waited for."""
+    return (
+        needs.rule(
+            "Community settings say that there are no opening balances to load. Change that "
+            "setting back first, then send the file.",
+            NONE_RULE,
+        )
+        if rule(NONE_RULE) is True
+        else ""
+    )
+
+
 def tell_none_recorded() -> None:
     """The whole board hears that one member recorded it: automatic payments go by it."""
     from core import delayed
+    from ledger import opening_import
 
+    more = "else " if opening_import.loaded_lot_ids() else ""
     delayed.tell_board(
         "Recorded: there are no opening balances to load",
-        "A board member recorded that no home owes or has paid ahead anything from before the "
-        "portal. Automatic payments start on the first charge day "
+        f"A board member recorded that no home {more}owes or has paid ahead anything from before "
+        "the portal. Automatic payments start on the first charge day "
         "without waiting for opening balances. If a home does have a balance to carry over, "
         "change the setting back before that day.",
         reverse("ledger_opening_import"),
@@ -111,8 +127,15 @@ def balance_unknown(lot_id: int) -> bool:
     if rule(NONE_RULE) is True:
         return False
     if opening_import.loaded_lot_ids():
-        return lot_id in _left_out_lot_ids()
+        # One reversed is unknown again until it is loaded again or the board says there is
+        # nothing left to load; one moved to another account of the home stands.
+        return lot_id in _listed_lot_ids() - opening_import.loaded_lot_ids()
     return _to_load() is not None or mailhold.applies()
+
+
+def nothing_to_pay(lot_id: int) -> str:
+    """The words of a statement with nothing left to pay, without the period."""
+    return "Nothing to pay" + (" through the portal" if balance_unknown(lot_id) else "")
 
 
 def held(on: datetime.date | None = None) -> bool:
@@ -134,17 +157,10 @@ def waiting_lot_ids() -> set[int]:
 
 @internal("opening balances: homes in a posted file still without theirs")
 def _left_out_lot_ids() -> set[int]:
-    from core.models import DelayedActionEvent
     from ledger import opening_import
     from ledger.models import LedgerEntry
 
-    listed: set[int] = set()
-    for event in DelayedActionEvent.objects.filter(
-        kind=DelayedActionEvent.Kind.APPLIED, action__kind=opening_import.KIND
-    ).select_related("action"):
-        payload = event.action.payload or {}
-        listed |= {int(x) for x in payload.get("own_left_out", [])}
-        listed |= {int(line[0]) for line in payload.get("lines", [])}
+    listed = _listed_lot_ids()
     if not listed:
         return set()
     # Also one reversed since: it was there, and its correction is the board's.
@@ -153,6 +169,21 @@ def _left_out_lot_ids() -> set[int]:
             lot_id__in=listed, reference__startswith=opening_import.REF_PREFIX
         ).values_list("lot_id", flat=True)
     )
+
+
+@internal("opening balances: homes with one in a posted file")
+def _listed_lot_ids() -> set[int]:
+    from core.models import DelayedActionEvent
+    from ledger import opening_import
+
+    listed: set[int] = set()
+    for event in DelayedActionEvent.objects.filter(
+        kind=DelayedActionEvent.Kind.APPLIED, action__kind=opening_import.KIND
+    ).select_related("action"):
+        payload = event.action.payload or {}
+        listed |= {int(x) for x in payload.get("own_left_out", [])}
+        listed |= {int(line[0]) for line in payload.get("lines", [])}
+    return listed
 
 
 def holds(lot_id: int) -> bool:

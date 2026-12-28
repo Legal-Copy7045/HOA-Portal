@@ -521,6 +521,7 @@ def statement_paragraphs(
     from payments import opening_hold
 
     unknown = opening_hold.balance_unknown(lot.pk)
+    nothing = opening_hold.nothing_to_pay(lot.pk)
     paras += [("gap", ""), ("box_start", "")]
     if balance > 0:
         paras.append(("big", f"Amount due: {format_cents(amount)}"))
@@ -534,7 +535,11 @@ def statement_paragraphs(
                     "can wait: your yearly automatic payment takes it.",
                 )
             )
-        if later >= balance or ((plan_words or raised) and not later and not others):
+        # What is left to ask for today when nothing else is open: an installment within its
+        # grace days. The last one's sentence asks for it itself.
+        rest = balance - later - sum(c.open_cents for c in raised)
+        said = rest <= 0 or payment_plans.PAY_NOW in plan_words
+        if later >= balance or ((plan_words or raised) and not others and said):
             pass  # the sentence above says it all
         elif past_due_since:
             paras.append(
@@ -546,7 +551,7 @@ def statement_paragraphs(
         else:
             paras.append(("normal", f"Pay by: **{_long(pay_by)}**"))
     elif balance < 0:
-        paras.append(("big", f"You have a credit of {format_cents(-balance)}. Nothing to pay."))
+        paras.append(("big", f"You have a credit of {format_cents(-balance)}. {nothing}."))
         see = " (see Paid ahead below)" if dues_cents else ""
         if ours:  # the home's next charges are never a former owner's (SIR-652)
             paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
@@ -556,12 +561,7 @@ def statement_paragraphs(
             if short:  # #674
                 paras.append(("note", f"**{pdf.plain(short)}**"))
     else:
-        paras.append(
-            (
-                "big",
-                "Nothing to pay through the portal." if unknown else "Nothing to pay. Thank you.",
-            )
-        )
+        paras.append(("big", f"{nothing}." + ("" if unknown else " Thank you.")))
     if unknown:
         paras.append(("note", f"**{pdf.plain(opening_hold.STATEMENT_NOTE)}**"))
     if dues_cents and ours:
@@ -1171,13 +1171,18 @@ def _mailed_box(mailed: Mailed, lot: Lot) -> list:
 
 def _mailed_summary(mailed: Mailed, lot: Lot) -> list:
     """The amount due and how to pay, on the first page."""
+    from payments import opening_hold
+
     due = mailed.due or 0
+    nothing = opening_hold.nothing_to_pay(lot.pk)
     if due > 0:
         words = f"Amount due: {format_cents(due)}"
     elif due < 0:
-        words = f"You have a credit of {format_cents(-due)}. Nothing to pay."
+        words = f"You have a credit of {format_cents(-due)}. {nothing}."
+    elif opening_hold.balance_unknown(lot.pk):  # the note above says what is missing
+        words = f"{nothing}."
     else:
-        words = "Nothing to pay. Thank you."
+        words = f"{nothing}. Thank you."
     return [
         ("gap", ""),
         ("box_start", ""),
