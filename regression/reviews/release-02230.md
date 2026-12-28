@@ -18,4 +18,8 @@ Two fresh read-only reviewers read the whole diff on 2026-12-28 (UTC), one for d
 
 Five larger points and nine small ones, all fixed: a co-owner's last day no longer counts as theirs; a step a teller began before the board named another one is refused under the ballot's lock; the bank point above (SIR-005); a test that read the real clock; an email about a changed sale that the hold releases or drops late, an outdated "I told them" page and news older than 60 days; the day the owners a notice named really left; the late list for a month moved long after it was due; and wordings.
 
+## Second round, on the fixes for CodeRabbit
+
+Two fresh reviewers again: critical 0, high 0, medium 2 (one found by both), low 2. SIR-101/602 (a contribution moved out of a closed month changed that month's aging), SIR-102/601 (dues moved out of a closed month never reached the late list) and SIR-103 (the payoff page judged a moved month by its first due day too) are fixed and tested with the month closed. Left on #830: SIR-603 (low), the news for someone still to be told is taken from the home's latest changed sale, even when that is a later one.
+
 Gitleaks, bandit, pip-audit and the linter's security rules run in the ci stage: clean.
