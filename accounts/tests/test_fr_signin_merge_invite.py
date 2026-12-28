@@ -130,7 +130,7 @@ def test_fr_closed_when_the_kept_record_has_another_address(client, rf):
     with system_access("t"):
         invitation.refresh_from_db()
         assert invitation.person_id == dup.pk and invitation.status == "revoked"
-        assert invitation.token_hash == ""
+        assert not invitation.token_hash
         closed = AuditEvent.objects.filter(action="invite.revoked").get()
     assert closed.metadata == {"person_id": dup.pk, "reason": "merged"}
     # The old link is refused, in plain words.
