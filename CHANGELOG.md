@@ -11,6 +11,18 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.216.0 — 2026-12-27
+
+Pages open faster, above all for the board and the manager. Nothing on them has changed.
+
+### Changed
+
+- The front page, My items and every page with the menu ask the database for each thing once, also when all automations are on. The treasurer's front page needs about a quarter fewer reads than before.
+
+### Maintenance
+
+- Tests hold how much the front page and My items may read with the automations on, and check that My items and the shared figures are the same as when everything is read afresh.
+
 ## 0.215.0 — 2026-12-27
 
 What a second go-live rehearsal found: no month is charged by itself before the board records the first portal charge date, and owners who share an email address are told what to do.

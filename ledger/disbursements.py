@@ -266,6 +266,16 @@ def recipient_person_ids(batch: DisbursementBatch) -> set[int]:
     """Everyone ever on the deed of an account the batch pays, and, where a
     credit stays with the home (D67), the owners of the account it would go
     to today after a sale (CodeRabbit sweep: the buyer is a recipient too)."""
+    from core import request_cache
+
+    return set(
+        request_cache.remember(
+            f"disbursements.recipients:{batch.pk}", lambda: _recipient_person_ids(batch)
+        )
+    )
+
+
+def _recipient_person_ids(batch: DisbursementBatch) -> set[int]:
     lines = list(
         DisbursementLine.objects.filter(batch=batch).values_list("account_id", "lot_id", "method")
     )
@@ -296,8 +306,12 @@ def line_recipient_ids(line: DisbursementLine) -> set[int]:
 def board_person_ids() -> set[int]:
     """People holding a board seat today."""
     from community.models import BoardSeat
+    from core import request_cache
 
-    return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+    def read() -> set[int]:
+        return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+
+    return set(request_cache.remember("disbursements.board_people", read))
 
 
 def payment_refusal(actor, line: DisbursementLine, recipients=None, board=None) -> str:

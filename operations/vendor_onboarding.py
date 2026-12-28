@@ -53,7 +53,7 @@ from django.utils.crypto import salted_hmac
 from audit.actions import ActionSpec, register
 from audit.services import record_event
 from comms import mailhold
-from core import policy
+from core import policy, request_cache
 from core.policy import SYSTEM, require
 from operations import vendor_crypto
 from operations.models import (
@@ -415,13 +415,35 @@ def profile_of(vendor) -> VendorProfile | None:
     if vendor is None:
         return None
     vendor_id = vendor if isinstance(vendor, int) else vendor.pk
+    if request_cache.active():
+        return _page_profiles().get(vendor_id)
     return VendorProfile.objects.filter(vendor_id=vendor_id).first()
+
+
+def _page_vendors() -> dict[int, Vendor]:
+    """Every vendor, read once while a page is read: a page that lists many asks for
+    the stored row several times each (core.request_cache; a form sent, or any
+    write, reads it again)."""
+    return request_cache.remember(
+        "vendor_onboarding.vendors", lambda: {v.pk: v for v in Vendor.objects.all()}
+    )
+
+
+def _page_profiles() -> dict[int, VendorProfile]:
+    return request_cache.remember(
+        "vendor_onboarding.profiles", lambda: {p.vendor_id: p for p in VendorProfile.objects.all()}
+    )
 
 
 def _vendor(vendor) -> Vendor:
     """Always the stored row: a caller's instance may be stale (an invoice's
     cached vendor from before the approval)."""
-    return Vendor.objects.get(pk=vendor if isinstance(vendor, int) else vendor.pk)
+    pk = vendor if isinstance(vendor, int) else vendor.pk
+    if request_cache.active():
+        found = _page_vendors().get(pk)
+        if found is not None:
+            return found
+    return Vendor.objects.get(pk=pk)
 
 
 def is_grandfathered(vendor) -> bool:
@@ -488,25 +510,8 @@ def coi_expires_on(vendor) -> datetime.date | None:
     """The certificate of insurance expiry: the later of the approved
     onboarding's and the vendor record's (a certificate recorded on
     Renewals after onboarding moves ``insurance_expires_on`` only)."""
-    from core import request_cache
-
-    if request_cache.active():
-        # A page listing many vendors (Renewals, My items): every vendor row
-        # and profile read once for the page, not two queries per vendor
-        # (core.request_cache; a form sent, or any write, reads them again).
-        pk = vendor if isinstance(vendor, int) else vendor.pk
-        rows = request_cache.remember(
-            "vendor_onboarding.vendors", lambda: {v.pk: v for v in Vendor.objects.all()}
-        )
-        profiles = request_cache.remember(
-            "vendor_onboarding.profiles",
-            lambda: {p.vendor_id: p for p in VendorProfile.objects.all()},
-        )
-        vendor = rows.get(pk) or _vendor(pk)
-        profile = profiles.get(pk)
-    else:
-        vendor = _vendor(vendor)
-        profile = profile_of(vendor)
+    vendor = _vendor(vendor)
+    profile = profile_of(vendor)
     dates = [d for d in (profile and profile.coi_expires_on, vendor.insurance_expires_on) if d]
     return max(dates) if dates else None
 

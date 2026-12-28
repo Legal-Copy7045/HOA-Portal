@@ -62,10 +62,36 @@ class SpendingError(ValueError):
 def has_clean_file(invoice) -> bool:
     """At least one file on the invoice passes the scan rule (the same rule
     as every stored file: documents.services.scan_allows_download)."""
-    from documents.attachments import attachments_for, current_scan
+    from documents.attachments import attachments_for
+
+    return _a_clean_one(attachments_for(invoice))
+
+
+def _a_clean_one(attachments) -> bool:
+    from documents.attachments import current_scan
     from documents.services import scan_allows_download
 
-    return any(scan_allows_download(current_scan(a)) for a in attachments_for(invoice))
+    return any(scan_allows_download(current_scan(a)) for a in attachments)
+
+
+def read_together(invoices) -> dict:
+    """The ``memo`` for a page that shows ``approval_view`` of many invoices: their files
+    and what was read on their bills, in three reads and not three each (D-SPEED-SHARED)."""
+    from documents.models import Attachment
+    from operations.models import BillReading, Invoice
+
+    ids = [invoice.pk for invoice in invoices]
+    files: dict[int, list] = {pk: [] for pk in ids}
+    if ids:
+        for attachment in Attachment.objects.filter(
+            owner_type=Invoice._meta.label_lower, owner_id__in=[str(pk) for pk in ids]
+        ).prefetch_related("scans"):
+            files[int(attachment.owner_id)].append(attachment)
+    readings = {
+        reading.invoice_id: reading
+        for reading in BillReading.objects.select_related("confirmed_by").filter(invoice_id__in=ids)
+    }
+    return {"files": files, "readings": {pk: readings.get(pk) for pk in ids}}
 
 
 # --- The budget line --------------------------------------------------------------------
@@ -429,7 +455,7 @@ def approval_view(invoice, memo: dict | None = None) -> dict:
     """Everything the invoice page shows before approval, and the warnings
     that make a note required. ``memo``: shared by a caller that checks many
     invoices on one page (My items), so the year's budget and books are read
-    once (D-SPEED-NAV)."""
+    once (D-SPEED-NAV), and their files too when it comes from ``read_together``."""
     budget = budget_view(invoice, memo)
     contract = contract_view(invoice.contract, invoice) if invoice.contract_id else None
     estimate = estimate_view(invoice.work_order, invoice) if invoice.work_order_id else None
@@ -463,12 +489,19 @@ def approval_view(invoice, memo: dict | None = None) -> dict:
     # D-BILL-READ: what the person who entered the bill was warned about.
     from operations import bills
 
-    warnings += bills.approver_warnings(invoice)
+    memo = memo or {}
+    if invoice.pk in memo.get("readings", ()):
+        warnings += bills.warnings_from(invoice, memo["readings"][invoice.pk])
+    else:
+        warnings += bills.approver_warnings(invoice)
+    files = memo.get("files", {})
     return {
         "budget": budget,
         "contract": contract,
         "estimate": estimate,
-        "has_file": has_clean_file(invoice),
+        "has_file": _a_clean_one(files[invoice.pk])
+        if invoice.pk in files
+        else has_clean_file(invoice),
         "warnings": [text for _key, text in warnings],
         "warning_keys": [key for key, _text in warnings],
     }
