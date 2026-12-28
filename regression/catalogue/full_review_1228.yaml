@@ -1,0 +1,31 @@
+# What the review of the whole portal changed, first part (D-FULL-REVIEW-1228).
+- feature: "Save and next with no home loaded or no email service never marks the Setup guide step done, so setup mode stays"
+  since: "0.220.0"
+  match: ["^unit:community/tests/test_setup_homes_real.py::", "^unit:core/tests/test_fr_email_status.py::"]
+- feature: "With two board members each loads the other's opening balance"
+  since: "0.220.0"
+  match: ["^unit:ledger/tests/test_opening_two_board.py::"]
+- feature: "Automatic payments that end because the payer left the deed are told to the owners who stay and the board; a sale dated ahead says when they stop"
+  since: "0.220.0"
+  match: ["^unit:payments/tests/test_payer_left_told.py::", "^unit:payments/tests/test_sale_ahead_autopay.py::"]
+- feature: "The books can start after bank lines are in; DEBIT/CREDIT columns, file balances and skipped rows are read right; a rule never takes a recorded check's line"
+  since: "0.220.0"
+  match: ["^unit:ledger/tests/test_fr_bills_bank.py::"]
+- feature: "A merged duplicate's invitation moves to the kept record or is closed"
+  since: "0.220.0"
+  match: ["^unit:accounts/tests/test_fr_signin_merge_invite.py::"]
+- feature: "What a seller filed before a late sale was recorded stays the seller's and the buyer can't see or withdraw it"
+  since: "0.220.0"
+  match: ["^unit:core/tests/test_fr_sale_records.py::", "^unit:core/tests/test_fr_sale_withdraw.py::"]
+- feature: "A sale recorded under the message hold says its notice is held, sends it when mail opens, and asks the board to mail one never emailed"
+  since: "0.220.0"
+  match: ["^unit:community/tests/test_fr_sale_hold.py::", "^unit:comms/tests/test_fr_messages_hold_release.py::", "^unit:comms/tests/test_fr_messages_prelaunch.py::"]
+- feature: "A denial for an applicant with no email is on My items until its letter is mailed"
+  since: "0.220.0"
+  match: ["^unit:arc/tests/test_fr_denial_letter.py::"]
+- feature: "An ARC request referred to the board is decided by written consent or typed-in votes too; recusal goes by the person"
+  since: "0.220.0"
+  match: ["^unit:governance/tests/test_fr_governance_arc_consent.py::", "^unit:governance/tests/test_fr_governance_no_login.py::"]
+- feature: "An open ARC appeal closes with the sale; a request's emails go to the owners who stay"
+  since: "0.220.0"
+  match: ["^unit:arc/tests/test_fr_sale_appeal.py::", "^unit:arc/tests/test_fr_sale_coowner_arc.py::"]
