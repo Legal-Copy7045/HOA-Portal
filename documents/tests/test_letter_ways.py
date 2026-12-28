@@ -526,6 +526,17 @@ def test_an_email_that_came_back_is_asked_for_once(
     assert bounces.paper_copies_needed() == []
     bounce(sent.sent_at - datetime.timedelta(days=1), "another notice")
     assert [c.lot.pk for c in bounces.paper_copies_needed()] == [home.pk]
+    # Another notice to the same address a minute before the letter is not the letter.
+    OutgoingEmail.objects.create(
+        ref="another",
+        provider="smtp",
+        mail_kind="notice",
+        about="arc_decision:1",
+        address_hashes=sent.address_hashes,
+        sent_at=sent.sent_at - datetime.timedelta(seconds=60),
+    )
+    bounce(sent.sent_at - datetime.timedelta(seconds=61), "a minute before")
+    assert [len(c.bounces) for c in bounces.paper_copies_needed()] == [2]
     bl.mailed_by_hand(to_owner, actor=board, mailed_on=None, mail_class=bl.FIRST_CLASS)
     assert not any(to_owner.ref in i.title for i in bl.my_items(board))
 

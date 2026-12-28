@@ -24,7 +24,7 @@ A signed board letter can now be emailed as well as mailed: the way the owner ch
 ### Changed
 
 - An emailed letter is finished, but can still be mailed from its page, and the page and My items say so if the portal's email did not arrive.
-- While the pre-launch message hold is on, the portal emails no letter to an owner; mail it, or email it yourself and mark it as sent.
+- While the pre-launch message hold is on, the portal emails a letter only to an owner the hold lets through (a board member or system administrator); mail the others, or email it yourself and mark it as sent.
 - A letter to a board member, their household or a vendor of theirs is handled by another board member: they can't agree its wording, send it or put it aside themselves. Setup mode and a board of one are the exceptions.
 
 ## 0.221.0 — 2026-12-28

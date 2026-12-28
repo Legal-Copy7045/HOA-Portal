@@ -127,6 +127,7 @@ def _plain(text: str) -> str:
 
 def to_own(version, actor) -> bool:
     from community.models import Lot, Person
+    from community.services import kept_person_id
     from core import conflicts
     from core.people import display_name
     from operations import bills
@@ -139,9 +140,11 @@ def to_own(version, actor) -> bool:
     if version.owner_lot_id and conflicts.party_to_lots(actor, {version.owner_lot_id}):
         return True  # the owner chosen on the form, whatever name was typed (D-LETTER-WAYS)
     with system_access("one approver: a letter to one's own home"):
-        chosen = Person.objects.filter(pk=version.owner_person_id).first()
-        if chosen is not None and conflicts.shares_a_home(actor, chosen, override=False):
-            return True
+        if version.owner_person_id:  # and the record they were merged into (D-MERGE)
+            ids = {version.owner_person_id, kept_person_id(version.owner_person_id)}
+            for chosen in Person.objects.filter(pk__in=ids):
+                if conflicts.shares_a_home(actor, chosen, override=False):
+                    return True
         for lot in Lot.objects.all():
             street = " ".join(bills._address_key(lot.street_address))
             # Whole words: 2 Hillcrest Lane is not 12 Hillcrest Lane.

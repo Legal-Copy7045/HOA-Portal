@@ -510,7 +510,8 @@ def revise(letter: BoardLetter, *, actor, request=None, **fields) -> BoardLetter
     policy.require(actor, "letters.write")
     before = letter.versions.order_by("-number").first()
     own = ""
-    if not still_theirs(letter, actor):
+    theirs = still_theirs(letter, actor)
+    if not theirs:
         own = _refuse_own(letter, actor=actor, action="revise", request=request)
     owner = (fields.get("owner") or "").strip()
     earlier = owner_key_now(before)
@@ -525,6 +526,8 @@ def revise(letter: BoardLetter, *, actor, request=None, **fields) -> BoardLetter
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
+        if theirs and not still_theirs(letter, actor):
+            raise LetterError("The wording was agreed meanwhile: open the letter again.")
         if not st.editable:
             raise LetterError(
                 "The letter is out for signing or done: cancel the signing first to change it."
@@ -988,11 +991,14 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
     if not reason:
         raise LetterError("Say why the letter is not being sent.")
     own = ""
-    if not still_theirs(letter, actor):
+    theirs = still_theirs(letter, actor)
+    if not theirs:
         own = _refuse_own(letter, actor=actor, action="set_aside", request=request)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
+        if theirs and not still_theirs(letter, actor):
+            raise LetterError("The wording was agreed meanwhile: open the letter again.")
         if st.status == SIGNING:
             raise LetterError("Cancel its signing on the signing's page first.")
         # A piece PostGrid may still mail is settled first (SIR-524); what it
@@ -1646,7 +1652,9 @@ def my_items(user) -> list:
     if not may_view(user):
         return []
     out = []
-    for letter in _to_look_at(user)[:100]:
+    for letter in _to_look_at(user):
+        if len(out) >= 100:
+            break
         st = state(letter)
         if (
             st.status == DRAFT

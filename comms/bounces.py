@@ -1097,7 +1097,10 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
 
 
 def _is_of(bounce, sent) -> bool:
-    """Whether a bounce is of this message: its address, and the time in its token."""
+    """Whether a bounce is of this message: its address, and the first message recorded
+    for that address after the time in the bounce's token."""
+    from comms.models import OutgoingEmail
+
     return bool(
         bounce.sent_at
         and bounce.address_hash
@@ -1105,6 +1108,11 @@ def _is_of(bounce, sent) -> bool:
         <= bounce.sent_at
         <= sent.sent_at + datetime.timedelta(seconds=1)
         and any(h.startswith(bounce.address_hash) for h in sent.address_hashes.split())
+        and not OutgoingEmail.objects.filter(
+            sent_at__gte=bounce.sent_at,
+            sent_at__lt=sent.sent_at,
+            address_hashes__contains=bounce.address_hash,
+        ).exists()
     )
 
 
@@ -1123,7 +1131,7 @@ def came_back(about: str) -> set[datetime.datetime]:
                 sent_at__gte=min(o.sent_at for o in sent) - LETTER_SENDING,
             )
         )
-    return {o.sent_at for o in sent if any(_is_of(b, o) for b in back)}
+        return {o.sent_at for o in sent if any(_is_of(b, o) for b in back)}
 
 
 def homes_done(person_id: int, about: str) -> set[int]:
