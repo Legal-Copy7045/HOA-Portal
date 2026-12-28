@@ -1109,7 +1109,20 @@ def void_deposit(batch: DepositBatch, *, actor, request=None) -> DepositBatch:
 
 
 def _cleared_ids(kind: str) -> set[int]:
-    return set(ReconciledItem.objects.filter(kind=kind).values_list("object_id", flat=True))
+    """What is on a reconciled statement. A page that is only read asks for each kind
+    in turn and reads them together, once (D-SPEED-SHARED)."""
+    from core import request_cache
+
+    if not request_cache.active():
+        return set(ReconciledItem.objects.filter(kind=kind).values_list("object_id", flat=True))
+
+    def read() -> dict[str, set[int]]:
+        out: dict[str, set[int]] = {}
+        for a_kind, pk in ReconciledItem.objects.values_list("kind", "object_id"):
+            out.setdefault(a_kind, set()).add(pk)
+        return out
+
+    return set(request_cache.remember("accounting.cleared", read).get(kind, ()))
 
 
 def _returned_items(since, as_of):
@@ -1203,10 +1216,11 @@ def uncleared(as_of: datetime.date) -> dict:
 
     setup = AccountingSetup.get()
     since = setup.opening_cash_on or datetime.date(1900, 1, 1)
+    cleared_deposits = _cleared_ids("deposit")
     deposits = [
         d
         for d in DepositBatch.objects.filter(deposited_on__gt=since, deposited_on__lte=as_of)
-        if d.pk not in _cleared_ids("deposit")
+        if d.pk not in cleared_deposits
     ]
     from ledger.bankfeeds.settle import undone_payment_ids
 
@@ -1218,7 +1232,8 @@ def uncleared(as_of: datetime.date) -> dict:
         )
         if p.pk not in gone
     ]
-    returned = [e for e in _returned_items(since, as_of) if e.pk not in _cleared_ids("returned")]
+    cleared_returns = _cleared_ids("returned")
+    returned = [e for e in _returned_items(since, as_of) if e.pk not in cleared_returns]
     cleared_payouts = _cleared_ids("payout")
     payouts = [p for p in _payouts(since, as_of) if p.pk not in cleared_payouts]
     from ledger import disbursements

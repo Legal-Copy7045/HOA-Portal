@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from django.urls import reverse
 from django.utils import timezone
 
+from core import request_cache
 from core.money import format_cents
 
 
@@ -113,7 +114,10 @@ def source_object(item):
     source = source_for(item)
     if source is None or item.source_id is None:
         return None
-    return source.get(item.source_id)
+    # A page asks several things about an item's record: read it once.
+    return request_cache.remember(
+        f"agenda.source:{source.key}:{item.source_id}", lambda: source.get(item.source_id)
+    )
 
 
 # --- Budgets ------------------------------------------------------------------------------
