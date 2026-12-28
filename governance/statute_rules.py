@@ -833,7 +833,7 @@ def record_no_quorum(
     says those who attend are a quorum (§ 5756(b)(2)), provided its notice
     has not gone out and the gap since the first failure is at least 15
     days."""
-    from governance.elections import quorum_status
+    from governance import elections
 
     require(actor, "meeting.manage")
     # The board records it (D-STATUTE-0.95): it can turn on the quorum
@@ -850,9 +850,25 @@ def record_no_quorum(
         raise StatuteError("Adjourn to a later meeting.")
     if to_meeting.status != MeetingStatus.SCHEDULED:
         raise StatuteError("The adjourned meeting must be scheduled.")
-    status = quorum_status(meeting)
+    if not elections.without_candidate_sessions(Meeting.objects.filter(pk=to_meeting.pk)).exists():
+        raise StatuteError(
+            "That is a meet-the-candidates session. Adjourn to an annual or special meeting."
+        )
+    status = elections.quorum_status(meeting)
     if status["met"]:
         raise StatuteError("This meeting has a quorum by the check-in count.")
+    # Its elections move with it, which a candidate leaves to another member (D87).
+    basis = {
+        e.pk: elections.refuse_candidate(
+            actor,
+            e,
+            action="move",
+            request=request,
+            error=StatuteError,
+            message=elections.ADJOURN_REFUSAL,
+        )
+        for e in elections.elections_adjourned(meeting)
+    }
     chain = _chain(meeting)
     first = chain[-1].from_meeting if chain else meeting
     states = (
@@ -874,6 +890,9 @@ def record_no_quorum(
             )
             if QuorumAdjournment.objects.filter(to_meeting=to_meeting).count() > 1:
                 raise StatuteError("Another meeting was already adjourned to that meeting.")
+            elections.follow_adjournment(
+                meeting, to_meeting, actor=actor, basis=basis, request=request
+            )
     except IntegrityError as exc:
         raise StatuteError("This meeting is already recorded as adjourned.") from exc
     record_event(

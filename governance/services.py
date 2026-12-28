@@ -495,8 +495,11 @@ def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
     from governance import statute_rules
 
     extra = statute_rules.notice_sentence(meeting)  # § 5756(b)(2), via § 5309(a)(2)
-    if extra:
-        body = f"{body.rstrip()}\n\n{extra}\n"
+    from governance import elections
+
+    for words in (extra, elections.proxies_sentence(meeting)):
+        if words:
+            body = f"{body.rstrip()}\n\n{words}\n"
     return fill(found["subject"]), body, facts
 
 

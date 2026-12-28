@@ -1509,6 +1509,7 @@
   "meeting_extras": {uses: 2, reason: "board names; my lots"}
   "proxy_grant": {uses: 4, reason: "own lot checked by service; board member by id; holder must be on the board; proxy holder by home"}
 "governance/elections.py":
+  "_carry_proxies": {uses: 1, reason: "a meeting's proxies in force copied to the meeting that takes its place, after the caller checked the board member"}
   "_email_new_close": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; live nominees"}
   "_email_nominee": {uses: 1, reason: "nominee"}
   "_is_owner": {uses: 1, reason: "is owner"}
@@ -1531,6 +1532,7 @@
   "nominate": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "open_nominations_for": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my open nominations"}
   "propose_consent": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
+  "proxies_carried_from": {uses: 1, reason: "which earlier meeting's proxies count at this one: only its title and date leave"}
   "remind_nominee": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; nominee"}
   "revoke_proxy": {uses: 1, reason: "revoke proxy"}
   "sign_consent": {uses: 6, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
@@ -1539,6 +1541,7 @@
   "whole_board_stands": {uses: 2, reason: "whether every serving board member stands in the election: only yes or no leaves"}
   "withdraw_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "withdraw_consent": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "without_candidate_sessions": {uses: 1, reason: "which meetings are meet-the-candidates sessions (ids), left out of a list of owners' meetings"}
 "governance/govcal.py":
   "_board_terms": {uses: 1, reason: "governance calendar: board terms"}
   "_open_coi_envelope": {uses: 1, reason: "governance calendar: conflict of interest"}

@@ -136,6 +136,7 @@ def _render_election(
         and policy.can(user, "vote.cast")
         else None
     )
+    called_off = elections.called_off(election)
     context = window.page_context(election, user)
     from governance import statute_rules
 
@@ -171,6 +172,11 @@ def _render_election(
             "me": me,
             "can_manage": can_manage,
             "all_stand": all_stand,
+            "called_off": called_off,
+            "new_meetings": elections.new_meeting_choices(election)
+            if called_off and may_act
+            else [],
+            "may_act": may_act,
             "board_acts": board_acts,
             "nominations_open": elections.nominations_open(election),
             "nominations_form": nominations_form
@@ -356,6 +362,19 @@ def election_action(request, pk, action):
                 messages.success(request, "Deadline extended. Owners are told by email.")
                 return redirect("election_detail", pk=election.pk)
         return _render_election(request, election, extend_form=form)
+    elif action == "move":
+        policy.require(user, "vote.manage")
+        raw = request.POST.get("meeting", "")
+        target = get_object_or_404(
+            Meeting.objects.for_user(user).filter(kind__in=OWNER_MEETING_KINDS),
+            pk=int(raw) if raw.isdigit() else 0,
+        )
+        _flash(
+            request,
+            lambda: elections.move_to_meeting(election, target, actor=user, request=request),
+            f"The election is now at {target.title}. Its nominations, ballots and proxies came "
+            "along. Send the meeting's notice, or a second one if it already went out.",
+        )
     elif action == "certify":
         _flash(
             request,
@@ -419,6 +438,7 @@ def meeting_extras(user, meeting) -> dict:
         my_lots = list(Lot.objects.filter(pk__in=roles.owned_lot_ids).order_by("number"))
     return {
         "proxies_mine": [p for p in mine if p.lot_id in roles.owned_lot_ids],
+        "proxies_from": elections.proxies_carried_from(meeting) if mine else None,
         "proxies_held": [p for p in mine if p.holder_id == roles.person_id],
         "proxy_board": board,
         "proxy_lots": my_lots,
@@ -444,10 +464,12 @@ def _statute_extras(user, meeting) -> dict:
     targets = []
     if manage and policy.can(user, "vote.manage") and started and adjourned is None:
         targets = list(
-            Meeting.objects.filter(
-                kind__in=OWNER_MEETING_KINDS,
-                status=MeetingStatus.SCHEDULED,
-                starts_at__gt=meeting.starts_at,
+            elections.without_candidate_sessions(
+                Meeting.objects.filter(
+                    kind__in=OWNER_MEETING_KINDS,
+                    status=MeetingStatus.SCHEDULED,
+                    starts_at__gt=meeting.starts_at,
+                )
             ).order_by("starts_at")[:20]
         )
     return {

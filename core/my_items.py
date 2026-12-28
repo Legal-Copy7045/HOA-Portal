@@ -1760,9 +1760,25 @@ def items_for(user) -> list[Item]:
     if can(user, "vote.view") and roles.person_id:
         # Own lots and lots whose proxy this person holds.
         from governance import elections
-        from governance.models import Election, ElectionState
+        from governance.models import ElectionState
 
-        for election in Election.objects.filter(state=ElectionState.VOTING):
+        open_or_called_off = elections.voting_or_called_off()
+        if can(user, "vote.manage"):  # its meeting was canceled (D-ELECTION-MOVES)
+            for e in open_or_called_off:
+                if elections.called_off(e) and not elections.must_stand_aside(user, e):
+                    out.append(
+                        Item(
+                            "Voting",
+                            f"Choose the new meeting: {e.title}",
+                            f"{e.meeting.title} was canceled. The election waits for its new date.",
+                            reverse("election_detail", args=[e.pk]) + "#new-meeting",
+                            "warning",
+                            None,
+                            nav="voting",
+                            icon="vote",
+                        )
+                    )
+        for election in (e for e in open_or_called_off if e.state == ElectionState.VOTING):
             lots = elections.lots_actor_may_vote_for(election, user)
             if lots:
                 from governance.window import when
