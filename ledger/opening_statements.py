@@ -167,11 +167,13 @@ def email_body(lot, day: datetime.date) -> str:
         lines.append(grace)
     from payments.services import email_pay_lines
 
+    automatic = _autopay_line(lot)
     pay = email_pay_lines(
         pay_link=base + reverse("my_account"),
         check_where="The attached statement says who to make it out to and where to send it.",
+        has_autopay=automatic is not None,
     )
-    if automatic := _autopay_line(lot):
+    if automatic:
         lines += ["", automatic]
     lines += ["", *(pay or ["See your account online:", base + reverse("my_account")])]
     lines += [

@@ -15,7 +15,8 @@
   }
 
   // Before the page's own submit handlers, its question included (#756), so no button is
-  // left "working" and nobody confirms twice: on window, which hears it first.
+  // left "working" and nobody confirms twice: on window, and loaded
+  // before app.js, whose own listener there asks that question.
   window.addEventListener('submit', function (event) {
     var form = event.target
     if (!form.matches || !form.matches('form[data-needs-files-added]') || !chosen()) return

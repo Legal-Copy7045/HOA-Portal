@@ -919,13 +919,11 @@ def disposal_steps() -> str:
     first = "a board member proposes removing them on the retention page"
     if approval_rules.needs_second(RULE):
         return f"{first}, and a second board member confirms."
-    days = approval_rules.wait_hours(RULE) // 24
-    if not days:
+    hours = approval_rules.wait_hours(RULE)
+    if not hours:
         return f"{first}."
-    return (
-        f"{first}. It takes effect after {days} day{'s' if days != 1 else ''}' notice, unless a "
-        "board member cancels it."
-    )
+    wait = approval_rules.show_value(approval_rules.REGISTRY[RULE], approval_rules.WAIT, hours)
+    return f"{first}. It takes effect after a wait of {wait}, unless a board member cancels it."
 
 
 def my_items(user, today=None) -> list:

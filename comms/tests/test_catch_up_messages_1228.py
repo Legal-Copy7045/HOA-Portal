@@ -102,6 +102,18 @@ def test_a_correction_is_not_put_back_beside_the_one_posted_in_its_place(client,
     assert [a.pk for a in Announcement.objects.all().current()] == [wrong.pk]
 
 
+def test_a_correction_of_a_correction_is_not_put_back_beside_a_newer_one(board):
+    first = services.publish_announcement(title="May 1", body="x", actor=board)
+    second = services.correct_announcement(first, title="May 8", body="x", actor=board)
+    third = services.correct_announcement(second, title="May 9", body="x", actor=board)
+    for row in (third, second):
+        services.set_taken_down(row, down=True, actor=board)
+    now = services.correct_announcement(first, title="May 10", body="x", actor=board)
+    with pytest.raises(services.CommsError, match="May 10"):
+        services.set_taken_down(third, down=False, actor=board)
+    assert [a.pk for a in Announcement.objects.all().current()] == [now.pk]
+
+
 # --- Reminders ---------------------------------------------------------------------------------
 
 
@@ -221,6 +233,9 @@ def test_a_correction_that_differs_only_in_its_title_keeps_both_titles(board):
         drafts.save(board, drafts.CORRECTION, {"title": "May 9", "body": "Come along."}, key="7")
     kept = SavedDraft.objects.get().data
     assert kept["title"] == "May 8" and kept["body"] == "Come along.\n\nMay 9"
+    for _ in range(2):  # both differ
+        drafts.save(board, drafts.CORRECTION, {"title": "May 10", "body": "Stay."}, key="7")
+    assert SavedDraft.objects.get().data["body"] == "Come along.\n\nMay 9\n\nMay 10\nStay."
 
 
 def test_a_refused_urgent_text_is_given_back_when_no_draft_can_be_kept(
@@ -280,7 +295,9 @@ def test_the_sentence_about_an_unapproved_vendors_bill_names_no_number():
     assert "needs the board's approval" in said and "two" not in said
 
 
-@pytest.mark.parametrize(("second", "words"), [(True, "second board member"), (False, "7 days'")])
+@pytest.mark.parametrize(
+    ("second", "words"), [(True, "second board member"), (False, "a wait of 7 days")]
+)
 def test_records_past_their_time_say_todays_rule(monkeypatch, second, words):
     from documents import retention
 
@@ -297,6 +314,7 @@ def test_log_out_is_read_as_sign_out(asked):
 
 def test_an_expense_logged_outside_the_portal_is_not_signing_out():
     assert howtos.LOG_OUT.search("Who logged outside visits in the visitor log?") is None
+    assert howtos.LOG_OUT.search("How do I log out-of-pocket costs?") is None
 
 
 def _payments(*cents):
@@ -319,7 +337,14 @@ def test_the_opening_statement_says_the_first_charge_is_paid_automatically(monke
     lot = LotFactory()
     make_member(lots=[lot])
     today = timezone.localdate()
+    asked = []
+    monkeypatch.setattr(
+        "payments.services.email_pay_lines", lambda **kw: asked.append(kw["has_autopay"]) or []
+    )
     assert "Paid automatically on April 1." in opening_statements.email_body(lot, today)
+    monkeypatch.setattr("ledger.statement_email.autopay_line", lambda account: None)
+    opening_statements.email_body(lot, today)
+    assert asked == [True, False]  # told to set it up only where it isn't
 
 
 def test_no_how_to_pay_heading_with_nothing_under_it(client, monkeypatch):
@@ -347,3 +372,6 @@ def test_no_how_to_pay_heading_with_nothing_under_it(client, monkeypatch):
 )
 def test_the_page_scripts_say_and_ask_once(settings, script, has):
     assert has in (settings.BASE_DIR / "static" / "js" / script).read_text()
+    # Its listener has to be there before app.js's, which the base page loads after the content.
+    page = (settings.BASE_DIR / "templates" / "arc" / "detail.html").read_text()
+    assert page.index("js/unsent-files.js") < page.index("{% block extra_body %}")

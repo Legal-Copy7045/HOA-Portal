@@ -106,7 +106,8 @@ def _below(kept: dict, new: dict) -> dict:
     """``new`` below what is ``kept``. An internal note among them keeps it all internal."""
     was, now = kept.get("body", ""), new.get("body", "").strip()
     title, other = kept.get("title", ""), new.get("title", "").strip()
-    ends = (now, f"{now}\n\n{other}")  # with the other title kept below it
+    # With the other title kept below it, or above it as this function writes it.
+    ends = (now, f"{now}\n\n{other}", f"{other}\n{now}" if other else now)
     pressed_twice = was.strip() in ends or was.rstrip().endswith(tuple(f"\n\n{e}" for e in ends))
     if now and not pressed_twice:
         if title and other and other != title.strip():
