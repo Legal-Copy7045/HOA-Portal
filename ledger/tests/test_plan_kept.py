@@ -208,6 +208,26 @@ def test_paying_a_few_days_before_the_month_pays_that_month(plan):
         assert payment_plans.overview(plan)["paid_cents"] == 500_00
 
 
+def test_a_cost_added_never_leaves_an_early_payers_last_installment_short(plan):
+    early = [D(2027, 1, 30), D(2027, 2, 27), D(2027, 3, 28), D(2027, 4, 28), D(2027, 5, 29)]
+    for month, day in enumerate([*early, D(2027, 6, 28)], start=2):
+        _paid_early(plan, day, 100_00 + DUES, f"e{month}")
+        if month == 3:
+            with on_day(2027, 3, 1), system_access("t"):
+                LedgerEntry.objects.create(
+                    lot=plan.lot,
+                    account_id=plan.account_id,
+                    kind=EntryKind.LEGAL_COST,
+                    amount_cents=10_00,
+                    posted_on=D(2027, 3, 1),
+                    description="Letter",
+                )
+        _month(plan, month, pays=0)
+    with on_day(2027, 7, 26):
+        assert payment_plans.overview(plan)["paid_cents"] == DEBT
+    assert payment_plans.status(plan) == "completed"
+
+
 def test_money_sent_for_a_month_pays_it_although_it_came_first(plan):
     _month(plan, 2, pays=100_00 + DUES)
     with on_day(2027, 3, 1), system_access("t"):

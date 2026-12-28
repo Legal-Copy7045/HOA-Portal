@@ -2,11 +2,11 @@
 
 What the review of security and money code before launch found (D-LAUNCH-REVIEW). No migration, permission, address or dependency changed. No new approval.
 
-Two more reviewers read the finished release, joined with 0.216.0, on the same day.
+Two more reviewers read the finished release, joined with 0.216.0, on the same day, and a last one the parts reworked after them.
 
 Two independent read-only reviewers (design and line by line) read the first version on 2026-12-27, and a third read the reworked payment plan part.
 
-**Counts:** critical 0, high 0, medium 12, low 13, info 0 (several found by two reviewers; all fixed).
+**Counts:** critical 0, high 0, medium 12, low 16, info 0 (several found by two reviewers; all fixed but SIR-902 and SIR-903, which are rare and in the leftovers issue).
 
 ## Fixed in 0.218.0
 
@@ -24,3 +24,9 @@ Two independent read-only reviewers (design and line by line) read the first ver
 - **SIR-703, SIR-805, SIR-804 (low):** a returned check's unused credit, and a payment made twice and refunded, read as new debt on a plan.
 - **SIR-704 (low):** a citation the board corrected was put back by uploading the register again.
 - **SIR-806, SIR-807, SIR-808 (low):** a former owner's paper statement and notices took no account of a bank payment on its way, and asked for a check when nothing was due.
+- **SIR-901 (low):** a cost added during a plan could leave the last installment of an owner who pays early short by that cost.
+
+## Left for later
+
+- **SIR-902 (low):** a seller whom the previous manager had handed to the attorney can't be taken off "with counsel" while that balance is open.
+- **SIR-903 (low):** a collection stage corrected before the books began can be reported as kept when it no longer applies.

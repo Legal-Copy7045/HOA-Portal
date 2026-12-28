@@ -34,6 +34,7 @@ class Standing:
     days: dict[int, datetime.date] = field(default_factory=dict)  # when each was posted
     _fees: set[int] = field(default_factory=set)
     _early: list = field(default_factory=list)  # [day, installment, cents] paid before its day
+    _early_fees: list = field(default_factory=list)  # [day, fee, cents] paid with what was left
 
     def add(self, entry, cents: int, *, fee: bool) -> None:
         self.others[entry.pk] = self.others.get(entry.pk, 0) + cents
@@ -79,6 +80,18 @@ class Standing:
                 taken += part
         return taken
 
+    def _back_from_fees(self, cents: int, since: datetime.date) -> int:
+        """The same from fees such money paid: they wait for the plan's end again."""
+        taken = 0
+        for row in reversed(self._early_fees):
+            sent, pk, part = row
+            part = min(part, cents - taken) if sent >= since else 0
+            if part:
+                row[2] -= part
+                self.waits[pk] = self.waits.get(pk, 0) + part
+                taken += part
+        return taken
+
     def _spend(self, cents: int, day: datetime.date) -> int:
         cents = self._installments(cents, day)
         by_age = sorted(self.others, key=lambda pk: (self.days[pk], pk))
@@ -91,7 +104,10 @@ class Standing:
                 cents -= part
                 self._early.append([day, n, part])
         for pk in [*self.waits, *(pk for pk in by_age if pk in self._fees)]:
-            cents = self._charge(pk, cents)
+            left = self._charge(pk, cents)
+            if left < cents:
+                self._early_fees.append([day, pk, cents - left])
+            cents = left
         return cents
 
 
@@ -154,10 +170,11 @@ def standing(plan, on: datetime.date, *, coming: int = 0, installments=None) -> 
             fee = e.kind in allocation.LAW_ORDER
             if left > 0:
                 out.add(e, left, fee=fee)
-            out._charge(e.pk, meant.pop(e.pk, 0))
+            spare += out._charge(e.pk, meant.pop(e.pk, 0))
             spare = out._spend(spare, e.posted_on)
             if not fee:
                 soon = e.posted_on - datetime.timedelta(days=allocation.PAID_AHEAD_DAYS)
+                out._charge(e.pk, out._back_from_fees(out.others.get(e.pk, 0), soon))
                 out._charge(e.pk, out._back(out.others.get(e.pk, 0), e.posted_on, soon))
             continue
         cents, payment = -e.amount_cents, e.kind == EntryKind.PAYMENT
