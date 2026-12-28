@@ -82,3 +82,28 @@ def test_mail_to_an_owner_who_left_while_it_was_held_is_skipped(production):
     _decide_and_run(board)
     assert list(_outcomes().values()) == [("skipped", "not_current")], _outcomes()
     assert not mail.outbox
+
+
+@pytest.mark.parametrize("how", ["expired", "none"])
+def test_c4_a_held_owner_notice_that_is_never_emailed_goes_on_paper(production, how):
+    """A meeting notice's email kept by the hold for over 60 days, or left out
+    with Send none, gets its letter as one skipped at the release does; Paper
+    mail then lists it for the board."""
+    from comms import mailhold_release
+    from comms.models import HeldMessage, HeldOutcome
+    from comms.tests.test_mailhold_release import _age, _decide
+    from comms.tests.test_messages_reach_everyone import _notice, _on_paper
+
+    board, owner = _people()
+    _consent(owner, electronic_notice_consent=True)
+    comm = _notice()
+    held = HeldMessage.objects.get(channel="email", kind="notice")
+    assert owner.person.pk not in _on_paper(comm)
+    if how == "expired":
+        _age(held.pk, 61)
+        assert mailhold_release.expire_old() == 1
+        assert HeldOutcome.objects.get(held=held).outcome == "expired"
+    else:
+        _decide(board, "none")
+        assert HeldOutcome.objects.get(held=held).outcome == "discarded"
+    assert owner.person.pk in _on_paper(comm)

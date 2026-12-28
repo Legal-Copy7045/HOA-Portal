@@ -751,7 +751,7 @@ def decide(*, actor, request=None, choice: str = "none", selected=(), shown=None
         dropped = HeldPayload.objects.unscoped("decide: held mail").filter(
             held_id__in=[o.held_id for o in outcomes]
         )
-        _never_emailed(list(dropped.filter(held__channel="email")))
+        _never_emailed(list(dropped.filter(held__channel="email")), paper=True)
         dropped.delete()
         request_cache.forget("mailhold.")
         mailhold._audit(actor, request, on=False, held=len(pending), alone=alone)
@@ -909,12 +909,21 @@ def _on_paper_instead(payload, reason: str) -> None:
     owner_comms.paper_instead(comm, sorted(who), reason=why.get(reason, DeliveryReason.NO_EMAIL))
 
 
-def _never_emailed(payloads) -> None:
+def _never_emailed(payloads, *, paper: bool = False) -> None:
     """Held email that will not be sent any more (skipped, not chosen, kept too
     long): a previous owner's notice of a sale asks the board on My items, with
-    the home, to mail it (S5). Never fails the caller."""
+    the home, to mail it (S5). ``paper``: an owner notice goes on paper instead
+    (the release does that itself for one it skips). Never fails the caller."""
     for payload in payloads:
         area, _, pk = (getattr(payload, "source", "") or "").partition(":")
+        if paper and payload.kept:
+            # An owner notice gets its letter, as one skipped at the release
+            # does (C4): Paper mail and My items then list it for the board.
+            try:
+                with transaction.atomic():
+                    _on_paper_instead(payload, "not_sent")
+            except Exception as exc:
+                logger.error("mailhold.no_paper_copy", extra={"exc_type": type(exc).__name__})
         if area not in FORMER_OWNER_AREAS or not pk.isdigit():
             continue
         try:
@@ -1626,7 +1635,7 @@ def expire_old(now=None) -> int:
         dropped = HeldPayload.objects.unscoped("expire old: held mail").filter(
             held_id__in=[r.pk for r in rows]
         )
-        _never_emailed(list(dropped.filter(held__channel="email")))
+        _never_emailed(list(dropped.filter(held__channel="email")), paper=True)
         dropped.delete()
         request_cache.forget("mailhold.")
         record_event(
