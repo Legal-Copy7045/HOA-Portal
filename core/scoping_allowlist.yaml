@@ -1513,6 +1513,7 @@
   "accept_nomination": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "ballot_candidates": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "cast_election_ballot": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "certify": {uses: 1, reason: "the elected candidate's own record, to follow a merge approved a moment before the seat is proposed; the actor was checked and only the kept record's id is used"}
   "consents_awaiting": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consents awaiting a signer"}
   "election_quorum": {uses: 2, reason: "quorum of one election: homes that took part, counted, never how anyone voted"}
   "grant_proxy": {uses: 1, reason: "grant proxy"}

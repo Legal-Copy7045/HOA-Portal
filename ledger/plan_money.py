@@ -112,8 +112,11 @@ class Standing:
 
 
 @internal("payment plan progress")
-def standing(plan, on: datetime.date, *, coming: int = 0, installments=None) -> Standing:
-    """How the plan stands on ``on``. ``coming``: money on its way, as if it came that day.
+def standing(
+    plan, on: datetime.date, *, coming: int = 0, coming_for=(), installments=None
+) -> Standing:
+    """How the plan stands on ``on``. ``coming``: money on its way, as if it came that day;
+    ``coming_for``: of it, (cents, the charges chosen) of each payment that chose any.
     ``installments``: (due day, cents) of each, read from the plan by default."""
     from ledger import allocation
     from ledger.models import EntryKind, LedgerEntry, PaymentApplication, PaymentPlanInstallment
@@ -135,6 +138,12 @@ def standing(plan, on: datetime.date, *, coming: int = 0, installments=None) -> 
             posted_on__lte=on,
         )
     }
+    # Charges dated later ask for nothing yet, but money sent for one is no installment's.
+    to_come = set(
+        LedgerEntry.objects.filter(
+            account_id=plan.account_id, posted_on__gt=on, amount_cents__gt=0
+        ).values_list("pk", flat=True)
+    )
     for e in list(rows.values()):  # an entry and its reversal change nothing
         if e.reverses_id in rows:
             del rows[e.reverses_id], rows[e.pk]
@@ -183,6 +192,9 @@ def standing(plan, on: datetime.date, *, coming: int = 0, installments=None) -> 
             if target in covered:
                 if not payment:  # a credit on the plan's own charges is the plan's
                     cents -= part - out._installments(part)
+            elif target in to_come:
+                if not payment or (e.pk, target) in chosen:
+                    cents -= part
             elif target in rows and rows[target].posted_on > e.posted_on:
                 if not payment or (e.pk, target) in chosen:  # sent for a month to come
                     meant[target] += part
@@ -195,6 +207,11 @@ def standing(plan, on: datetime.date, *, coming: int = 0, installments=None) -> 
     for day, cents in kept:
         spare = out._spend(spare + cents, day)
     if coming > 0:
+        for cents, wanted in coming_for:
+            left = cents = min(cents, coming)
+            for pk in wanted or []:
+                left = 0 if int(pk) in to_come else out._charge(int(pk), left)
+            coming -= cents - left
         out._spend(spare + coming, on)
         _wait(out)
     return out

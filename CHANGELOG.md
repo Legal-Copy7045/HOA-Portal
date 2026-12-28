@@ -99,6 +99,7 @@ What a review of the security and money code before launch found. Nothing seriou
 
 - An owner on a payment plan who pays each installment and each month's charge on time is no longer asked for the month again, reminded, or taken off the plan early.
 - A home that paid an opening balance or a fine, and later stops paying, gets its late fees. The old payment counted a second time for the later months.
+- Co-owners who split a month and pay it well ahead are treated like one who pays it alone: no late fee.
 - The friendly reminder never asks for more than the account owes while a refund waits to be paid.
 - A bank rule no longer books an expense claim's repayment, or one transfer that paid several bills, a second time.
 - A printed invitation letter used while sign-ups are closed says so. It promised an emailed code that never came.

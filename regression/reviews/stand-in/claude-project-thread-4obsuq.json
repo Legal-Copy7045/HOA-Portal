@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-4obsuq",
- "reviewed_commit": "dd8754313ff6235cd9b4627be75a085555fa6436",
- "reviewed_at": "2026-12-28 04:58 UTC",
+ "reviewed_commit": "05dd6039674247e953c0de9cb88927345008b756",
+ "reviewed_at": "2026-12-28 05:22 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -323,6 +323,127 @@
    "line": 29,
    "outcome": "fixed",
    "note": "in this release"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "Money sent for a charge dated later counted toward a plan's installments",
+   "file": "ledger/plan_money.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "medium",
+   "title": "Co-owners who split a month paid well ahead got a late fee",
+   "file": "ledger/allocation.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "The search for amounts that add up had no limit",
+   "file": "ledger/books/coding.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1004",
+   "severity": "low",
+   "title": "A merge approved during the certification put the seat on the hidden record",
+   "file": "governance/elections.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1005",
+   "severity": "low",
+   "title": "A payment on its way was not counted for the charge it was sent for",
+   "file": "ledger/collection_policy.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1006",
+   "severity": "low",
+   "title": "A seller's plan asked for a fee although the installment was on its way",
+   "file": "ledger/former_owners.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1007",
+   "severity": "low",
+   "title": "The last installment was demanded although its payment was on its way",
+   "file": "ledger/payment_plans.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1008",
+   "severity": "low",
+   "title": "A bounce after the meeting was canceled still asks for a paper copy",
+   "file": "comms/bounces.py",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-1009",
+   "severity": "low",
+   "title": "An installation cut off after the fallback keeps GitHub as its address",
+   "file": "infra/poc/install.sh",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-1010",
+   "severity": "low",
+   "title": "A stage corrected while a register is imported can be replaced",
+   "file": "community/register_import.py",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "One day's payments together could hide late fees",
+   "file": "ledger/allocation.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "A payment on its way for a later charge was not set aside",
+   "file": "ledger/plan_money.py",
+   "line": null,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "low",
+   "title": "The words say the payment on its way covers the installment whatever it was sent for",
+   "file": "ledger/payment_plans.py",
+   "line": null,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
   }
  ]
 }

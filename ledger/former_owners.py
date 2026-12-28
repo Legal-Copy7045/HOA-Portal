@@ -365,7 +365,7 @@ def standing(account: Account, today: datetime.date | None = None) -> Standing:
     if plan is not None:
         # Kept as agreed: no notice, and a statement asks only for what is due.
         s.later_cents, s.plan_words = payment_plans.statement_words(
-            account.lot_id, account.pk, today
+            account.lot_id, account.pk, today, coming=s.coming_cents
         )
         s.status = "Former owner: payment plan in good standing"
         return s
@@ -517,7 +517,9 @@ def _statement_args(account: Account, as_of: datetime.date, names: str) -> dict:
             account=account.pk,
         )
     coming = _processing(account)
-    _later, plan_words = payment_plans.statement_words(account.lot_id, account.pk, as_of)
+    _later, plan_words = payment_plans.statement_words(
+        account.lot_id, account.pk, as_of, coming=coming
+    )
     return {
         "name": names,
         "lot": account.lot,
@@ -595,8 +597,9 @@ def enclosure_paragraphs(
         return None
     names = _names([found[i] for i in ids if i in found])
     args = _statement_args(account, as_of, names)
-    later, _words = payment_plans.statement_words(account.lot_id, account.pk, as_of)
-    due = max(args["statement"].balance - later - _processing(account), 0)
+    coming = _processing(account)
+    later, _words = payment_plans.statement_words(account.lot_id, account.pk, as_of, coming=coming)
+    due = max(args["statement"].balance - later - coming, 0)
     if to:
         args |= {
             "heading": f"Statement of your account as of {as_of:%B} {as_of.day}, {as_of.year}",

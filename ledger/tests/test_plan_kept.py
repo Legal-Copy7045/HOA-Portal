@@ -247,6 +247,63 @@ def test_money_sent_for_a_month_pays_it_although_it_came_first(plan):
     assert march.pk not in stands.others
 
 
+def test_money_sent_for_a_charge_dated_later_pays_no_installment(plan):
+    with on_day(2027, 2, 5), system_access("t"):
+        march = LedgerEntry.objects.create(
+            lot=plan.lot,
+            account_id=plan.account_id,
+            kind=EntryKind.OTHER_CHARGE,
+            amount_cents=DUES,
+            posted_on=D(2027, 3, 1),
+            description="Gate key",
+        )
+        services.record_payment(
+            lot=plan.lot,
+            amount_cents=DEBT,
+            received_on=D(2027, 2, 5),
+            reference="k",
+            apply_to=[march.pk],
+            actor=plan.board,
+        )
+        assert payment_plans.toward_plan(plan) == DEBT - DUES
+        payment_plans.check_plans()
+        assert payment_plans.status(plan) == "active"
+
+
+def test_a_payment_on_its_way_pays_the_charge_it_was_sent_for(plan):
+    with on_day(2027, 2, 1), system_access("t"):
+        services.post_monthly_assessments(year=2027, month=2, actor=SYSTEM)
+        february = LedgerEntry.objects.get(lot=plan.lot, period="2027-02")
+    with on_day(2027, 2, 12):
+        today = timezone.localdate()
+        assert february.pk in plan_money.standing(plan, today, coming=DUES).others
+        stands = plan_money.standing(plan, today, coming=DUES, coming_for=[(DUES, [february.pk])])
+        assert not stands.others and stands.open[0] == 100_00
+        later = LedgerEntry.objects.create(
+            lot=plan.lot,
+            account_id=plan.account_id,
+            kind=EntryKind.OTHER_CHARGE,
+            amount_cents=DUES,
+            posted_on=D(2027, 3, 1),
+            description="Gate key",
+        )
+        stands = plan_money.standing(plan, today, coming=DUES, coming_for=[(DUES, [later.pk])])
+        assert february.pk in stands.others and stands.open[0] == 100_00
+
+
+def test_the_last_installment_with_its_payment_on_the_way_is_not_demanded(plan):
+    for month in range(2, 7):
+        _month(plan, month, pays=100_00 + DUES)
+    with on_day(2027, 7, 10):
+        account = plan.account_id
+        words = payment_plans.statement_words(plan.lot_id, account, timezone.localdate())[1]
+        assert words.endswith("Please pay it now.")
+        words = payment_plans.statement_words(
+            plan.lot_id, account, timezone.localdate(), coming=100_00
+        )[1]
+        assert "last installment" in words and words.endswith("on its way covers it.")
+
+
 def test_a_payment_made_twice_and_refunded_is_not_asked_for(plan):
     _month(plan, 2, pays=100_00 + DUES)
     _paid_early(plan, D(2027, 2, 27), 100_00 + DUES, "again")
@@ -259,7 +316,7 @@ def test_a_payment_made_twice_and_refunded_is_not_asked_for(plan):
             posted_on=D(2027, 2, 28),
             description="Refund",
         )
-    assert _asked(plan, 2) == (0, 0)
+        assert _asked(plan, 2) == (0, 0)
     with on_day(2027, 2, 28):
         assert payment_plans.overview(plan)["paid_cents"] == 100_00
 
@@ -419,6 +476,20 @@ def test_a_home_that_stops_paying_gets_its_late_fees(late_fees, opening):
     assert got == ["2027-03", "2027-04"]
 
 
+def test_a_part_of_a_month_beside_an_old_balances_payment_hides_no_late_fee(late_fees):
+    lot = owned_lot()
+    _charge(lot, 300_00, (1, 20))
+    with on_day(2027, 2, 5):
+        services.record_payment(
+            lot=lot,
+            amount_cents=DUES // 2,
+            received_on=D(2027, 2, 5),
+            reference="half",
+            actor=late_fees,
+        )
+    assert _fees(lot, late_fees, pays=300_00) == ["2027-03", "2027-04"]
+
+
 def test_months_paid_ahead_are_spared_although_a_later_charge_took_some(late_fees):
     lot = owned_lot()
     with on_day(2027, 2, 1):
@@ -441,7 +512,8 @@ def test_months_paid_ahead_are_spared_although_a_later_charge_took_some(late_fee
     assert not LedgerEntry.objects.unscoped("t").filter(lot=lot, kind="late_fee").exists()
 
 
-def test_dues_paid_well_ahead_beside_an_old_balance_bring_no_late_fee(late_fees):
+@pytest.mark.parametrize("parts", [1, 2], ids=["one_payment", "split_by_co_owners"])
+def test_dues_paid_well_ahead_beside_an_old_balance_bring_no_late_fee(late_fees, parts):
     """The law puts each $40.00 on the old $300.00; the owner still paid every month in time."""
     lot = owned_lot()
     _charge(lot, 300_00, (1, 20))
@@ -451,13 +523,14 @@ def test_dues_paid_well_ahead_beside_an_old_balance_bring_no_late_fee(late_fees)
             BankConnection.objects.update(last_synced_at=timezone.now())
         if month < 5:  # for the next month, more than ten days before it; then they stop
             with on_day(2027, month, 15):
-                services.record_payment(
-                    lot=lot,
-                    amount_cents=DUES * (2 if month == 2 else 1),
-                    received_on=D(2027, month, 15),
-                    reference=f"5{month}",
-                    actor=late_fees,
-                )
+                for part in range(parts):
+                    services.record_payment(
+                        lot=lot,
+                        amount_cents=DUES * (2 if month == 2 else 1) // parts,
+                        received_on=D(2027, month, 15),
+                        reference=f"5{month}{part}",
+                        actor=late_fees,
+                    )
         with on_day(2027, month, 20):
             BankConnection.objects.update(last_synced_at=timezone.now())
             auto.run()

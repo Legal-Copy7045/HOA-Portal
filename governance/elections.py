@@ -1031,9 +1031,13 @@ def certify(election: Election, *, actor, request=None) -> dict:
     today = timezone.localdate()
     for r in result["rows"]:
         if r["elected"]:
+            person = r["candidate"].person
+            with system_access("election: the elected person's record"):
+                person.refresh_from_db(fields=["merged_into"])
+                person = person.merged_into or person  # merged a moment ago (D-MERGE-ELECTION)
             try:
                 propose_board_seat(
-                    person=r["candidate"].person,
+                    person=person,
                     seat_type="owner_elected",
                     term_start=today,
                     term_end=_add_years(today, election.term_years) - datetime.timedelta(days=1),
