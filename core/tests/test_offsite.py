@@ -34,7 +34,7 @@ class FakeBucket:
         self.objects: dict[str, bytes] = {}
         self.locked = locked
 
-    def upload_fileobj(self, stream, bucket, key):
+    def upload_fileobj(self, stream, bucket, key, Config=None):
         self.objects[key] = stream.read()
 
     def put_object(self, Bucket, Key, Body):
@@ -50,7 +50,7 @@ class FakeBucket:
             raise _Refused()
         self.objects.pop(Key, None)
 
-    def download_fileobj(self, bucket, key, out):
+    def download_fileobj(self, bucket, key, out, Config=None):
         if key not in self.objects:
             raise _Missing()
         out.write(self.objects[key])

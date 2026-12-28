@@ -239,14 +239,14 @@ def test_the_web_server_judges_the_soak_by_the_report_the_worker_read(db, monkey
     assert "every 15 minutes" in testcopy.soak_refusal("1.2.0")
 
     class Client:
-        def download_fileobj(self, bucket, key, out):
+        def download_fileobj(self, bucket, key, out, Config=None):
             out.write(_beat(ran_hours=30))
 
     monkeypatch.setattr(testcopy, "_client", lambda: Client())
     assert testcopy.publish_keys_and_heartbeat()["read"] is True
 
     class Huge(Client):
-        def download_fileobj(self, bucket, key, out):
+        def download_fileobj(self, bucket, key, out, Config=None):
             for _ in range(3):
                 out.write(b"x" * 2000)
 

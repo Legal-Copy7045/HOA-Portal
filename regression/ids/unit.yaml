@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65354
+# highest issued: UNIT-65685
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29647,3 +29647,9 @@ UNIT-65351: "accounts/tests/test_first_day_signup.py::test_a_passkey_is_named_af
 UNIT-65352: "comms/tests/test_catch_up_messages_1228.py::test_a_correction_of_a_correction_is_not_put_back_beside_a_newer_one"
 UNIT-65353: "ledger/tests/test_catch_up_money_1228.py::test_a_new_refusal_brings_back_no_month_refused_long_ago"
 UNIT-65354: "payments/tests/test_balance_unknown.py::test_the_front_page_does_not_say_nothing_is_due_before_that"
+UNIT-65680: "core/tests/test_offsite_large_files.py::test_an_upload_reads_no_further_ahead_than_two_parts[backup]"
+UNIT-65681: "core/tests/test_offsite_large_files.py::test_an_upload_reads_no_further_ahead_than_two_parts[test copy]"
+UNIT-65682: "core/tests/test_offsite_large_files.py::test_a_download_asks_for_one_part_at_a_time[backup]"
+UNIT-65683: "core/tests/test_offsite_large_files.py::test_a_download_asks_for_one_part_at_a_time[test copy]"
+UNIT-65684: "core/tests/test_safety_backup_offsite.py::test_a_failed_copy_names_the_file_and_an_upload_cut_off_from_outside[137-True]"
+UNIT-65685: "core/tests/test_safety_backup_offsite.py::test_a_failed_copy_names_the_file_and_an_upload_cut_off_from_outside[1-False]"

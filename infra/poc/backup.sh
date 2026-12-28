@@ -189,11 +189,17 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 # APP_VERSION is a label only (which code made the backup), not covered
 # by the keyed checksum; the restore drill shows it sanitised.
 # HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
+NOT_SENT=""  # which file did not go, and why where the upload could not say so itself
 copy_offsite() {
-  local f
+  local f rc
   for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
-    "${COMPOSE[@]}" "${WORKER[@]}" python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" || return 1
+    "${COMPOSE[@]}" "${WORKER[@]}" python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" && continue
+    rc=$?
+    NOT_SENT="Not sent: $f"
+    # Killed from outside: the upload had no chance to print a reason.
+    [ "$rc" -ne 137 ] || NOT_SENT="$NOT_SENT (the server stopped the upload, most likely because the worker's memory ran out)"
+    return 1
   done
 }
 offsite_is() { "${COMPOSE[@]}" "${WORKER[@]}" python manage.py offsite_configured "$@" >/dev/null 2>&1; }
@@ -214,8 +220,8 @@ if [ "$WRITE_KEY" -eq 0 ] || { [ "$WRITE_KEY" -ne 1 ] && offsite_is; }; then
   else
     # A backup before a restore or an update is for going back on this server: whole here is
     # enough, or neither could be done while the bucket does not answer.
-    [ "$HERE_IS_ENOUGH" -eq 1 ] || { echo "ERROR: the off-site copy failed; the copy on this server is complete." >&2; exit 1; }
-    echo "WARNING: the off-site copy failed; this backup is on this server only."
+    [ "$HERE_IS_ENOUGH" -eq 1 ] || { echo "ERROR: the off-site copy failed; the copy on this server is complete. $NOT_SENT." >&2; exit 1; }
+    echo "WARNING: the off-site copy failed; this backup is on this server only. $NOT_SENT."
   fi
 elif offsite_is; then
   # A new server with the recovery kit's read-only key.
