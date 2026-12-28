@@ -15,6 +15,7 @@ import asyncio
 import datetime
 import json
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from django.db import connection
 
@@ -114,7 +115,10 @@ def drain(*, limit: int = 2000, on_failure=None) -> dict[str, int]:
         try:
             if task is None:
                 raise JobFailure(f"no task registered as {name}")
-            result = task.func(**(args or {}))
+            # What the worker passes on a job's first try, to a task that asks for it.
+            first = SimpleNamespace(job=SimpleNamespace(id=job_id, attempts=0))
+            context = (first,) if task.pass_context else ()
+            result = task.func(*context, **(args or {}))
             if asyncio.iscoroutine(result):
                 asyncio.run(result)
         except Exception as exc:  # a failing job is a finding, not a crash

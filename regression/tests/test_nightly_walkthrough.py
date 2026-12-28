@@ -80,7 +80,7 @@ def test_where_is_decided_on_githubs_runner_before_checkout_least_permissions():
     assert "permissions" not in job and "permissions" not in where
     assert job["timeout-minutes"] >= 180  # owner 2026-12-04: nothing under 3 hours
     assert where["runs-on"] == "ubuntu-24.04"
-    assert "github.repository == 'legal-copy7045/hoa-portal'" in where["if"]
+    assert "github.repository == 'suspicious-goose/hoa-portal'" in where["if"]
     assert all("uses" not in s for s in where["steps"])  # no checkout: no branch file read
     assert job["needs"] == ["where"]
     # Its own runner (owner 2026-12-09), never CI's: a pull request's tests never wait behind it.
@@ -113,7 +113,7 @@ def _decide(tmp_path, *, ref="main", runner="pc", event="schedule", workflow_ref
         "TOKEN": "not-a-token",  # nosec B105 - a stand-in, never sent
         "GITHUB_OUTPUT": str(out),
         "GITHUB_SERVER_URL": "https://github.com",
-        "GITHUB_REPOSITORY": "legal-copy7045/hoa-portal",
+        "GITHUB_REPOSITORY": "suspicious-goose/hoa-portal",
         "NOW_UTC_HOUR": hour,
     }
     step = next(s for s in _where()["steps"] if s.get("id") == "where")

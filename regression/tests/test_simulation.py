@@ -49,6 +49,23 @@ def test_every_periodic_task_has_a_cron_the_simulation_reads():
         assert p.cron.per_day() >= 1
 
 
+def test_jobs_that_fire_all_day_are_thinned_the_daily_ones_never():
+    """35 jobs that fire every hour or oftener were 840 of a simulated day's 940 runs, and the
+    weekly simulation ran out of time in month 8 of 18 (2026-12-27)."""
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings.test")
+    from regression.simulation import engine, tasks
+
+    limit = engine.Options().max_per_day
+    assert limit == engine.RUNS_PER_DAY == 8
+    day = datetime.date(2026, 1, 14)
+    every = tasks.periodic_tasks()
+    ran = {p.name for _at, p in tasks.schedule_for(day, every, max_per_day=limit)}
+    assert ran == {p.name for p in every if p.cron.fire_times(day)}  # each still runs
+    hourly = Cron("13 * * * *").fire_times(day, max_per_day=limit)
+    assert [t.hour for t in hourly] == [0, 3, 6, 9, 12, 15, 18, 21]
+    assert len(Cron("20 9-16 * * *").fire_times(day, max_per_day=limit)) == 8
+
+
 def _data(**over):
     data = {
         "options": {"start": "2025-06-01", "months": 2},
@@ -654,6 +671,26 @@ def test_the_money_audit_watch_flags_a_money_row_without_an_audit_event(monkeypa
     problems = watch.check()
     assert problems and f"#{row.pk}" in problems[0] and "ledger.LedgerEntry" in problems[0]
     assert watch.check() == []  # each row reported once
+
+
+@pytest.mark.django_db
+def test_a_deferred_job_that_asks_for_its_context_runs(monkeypatch):
+    """A task that asks which try it is on (``pass_context``) gets what the worker would give it. Without
+    it every ARC review email failed in the simulation, and the weekly full check with them."""
+    from django.db import connection
+
+    from arc import review_emails
+    from regression.simulation import tasks
+
+    sent, failed = [], []
+    monkeypatch.setattr(review_emails, "send_started", lambda pk: sent.append(pk) or 1)
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO procrastinate_jobs (queue_name, task_name, args) "
+            "VALUES ('email', 'comms.tasks.send_arc_review_email', '{\"request_id\": 7}'::jsonb)"
+        )
+    tasks.drain(on_failure=lambda name, text: failed.append((name, text)))
+    assert (sent, failed) == ([7], [])
 
 
 @pytest.mark.django_db
