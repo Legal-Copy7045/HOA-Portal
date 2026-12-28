@@ -129,8 +129,8 @@ GENERATORS: dict[str, tuple[str, str]] = {
     ),
     "documents/board_letters.py:_paragraphs": (
         NOT_MAILED,
-        "a board letter to an outside recipient: after signing, its own page sends the "
-        "signed copy through PostGrid or marks it mailed by hand (D-LETTERS)",
+        "a board letter to one person or company: after signing, its own page sends the "
+        "signed copy through PostGrid or by email, or marks it sent by hand (D-LETTERS)",
     ),
     "governance/agenda.py:_render_pdf": (NOT_MAILED, "a meeting agenda"),
     "governance/amendment_copies.py:paragraphs": (

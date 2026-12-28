@@ -155,3 +155,4 @@ features:
   reminders_needed_1227.yaml@0.212.0: nothing_to_do
   launch_review_1227.yaml@0.218.0: ["Keep the emergency sheet right"]
   help_assistant.yaml@0.220.0: nothing_to_do
+  letter_ways_1228.yaml@0.222.0: ["Write a Board letter to a person or company"]

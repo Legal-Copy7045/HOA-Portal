@@ -118,15 +118,16 @@ def letter(version, actor) -> bool:
     """Whether the writer may agree this wording alone: never a letter to themself, to their
     household or a home of theirs, or to a vendor they disclosed an interest in, as far as
     the name and address say so, also written a little differently."""
-    return on(ONE_LETTER) is not None and not _to_own(version, actor)
+    return on(ONE_LETTER) is not None and not to_own(version, actor)
 
 
 def _plain(text: str) -> str:
     return " ".join("".join(c if c.isalnum() else " " for c in text.casefold()).split())
 
 
-def _to_own(version, actor) -> bool:
+def to_own(version, actor) -> bool:
     from community.models import Lot, Person
+    from community.services import kept_person_id
     from core import conflicts
     from core.people import display_name
     from operations import bills
@@ -134,24 +135,36 @@ def _to_own(version, actor) -> bool:
 
     name = version.recipient_name
     where = " ".join(bills._address_key(version.recipient_address))
-    if _names(name, display_name(actor)):
+    if same_name(name, display_name(actor)):
         return True
+    if version.owner_lot_id and conflicts.party_to_lots(actor, {version.owner_lot_id}):
+        return True  # the owner chosen on the form, whatever name was typed (D-LETTER-WAYS)
     with system_access("one approver: a letter to one's own home"):
+        if version.owner_person_id:  # and the record they were merged into (D-MERGE)
+            ids = {version.owner_person_id, kept_person_id(version.owner_person_id)}
+            for chosen in Person.objects.filter(pk__in=ids):
+                if conflicts.shares_a_home(actor, chosen, override=False):
+                    return True
         for lot in Lot.objects.all():
             street = " ".join(bills._address_key(lot.street_address))
-            if street and street in where and conflicts.party_to_lots(actor, {lot.pk}):
+            # Whole words: 2 Hillcrest Lane is not 12 Hillcrest Lane.
+            if (
+                street
+                and f" {street} " in f" {where} "
+                and conflicts.party_to_lots(actor, {lot.pk})
+            ):
                 return True
         for person in Person.objects.all():
-            theirs = _names(name, person.display_name) or _names(name, person.legal_name)
+            theirs = same_name(name, person.display_name) or same_name(name, person.legal_name)
             if theirs and conflicts.shares_a_home(actor, person, override=False):
                 return True
     return any(
-        any(_names(name, n) for n in bills._vendor_names(v)) and conflicts.is_own(actor, v)
+        any(same_name(name, n) for n in bills._vendor_names(v)) and conflicts.is_own(actor, v)
         for v in Vendor.objects.all()
     )
 
 
-def _names(to: str, name: str) -> bool:
+def same_name(to: str, name: str) -> bool:
     """Whether ``to`` may mean ``name``: one holds the other, or its words."""
     from operations import bills
 
@@ -159,9 +172,13 @@ def _names(to: str, name: str) -> bool:
     if not x or not y:
         return False
     # Without initials and titles: "Ms. Casey Reed" is Casey A. Reed.
-    long_x, long_y = ({w for w in t.split() if len(w) > 1 and w not in TITLES} for t in (x, y))
+    long_x, long_y = (
+        {w for w in t.split() if (len(w) > 1 or w.isdigit()) and w not in TITLES} for t in (x, y)
+    )
     same = min(len(long_x), len(long_y)) >= 2 and (long_x <= long_y or long_y <= long_x)
-    return y in x or x in y or same or bills.similar_name(to, name)
+    # Whole words: "Ann Lee" is not in "Joann Leeds".
+    held = f" {y} " in f" {x} " or f" {x} " in f" {y} "
+    return held or same or bills.similar_name(to, name)
 
 
 def still_within(kind: str, fits, error) -> None:

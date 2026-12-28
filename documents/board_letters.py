@@ -1,8 +1,8 @@
 """Board letters (D-LETTERS, owner 2026-12-21): a letter from the board to
-someone outside the owner list, written in the portal, its wording agreed by
+one person or company, an owner too, written in the portal, its wording agreed by
 the board, signed in the portal (D121 electronic signatures, with the signers'
 signature pictures placed on the letter's signature lines, D-ESIGN-ART) and
-mailed by the print-and-mail service or printed and mailed by hand.
+mailed by the print-and-mail service, printed and mailed by hand, or emailed.
 
 The steps, in order (the owner: "don't send it for signing until the wording
 is agreed"):
@@ -28,6 +28,10 @@ is agreed"):
    receipt plus First-Class; the pre-launch hold and a test system refuse a
    live letter, D173), or printed and marked "mailed by hand" with the date
    and how. Or put aside with a reason. Each is one closing event.
+5. **Or email** (``mail.print``, D-LETTER-WAYS): to an owner who chose email the
+   portal sends the signed PDF; a letter a person emailed themselves is marked
+   with its date. Neither for a letter that has to go by mail
+   (``by_mail_only``). An emailed letter is done, but can still be mailed.
 
 Audit: ids, version numbers, counts and codes only (``board_letter.*``),
 never the recipient, the address or the text.
@@ -43,7 +47,7 @@ from dataclasses import dataclass, field
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -76,12 +80,16 @@ CERTIFIED_LINE = "CERTIFIED AND REGULAR MAIL"
 # it is not one); the model's one-end constraint has the same condition.
 END_Q = BOARD_LETTER_END
 
+EMAIL_KINDS = (BoardLetterEventKind.EMAILED, BoardLetterEventKind.EMAILED_HAND)
+ABOUT = "board_letter"  # core.email.mail_about area of the portal's own email
+
 # States, read from the events.
-DRAFT, AGREED, SIGNING, SIGNED, MAILED, SET_ASIDE = (
+DRAFT, AGREED, SIGNING, SIGNED, EMAILED, MAILED, SET_ASIDE = (
     "draft",
     "agreed",
     "signing",
     "signed",
+    "emailed",
     "mailed",
     "set_aside",
 )
@@ -89,10 +97,13 @@ STATE_WORDS = {
     DRAFT: "Draft: wording not agreed yet",
     AGREED: "Wording agreed: ready to send for signing",
     SIGNING: "Out for signing",
-    SIGNED: "Signed: ready to mail",
+    SIGNED: "Signed: ready to send",
+    EMAILED: "Sent by email",
     MAILED: "Mailed",
     SET_ASIDE: "Put aside",
 }
+# A letter that can be mailed: one that was emailed can be mailed as well.
+MAILABLE = (SIGNED, EMAILED)
 
 
 # What ends a send that was started: from then on nothing is unknown.
@@ -135,6 +146,9 @@ def canonical(v) -> str:
             v.closing,
             "certified" if v.certified_note else "",
             ",".join(v.signers),
+            # Only when set, so earlier versions keep their fingerprint.
+            *(["mail only"] if v.mail_only else []),
+            *([f"owner {v.owner_key}"] if v.owner_key else []),
         ]
     )
 
@@ -229,6 +243,10 @@ class LetterState:
         ]
 
     @property
+    def emailed(self) -> BoardLetterEvent | None:
+        return next((e for e in reversed(self.events) if e.kind in EMAIL_KINDS), None)
+
+    @property
     def words(self) -> str:
         return STATE_WORDS[self.status]
 
@@ -250,7 +268,7 @@ def state(letter: BoardLetter) -> LetterState:
             or (e.kind == BoardLetterEventKind.MAILED_SERVICE and e.live)
         ),
         None,
-    )
+    ) or next((e for e in reversed(events) if e.kind in EMAIL_KINDS), None)
     agreed = next(
         (
             e
@@ -274,7 +292,13 @@ def state(letter: BoardLetter) -> LetterState:
         out.envelope_status = env_state.status
         out.signed = SignedDocument.objects.filter(envelope=sent.envelope).first()
     if end is not None:
-        out.status = SET_ASIDE if end.kind == BoardLetterEventKind.SET_ASIDE else MAILED
+        out.status = (
+            SET_ASIDE
+            if end.kind == BoardLetterEventKind.SET_ASIDE
+            else EMAILED
+            if end.kind in EMAIL_KINDS
+            else MAILED
+        )
     elif out.signed is not None:
         out.status = SIGNED
     elif sent is not None and out.envelope_status in (esign.OPEN, esign.DECLINED):
@@ -300,9 +324,14 @@ def letters(user):
     return BoardLetter.objects.all()
 
 
+def ended_q() -> Q:
+    """The events after which a letter waits for nobody."""
+    return END_Q | Q(kind__in=EMAIL_KINDS)
+
+
 def open_letters(user):
-    """The letters not mailed or put aside yet."""
-    ended = BoardLetterEvent.objects.filter(END_Q, letter=OuterRef("pk"))
+    """The letters not mailed, emailed or put aside yet."""
+    ended = BoardLetterEvent.objects.filter(ended_q(), letter=OuterRef("pk"))
     return letters(user).exclude(Exists(ended))
 
 
@@ -338,6 +367,53 @@ def signer_choices() -> list[tuple[str, str]]:
     return [(v, label) for v, label in esign.signer_choices() if not v or letter_signer_line(v)]
 
 
+def owner_choices() -> list[tuple[str, str]]:
+    """The owners a letter can be to, for the form."""
+    from community.services import letter_owners
+
+    rows = [
+        (f"{person_id}:{lot_id}", f"{name}, {street}")
+        for person_id, lot_id, name, street in letter_owners()
+    ]
+    return [("", "Not an owner"), *rows]
+
+
+def _owner_ids(owner: str) -> tuple[int | None, int | None]:
+    person, _, lot = (owner or "").strip().partition(":")
+    if not person:
+        return None, None
+    if not (person.isdecimal() and lot.isdecimal() and len(owner) < 40):
+        raise LetterError("Choose the owner from the list.")
+    return int(person), int(lot)
+
+
+def owner_key_now(version: BoardLetterVersion) -> str:
+    """The owner chosen, as the form's list names them today (after a merge, the
+    record that was kept)."""
+    from community.services import kept_person_id
+
+    if not version.owner_person_id:
+        return ""
+    return f"{kept_person_id(version.owner_person_id)}:{version.owner_lot_id}"
+
+
+def owner_way(version: BoardLetterVersion):
+    """How the owner the letter is to gets mail (``community.services.letter_way``):
+    None for anyone else, and for someone who no longer owns that home."""
+    from community.services import letter_way
+
+    if not version.owner_person_id:
+        return None
+    return letter_way(version.owner_person_id, version.owner_lot_id)
+
+
+def other_name(version: BoardLetterVersion, way) -> bool:
+    """Whether the letter names somebody else than the owner chosen, who gets its email."""
+    from operations import one_approver
+
+    return not one_approver.same_name(version.recipient_name, way.name)
+
+
 def _version_fields(
     *,
     recipient_name: str,
@@ -348,11 +424,26 @@ def _version_fields(
     closing: str,
     certified_note: bool,
     signers: list[str],
+    owner: str = "",
+    mail_only: bool = False,
+    kept_owner: str = "",
 ) -> dict:
+    """``kept_owner``: the owner of the version being changed, who may have
+    sold since; anyone newly chosen must own the home today."""
     from documents import esign
 
+    person_id, lot_id = _owner_ids(owner)
     name = _clean(recipient_name, 120)
     lines = address_lines(recipient_address)
+    if person_id is not None:
+        from community.services import letter_way
+
+        way = letter_way(person_id, lot_id)
+        if way is None and owner.strip() != kept_owner:
+            raise LetterError("That person does not own that home today: choose the owner again.")
+        if way is not None:
+            name = name or _clean(way.name, 120)
+            lines = lines or address_lines(way.address)
     subject = _clean(subject, 200)
     if not name:
         raise LetterError("Who is the letter to? Add the recipient's name.")
@@ -383,6 +474,9 @@ def _version_fields(
         "closing": _clean(closing, 60) or "Sincerely,",
         "certified_note": bool(certified_note),
         "signers": [x.strip() for x in lines_in],
+        "mail_only": bool(mail_only),
+        "owner_person_id": person_id,
+        "owner_lot_id": lot_id,
     }
 
 
@@ -414,10 +508,26 @@ def create(*, actor, request=None, **fields) -> BoardLetter:
 def revise(letter: BoardLetter, *, actor, request=None, **fields) -> BoardLetterVersion:
     """A changed wording: a new version (it needs agreeing again)."""
     policy.require(actor, "letters.write")
-    clean = _version_fields(**fields)
+    before = letter.versions.order_by("-number").first()
+    own = ""
+    theirs = still_theirs(letter, actor)
+    if not theirs:
+        own = _refuse_own(letter, actor=actor, action="revise", request=request)
+    owner = (fields.get("owner") or "").strip()
+    earlier = owner_key_now(before)
+    if owner and earlier and owner != earlier:
+        # Another owner: the earlier one's name and address, left as they were
+        # on the form, are replaced by the new owner's.
+        if _clean(fields["recipient_name"], 120) == before.recipient_name:
+            fields["recipient_name"] = ""
+        if "\n".join(address_lines(fields["recipient_address"])) == before.recipient_address:
+            fields["recipient_address"] = ""
+    clean = _version_fields(**fields, kept_owner=earlier)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
+        if theirs and not still_theirs(letter, actor):
+            raise LetterError("The wording was agreed meanwhile: open the letter again.")
         if not st.editable:
             raise LetterError(
                 "The letter is out for signing or done: cancel the signing first to change it."
@@ -437,6 +547,7 @@ def revise(letter: BoardLetter, *, actor, request=None, **fields) -> BoardLetter
             target=letter,
             metadata={"letter_id": letter.pk, "version": version.number},
         )
+        _alone(own, letter, actor=actor, action="revise", request=request)
     return version
 
 
@@ -472,7 +583,7 @@ def comment(letter: BoardLetter, *, actor, text: str, request=None) -> BoardLett
 
 OWN_LETTER = (
     "This letter is to you, your home or a vendor you have an interest in: another board member "
-    "agrees its wording."
+    "handles it."
 )
 
 
@@ -480,7 +591,53 @@ def to_the_writer(version: BoardLetterVersion) -> bool:
     """Whether the letter seems to go to its own writer, their home or a vendor of theirs."""
     from operations import one_approver
 
-    return one_approver._to_own(version, version.created_by)
+    return one_approver.to_own(version, version.created_by)
+
+
+def own_letter(version: BoardLetterVersion, user) -> bool:
+    """For the page: whether the letter is to ``user``, their household or a vendor of
+    theirs, so another board member takes its next steps (own matters, D65). False when
+    setup mode or being the sole board member lets them finish it alone."""
+    from operations import one_approver
+
+    return not approval_rules.could_fall_back(AGREE_RULE, user) and one_approver.to_own(
+        version, user
+    )
+
+
+def still_theirs(letter: BoardLetter, user) -> bool:
+    """Whether ``user`` started the letter and nobody has agreed any of its wording yet:
+    they may change it or put it aside, also when it is to themself."""
+    return (
+        letter.created_by_id == user.pk
+        and not letter.events.filter(kind=BoardLetterEventKind.AGREED).exists()
+    )
+
+
+def _refuse_own(letter: BoardLetter, *, actor, action: str, request) -> str:
+    """Nobody sends or puts aside a letter to themself with board powers (D65), but in
+    setup mode or as the sole board member: that basis is returned, for ``_alone`` once
+    the step is taken. Before the step's transaction, so the audit of a refusal stays."""
+    from core import conflicts
+    from operations import one_approver
+
+    version = state(letter).version
+    if not one_approver.to_own(version, actor):
+        return ""
+    if alone := approval_rules.fallback(AGREE_RULE, actor, request):
+        return alone
+    conflicts.audit_refusal(actor, letter, area=ABOUT, action=action, request=request)
+    raise LetterError(
+        approval_rules.refusal(AGREE_RULE, OWN_LETTER, starter=False, request=request)
+    )
+
+
+def _alone(basis: str, letter: BoardLetter, *, actor, action: str, request) -> None:
+    """Record, with the step, that somebody took it on a letter to themself."""
+    if basis:
+        approval_rules.record_alone(
+            AGREE_RULE, actor, request, f"board_letter.{action}", letter, basis=basis
+        )
 
 
 def writer_could_agree(version: BoardLetterVersion, user) -> bool:
@@ -506,6 +663,10 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
 
     policy.require(actor, "letters.agree")
     approval_rules.require_fresh(AGREE_RULE, request, error=LetterError)
+    if own_letter(state(letter).version, actor):  # refused below: this record stays
+        from core import conflicts
+
+        conflicts.audit_refusal(actor, letter, area=ABOUT, action="agree", request=request)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
@@ -522,8 +683,8 @@ def agree(letter: BoardLetter, *, actor, version_number: int, request=None) -> B
                 "version first."
             )
         alone = ""
-        if version.created_by_id == actor.pk:
-            own = to_the_writer(version)
+        own = one_approver.to_own(version, actor)
+        if own or version.created_by_id == actor.pk:
             # Own matters (D65): only setup mode or a sole board member, never the
             # days waited, so no start is passed for them.
             started = None if own else version.created_at
@@ -674,6 +835,7 @@ def send_for_signing(
     if due_on is not None and due_on < timezone.localdate():
         # Checked before the letter's PDF is stored (esign.send checks it too).
         raise LetterError("The due date is in the past.")
+    own = _refuse_own(letter, actor=actor, action="send", request=request)
     # The letter's PDF goes again when it isn't sent (#428).
     with removed_on_failure() as written, transaction.atomic():
         transaction.on_commit(written.clear)
@@ -752,6 +914,7 @@ def send_for_signing(
                 "signers": len(signers),
             },
         )
+        _alone(own, letter, actor=actor, action="send", request=request)
     return envelope
 
 
@@ -770,6 +933,10 @@ def _close(letter, *, actor, kind, request, metadata: dict, **fields) -> BoardLe
     try, which is not an end: test mode mails nothing)."""
     if BoardLetterEvent.objects.filter(END_Q, letter=letter).exists():
         raise LetterError("This letter is already marked as mailed or put aside.")
+    if kind in (*EMAIL_KINDS, BoardLetterEventKind.SET_ASIDE) and (
+        BoardLetterEvent.objects.filter(kind__in=EMAIL_KINDS, letter=letter).exists()
+    ):
+        raise LetterError("This letter was already sent by email.")
     event = BoardLetterEvent.objects.create(letter=letter, kind=kind, actor=actor, **fields)
     record_event(
         "board_letter.closed",
@@ -795,14 +962,15 @@ def mailed_by_hand(
     mailed_on = mailed_on or timezone.localdate()
     if mailed_on > timezone.localdate():
         raise LetterError("The mailing date is in the future.")
+    own = _refuse_own(letter, actor=actor, action="mailed_hand", request=request)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
-        if st.status != SIGNED:
+        if st.status not in MAILABLE:
             raise LetterError("Only a signed letter is mailed.")
         if mailed_on < timezone.localtime(st.signed.created_at).date():
             raise LetterError("The mailing date is before the letter was signed.")
-        return _close(
+        event = _close(
             letter,
             actor=actor,
             kind=BoardLetterEventKind.MAILED_HAND,
@@ -813,6 +981,8 @@ def mailed_by_hand(
             mail_class=mail_class,
             live=True,
         )
+        _alone(own, letter, actor=actor, action="mailed_hand", request=request)
+    return event
 
 
 def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> BoardLetterEvent:
@@ -820,9 +990,15 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
     reason = _text(reason, 500)
     if not reason:
         raise LetterError("Say why the letter is not being sent.")
+    own = ""
+    theirs = still_theirs(letter, actor)
+    if not theirs:
+        own = _refuse_own(letter, actor=actor, action="set_aside", request=request)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
+        if theirs and not still_theirs(letter, actor):
+            raise LetterError("The wording was agreed meanwhile: open the letter again.")
         if st.status == SIGNING:
             raise LetterError("Cancel its signing on the signing's page first.")
         # A piece PostGrid may still mail is settled first (SIR-524); what it
@@ -839,7 +1015,7 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
                     "aside again; if it was mailed, mark the letter as mailed instead."
                 )
         if problem is None:
-            return _close(
+            event = _close(
                 letter,
                 actor=actor,
                 kind=BoardLetterEventKind.SET_ASIDE,
@@ -848,7 +1024,171 @@ def set_aside(letter: BoardLetter, *, actor, reason: str, request=None) -> Board
                 version=st.version,
                 text=reason,
             )
+            _alone(own, letter, actor=actor, action="set_aside", request=request)
+            return event
     raise problem
+
+
+# --- Email (D-LETTER-WAYS) ----------------------------------------------------------------
+
+
+def _emailable(st: LetterState) -> None:
+    """Refuse a letter that can't be emailed, or marked as emailed, now."""
+    if st.status == EMAILED:
+        raise LetterError("This letter was already sent by email.")
+    if st.status != SIGNED:
+        raise LetterError("Only a signed letter is sent.")
+    if st.version.by_mail_only:
+        raise LetterError("This letter has to go by mail.")
+    if st.to_check:
+        raise LetterError(
+            "An earlier send through PostGrid is not settled, so the letter may still be mailed: "
+            "do what the letter's page says about it first."
+        )
+
+
+def owner_email_held(way) -> bool:
+    """Whether the pre-launch message hold (D173) keeps the portal's email from this owner."""
+    from comms import mailhold
+
+    return mailhold.active() and not all(mailhold.address_allowed(a) for a in way.emails)
+
+
+def email_to_owner(letter: BoardLetter, *, actor, request=None) -> tuple[BoardLetterEvent, int]:
+    """The signed PDF by email to the owner the letter is to, who chose email
+    (``owner_way``): at their email and the extra ones they asked notices to go
+    to. Returns the event and how many addresses it could not be sent to; when
+    none took it, nothing is recorded and the letter still waits to be sent."""
+    policy.require(actor, "mail.print")
+    own = _refuse_own(letter, actor=actor, action="email", request=request)
+    problem: LetterError | None = None
+    with transaction.atomic():
+        # One send at a time per letter: a double press never emails it twice.
+        lock(BoardLetter, letter.pk)
+        st = state(letter)
+        _emailable(st)
+        if not st.version.owner_person_id:
+            raise LetterError("Only a letter to an owner goes the way they chose.")
+        way = owner_way(st.version)
+        if way is None:
+            raise LetterError(f"{st.version.recipient_name} no longer owns the home: mail it.")
+        if not way.emails:
+            raise LetterError(f"{way.why} Send the letter by mail.")
+        if owner_email_held(way):
+            raise LetterError(
+                "The pre-launch message hold is on, so the portal emails nothing to owners yet. "
+                "Mail the letter, or email it yourself and mark it as sent."
+            )
+        failed = _email(letter, st, way.emails)
+        if failed == len(way.emails):
+            # The refusals the email service gave are kept: raised after the commit.
+            problem = LetterError(
+                "The email could not be sent and nothing was recorded: try again in a few "
+                "minutes, or mail the letter."
+            )
+        else:
+            event = _close(
+                letter,
+                actor=actor,
+                kind=BoardLetterEventKind.EMAILED,
+                request=request,
+                metadata={"mail_class": "", "live": True},
+                version=st.version,
+                mailed_on=timezone.localdate(),
+                live=True,
+            )
+            _alone(own, letter, actor=actor, action="email", request=request)
+    if problem is not None:
+        raise problem
+    return event, failed
+
+
+def _email(letter, st: LetterState, addresses: list[str]) -> int:
+    """One message per address; how many could not be sent."""
+    from django.conf import settings
+    from django.core.mail import EmailMessage, get_connection
+    from django.urls import reverse
+
+    from core.email import KIND_HEADER, NOTICE, mail_about
+    from core.site_name import short_name
+
+    data = signed_bytes(st)
+    # The subject line names the letter by its number only: what it is about may be private.
+    subject = f"[{short_name()}] A letter from the board ({letter.ref})"
+    body = "\n".join(
+        [
+            f"The board of {settings.SITE_NAME} has sent you a letter: {st.version.subject}.",
+            "",
+            "The signed letter is attached to this email as a PDF. It comes by email because "
+            "that is the way you chose to hear from the association.",
+            "",
+            "You can check that it is genuine here, without signing in:",
+            settings.PORTAL_BASE_URL + reverse("public_verify"),
+            "",
+            f"-- \n{settings.SITE_NAME}",
+        ]
+    )
+    try:
+        connection = get_connection(fail_silently=False)
+    except Exception:
+        logger.warning("board_letter.email_failed", extra={"failed": len(addresses)})
+        return len(addresses)
+    failed = 0
+    for address in addresses:
+        message = EmailMessage(
+            subject, body, None, [address], connection=connection, headers={KIND_HEADER: NOTICE}
+        )
+        message.attach(f"letter-{letter.ref}.pdf", data, "application/pdf")
+        try:
+            with mail_about(ABOUT, letter.pk):
+                taken = message.send()
+        except Exception:
+            taken = 0
+        failed += not taken
+    if failed:
+        logger.warning("board_letter.email_failed", extra={"failed": failed})
+    return failed
+
+
+def emailed_by_hand(
+    letter: BoardLetter, *, actor, sent_on: datetime.date | None, request=None
+) -> BoardLetterEvent:
+    """A person emailed the signed copy from their own email program."""
+    policy.require(actor, "mail.print")
+    sent_on = sent_on or timezone.localdate()
+    if sent_on > timezone.localdate():
+        raise LetterError("The date it was emailed is in the future.")
+    own = _refuse_own(letter, actor=actor, action="emailed_hand", request=request)
+    with transaction.atomic():
+        lock(BoardLetter, letter.pk)
+        st = state(letter)
+        _emailable(st)
+        if sent_on < timezone.localtime(st.signed.created_at).date():
+            raise LetterError("The date it was emailed is before the letter was signed.")
+        event = _close(
+            letter,
+            actor=actor,
+            kind=BoardLetterEventKind.EMAILED_HAND,
+            request=request,
+            metadata={"mail_class": "", "live": True},
+            version=st.version,
+            mailed_on=sent_on,
+            live=True,
+        )
+        _alone(own, letter, actor=actor, action="emailed_hand", request=request)
+    return event
+
+
+def email_problem(st: LetterState) -> bool:
+    """Whether the portal's own email of the letter is known to have reached nobody: by
+    the email service's reports, or by what came back to the bounce mailbox."""
+    from comms import bounces, sends
+
+    if st.emailed is None or st.emailed.kind != BoardLetterEventKind.EMAILED:
+        return False
+    rows = sends.for_about(f"{ABOUT}:{st.letter.pk}")
+    back = bounces.came_back(f"{ABOUT}:{st.letter.pk}")
+    return bool(rows) and all(s.state == sends.FAILED or s.at in back for s in rows)
 
 
 def service_status(request=None) -> tuple[bool, str]:
@@ -924,6 +1264,7 @@ def mail_by_service(
     policy.require(actor, "mail.print")
     if mail_class not in dict(MAIL_CLASSES):
         raise LetterError("Choose how to mail it.")
+    own = _refuse_own(letter, actor=actor, action="mail_service", request=request)
     if mail_class == FIRST_CLASS and state(letter).version.certified_note:
         raise LetterError(f'The letter says "{CERTIFIED_LINE}": choose a certified mailing.')
     ready, why = service_status(request)
@@ -937,7 +1278,7 @@ def mail_by_service(
         raise LetterError(str(problem))
     sender = print_mail.sender_address()
     st = state(letter)
-    if st.status != SIGNED:
+    if st.status not in MAILABLE:
         raise LetterError("Only a signed letter is mailed.")
     to = postgrid.parse_address(
         st.version.recipient_name, address_lines(st.version.recipient_address), company=True
@@ -970,7 +1311,7 @@ def mail_by_service(
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         now = state(letter)
-        if now.status != SIGNED:
+        if now.status not in MAILABLE:
             raise LetterError("This letter was marked meanwhile.")
         problem = _settle_uncanceled(letter, now, actor=actor, request=request)
         if problem is None and live:
@@ -979,7 +1320,7 @@ def mail_by_service(
         with transaction.atomic():
             lock(BoardLetter, letter.pk)
             now = state(letter)
-            if now.status != SIGNED or now.unanswered != started:
+            if now.status not in MAILABLE or now.unanswered != started:
                 raise LetterError("This letter was marked meanwhile.")
             orders: list[postgrid.Order] = []
             asking = False  # PostGrid was asked, and nothing here has its answer
@@ -1014,6 +1355,7 @@ def mail_by_service(
                     category=category,
                     request=request,
                 )
+                _alone(own, letter, actor=actor, action="mail_service", request=request)
                 # The letter went: nothing below undoes it, and it never raises.
                 _authorize(letter, sent, request)
                 return sent
@@ -1073,10 +1415,11 @@ def checked_dashboard(
     from comms import postgrid
 
     policy.require(actor, "mail.print")
+    own = _refuse_own(letter, actor=actor, action="checked", request=request)
     with transaction.atomic():
         lock(BoardLetter, letter.pk)
         st = state(letter)
-        if st.status != SIGNED or not st.to_check:
+        if st.status not in MAILABLE or not st.to_check:
             raise LetterError("There is nothing to check at PostGrid for this letter.")
         if st.sending_now:
             raise LetterError(_unanswered_words(letter, st))
@@ -1106,6 +1449,7 @@ def checked_dashboard(
             target=letter,
             metadata={"letter_id": letter.pk, "count": len(st.uncanceled), "lost": lost},
         )
+        _alone(own, letter, actor=actor, action="checked", request=request)
         return event
 
 
@@ -1281,15 +1625,36 @@ def live_service_events() -> list:
 # --- My items -----------------------------------------------------------------------------
 
 
+def _to_look_at(user):
+    """The open letters, and those emailed lately (their email may come back)."""
+    from comms.bounces import NOTICE_DAYS
+
+    since = timezone.now() - datetime.timedelta(days=NOTICE_DAYS)
+    ended = BoardLetterEvent.objects.filter(
+        END_Q | Q(kind__in=EMAIL_KINDS, at__lt=since), letter=OuterRef("pk")
+    )
+    # A send PostGrid never settled is looked at however long ago the email went.
+    asked = (
+        BoardLetterEventKind.SENDING,
+        BoardLetterEventKind.LOST,
+        BoardLetterEventKind.CANCEL_FAILED,
+    )
+    unsettled = BoardLetterEvent.objects.filter(kind__in=asked, letter=OuterRef("pk"))
+    over = BoardLetterEvent.objects.filter(END_Q, letter=OuterRef("pk"))
+    return letters(user).filter(~Exists(ended) | (Exists(unsettled) & ~Exists(over)))
+
+
 def my_items(user) -> list:
     """Board letters waiting for this board member: wording to agree (their
-    own too when the approval rule asks for nobody else), and signed letters to mail."""
+    own too when the approval rule asks for nobody else), and signed letters to send."""
     from core.my_items import Item
 
     if not may_view(user):
         return []
     out = []
-    for letter in open_letters(user)[:100]:
+    for letter in _to_look_at(user):
+        if len(out) >= 100:
+            break
         st = state(letter)
         if (
             st.status == DRAFT
@@ -1302,6 +1667,7 @@ def my_items(user) -> list:
                 )
             )
             and policy.can(user, "letters.agree")
+            and not own_letter(st.version, user)
         ):
             out.append(
                 Item(
@@ -1311,15 +1677,18 @@ def my_items(user) -> list:
                     url=_url(letter),
                 )
             )
-        elif st.status == SIGNED and policy.can(user, "mail.print"):
-            out.append(
-                Item(
-                    area=AREA,
-                    title=f"Mail the signed letter {letter.ref}",
-                    detail=st.version.subject,
-                    url=_url(letter),
-                )
-            )
+        elif st.status in MAILABLE and policy.can(user, "mail.print"):
+            if st.status == SIGNED:
+                title = f"Send the signed letter {letter.ref}"
+            elif st.to_check:
+                title = f"Check PostGrid for letter {letter.ref}"
+            elif email_problem(st):
+                title = f"Mail letter {letter.ref}: its email did not arrive"
+            else:
+                continue
+            if own_letter(st.version, user):
+                continue
+            out.append(Item(area=AREA, title=title, detail=st.version.subject, url=_url(letter)))
     return out
 
 

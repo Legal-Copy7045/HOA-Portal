@@ -1037,11 +1037,14 @@ class PaperCopy:
     first: datetime.datetime
 
 
+LETTER_SENDING = datetime.timedelta(minutes=2)  # from a message's token to its record
+
+
 def paper_copies_needed(now=None) -> list[PaperCopy]:
     """Homes whose owner's official notice bounced (hard) in the last
     NOTICE_DAYS, with no paper mailing for that home prepared since and no
     "sent another way" from the board. One entry per home, oldest first."""
-    from comms.models import BounceFollowUp, EmailBounce, Mailing
+    from comms.models import BounceFollowUp, EmailBounce, Mailing, OutgoingEmail
     from community.models import Lot, Ownership
 
     now = now or timezone.now()
@@ -1056,6 +1059,13 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
                 received_at__gte=since,
             ).order_by("received_at")
         )
+        if rows:  # a board letter's own page asks for its mailing (D-LETTER-WAYS)
+            letters = list(
+                OutgoingEmail.objects.filter(
+                    about__startswith="board_letter:", sent_at__gte=since - LETTER_SENDING
+                )
+            )
+            rows = [r for r in rows if not any(_is_of(r, o) for o in letters)]
         if not rows:
             return []
         done = set(BounceFollowUp.objects.values_list("bounce_id", "lot_id"))
@@ -1084,6 +1094,44 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
     out = [PaperCopy(lots[k], v, v[0].received_at) for k, v in by_lot.items() if k in lots]
     out.sort(key=lambda c: c.first)
     return out
+
+
+def _is_of(bounce, sent) -> bool:
+    """Whether a bounce is of this message: its address, and the first message recorded
+    for that address after the time in the bounce's token."""
+    from comms.models import OutgoingEmail
+
+    return bool(
+        bounce.sent_at
+        and bounce.address_hash
+        and sent.sent_at - LETTER_SENDING
+        <= bounce.sent_at
+        <= sent.sent_at + datetime.timedelta(seconds=1)
+        and any(h.startswith(bounce.address_hash) for h in sent.address_hashes.split())
+        and not OutgoingEmail.objects.filter(
+            sent_at__gte=bounce.sent_at,
+            sent_at__lt=sent.sent_at,
+            address_hashes__contains=bounce.address_hash,
+        ).exists()
+    )
+
+
+def came_back(about: str) -> set[datetime.datetime]:
+    """When each email about this record (a board letter) was sent that bounced since."""
+    from comms.models import EmailBounce, OutgoingEmail
+
+    with system_access("bounced board letter"):
+        sent = list(OutgoingEmail.objects.filter(about=about))
+        if not sent:
+            return set()
+        back = list(
+            EmailBounce.objects.filter(
+                kind__in=BLOCKING_BOUNCES,
+                mail_kind="notice",
+                sent_at__gte=min(o.sent_at for o in sent) - LETTER_SENDING,
+            )
+        )
+        return {o.sent_at for o in sent if any(_is_of(b, o) for b in back)}
 
 
 def homes_done(person_id: int, about: str) -> set[int]:

@@ -8104,3 +8104,109 @@ def test_d_in_setup_mode_one_board_member_completes_a_two_approval_claim_alone(
     alone = variant.on("setup_mode")
     assert rb.state(claim)["status"] == ("approved" if alone else "awaiting")
     assert bool(effects.audit("reimbursement.approved")) is alone
+
+
+# --- How a signed board letter is sent (D-LETTER-WAYS, 0.222.0) -------------------------------
+
+
+@pytest.fixture
+def c_letter_to(world, as_):
+    """A signed letter to an owner, written by the president, agreed and signed by the
+    secretary."""
+    from community.models import Ownership
+    from core.scoping import system_access
+    from documents import board_letters as bl
+
+    def make(key, **fields):
+        person = world[key].person
+        with system_access("persona letter"):
+            home = Ownership.objects.active().filter(person=person).order_by("pk").first()
+        letter = bl.create(
+            actor=world.user("president"),
+            owner=f"{person.pk}:{home.lot_id}",
+            recipient_name="",
+            recipient_address="",
+            subject="The drainage easement",
+            salutation="",
+            body="The board writes about the easement.",
+            closing="",
+            certified_note=False,
+            signers=[f"person:{world['secretary'].person.pk}"],
+            **fields,
+        )
+        bl.agree(letter, actor=world.user("secretary"), version_number=1)
+        envelope = bl.send_for_signing(letter, actor=world.user("president"))
+        assert _c_sign(as_("secretary"), world, "secretary", envelope).status_code == 302
+        assert bl.state(letter).status == bl.SIGNED
+        return letter
+
+    return make
+
+
+def _c_send_letter(client, letter, action):
+    from core import send_confirm
+
+    return client.post(
+        reverse("board_letter_action", args=[letter.pk]),
+        {"action": action, send_confirm.FIELD: send_confirm.YES},
+    )
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_c_a_signed_letter_is_emailed_to_the_owner_who_chose_email(
+    world, as_, effects, c_letter_to, who
+):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("sole_owner")
+    effects.mark()
+    assert _c_send_letter(as_(who), letter, "email_owner").status_code == 302
+    [message] = effects.emailed("sole_owner")
+    assert len(effects.emails) == 1, "only that owner is emailed"
+    assert letter.ref in message.subject and "easement" not in message.subject
+    [(_name, data, kind)] = message.attachments
+    assert kind == "application/pdf" and data.startswith(b"%PDF")
+    assert bl.state(letter).status == bl.EMAILED
+    [closed] = effects.audit("board_letter.closed")
+    assert closed.actor_id == world.user(who).pk
+    assert "easement" not in json.dumps(closed.metadata)
+
+
+@pytest.mark.scenario("esign.envelope", persona="president")
+def test_c_a_signed_letter_to_an_owner_on_paper_is_not_emailed_by_the_portal(
+    world, as_, effects, c_letter_to
+):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("paper_owner")
+    effects.mark()
+    _c_send_letter(as_("president"), letter, "email_owner")
+    assert effects.emails == [] and bl.state(letter).status == bl.SIGNED
+    _c_send_letter(as_("president"), letter, "emailed_hand")
+    assert effects.emails == [] and bl.state(letter).status == bl.EMAILED
+
+
+@pytest.mark.scenario("esign.envelope", persona="president")
+def test_c_a_signed_letter_that_has_to_go_by_mail_is_never_emailed(
+    world, as_, effects, c_letter_to
+):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("sole_owner", mail_only=True)
+    effects.mark()
+    for action in ("email_owner", "emailed_hand"):
+        _c_send_letter(as_("president"), letter, action)
+    assert effects.emails == [] and bl.state(letter).status == bl.SIGNED
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", C_SIGNED_NOT_BOARD)
+def test_c_a_signed_letter_is_sent_by_nobody_off_the_board(world, as_, effects, c_letter_to, who):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("sole_owner")
+    effects.mark()
+    for action in ("email_owner", "emailed_hand"):
+        assert _c_send_letter(as_(who), letter, action).status_code == 404
+    assert effects.emails == [] and bl.state(letter).status == bl.SIGNED

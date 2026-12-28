@@ -804,8 +804,8 @@ FEATURES: list[Feature] = [
         "signed and when on the letter itself). Anyone signed in can "
         "check a copy on Verify a signed document, and anyone holding a signed PDF can "
         "check it at /verify/ without signing in. Signers add a signature picture (their name "
-        "in a handwriting style, or drawn). Board letters to outside people and companies are "
-        "written, agreed, signed and mailed here too.",
+        "in a handwriting style, or drawn). Board letters to one person or company are "
+        "written, agreed, signed and mailed or emailed here too.",
         {
             "signatures",
             "signature_new",
