@@ -11,6 +11,14 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.216.1 — 2026-12-27
+
+Upkeep of the project's own build. Nothing in the portal changes.
+
+### Maintenance
+
+- The project's GitHub account has a new name. The build, the nightly walk and the weekly scan use it.
+
 ## 0.216.0 — 2026-12-27
 
 Pages open faster, above all for the board and the manager. Nothing on them has changed.
