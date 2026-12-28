@@ -1,0 +1,100 @@
+{
+ "branch": "claude/project-thread-uf7q2y",
+ "reviewed_commit": "cd2449f2b74ee79038dcdc042e5386b320421349",
+ "reviewed_at": "2026-12-28 18:08 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A board letter's attachment can't be renamed: the portal says \"Nothing changed\"",
+   "file": "documents/board_letters.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An announcement's emails are never sent, and not retried, when the attachment can't be read at that moment",
+   "file": "comms/tasks.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An attachment whose file can't be read makes the letter's page and an announcement's PDF a server error",
+   "file": "documents/board_letter_views.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A correction draft saved from a second page silently keeps the earlier attachment",
+   "file": "comms/drafts.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The masked copy fails once one person has uploaded two attachments whose names mask alike",
+   "file": "core/maskcopy_fields.py",
+   "line": 1620,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The mailing page's price and the send confirmation leave out the attachment's pages",
+   "file": "comms/print_mail.py",
+   "line": 432,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Replacing a letter's attachment with the same file under a better name is refused as 'Nothing changed.'",
+   "file": "documents/board_letters.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A second saved correction draft silently loses its new attachment",
+   "file": "comms/drafts.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An attachment that can't be read makes the announcement's PDF and the board letter's page a Server Error",
+   "file": "comms/views.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A file name in another alphabet prints as question marks and downloads as '.pdf'",
+   "file": "documents/mail_attachments.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  }
+ ]
+}
