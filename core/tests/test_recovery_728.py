@@ -123,7 +123,8 @@ def test_the_start_is_tried_again_only_after_a_set_up_that_took_long():
 
 
 def _left(tmp_path, *, state="created", age=700, migrating=False, busy=False, half=False):
-    made = time.strftime("%Y-%m-%dT%H:%M:%S.123456789Z", time.gmtime(time.time() - age))
+    # By the shell's own clock: the tests' clock is put back in the last half hour of a day.
+    made = f"$(date -u -d '-{age} seconds' +%Y-%m-%dT%H:%M:%S.123456789Z)"
     _program(
         tmp_path / "bin",
         "docker",

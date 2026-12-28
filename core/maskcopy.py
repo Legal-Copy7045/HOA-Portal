@@ -704,7 +704,8 @@ class _Masker:
             if refund:
                 out = refund.group(1) + self._ref(refund.group(2))
             else:
-                out = raw if raw == own_words(fld.model, fld) else placeholder(raw)
+                own = own_words(fld.model, fld) if fld is not None else None
+                out = raw if raw == own else placeholder(raw)
         elif cat == F.REF:
             out = self._ref(raw)
         elif cat == F.HASH:
