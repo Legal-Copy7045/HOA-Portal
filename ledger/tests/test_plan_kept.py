@@ -208,6 +208,26 @@ def test_paying_a_few_days_before_the_month_pays_that_month(plan):
         assert payment_plans.overview(plan)["paid_cents"] == 500_00
 
 
+def test_a_cost_added_never_leaves_an_early_payers_last_installment_short(plan):
+    early = [D(2027, 1, 30), D(2027, 2, 27), D(2027, 3, 28), D(2027, 4, 28), D(2027, 5, 29)]
+    for month, day in enumerate([*early, D(2027, 6, 28)], start=2):
+        _paid_early(plan, day, 100_00 + DUES, f"e{month}")
+        if month == 3:
+            with on_day(2027, 3, 1), system_access("t"):
+                LedgerEntry.objects.create(
+                    lot=plan.lot,
+                    account_id=plan.account_id,
+                    kind=EntryKind.LEGAL_COST,
+                    amount_cents=10_00,
+                    posted_on=D(2027, 3, 1),
+                    description="Letter",
+                )
+        _month(plan, month, pays=0)
+    with on_day(2027, 7, 26):
+        assert payment_plans.overview(plan)["paid_cents"] == DEBT
+    assert payment_plans.status(plan) == "completed"
+
+
 def test_money_sent_for_a_month_pays_it_although_it_came_first(plan):
     _month(plan, 2, pays=100_00 + DUES)
     with on_day(2027, 3, 1), system_access("t"):
@@ -419,3 +439,27 @@ def test_months_paid_ahead_are_spared_although_a_later_charge_took_some(late_fee
             BankConnection.objects.update(last_synced_at=timezone.now())
             auto.run()
     assert not LedgerEntry.objects.unscoped("t").filter(lot=lot, kind="late_fee").exists()
+
+
+def test_dues_paid_well_ahead_beside_an_old_balance_bring_no_late_fee(late_fees):
+    """The law puts each $40.00 on the old $300.00; the owner still paid every month in time."""
+    lot = owned_lot()
+    _charge(lot, 300_00, (1, 20))
+    for month in range(2, 7):
+        with on_day(2027, month, 1):
+            services.post_monthly_assessments(year=2027, month=month, actor=SYSTEM)
+            BankConnection.objects.update(last_synced_at=timezone.now())
+        if month < 5:  # for the next month, more than ten days before it; then they stop
+            with on_day(2027, month, 15):
+                services.record_payment(
+                    lot=lot,
+                    amount_cents=DUES * (2 if month == 2 else 1),
+                    received_on=D(2027, month, 15),
+                    reference=f"5{month}",
+                    actor=late_fees,
+                )
+        with on_day(2027, month, 20):
+            BankConnection.objects.update(last_synced_at=timezone.now())
+            auto.run()
+    rows = LedgerEntry.objects.unscoped("t").filter(lot=lot, kind="late_fee")
+    assert list(rows.values_list("period", flat=True)) == ["2027-06"]

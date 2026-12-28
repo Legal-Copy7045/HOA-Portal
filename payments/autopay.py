@@ -2858,12 +2858,19 @@ def _approved_may_go(account, st: State, review, today: datetime.date) -> bool:
         if base + surcharge > max(review.total_cents, review_cents()):
             _grown(account, review, base + surcharge)  # the board looks again, as in ``_charge``
         elif not _late_given_up(account, st, period):
-            _tell_posted_late(account, st, period, today, base, surcharge)
+            _tell_posted_late(account, st, period, today, base, surcharge, approved=True)
     return False
 
 
 def _tell_posted_late(
-    account, st: State, period: str, today: datetime.date, base: int, surcharge: int
+    account,
+    st: State,
+    period: str,
+    today: datetime.date,
+    base: int,
+    surcharge: int,
+    *,
+    approved: bool = False,
 ) -> None:
     from comms.notify import send_now
     from community.terms import term_text
@@ -2879,7 +2886,7 @@ def _tell_posted_late(
         f"It will be charged automatically on {_date_text(charge_on)}. Nothing is charged for "
         "it if you pay it on My account, or turn automatic payments off there, before then.",
     ]
-    if base + surcharge > review_cents():
+    if base + surcharge > review_cents() and not approved:
         lines += ["", "The board approves an amount this large first, so it may be charged later."]
     lines += ["", settings.PORTAL_BASE_URL + reverse("my_account"), ""]
     with transaction.atomic():

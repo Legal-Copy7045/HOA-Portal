@@ -28,7 +28,7 @@ from community.models import BoardSeat, Lot, Ownership, Person
 from community.rules import rule
 from community.services import _refuse_read_only
 from core import capacity, policy
-from core.policy import can, require
+from core.policy import can, require, roles_for
 from core.scoping import system_access
 from core.text import single_line
 from governance.models import (
@@ -815,6 +815,13 @@ def cast_election_ballot(
         valid = set(ballot_candidates(locked).values_list("pk", flat=True))
         if not set(candidate_ids) <= valid:
             raise ElectionError("Choose from the candidates on the ballot.")
+        if allowed[lot_id]:
+            from governance.services import GovernanceError, hold_proxy
+
+            try:
+                hold_proxy(locked.meeting_id, lot_id, roles_for(actor).person_id)
+            except GovernanceError as exc:
+                raise ElectionError(str(exc)) from exc
         try:
             with transaction.atomic():
                 ElectionParticipation.objects.unscoped(

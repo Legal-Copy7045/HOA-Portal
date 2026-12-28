@@ -16,6 +16,7 @@ from governance import services as gov
 from governance.models import (
     ElectionChoice,
     ElectionParticipation,
+    Proxy,
     Resolution,
 )
 from governance.tests.helpers import close_early, window_kw
@@ -402,3 +403,24 @@ def test_written_consent_signatures_keep_the_office_or_director(client, w):
     client.force_login(w["board2"])
     page = client.get(reverse("consent_detail", args=[consent.pk])).content.decode()
     assert f"President, {assoc}" in page and f"Director, {assoc}" in page
+
+
+def test_an_election_ballot_by_a_proxy_revoked_meanwhile_is_not_cast(w, monkeypatch):
+    """#765 point 13, for an election: the homes were read before the proxy was held."""
+    a, _b, c, d = w["owners"]
+    election = _ready(w, a)
+    lot = elections.lots_actor_may_vote_for(election, d)[0]["lot"]
+    elections.grant_proxy(w["meeting"], lot=lot, holder=_person(c), actor=d)
+    read = elections.lots_actor_may_vote_for
+
+    def then_revoked(*args):
+        found = read(*args)
+        with system_access("t"):
+            Proxy.objects.filter(lot=lot).update(revoked_at=timezone.now())
+        return found
+
+    monkeypatch.setattr(elections, "lots_actor_may_vote_for", then_revoked)
+    chosen = elections.ballot_candidates(election).get()
+    with pytest.raises(elections.ElectionError, match="no longer in force"):
+        elections.cast_election_ballot(election, lot_id=lot.pk, candidate_ids=[chosen.pk], actor=c)
+    assert not ElectionParticipation.objects.unscoped("t").filter(lot=lot).exists()

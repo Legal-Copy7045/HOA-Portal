@@ -241,7 +241,11 @@ def fell_through(entry, late_from) -> bool:
     day = max(late_from - datetime.timedelta(days=1), timezone.localdate(entry.created_at))
     posted = set(
         StripePayment.objects.unscoped("late fees: posted by then")
-        .filter(checkout__in=[c.pk for c in sent], entry__posted_on__lte=day)
+        .filter(
+            checkout__in=[c.pk for c in sent],
+            entry__posted_on__lte=day,
+            entry__created_at__date__lte=day,  # as ``covered_by`` reads the books of that day
+        )
         .values_list("checkout_id", flat=True)
     )
     # One sent in time that cleared after that day held the fee too, as in ``sent_by``.
@@ -249,7 +253,6 @@ def fell_through(entry, late_from) -> bool:
         StripePayment.objects.unscoped("late fees: cleared since")
         .filter(
             checkout__in=[c.pk for c in sent],
-            entry__posted_on__gt=day,
             entry__reversed_by__isnull=True,
         )
         .values_list("checkout_id", flat=True)

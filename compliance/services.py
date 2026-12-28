@@ -700,6 +700,10 @@ def _for_reader(v: Violation, reader) -> Violation:
         .order_by("created_at", "pk")
     )
     if not later:
+        heard = VIOLATION.history(v).filter(action="schedule_hearing").order_by("pk").last()
+        if heard is not None and heard.pk not in {e.pk for e in out.own_steps}:
+            # A co-owner stayed and the hearing was set or moved since: not theirs to read.
+            out.hearing_at, out.hearing_place = None, ""
         return out
     dates = _EARLIER_DATE.search(later[0].note or "")
     out.noticed_at, out.hearing_at, out.hearing_place = sent, None, ""
