@@ -11,6 +11,37 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.220.0 — 2026-12-28
+
+Small faults left in minutes, documents, home sales, violation notices and backups, most of them rare. One closes a privacy gap for board members' own matters. Nothing needs to be done after installing.
+
+### Changed
+
+- The yearly summary, My requests and the Violation notices list show a former owner each notice by the status it had when they left.
+- When a home is sold, the sellers' waiting requests to add, remove or rename someone close by themselves on the day of the sale, and the owner who asked is told.
+- Reminders to finish setting up and reminders to sign wait after a restore from a backup, like the other reminders.
+- Backups no longer keep who was using the portal at that moment.
+
+### Fixed
+
+- Privacy: a board member could read the title and outcome of a private written consent about their own home, once an earlier meeting was marked held.
+- Home sales: the seller's copy of a violation letter keeps the date they were given, and they can open the hearing and decision letters of their own time again. A notice sent just before the sale was recorded no longer disappears from their history.
+- Home sales: a notice that was set aside at the sale can't be sent to the buyer by mistake; the buyer gets one of their own.
+- A co-owner added after a violation notice finds the later hearing and decision letters under the home's documents.
+- An owner who stays on the deed no longer gets the letter for new owners when a spouse is added.
+- Approving a new person whose login can't sign in any more now says so, and where to help them.
+- Elections: a home that gets its first owner after Open voting is pressed, before voting starts, counts in the total too. The sentence about a vote's quorum shows the same number of homes as its result.
+- A proxy taken back at the moment its ballot is saved no longer votes, in votes and in elections.
+- The base calendar counts the days to send the adopted budget from the day it was adopted.
+- Minutes: "Approve and publish" is not offered while a vote taken by phone is disputed; the page says what they wait for.
+- Certified minutes name the day the offices in the table are of.
+- Board letters: the page says why a letter to its own writer waits for another board member.
+- Architectural requests: the committee is told when a paper form was signed before the neighbors were asked again about a changed project.
+- Dues: an old page can't charge a month again that was charged and reversed twice, and a first part month stays with the right owner.
+- Search finds an owner's older messages behind many of an earlier owner's.
+- Owner import: a person's own email on somebody else's row is no longer taken for them when their own row is in the file.
+- Files: a form that fails leaves no stray copy behind, a file refused by the malware scan is always on record, and Word files are read with a time limit.
+
 ## 0.218.0 — 2026-12-27
 
 What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly.
