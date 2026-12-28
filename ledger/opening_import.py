@@ -449,7 +449,13 @@ def _apply(action) -> str:
     # Whoever agreed never posts their own home's balance (D65): it is left
     # out, for another board member to load.
     agreed_by = [e.by for e in action.events.all() if e.kind == "approved" and e.by is not None]
-    if agreed_by:
+    # With two board members nobody else could ever agree to the home of the
+    # one who agrees (the sender's own are left out already), and it would
+    # wait for good with its automatic payments (D-OPENING-TWO): the other
+    # member checked and sent that amount, so it is posted.
+    from core import sole_board
+
+    if agreed_by and len(sole_board._board_people()) > 2:
         mine = own_lot_ids(agreed_by[-1], [x[0] for x in lines], as_of)
         lines = [x for x in lines if x[0] not in mine]
         if not lines:

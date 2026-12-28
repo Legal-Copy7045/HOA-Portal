@@ -1307,8 +1307,15 @@ def data_states(run: int | None) -> dict[str, str]:
     homes and lots still being built are normal), whatever was
     clicked. Used for every count and badge; the records stay clicks only."""
     out = step_states(run)
-    if run is not None and homes_check()["ok"]:
+    if run is None:
+        return out
+    if homes_check()["ok"]:
         out["homes"] = "completed"
+    elif out.get("homes") == "completed":
+        # D-SETUP-HOMES-REAL: "Save and next" pressed on Homes and owners
+        # with no owned home loaded is a step passed over, not done, so the
+        # review never reads "Ready to open" and initial setup mode stays on.
+        out["homes"] = "skipped"
     return out
 
 

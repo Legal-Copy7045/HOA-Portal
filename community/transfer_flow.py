@@ -1070,7 +1070,11 @@ def notice_paragraphs(
         f"owners on {_long(on)}.",
         f"Your online access to this home, through the owner portal at {_portal()}, ends on "
         f"{_long(on)}.",
-        "Automatic payments for this home have been stopped: nothing more is charged "
+        # A sale recorded ahead ends nothing until its day (D-SALE-AHEAD-SAID).
+        f"Automatic payments for this home stop on {_long(on)}: a payment due before that "
+        "day is still made, and nothing is charged automatically after it."
+        if on > timezone.localdate()
+        else "Automatic payments for this home have been stopped: nothing more is charged "
         "automatically.",
     ]
     balance = balance_paragraph(balance_cents, as_of, has_login=has_login, transfer_on=on)

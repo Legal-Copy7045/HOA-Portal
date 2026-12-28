@@ -70,6 +70,11 @@ def books_start_lock_reason() -> str:
     no longer change."""
     from ledger.models import BankTransaction
 
+    # The lock protects a start that exists (D-START-AFTER-LINES): a bank feed
+    # or a statement loaded before the books' start was set must not shut the
+    # books out for good. Lines on or before the start stay outside the books.
+    if funds.books_start() is None:
+        return ""
     if BankTransaction.objects.exists():
         return "Bank lines are in the books (feed or statements), so the start is locked."
     start = funds.books_start()

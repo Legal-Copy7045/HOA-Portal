@@ -363,6 +363,37 @@ def detect_date_format(values: list[str], preferred: str | None = None) -> DateR
     )
 
 
+# D-BANK-WAY: some banks print every amount without a sign and say in a column
+# of its own whether it was money out or in.
+_WAY_WORDS = {
+    "debit": -1,
+    "dr": -1,
+    "withdrawal": -1,
+    "credit": 1,
+    "cr": 1,
+    "deposit": 1,
+}
+
+
+def _way_column(body: list[list[str]], mapping: dict) -> int | None:
+    """The one column, not chosen for anything else, whose cells say only
+    DEBIT or CREDIT (DR/CR, Withdrawal/Deposit) on every line that has an
+    amount, while no amount carries a minus sign. None when there is none."""
+    used = {v for k, v in mapping.items() if k not in ("flip", "date_format")}
+    with_amount = [r for r in body if r[mapping["amount"]].strip()]
+    if not with_amount or any(
+        r[mapping["amount"]].strip().startswith(("-", "(")) for r in with_amount
+    ):
+        return None
+    found = [
+        c
+        for c in range(MAX_COLUMNS)
+        if c not in used
+        and all(r[c].strip().lower() in _WAY_WORDS for r in with_amount)
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
     """(lines, rows skipped, the date reading). Rows without a date in the
     column's format or without an amount (totals, notes) are skipped and
@@ -373,6 +404,7 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
     out: list[Parsed] = []
     seen: dict = {}
     skipped = 0
+    way = _way_column(body, mapping) if "amount" in mapping else None
     for n, cells in enumerate(body, start=2):
         posted = _read_date(reading.fmt, " ".join(cells[mapping["date"]].split())[:30])
         try:
@@ -391,7 +423,10 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
         except BankFeedError:
             skipped += 1
             continue
-        if mapping["flip"]:
+        word = _WAY_WORDS.get(cells[way].strip().lower()) if way is not None else None
+        if word is not None:
+            amount = word * abs(amount)  # the column says which way, not the sign
+        elif mapping["flip"]:
             amount = -amount
         balance = None
         if "balance" in mapping and cells[mapping["balance"]].strip():

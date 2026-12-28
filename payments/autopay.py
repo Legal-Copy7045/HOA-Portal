@@ -1194,7 +1194,67 @@ def ownership_changed(lot_id: int) -> int:
     for account in Account.objects.filter(lot_id=lot_id, closed_on__lte=timezone.localdate()):
         if _cancel(account, code="ownership_ended") is not None:
             count += 1
+    # The account goes on, but the person whose card or bank account it charged
+    # left the deed: said now, not on the next due day (D-PAYER-LEFT-TOLD).
+    for account in Account.objects.filter(lot_id=lot_id, closed_on__isnull=True):
+        st = state(account.pk)
+        if st.status != OFF and st.method is not None and _end_if_payer_left(account, st):
+            count += 1
     return count
+
+
+PAYER_LEFT_ABOUT = "autopay_payer_left"
+
+
+def _end_if_payer_left(account, st: State) -> bool:
+    """The person who set the automatic payment up can no longer pay for this
+    home (left the deed, contact ended, login locked): it ends, and the owners
+    still on the account and the board are told (D-PAYER-LEFT-TOLD), so nobody
+    learns of it from a late fee."""
+    enroller = st.method.user
+    if enroller is not None and account.lot_id in flow.payable_lot_ids(enroller):
+        return False
+    with transaction.atomic():
+        event = _cancel(account, code="payer_left", only=st.method)
+        if event is None:
+            return True
+        lot = account.lot
+        alert = flow._alert(
+            AlertKind.AUTOPAY,
+            f"{PAYER_LEFT_ABOUT}:{event.pk}",
+            lot_id=account.lot_id,
+            detail=f"Automatic payments for {lot.label} ended: the person whose card or bank "
+            "account they charged can no longer pay for this home. The owners were emailed "
+            "to pay this month themselves or set them up again.",
+        )
+        emails = payer_emails(account.pk, still_pays=True)
+        if alert is not None and emails:
+            transaction.on_commit(lambda: _email_payer_left(lot, alert, emails))
+    return True
+
+
+def _email_payer_left(lot, alert, emails) -> None:
+    from comms.notify import send_now
+
+    send_now(
+        emails,
+        about=(PAYER_LEFT_ABOUT, alert.pk),
+        subject=f"[{short_name()}] Automatic payments for your home have ended",
+        body="\n".join(
+            [
+                f"Automatic payments for {lot.label} have ended, because the person whose card "
+                "or bank account they charged can no longer pay for this home.",
+                "",
+                "Nothing more is paid automatically. Please pay what is due on My account, "
+                "where you can also set automatic payments up again with your own card or "
+                "bank account.",
+                "",
+                settings.PORTAL_BASE_URL + reverse("my_account"),
+                "",
+                f"-- \n{settings.SITE_NAME}",
+            ]
+        ),
+    )
 
 
 # --- Charging ------------------------------------------------------------------------------
@@ -1995,12 +2055,9 @@ def _charge(
     # Before any amount is worked out or sent for review.
     if account.lot_id in opening_hold.waiting_lot_ids():
         return None  # a board member's own home, its balance still to load (#652)
-    enroller = st.method.user
-    if enroller is None or account.lot_id not in flow.payable_lot_ids(enroller):
-        # The person who set it up can no longer pay for this home.
-        with transaction.atomic():
-            _cancel(account, code="payer_left", only=st.method)
+    if _end_if_payer_left(account, st):
         return None
+    enroller = st.method.user
     if schedule == ANNUAL:
         views, base = annual_amount(account.lot_id, account.pk, covers_from, covers_through)
         # The first of its own months, never an earlier one a raise left a little open.
