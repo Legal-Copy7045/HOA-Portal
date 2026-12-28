@@ -4594,18 +4594,19 @@ TRANSFER_APPROVE_MESSAGE = (
 TRANSFER_RECORDED_NOTE = "The board recorded the transfer to the new owners."
 
 
-def close_transfer_requests(lot, *, actor, request=None) -> int:
+def close_transfer_requests(lot, *, actor, account_id=None, request=None) -> int:
     """Called inside ``transfer_lot``'s transaction: the owners' waiting
     "Sale to a new owner" requests for this home close as approved, by the
-    board member who recorded the transfer (0.88.0)."""
+    board member who recorded the transfer (0.88.0). ``account_id``: only that account's."""
     from community.models import AccountChangeAction, AccountChangeRequest
 
     with system_access("close the owners' transfer requests"):
-        ids = list(
-            AccountChangeRequest.objects.filter(
-                account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending"
-            ).values_list("pk", flat=True)
+        waiting = AccountChangeRequest.objects.filter(
+            account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending"
         )
+        if account_id is not None:
+            waiting = waiting.filter(account_id=account_id)
+        ids = list(waiting.values_list("pk", flat=True))
         if not ids:
             return 0
         AccountChangeRequest.objects.filter(pk__in=ids).update(
@@ -4643,7 +4644,7 @@ def close_sold_account_requests() -> int:
             Account.objects.filter(
                 pk__in=AccountChangeRequest.objects.filter(state="pending").values("account_id"),
                 closed_on__lte=today(),
-            )
+            ).select_related("lot")
         )
         sold = [
             a
@@ -4657,6 +4658,8 @@ def close_sold_account_requests() -> int:
     for account in sold:
         with transaction.atomic():
             hold_home(account.lot_id)
+            # Their own "Sale to a new owner" was done, not declined.
+            count += close_transfer_requests(account.lot, actor=SYSTEM, account_id=account.pk)
             count += _close_sellers_requests(account.pk, actor=SYSTEM)
     return count
 

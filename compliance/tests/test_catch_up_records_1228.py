@@ -144,6 +144,36 @@ def test_an_end_changed_to_an_earlier_day_gives_the_seller_nothing_of_the_buyers
         assert Violation.objects.for_user(w["middle"]).filter(pk=v.pk).exists()
 
 
+def test_a_co_owner_who_left_never_reads_a_hearing_set_after(client, w):
+    """Release review SIR-001: their letter showed the date and place the hearing moved to."""
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    first = w["first"]
+    with time_machine.travel(_at(5)) as clock:
+        community.record_ownership(
+            person=w["middle"].person,
+            lot=w["lot"],
+            start_date=datetime.date(2026, 6, 1),
+            actor=w["board"],
+        )
+        v = _notice(w)
+        clock.move_to(_at(14))
+        with system_access("t"):
+            deed = Ownership.objects.get(lot=w["lot"], person=first.person)
+        community.end_ownership(deed, end_date=datetime.date(2026, 6, 10), actor=w["board"])
+        clock.move_to(_at(16))
+        services.VIOLATION.apply(
+            _fresh(v), "schedule_hearing", actor=w["board"], note="June 30, 7 PM (test)"
+        )
+        Violation.objects.unscoped("t").filter(pk=v.pk).update(
+            hearing_at=_at(30), hearing_place="Fictional Hall"
+        )
+        assert services._for_reader(_fresh(v), w["middle"]).hearing_place == "Fictional Hall"
+        read = services._for_reader(_fresh(v), first)
+        assert (read.hearing_at, read.hearing_place) == (None, "")
+
+
 def test_a_notice_settled_before_the_sale_was_recorded_reads_settled(client, w):
     """SIR-502 and SIR-503: it read "Notice sent" for ever, and the year's summary left it out."""
     first = w["first"]

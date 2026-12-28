@@ -227,13 +227,22 @@ def test_a_sale_dated_ahead_closes_the_sellers_requests_on_its_day(mailoutbox):
         contribution=EXEMPT,
     )
     asked.append(ask("Robin Example"))  # still theirs to ask
+    asked.append(
+        community.request_account_change(
+            account,
+            action="transfer",
+            name="Sam Example",
+            settlement_date=today() + datetime.timedelta(days=20),
+            actor=seller,
+        ).pk
+    )
     assert community.close_sold_account_requests() == 0
-    assert states() == ["pending", "pending"]
+    assert states() == ["pending"] * 3
     with time_machine.travel(timezone.now() + datetime.timedelta(days=20)):
         from arc.tasks import arc_deemed_approvals
 
         arc_deemed_approvals(0)
-        assert states() == ["declined", "declined"]
+        assert states() == ["declined", "declined", "approved"]  # the sale was recorded
         assert community.close_sold_account_requests() == 0
 
 
@@ -328,6 +337,9 @@ def test_a_first_prorated_month_is_placed_by_the_day_the_owner_started():
     assert accounts.day_charged_again(bought, "2026-11").day <= 12
     owned = [(7, day(2026, 1, 1), None)]
     assert accounts.day_charged_again(owned, "2026-10") < day(2026, 10, 12)
+    # A home that stood without an owner for a while: the month stays with the seller.
+    gap = [(7, day(2026, 1, 1), day(2026, 9, 28)), (8, day(2026, 10, 12), None)]
+    assert accounts.day_charged_again(gap, "2026-10") < day(2026, 10, 12)
 
 
 def test_the_fiscal_year_budget_and_month_close_take_one_lock(dues_w, monkeypatch):

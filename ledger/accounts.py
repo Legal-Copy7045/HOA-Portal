@@ -214,9 +214,9 @@ def day_charged_again(rows, period: str) -> datetime.date:
     first = datetime.date(*(int(x) for x in period.split("-")), 1)
     due = first.replace(day=min(rule("dues.due_day") or 1, 28))
     if pick(rows, first) is None and pick(rows, due) is None:
-        starts = [opened for _pk, opened, _closed in rows if opened > due]
-        if starts and (min(starts).year, min(starts).month) == (due.year, due.month):
-            return min(starts)
+        start = min((opened for _pk, opened, _closed in rows), default=due)
+        if start > due and (start.year, start.month) == (due.year, due.month):
+            return start
     return due
 
 
