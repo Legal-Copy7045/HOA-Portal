@@ -268,7 +268,7 @@ def test_the_paper_statement_says_what_a_fee_took_waits_for_the_plans_end(h, mon
     plan = _plan(h)
     today = timezone.localdate()
     monkeypatch.setattr(payment_plans, "not_due_yet", lambda *a, **k: (15_00, None))
-    monkeypatch.setattr(payment_plans, "paid_cents", lambda *a: plan.total_cents - 15_00)
+    monkeypatch.setattr(payment_plans, "toward_plan", lambda *a: plan.total_cents)
     with system_access("t"):
         later, words = payment_plans.statement_words(h["lot"].pk, h["account"].pk, today)
     assert later == 15_00
@@ -307,7 +307,7 @@ def test_pay_by_is_said_only_for_an_installment_nobody_asked_for_yet(h, last):
     ):
         paras, _due = letters.statement_paragraphs(h["lot"])
         said = " ".join(str(p) for p in paras)
-        assert "$15.00 of this is in your payment plan and not due yet" in said or not last
+        assert ("$15.00 of this is due when your payment plan ends." in said) is last
         assert ("Please pay it now." in said) is last
         assert ("Pay by:" in said) is not last
 
