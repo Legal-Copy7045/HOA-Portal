@@ -191,6 +191,7 @@ ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "agenda_topic": ("governance.TopicRequest", ""),  # D-SENT-LIST
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
+    "board_letter": ("documents.BoardLetter", ""),  # D-LETTER-WAYS
     "work_order": ("operations.WorkOrder", ""),
     "autopay_lapsed": ("payments.PaymentAlert", ""),  # #510
     "autopay_late": ("payments.AutopayEvent", ""),  # D-AUTOPAY-LATE

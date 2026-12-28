@@ -11,6 +11,22 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.222.0 — 2026-12-28
+
+A signed board letter can now be emailed as well as mailed: the way the owner chose, or from a board member's own email. Nothing needs to be done after installing.
+
+### Added
+
+- A board letter can name the owner it is to. The owner's name and mailing address are filled in, and once signed the letter can go the way that owner chose. For an owner who chose email, Email the letter sends the signed PDF.
+- Emailed by you: after sending the signed copy from your own email, mark the letter as sent by email with the date. This works for anyone, not only owners.
+- A letter that has to go by mail can be marked so when it is written. It then can't be emailed or marked as emailed. A certified letter always goes by mail.
+
+### Changed
+
+- An emailed letter is finished, but can still be mailed from its page, and the page says so if the portal's email did not arrive.
+- While the pre-launch message hold is on, the portal emails no letter to an owner; mail it, or email it yourself and mark it as sent.
+- A letter to a home its writer owns needs another board member to agree the wording, whatever name is typed on it.
+
 ## 0.221.0 — 2026-12-28
 
 The second part of what the review of the whole portal found: a recorded sale can be moved or called off, a sign-in email can be changed, an election can be run when the whole board stands and can follow its meeting to a new date, and an invoice payment typed by mistake can be undone. Nothing needs to be done after installing.

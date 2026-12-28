@@ -37,6 +37,7 @@ FORMAL = {
     "comms/urgent_notice.html": 1,
     "compliance/detail.html": 1,
     "core/bulk_confirm.html": 1,
+    "documents/letters/_ways_to_mail.html": 1,
     "documents/letters/detail.html": 1,
     "governance/amendment_ballot.html": 1,
     "governance/election_detail.html": 1,

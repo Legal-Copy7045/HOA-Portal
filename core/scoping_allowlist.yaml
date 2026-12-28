@@ -1071,6 +1071,8 @@
   "home_deeds.read": {uses: 1, reason: "dates and person ids of every ownership of one home, to tell whose notice it was; compared here, never shown"}
   "letter_after_sale": {uses: 1, reason: "system: yes or no, whether recording this ownership emails the welcome letter"}
   "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
+  "letter_owners": {uses: 1, reason: "names and streets of today's owners for the board's letter form; the caller checks letters.write first"}
+  "letter_way": {uses: 1, reason: "one owner's delivery choice and address for a letter the board sends them; the caller checks its action first"}
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
   "lots_by_ids": {uses: 1, reason: "lots by ids"}

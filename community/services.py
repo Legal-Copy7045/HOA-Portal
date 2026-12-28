@@ -5165,6 +5165,64 @@ def owner_notice_recipients() -> tuple[list[str], list[Person]]:
     return sorted(set(emails)), paper
 
 
+@dataclass(frozen=True)
+class LetterWay:
+    """How one owner gets a letter written to them (D-LETTER-WAYS)."""
+
+    name: str
+    address: str  # their postal address, as letter lines
+    emails: list[str]  # where it is emailed; empty: it goes by mail
+    why: str  # their choice in words, or why mail
+
+
+def letter_owners() -> list[tuple[int, int, str, str]]:
+    """(person id, home id, name, street) of every owner on a deed today, by
+    name. Internal: the caller checks ``letters.write``."""
+    with system_access("board letter: the owners it can be to"):
+        rows = {
+            (own.person_id, own.lot_id): (own.person.display_name, own.lot.label)
+            for own in Ownership.objects.active().select_related("person", "lot")
+        }
+    out = [(person_id, lot_id, *words) for (person_id, lot_id), words in rows.items()]
+    return sorted(out, key=lambda r: (r[2].casefold(), r[3]))
+
+
+def letter_way(person_id: int, lot_id: int) -> LetterWay | None:
+    """The way an owner chose, by the rule of ``owner_notice_plan``: email with
+    their consent and an address that accepts mail, else paper. None when they
+    are not on the home's deed today. Internal: the caller checks its action."""
+    from comms.bounces import Blocked
+    from community.models import ContactProfile
+
+    with system_access("board letter: the owner's own choice"):
+        own = (
+            Ownership.objects.active()
+            .filter(person_id=person_id, lot_id=lot_id)
+            .select_related("person__user", "lot")
+            .first()
+        )
+        if own is None:
+            return None
+        person = own.person
+        profile = ContactProfile.objects.filter(person=person).first()
+    name = person.display_name
+    address = email_on_file(person)  # BUG-004: a switched-off login gets paper
+    emails: list[str] = []
+    if delivery_choice(profile) == EMAIL:
+        emails = _working_notice_emails(person, address, Blocked())
+        if emails:
+            why = f"{name} chose email."
+        elif address:
+            why = f"{name} chose email, but their address does not accept mail."
+        else:
+            why = f"{name} chose email, but has no email address on file."
+    elif delivery_choice(profile) == POST:
+        why = f"{name} chose mail."
+    else:
+        why = f"{name} has not chosen email, so letters go by mail."
+    return LetterWay(name, postal_address(person, own.lot)[0], emails, why)
+
+
 def owner_notice_plan() -> list[dict]:
     """Official notices, person by person (owner 2026-12-07, one delivery
     rule for every owner communication): each current owner on the deed,

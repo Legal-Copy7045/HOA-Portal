@@ -457,10 +457,15 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
     class Version:
         recipient_name = "Brightwater Paving"
         recipient_address = "9 Elsewhere Rd\nLakeview, PA 19000"
+        owner_lot_id = None
 
     v = Version()
     assert one_approver.letter(v, w.board)
     v.recipient_address = f"{w.board_home.street_address}\nLakeview, PA 19000"
+    assert not one_approver.letter(v, w.board) and one_approver.letter(v, w.board2)
+    # The owner's home chosen on the form counts too, whatever was typed (D-LETTER-WAYS).
+    v.recipient_address = "9 Elsewhere Rd\nLakeview, PA 19000"
+    v.owner_lot_id = w.board_home.pk
     assert not one_approver.letter(v, w.board) and one_approver.letter(v, w.board2)
 
 
@@ -489,6 +494,7 @@ def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, mo
     class Version:
         recipient_name = "Someone Else"
         recipient_address = "12 Hillcrest Ln., Lakeview, PA 19000"
+        owner_lot_id = None
 
     v = Version()
     assert one_approver.letter(v, w.board)

@@ -38,11 +38,21 @@ def _board(request, action: str = "letters.view") -> None:
 
 
 class LetterForm(forms.Form):
+    owner = forms.ChoiceField(
+        required=False,
+        label="Is it to an owner?",
+        help_text="A letter to an owner can go the way they chose, email or mail. Leave the name "
+        "and address blank to use theirs.",
+    )
     recipient_name = forms.CharField(
-        max_length=120, label="To", help_text="A person or a company, as it goes on the envelope."
+        max_length=120,
+        required=False,
+        label="To",
+        help_text="A person or a company, as it goes on the envelope.",
     )
     recipient_address = forms.CharField(
         max_length=400,
+        required=False,
         label="Mailing address",
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text='Street lines, then "City, ST 12345".',
@@ -61,9 +71,18 @@ class LetterForm(forms.Form):
     certified_note = forms.BooleanField(
         required=False, label='Print "CERTIFIED AND REGULAR MAIL" beside the address'
     )
+    mail_only = forms.BooleanField(
+        required=False,
+        label="This letter has to go by mail and can't be emailed (a law, a contract or a "
+        "governing document says so)",
+    )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, kept_owner=("", ""), **kwargs):
         super().__init__(*args, **kwargs)
+        owners = bl.owner_choices()
+        if kept_owner[0] and kept_owner[0] not in dict(owners):
+            owners.append(kept_owner)  # sold since: the letter can still be changed
+        self.fields["owner"].choices = owners
         choices = bl.signer_choices()
         for i in range(1, bl.MAX_SIGNER_LINES + 1):
             self.fields[f"signer_{i}"] = forms.ChoiceField(
@@ -83,6 +102,8 @@ class LetterForm(forms.Form):
             "body": d["body"],
             "closing": d["closing"],
             "certified_note": d["certified_note"],
+            "mail_only": d["mail_only"],
+            "owner": d["owner"],
             "signers": [d.get(f"signer_{i}") or "" for i in range(1, bl.MAX_SIGNER_LINES + 1)],
         }
 
@@ -96,6 +117,8 @@ def _initial(version) -> dict:
         "body": version.body,
         "closing": version.closing,
         "certified_note": version.certified_note,
+        "mail_only": version.mail_only,
+        "owner": version.owner_key,
     }
     for i, line in enumerate(version.signers, start=1):
         out[f"signer_{i}"] = line
@@ -198,7 +221,11 @@ def board_letter_edit(request, pk):
     if not st.editable:
         messages.error(request, "This letter can't change now.")
         return redirect("board_letter", pk=letter.pk)
-    form = LetterForm(request.POST or None, initial=_initial(st.version))
+    form = LetterForm(
+        request.POST or None,
+        initial=_initial(st.version),
+        kept_owner=(st.version.owner_key, f"{st.version.recipient_name} (no longer the owner)"),
+    )
     if request.method == "POST" and form.is_valid():
         try:
             version = bl.revise(letter, actor=request.user, request=request, **form.values())
@@ -224,12 +251,14 @@ def board_letter(request, pk):
         signers, warnings = bl.resolve_signers(st.version)
     except bl.LetterError as exc:
         warnings = [str(exc)]
-    ready, why = bl.service_status(request) if st.status == bl.SIGNED else (False, "")
+    mailable = st.status in bl.MAILABLE
+    ready, why = bl.service_status(request) if mailable else (False, "")
     from comms import print_mail
     from operations.models import ExpenseCategory
 
-    envelope = st.envelope if st.status == bl.SIGNED else None
+    envelope = st.envelope if mailable else None
     recipient = bl.recipient_lines(st.version)
+    way = bl.owner_way(st.version) if not st.end else None
     return render(
         request,
         "documents/letters/detail.html",
@@ -252,6 +281,9 @@ def board_letter(request, pk):
             "can_agree": policy.can(request.user, "letters.agree"),
             "can_send": policy.can(request.user, "esign.send"),
             "can_mail": policy.can(request.user, "mail.print"),
+            "owner_way": way,
+            "owner_email_held": way is not None and bl.owner_email_held(way),
+            "email_problem": bl.email_problem(st),
             "wrote_it": st.version.created_by_id == request.user.pk,
             # The writer gets the button only when the rule lets them agree
             # alone now (setup mode, the sole board member, the row's value).
@@ -266,11 +298,9 @@ def board_letter(request, pk):
             "service_why": why,
             "service_test": bool(print_mail.test_mode()),  # nothing is invoiced
             "categories": ExpenseCategory.objects.filter(active=True).order_by("code")
-            if st.status == bl.SIGNED
+            if mailable
             else [],
-            "default_category": print_mail.default_category("board_letters")
-            if st.status == bl.SIGNED
-            else None,
+            "default_category": print_mail.default_category("board_letters") if mailable else None,
         },
     )
 
@@ -279,7 +309,7 @@ def _costs(st, user, ready: bool) -> dict:
     """What each way of mailing costs, and whether this person's send authorizes it."""
     from operations import authorize, use_charges
 
-    if st.end is not None:
+    if st.end is not None and st.status != bl.EMAILED:
         return {"charged": use_charges.outcome(st.end.invoice)}
     if not ready:
         return {}
@@ -354,7 +384,7 @@ def board_letter_action(request, pk):
                 "Sent to PostGrid: it prints and mails it."
                 if event.live
                 else "PostGrid's test mode accepted it: nothing was mailed, and the letter is "
-                "still ready to mail. Switch PostGrid to live to mail it, or print it and mail "
+                "still ready to send. Switch PostGrid to live to mail it, or print it and mail "
                 "it by hand.",
             )
         elif action == "checked_dashboard":
@@ -374,6 +404,21 @@ def board_letter_action(request, pk):
                 request=request,
             )
             messages.success(request, "Marked as mailed by hand.")
+        elif action == "email_owner":
+            _event, failed = bl.email_to_owner(letter, actor=request.user, request=request)
+            messages.success(
+                request,
+                "The signed letter was emailed."
+                + (f" {failed} of their addresses could not be reached." if failed else ""),
+            )
+        elif action == "emailed_hand":
+            bl.emailed_by_hand(
+                letter,
+                actor=request.user,
+                sent_on=_date(request.POST.get("sent_on", "")),
+                request=request,
+            )
+            messages.success(request, "Marked as sent by email.")
         elif action == "set_aside":
             bl.set_aside(
                 letter, actor=request.user, reason=request.POST.get("reason", ""), request=request

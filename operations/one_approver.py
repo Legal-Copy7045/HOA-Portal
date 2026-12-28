@@ -136,6 +136,8 @@ def _to_own(version, actor) -> bool:
     where = " ".join(bills._address_key(version.recipient_address))
     if _names(name, display_name(actor)):
         return True
+    if version.owner_lot_id and conflicts.party_to_lots(actor, {version.owner_lot_id}):
+        return True  # the owner chosen on the form, whatever name was typed (D-LETTER-WAYS)
     with system_access("one approver: a letter to one's own home"):
         for lot in Lot.objects.all():
             street = " ".join(bills._address_key(lot.street_address))

@@ -1604,7 +1604,7 @@ FIELDS: dict[str, dict[str, str]] = {
     # D-ESIGN-ART: a signature picture is personal data: the picture is
     # cleared in the copy (the signing page then offers the styles again).
     "documents.AdoptedSignature": {"style": K, "name_text": NAME, "png": CLEAR, "sha256": HASH},
-    # D-LETTERS: letters to people outside the owner list.
+    # D-LETTERS: letters to one person or company.
     "documents.BoardLetter": {"ref": K},
     "documents.BoardLetterVersion": {
         "recipient_name": ORG,
