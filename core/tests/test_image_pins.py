@@ -142,7 +142,7 @@ def test_every_action_is_pinned_by_commit_with_a_version_comment():
         assert "permissions:" in text
 
 
-STANDARDS = "Legal-Copy7045/project-standards/.github/workflows/"
+STANDARDS = "suspicious-goose/project-standards/.github/workflows/"
 
 
 def _triggers(workflow):
