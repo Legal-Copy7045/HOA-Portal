@@ -168,7 +168,9 @@ def _reachable(start) -> set:
 def test_one_appeal_only_from_every_state():
     """No path leads from an appeal back to a decision that can be appealed."""
     after = _reachable(ArcState.APPEAL)
-    assert after == {ArcState.APPEAL_DECIDED, ArcState.COMPLETED}
+    # Withdrawn: the home was sold while the appeal was open (review 12-28, S1).
+    assert after == {ArcState.APPEAL_DECIDED, ArcState.COMPLETED, ArcState.WITHDRAWN}
+    assert not after & set(services.APPEALABLE)
 
 
 @pytest.mark.parametrize("outcome", list(services.APPEAL_OUTCOMES))

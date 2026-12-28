@@ -532,9 +532,11 @@ def _portal_only(obj, actor):
 
 
 # What a sale closes: everything the seller could still have withdrawn (an
-# approval pending a township permit is not an approval yet). An appeal stays
-# with the board, and a decided request stays decided.
+# approval pending a township permit is not an approval yet), and an appeal
+# still under review (review 12-28, S1: it would be decided for someone who
+# has left; the decision appealed stays on record). A decided request stays decided.
 SALE_CLOSES = {
+    ArcState.APPEAL,
     ArcState.DRAFT,
     ArcState.NEIGHBORS,
     ArcState.SUBMITTED,
