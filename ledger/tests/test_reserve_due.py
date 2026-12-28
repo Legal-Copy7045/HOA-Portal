@@ -210,7 +210,7 @@ def test_no_reserve_due_rows_without_the_books(w):
     ledger.add_line(
         b, kind="expense", name="Snow", annual_cents=1000, category=cat, actor=w["board"][0]
     )
-    assert _sync(datetime.date(2027, 11, 5)) == {"accrued": 0, "settled": 0}
+    assert _sync(datetime.date(2027, 11, 5)) == {"accrued": 0, "settled": 0, "repaid": 0}
     assert not GLEntry.objects.exists()
 
 

@@ -178,6 +178,8 @@ class ReserveDueKind(models.TextChoices):
     ACCRUED = "accrued", "Budgeted reserve contribution for the month"
     SETTLED = "settled", "Paid to the reserve by a bank transfer"
     RELEASED = "released", "Released to operating at the sweep (reserve at its target)"
+    # The other way round (D-RESERVE-REPAID): bills of the reserve that operating paid.
+    REPAID = "repaid", "Paid back to operating by a bank transfer from the reserve"
 
 
 class ReserveDue(AppendOnlyModel):
@@ -188,7 +190,9 @@ class ReserveDue(AppendOnlyModel):
     the November sweep finds no room under the reserve target and the board's
     resolution releases it (released). In the journal: accrued is a transfer
     between the funds against "Due to the reserve fund" / "Due from the
-    operating fund"; settled and released take it back out."""
+    operating fund"; settled and released take it back out. The other way round,
+    repaid is a transfer from the reserve to operating that pays back the reserve's
+    bills operating paid (D-RESERVE-REPAID)."""
 
     kind = models.CharField(max_length=8, choices=ReserveDueKind.choices)
     fiscal_year = models.PositiveSmallIntegerField()
@@ -199,7 +203,7 @@ class ReserveDue(AppendOnlyModel):
     budget = models.ForeignKey(
         "ledger.Budget", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    # Settled: the reserve side of the transfer that paid it. A transfer that
+    # Settled and repaid: the reserve side of the transfer that paid it. A transfer that
     # covers two months has a row for each part (#656), never more than it moved.
     gl_entry = models.ForeignKey(
         "ledger.GLEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"

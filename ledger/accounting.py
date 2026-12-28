@@ -905,7 +905,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
         cfund,
         dkind,
         ckind,
-    ) in reserve_due.journal_items(start, end):
+    ) in reserve_due.journal_items(start, end, basis):
         pair(
             day,
             jname,
