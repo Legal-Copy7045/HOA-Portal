@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-fa7yr3",
- "reviewed_commit": "9b55c3752ba8e40a1fce7c47041ee1b3623580db",
- "reviewed_at": "2026-12-28 16:28 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "077534229ba1493a80d6124345e549922bacc84e",
+ "reviewed_at": "2026-12-28 16:35 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -123,6 +123,78 @@
    "line": 428,
    "outcome": "fixed",
    "note": "cbfea307"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The person a letter is to can still put it aside: change it first, and it counts as their own draft",
+   "file": "documents/board_letters.py",
+   "line": 955,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A returned letter email is missed when the bounce is recorded under another person's record",
+   "file": "comms/bounces.py",
+   "line": 1104,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A letter's returned email is not noticed after an earlier failed try, or when one address was refused",
+   "file": "documents/board_letters.py",
+   "line": 1147,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A neighbor's letter counts as one's own when the house number ends the same",
+   "file": "operations/one_approver.py",
+   "line": 147,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "A step refused later is still recorded as completed alone",
+   "file": "documents/board_letters.py",
+   "line": 590,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "My items checks every home, person and vendor again for each open letter",
+   "file": "documents/board_letters.py",
+   "line": 1627,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Editing a letter to a merged record still says 'no longer the owner'",
+   "file": "documents/board_letter_views.py",
+   "line": 227,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The person a letter is to can still record 'I checked PostGrid's dashboard'",
+   "file": "documents/board_letters.py",
+   "line": 1374,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A PostGrid problem on a letter emailed more than 60 days ago never reaches My items",
+   "file": "documents/board_letters.py",
+   "line": 1601,
+   "outcome": "open"
   }
  ]
 }

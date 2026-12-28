@@ -15,13 +15,14 @@ from django.utils import timezone
 
 from audit.models import AuditEvent
 from comms import bounces, mailhold, sends
-from comms.models import EmailBounce
+from comms.models import EmailBounce, OutgoingEmail
 from comms.tests.test_sends import fake  # noqa: F401
 from community import services as community
 from community.models import ContactProfile, Ownership, Person, Role
 from community.tests.factories import LotFactory, make_member
 from core import send_confirm
 from core.my_items import items_for
+from core.scoping import system_access
 from documents import board_letters as bl
 from documents.models import BoardLetterEvent, BoardLetterVersion
 from documents.tests.test_board_letters import (  # noqa: F401
@@ -390,6 +391,8 @@ def test_a_board_member_never_handles_a_letter_to_themself(client, board, board2
     with pytest.raises(bl.LetterError, match="another board member"):
         bl.agree(letter, actor=third, version_number=1)
     assert not any(letter.ref in i.title for i in bl.my_items(third))
+    with pytest.raises(bl.LetterError, match="another board member"):
+        bl.revise(letter, actor=third, **{**fields, "subject": "Changed"})
     bl.agree(letter, actor=board2, version_number=1)
     sign_all(client, bl.send_for_signing(letter, actor=board), [board2])
     for step in (
@@ -404,7 +407,7 @@ def test_a_board_member_never_handles_a_letter_to_themself(client, board, board2
     assert not any(letter.ref in i.title for i in bl.my_items(third))
     assert any(letter.ref in i.title for i in bl.my_items(board))
     refused = AuditEvent.objects.filter(metadata__area=bl.ABOUT)
-    assert refused.count() == 4
+    assert refused.count() == 5
     page = page_of(client, third, letter)
     assert 'data-testid="letter-not-yours"' in page
     assert 'data-testid="email-owner"' not in page and 'value="set_aside"' not in page
@@ -475,15 +478,20 @@ def test_an_email_that_did_not_arrive_asks_for_mail(client, board, fake, to_owne
     assert 'data-testid="letter-email-problem"' in page and "Mail the letter instead" in page
 
 
-def test_a_letters_email_that_came_back_is_asked_for_once(client, board, to_owner, owner, home):  # noqa: F811
+def test_a_letters_email_that_came_back_is_asked_for_once(
+    client, board, fake, to_owner, owner, home
+):  # noqa: F811
     """By the bounce mailbox: on the letter's page and in My items until it is mailed,
     never as a paper copy of an owners' notice too."""
-    event, _failed = bl.email_to_owner(to_owner, actor=board)
+    bl.email_to_owner(to_owner, actor=board)
+    with system_access("test"):
+        sent = OutgoingEmail.objects.get()
+    other = make_member(email="other@example.com")  # the bounce is matched by address
     assert not any(to_owner.ref in i.title for i in bl.my_items(board))
 
-    def bounce(sent_at, dedupe):
+    def bounce(sent_at, dedupe, who=owner):
         EmailBounce.objects.create(
-            person=person_of(owner),
+            person=person_of(who),
             address_hash=bounces.address_hash(owner.email),
             kind="hard",
             mail_kind="notice",
@@ -491,12 +499,12 @@ def test_a_letters_email_that_came_back_is_asked_for_once(client, board, to_owne
             dedupe=dedupe,
         )
 
-    bounce(event.at - datetime.timedelta(seconds=3), "letter")
+    bounce(sent.sent_at - datetime.timedelta(seconds=1), "letter", who=other)
     assert bl.email_problem(bl.state(to_owner))
     assert 'data-testid="letter-email-problem"' in page_of(client, board, to_owner)
     assert any("did not arrive" in i.title for i in bl.my_items(board))
     assert bounces.paper_copies_needed() == []
-    bounce(event.at - datetime.timedelta(days=1), "another notice")
+    bounce(sent.sent_at - datetime.timedelta(days=1), "another notice")
     assert [c.lot.pk for c in bounces.paper_copies_needed()] == [home.pk]
     bl.mailed_by_hand(to_owner, actor=board, mailed_on=None, mail_class=bl.FIRST_CLASS)
     assert not any(to_owner.ref in i.title for i in bl.my_items(board))

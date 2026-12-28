@@ -144,7 +144,12 @@ def to_own(version, actor) -> bool:
             return True
         for lot in Lot.objects.all():
             street = " ".join(bills._address_key(lot.street_address))
-            if street and street in where and conflicts.party_to_lots(actor, {lot.pk}):
+            # Whole words: 2 Hillcrest Lane is not 12 Hillcrest Lane.
+            if (
+                street
+                and f" {street} " in f" {where} "
+                and conflicts.party_to_lots(actor, {lot.pk})
+            ):
                 return True
         for person in Person.objects.all():
             theirs = same_name(name, person.display_name) or same_name(name, person.legal_name)

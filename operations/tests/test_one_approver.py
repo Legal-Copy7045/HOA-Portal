@@ -500,6 +500,8 @@ def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, mo
     assert one_approver.letter(v, w.board)
     Lot.objects.unscoped("t").filter(pk=w.board_home.pk).update(street_address="12 Hillcrest Lane")
     assert not one_approver.letter(v, w.board)
+    v.recipient_address = "112 Hillcrest Ln., Lakeview, PA 19000"  # another home there
+    assert one_approver.letter(v, w.board)
     v.recipient_address = "PO Box 9, Lakeview, PA 19000"
     assert one_approver.letter(v, w.board)
     Person.objects.unscoped("t").filter(user=w.owner_a).update(display_name="Casey A. Reed")

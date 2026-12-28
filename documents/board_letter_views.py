@@ -118,7 +118,7 @@ def _initial(version) -> dict:
         "closing": version.closing,
         "certified_note": version.certified_note,
         "mail_only": version.mail_only,
-        "owner": version.owner_key,
+        "owner": bl.owner_key_now(version),
     }
     for i, line in enumerate(version.signers, start=1):
         out[f"signer_{i}"] = line
@@ -224,7 +224,11 @@ def board_letter_edit(request, pk):
     form = LetterForm(
         request.POST or None,
         initial=_initial(st.version),
-        kept_owner=(st.version.owner_key, f"{st.version.recipient_name} (no longer the owner)"),
+        # Only used when they are not on the list of today's owners.
+        kept_owner=(
+            bl.owner_key_now(st.version),
+            f"{st.version.recipient_name} (no longer the owner)",
+        ),
     )
     if request.method == "POST" and form.is_valid():
         try:
@@ -285,7 +289,8 @@ def board_letter(request, pk):
             "own_letter": own,
             "own_words": bl.OWN_LETTER,
             "can_set_aside": not own
-            or (st.status == bl.DRAFT and st.version.created_by_id == request.user.pk),
+            or (st.status == bl.DRAFT and letter.created_by_id == request.user.pk),
+            "can_change": not own or letter.created_by_id == request.user.pk,
             "other_name": way is not None and bl.other_name(st.version, way),
             "owner_way": way,
             "owner_email_held": way is not None and bl.owner_email_held(way),

@@ -11,8 +11,13 @@ Three fresh read-only reviewers (bugs line by line, security claims, exposure) r
 - **BUG-003 (medium):** a letter to an owner whose double record was merged was taken for one to a former owner.
 - **BUG-004, SEC-002, BUG-005, BUG-006, BUG-008, BUG-009, EXP-002 (low, info):** the writer's household at another home counts as their own; a typed address is kept when an owner is chosen later; an emailed letter that still needs something stays in My items; the page warns when the letter names somebody else than the owner chosen; two messages say what is true.
 
+## Second round
+
+A fourth reader checked the fixes: critical 0, high 0, medium 5, low 4, all fixed but one low. The person a letter is to can't change it either and so take it over; a returned email is matched to the letter's own message; a home number inside a longer one (2 and 12 on one street) no longer counts as the same home, an old fault; a step taken alone is recorded with the step.
+
 ## Left, on the leftovers issue (#830)
 
 - **BUG-007 (low):** if the server stops in the second between sending the email and recording it, the letter can be emailed twice.
+- **SIR-506 (low):** My items reads every home, person and vendor for each open letter to tell whose own it is.
 
 Of the 53 security claims, 16 were checked closely and 37 carried from the audit of 0.221.0 the same day: code this release doesn't change. The deployment and workflow surface is unchanged. Gitleaks, bandit and pip-audit: clean in the ci stage.
