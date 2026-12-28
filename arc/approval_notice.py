@@ -1136,6 +1136,76 @@ def decision_notices(req) -> dict:
     }
 
 
+DENIAL_ITEM_DAYS = 60  # how long "Mail the decision letter" stays for a denial
+
+
+def denials_to_mail() -> list[tuple]:
+    """(request, decision) for each denial nobody has been told of: the
+    applicant has no email address on record, so nothing was emailed, and the
+    decision letter has not been sent with Send by paper mail (review
+    2026-12-28, C5). Only while the request is still denied (not appealed,
+    withdrawn or decided again) and for ``DENIAL_ITEM_DAYS`` days. One query
+    when there is none."""
+    from arc import notify
+    from arc.models import ArcState, Decision
+    from comms.models import Mailing
+
+    since = timezone.now() - datetime.timedelta(days=DENIAL_ITEM_DAYS)
+    with system_access("ARC denials to mail"):
+        rows = list(
+            Decision.objects.filter(
+                outcome=ArcState.DENIED, decided_at__gte=since, request__state=ArcState.DENIED
+            )
+            .select_related("request__lot", "request__applicant__user")
+            .order_by("request_id", "-decided_at", "-id")
+        )
+        if not rows:
+            return []
+        latest: dict[int, object] = {}
+        for d in rows:
+            latest.setdefault(d.request_id, d)
+        rows = [d for d in latest.values() if not notify._addresses(d.request.applicant)]
+        if not rows:
+            return []
+        mailed = set(
+            Mailing.objects.filter(
+                shared_values__document__kind="arc_decision",
+                shared_values__document__key__in=[str(d.pk) for d in rows],
+            ).values_list("shared_values__document__key", flat=True)
+        )
+    return [(d.request, d) for d in rows if str(d.pk) not in mailed]
+
+
+def _denials_to_mail(user) -> list:
+    """My items for the board and those who send Paper mail: "Mail the
+    decision letter: <home>", once per denial, never to someone recused."""
+    from django.urls import reverse
+
+    from arc.services import is_recused
+    from core.dates import short_date
+    from core.my_items import Item
+
+    out = []
+    for req, decision in denials_to_mail():
+        if is_recused(user, req):
+            continue
+        day = timezone.localdate(decision.decided_at)
+        out.append(
+            Item(
+                "Paper mail",
+                f"Mail the decision letter: {req.lot.label}",
+                f"Request #{req.pk} · {req.title}: denied {short_date(day)}. The applicant has "
+                "no email address on record, so nothing was emailed and the time to appeal is "
+                "running. Send the decision letter by mail once (Decisions, Send by paper "
+                "mail), or hand it over.",
+                reverse("arc_detail", args=[req.pk]),
+                "warning",
+                day,
+            )
+        )
+    return out
+
+
 def my_items(user) -> list:
     """My items (core/my_items.py): the owner side's "Acknowledge the
     approval", the board's "Approval not acknowledged" and, for those who
@@ -1181,6 +1251,7 @@ def my_items(user) -> list:
             )
     if not (board or mail):
         return out
+    out += _denials_to_mail(user)
     for w in found:
         paper = mail and w.needs_paper and not w.paper_sent
         due = board and w.board_item_due()

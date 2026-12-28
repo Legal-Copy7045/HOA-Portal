@@ -215,6 +215,7 @@
   "acknowledge": {uses: 2, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approval: the owner acknowledging"}
   "acknowledgement_for": {uses: 1, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope"}
   "collect": {uses: 3, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approvals waiting"}
+  "denials_to_mail": {uses: 1, reason: "the denials nobody was emailed about, for the board and Paper mail My items line; callers filter by recusal"}
   "email_targets": {uses: 1, reason: "ARC approval: who chose email"}
   "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
   "my_items": {uses: 1, reason: "which waiting approvals the signed-in owner may open, by the same scope as the request page (scope_for_owner)"}
