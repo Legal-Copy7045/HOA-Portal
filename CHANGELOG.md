@@ -27,6 +27,7 @@ The weekly full check of the portal can finish and report again, and a page it f
 - The report of the full check names the parts that ran elsewhere and where to read their results.
 - The page walkthrough reads pages in a font as wide as the one readers see, so it no longer reports overflowing text that nobody has.
 - In the simulated 18 months, jobs that run all day run at most 8 times a simulated day.
+- The simulated 18 months send the emails about home change requests to reviewers and the board meeting notices the portal drafts, which they skipped before.
 - The secret scan of the full history recognizes five made-up test values in old commits.
 
 ## 0.215.0 — 2026-12-27
