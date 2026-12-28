@@ -24,6 +24,7 @@ The project's GitHub account has a new name, and every install and recovery addr
 ### Security
 
 - The install command, the emergency sheet and the setup guide fetch the portal from the account's new name, so they don't depend on GitHub passing the old name on.
+- The example install commands name this release: older ones still fetch the portal from the old name.
 
 ### Maintenance
 

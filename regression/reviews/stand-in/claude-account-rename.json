@@ -1,10 +1,10 @@
 {
  "branch": "claude/account-rename",
- "reviewed_commit": "ba4e546e541cd9c30f44cd215e93724d19630cbd",
- "reviewed_at": "2026-12-28 02:02 UTC",
+ "reviewed_commit": "65d2bfc831c50c6bd1dade3515a871f675f5f6a6",
+ "reviewed_at": "2026-12-28 03:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 5,
  "findings": [
   {
    "id": "SIR-001",
@@ -32,6 +32,57 @@
    "line": 174,
    "outcome": "fixed",
    "note": "both servers' update address was moved off the account name before the rename, and the owner holds the old name"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The stand-in review record predates code in this release, so ci-result refuses the pull request",
+   "file": "regression/reviews/stand-in/claude-account-rename.json",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "reviewed again at the later commit; this record"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The guides' example release tags run installers that still clone from the old account name",
+   "file": "infra/poc/README.md",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "the examples name v0.216.1 and a test refuses older ones"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The update page loses its GitHub releases link on a server whose origin is not github.com",
+   "file": "infra/poc/release_notes.py",
+   "line": 101,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "The fix recorded for already-installed servers is not in the repository",
+   "file": "regression/reviews/stand-in/claude-account-rename.json",
+   "line": 33,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "The server README's install commands still fetch the portal from the old GitHub account name",
+   "file": "infra/poc/README.md",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "the examples name v0.216.1 and a test refuses older ones"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "The servers' own update address is not recorded or checked anywhere in the repository",
+   "file": "infra/poc/update-portal.sh",
+   "line": 174,
+   "outcome": "open"
   }
  ]
 }

@@ -76,7 +76,7 @@ On the server's console (for a Proxmox VM: the VM → Console → **xterm.js**, 
 curl -fsSL https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
 ```
 
-Replace `v<VERSION>` with the newest release tag on GitHub (always a `v` tag, never `main`; for example `v0.53.0`). To read the script first: download it with `curl -fsSLO <the same address>`, read it with `less install.sh`, then run `sudo bash install.sh`.
+Replace `v<VERSION>` with the newest release tag on GitHub (always a `v` tag, never `main`; for example `v0.216.1`, and nothing older: older ones fetch the portal from the project's former address). To read the script first: download it with `curl -fsSLO <the same address>`, read it with `less install.sh`, then run `sudo bash install.sh`.
 
 It asks for:
 

@@ -615,6 +615,10 @@ def test_no_install_or_recovery_address_names_the_old_github_account():
     assert len(files) > 10
     old = [str(p.relative_to(root)) for p in files if "legal-copy7045" in p.read_text().lower()]
     assert old == []
+    # An example release older than 0.216.1 still clones from the old name (EXP-001).
+    for guide in ("infra/poc/README.md", "docs/manual/sysadmin-setup.md"):
+        tags = re.findall(r"\bv(\d+)\.(\d+)\.(\d+)\b", (root / guide).read_text())
+        assert tags and all(tuple(map(int, t)) >= (0, 216, 1) for t in tags), guide
 
 
 def test_install_calls_the_step_scripts_instead_of_repeating_them():
