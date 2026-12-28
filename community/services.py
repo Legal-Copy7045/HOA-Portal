@@ -5691,10 +5691,12 @@ def _owners_on(lot: Lot, day: datetime.date, at: datetime.datetime | None) -> li
     from core.policy import sale_day_split
 
     rows = Ownership.objects.filter(lot=lot).select_related("person")
-    if at is not None and (span := home_deeds(lot.pk).changed_at(at)) is not None:
+    if at is not None and home_deeds(lot.pk).changed_at(at) is not None:
         # Before the sale was changed, others were on record than the dates now say.
-        then = rows.filter(account_id=span[0], created_at__lte=at)
-        return list(then.order_by("start_date", "pk"))
+        ids = [d.pk for d in home_deeds(lot.pk).on_record(at)]
+        # Once each: a household recorded again has two rows for whoever stayed.
+        then = {o.person_id: o for o in rows.filter(pk__in=ids).order_by("start_date", "pk")}
+        return list(then.values())
     split = sale_day_split(lot.pk, day) if at is not None else None
     if split is not None and at < split:
         # Still the sellers': in force the day before, or ended by this sale.
@@ -5744,13 +5746,19 @@ class HomeDeeds:
 
     def on_record(self, at: datetime.datetime) -> list[_Deed]:
         """The ownerships in force at the moment ``at``, as the portal knew them then."""
-        if (span := self.changed_at(at)) is not None:
-            return [d for d in self.deeds if d.account_id == span[0] and d.recorded <= at]
         day = timezone.localdate(at)
         # Each one's last day as it stood then: an end recorded since, also one
         # dated earlier, was not known yet.
         ends = {pk: end for made, pk, end in self.ends if made <= at}
         known = [d for d in self.deeds if d.recorded <= at]
+        if (span := self.changed_at(at)) is not None:
+            # The sale's day was another then; a co-owner who had left was gone all the same.
+            return [
+                d
+                for d in known
+                if d.account_id == span[0]
+                and ((then := ends.get(d.pk, d.end)) is None or then >= day)
+            ]
         # A record entered after the moment (a first import): the dates alone tell.
         return [
             d

@@ -108,3 +108,38 @@ def test_a_held_notice_chosen_is_sent_to_both(done, django_capture_on_commit_cal
     with django_capture_on_commit_callbacks(execute=True):
         mailhold_release.run(release.pk)
     assert {m.to[0] for m in _sent()} == {done["seller"].email, done["buyer"].email}
+
+
+def test_after_sixty_days_a_moved_sale_is_never_said_to_be_called_off(production):
+    """The hold drops an email after 60 days: the line still names the sale's day, asks for
+    each of two owners who share an address, and goes once a later email reaches them."""
+    import time_machine
+
+    from comms.models import MailHold
+    from community import services
+
+    board = make_member(board=True, mfa=True)
+    lot = LotFactory(street_address="16 Juniper Court")
+    today = timezone.localdate()
+    make_member(lots=[lot], mfa=True, since=today - 400 * DAY)
+    couple = [
+        services.record_person(display_name=name, email="", actor=board)
+        for name in ("Morgan Lake", "Casey Lake")
+    ]
+    from community.models import Person
+
+    Person.objects.unscoped("t").filter(pk__in=[p.pk for p in couple]).update(
+        email="lakes@example.org"
+    )
+    services.transfer_lot(
+        lot, new_owners=couple, transfer_date=today, actor=board, contribution=EXEMPT
+    )
+    sale_change.change(lot, to=today + 5 * DAY, expected=today, actor=board)
+    assert MailHold.get()
+    with time_machine.travel(timezone.now() + 61 * DAY, tick=True):
+        assert mailhold_release.expire_old() > 0
+        titles = [i.title for i in transfer_flow.forwarding_items(board)]
+        assert len(titles) == 3 and not [t for t in titles if "called off" in t]
+        assert sum("Morgan Lake" in t or "Casey Lake" in t for t in titles) == 2
+        sale_change._note_told(lot, couple[0])
+        assert len(transfer_flow.forwarding_items(board)) == 2

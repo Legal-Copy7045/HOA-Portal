@@ -639,8 +639,8 @@ def teller_problem(ballot: AmendmentBallot) -> str:
         )
     if amendment_paper.waits_for_another(ballot, teller):
         return (
-            f"A paper ballot waits that {teller.display_name} can't check, because it is from "
-            "their own home or they sent it in."
+            f"A paper ballot waits that {teller.display_name} can't check: it is from their own "
+            "home, they sent it in, or they have no portal login."
         )
     return ""
 
@@ -661,8 +661,8 @@ def _replace_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> 
             raise AmendmentError(why)
         if person.pk == ballot.teller_id or amendment_paper.waits_for_another(ballot, person):
             raise AmendmentError(
-                "A paper ballot from this person's own home, or sent in by them, waits to be "
-                "checked. Choose another owner."
+                "A paper ballot waits that this person can't check: it is from their own home, "
+                "they sent it in, or they have no portal login. Choose another owner."
             )
         was = ballot.teller_id
         AmendmentBallot.objects.filter(pk=ballot.pk).update(teller=person)

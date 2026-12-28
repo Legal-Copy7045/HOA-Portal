@@ -68,7 +68,7 @@ _SPECS = [
     ),
     _spec(
         "ownership.sale_change_told",
-        "Board member told someone about a changed sale",
+        "Someone told about a changed sale after all",
         "lot_id",
         "person_id",
     ),

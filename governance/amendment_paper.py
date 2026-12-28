@@ -865,8 +865,8 @@ def _sent_it(actor, scan: AmendmentPaperScan) -> bool:
 
 
 def waits_for_another(ballot: AmendmentBallot, person) -> bool:
-    """Whether a paper ballot waits that this person may not check as the teller: their
-    own home's, or one they emailed (``_checkable``)."""
+    """Whether a paper ballot waits that this person can't check as the teller: their own
+    home's, one they emailed (``_checkable``), or any while they have no portal login."""
     from comms import inbox
     from community.models import Ownership
 
@@ -879,6 +879,8 @@ def waits_for_another(ballot: AmendmentBallot, person) -> bool:
             .exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
             .select_related("email")
         )
+        if waiting and not (person.user is not None and person.user.is_active):
+            return True
         return any(
             scan.lot_id in homes
             or person.pk in {p.pk for p in owners_at(scan)}

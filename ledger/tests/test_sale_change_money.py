@@ -166,3 +166,24 @@ def test_a_returned_check_fee_of_the_buyers(w):
     with on_day(2027, 5, 22):
         sale_change.change(w["lot"], to=None, expected=D(2027, 4, 20), actor=w["board"])
     assert bal(w) == [45_00, 30_00]
+
+
+def test_a_payment_sent_in_the_moved_grace_days_is_never_late(w):
+    """The board's list judges a moved month by the same day as the automatic late fee."""
+    from unittest import mock
+
+    months(5)
+    with on_day(2027, 5, 10):
+        sell(w, D(2027, 5, 1))
+    with on_day(2027, 5, 22):
+        sale_change.change(w["lot"], to=D(2027, 5, 25), expected=D(2027, 5, 1), actor=w["board"])
+    seen = []
+    with (
+        on_day(2027, 6, 8),
+        mock.patch(
+            "payments.bank_status.paid_in_time",
+            side_effect=lambda entry, cents, late_from, on: bool(seen.append(late_from)) or True,
+        ),
+    ):
+        assert services.late_fee_candidates(year=2027, month=5) == []
+    assert seen == [D(2027, 6, 7)]  # May 1 + 16 days, + the 21 days it came late

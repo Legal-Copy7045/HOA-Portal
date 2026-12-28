@@ -1730,7 +1730,8 @@ def items_for(user) -> list[Item]:
                         kind=BALLOT,
                     )
                 )
-    if may_vote:
+    manages = can(user, "vote.manage")
+    if may_vote or manages:
         # Amendment ballots (2026-12-18): one row for all their questions.
         from governance import amendments
         from governance.window import when
@@ -1740,7 +1741,8 @@ def items_for(user) -> list[Item]:
                 # Paper ballots waiting for this person as the ballot's
                 # independent teller (2026-12-18): counts only, never a mark.
                 _teller_item(out, ballot, user)
-            if policy.can(user, "vote.manage") and amendments.teller_problem(ballot):
+            # Every board member, also one without a home here.
+            if manages and amendments.teller_problem(ballot):
                 out.append(
                     Item(
                         "Voting",
@@ -1753,7 +1755,7 @@ def items_for(user) -> list[Item]:
                         icon="vote",
                     )
                 )
-            if amendments.state(ballot) != "open":
+            if not may_vote or amendments.state(ballot) != "open":
                 continue
             if amendments.ballot_page(ballot, user)["can_vote"]:
                 out.append(

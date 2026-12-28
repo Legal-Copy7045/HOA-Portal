@@ -444,10 +444,19 @@ def _restart_held(v: Violation) -> int:
     was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}" if v.cure_by else ""
     if was:
         was += f" (letter of {v.sent_on:%B %-d, %Y})." if v.sent_on else "."
-    note = (
-        f"The home was sold on {sold_on:%B %-d, %Y}; the notice was addressed to the "
-        f"former owner.{was} Send the new owner a notice of their own, or withdraw it."
-    )
+    from community.services import home_deeds
+
+    if home_deeds(v.lot_id).changed_at(v.noticed_at) is not None:
+        note = (
+            f"The sale recorded for the home was changed on {sold_on:%B %-d, %Y}; the notice "
+            f"was addressed to people who don't own it.{was} Send the owner a notice of their "
+            "own, or withdraw it."
+        )
+    else:
+        note = (
+            f"The home was sold on {sold_on:%B %-d, %Y}; the notice was addressed to the "
+            f"former owner.{was} Send the new owner a notice of their own, or withdraw it."
+        )
     try:
         v = VIOLATION.apply(v, "home_sold", actor=SYSTEM, note=note)
     except WorkflowError:

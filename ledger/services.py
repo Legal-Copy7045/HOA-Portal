@@ -3868,11 +3868,12 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
         )
         for entry in assessments.select_related("lot"):
             late_from = entry.posted_on + datetime.timedelta(days=int(grace) + 1)
-            if (
-                on < late_from
+            if entry.moved_from_id:
                 # Moved here when a sale's day changed: these owners have the grace
                 # days from when it reached their account (D-SALE-MOVED-MONEY).
-                or (entry.moved_from_id and on < late_from + posted_late(entry))
+                late_from += posted_late(entry)
+            if (
+                on < late_from
                 or entry.lot_id in already
                 or entry.lot_id not in owned
                 or (entry.lot_id in on_hold and _held_account(entry, on_hold[entry.lot_id]))

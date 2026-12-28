@@ -16,4 +16,4 @@
   match: ["^unit:community/tests/test_assistant_own_standing.py::"]
 - feature: "Another teller is named for an open amendment ballot only when the first can't finish it, and no count is certified without the owners' meeting"
   since: "0.223.0"
-  match: ["^unit:governance/tests/test_amendment_teller.py::"]
+  match: ["^unit:governance/tests/test_amendment_teller.py::", "^unit:governance/tests/test_statute_rules.py::test_the_vote_page_offers_no_certificate"]

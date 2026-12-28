@@ -17,7 +17,7 @@ What the last review of the whole portal found: whose records and money are whos
 
 ### Added
 
-- When the independent teller of an open amendment ballot can't finish the count, because they joined the board, sold their home, or a paper ballot from their own home waits, the ballot page and My items ask the board to name another. A teller who can finish stays.
+- When the independent teller of an open amendment ballot can't finish the count, because they joined the board, sold their home, or a paper ballot waits that they can't check (from their own home, or they have no portal login), the ballot page and My items ask the board to name another. A teller who can finish stays.
 
 ### Changed
 

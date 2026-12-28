@@ -199,6 +199,7 @@ def test_an_open_notice_to_buyers_whose_sale_is_called_off_is_set_aside(w):
     back to the board to send again."""
     from compliance import services as compliance
     from compliance.models import Violation
+    from core.models import WorkflowEvent
 
     board, lot, seller, _buyer = w
     with at(0):
@@ -211,5 +212,37 @@ def test_an_open_notice_to_buyers_whose_sale_is_called_off_is_set_aside(w):
         assert compliance.home_sold() == 1
         v = Violation.objects.unscoped("t").get(pk=v.pk)
         assert v.state == "open"
+        note = WorkflowEvent.objects.filter(object_id=str(v.pk), action="home_sold").get().note
+        assert note.startswith("The sale recorded for the home was changed on")
         reader = type(seller).objects.get(pk=seller.pk)
         assert not Violation.objects.for_user(reader).filter(pk=v.pk).exists()
+
+
+def test_a_co_owner_who_left_before_the_sale_never_reads_what_came_after(w):
+    """Casey owned the home with the seller and left long before: being on the same
+    account doesn't put them on record in the days a changed sale moved."""
+    from community.models import Ownership
+    from core.policy import SYSTEM
+
+    board, lot, seller, _buyer = w
+    with at(-5):
+        gone = make_member(mfa=True)
+        row = services.record_ownership(
+            person=gone.person, lot=lot, start_date=d(-300), actor=SYSTEM
+        )
+        row = row if isinstance(row, Ownership) else Ownership.objects.unscoped("t").latest("pk")
+        account = Ownership.objects.unscoped("t").get(person=seller.person).account_id
+        assert row.account_id == account
+        services.end_ownership(row, end_date=d(-6), actor=board)
+    with at(0):
+        sell(w, 20)
+    with at(5):
+        filed = file(lot, seller, "Seller")
+        moment = timezone.now()
+    with at(7):
+        change(w, 20, 3)
+    with at(8):
+        assert sees(seller, *filed) == (True, True)
+        assert sees(gone, *filed) == (False, False)
+        lot.refresh_from_db()
+        assert services.letter_owner_ids(lot, moment) == [seller.person.pk]

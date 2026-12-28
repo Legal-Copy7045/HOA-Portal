@@ -462,11 +462,29 @@ def _tell(sale: Sale, to: datetime.date | None) -> tuple[list[str], list[str], l
                 raise ValueError("no email")
             last = mailhold.last_held()
             _send(sale, person, addresses, _paragraphs(sale, to, seller=seller), to is None)
-            (held if mailhold.held_since(last) else told).append(person.display_name)
+            if mailhold.held_since(last):
+                held.append(person.display_name)
+                continue
+            told.append(person.display_name)
+            _note_told(sale.lot, person)  # also of an earlier change they never heard of
         except Exception as exc:
             logger.warning("sale_change.notice_failed", extra={"exc_type": type(exc).__name__})
             not_told.append(person.display_name)
     return told, held, not_told
+
+
+def _note_told(lot: Lot, person) -> None:
+    """This email reached someone the board was still asked to tell: no longer."""
+    with system_access("a changed sale nobody was told of"):
+        waits = (lot.pk, person.pk) in untold(lot.pk)
+    if waits:
+        services._audit(
+            "ownership.sale_change_told",
+            actor=SYSTEM,
+            request=None,
+            target=lot,
+            metadata={"lot_id": lot.pk, "person_id": person.pk},
+        )
 
 
 def _send(sale: Sale, person, addresses: list[str], paras: list[str], called_off: bool) -> None:
@@ -479,8 +497,9 @@ def _send(sale: Sale, person, addresses: list[str], paras: list[str], called_off
     for address in addresses:
         message = EmailMessage(subject=f"{settings.SITE_NAME}: {what}", body=body, to=[address])
         # Named, so that one the hold keeps still goes to people who are no owner any
-        # more, and the board is asked to tell them when it never goes.
-        with mail_kind(NOTICE), mail_about(CHANGE_ABOUT, sale.lot.pk):
+        # more, and the board is asked to tell them when it never goes: each by name, as
+        # two of them may share an address.
+        with mail_kind(NOTICE), mail_about(CHANGE_ABOUT, f"{sale.lot.pk}.{person.pk}"):
             message.send()
 
 
@@ -494,39 +513,40 @@ def not_emailed(lot_id: int, person_id: int | None) -> bool:
     services._audit(
         "ownership.sale_change_not_told",
         actor=SYSTEM,
+        request=None,
         target=lot,
         metadata={"lot_id": lot_id, "person_id": person_id},
     )
     return True
 
 
-def untold(lot_id: int | None = None) -> dict[tuple[int, int], datetime.date | None]:
+def untold(
+    lot_id: int | None = None, *, events: list | None = None
+) -> dict[tuple[int, int], datetime.date | None]:
     """{(lot id, person id): the sale's new day, None when it was called off} for the
     people still to be told by hand."""
     from audit.models import AuditEvent
-    from community.transfer_flow import ITEMS_DAYS
+    from community.transfer_flow import told_events
 
-    events = AuditEvent.objects.filter(
-        action__in=(
-            "ownership.sale_changed",
-            "ownership.sale_change_not_told",
-            "ownership.sale_change_told",
-        ),
-        occurred_at__gte=timezone.now() - datetime.timedelta(days=ITEMS_DAYS),
-    )
-    if lot_id is not None:
-        events = events.filter(metadata__lot_id=lot_id)
-    days: dict[int, str | None] = {}
-    out: dict[tuple[int, int], str | None] = {}
-    for action, meta in events.order_by("occurred_at", "id").values_list("action", "metadata"):
-        home = int(meta.get("lot_id") or 0)
-        key = (home, int(meta.get("person_id") or 0))
-        if action == "ownership.sale_changed":
-            days[home] = meta.get("new_date") or None
-        elif action == "ownership.sale_change_not_told":
+    out: dict[tuple[int, int], None] = {}
+    for action, meta in told_events(lot_id) if events is None else events:
+        key = (int(meta.get("lot_id") or 0), int(meta.get("person_id") or 0))
+        if action == "ownership.sale_change_not_told":
             out[key] = None
-        else:
+        elif action == "ownership.sale_change_told":
             out.pop(key, None)
+    if not out:
+        return {}
+    # The day the sale has now, however long ago it was changed: an email is kept for as
+    # long as these lines last.
+    days = {
+        int(meta["lot_id"]): meta.get("new_date") or None
+        for meta in AuditEvent.objects.filter(
+            action="ownership.sale_changed", metadata__lot_id__in=[home for home, _p in out]
+        )
+        .order_by("occurred_at", "id")
+        .values_list("metadata", flat=True)
+    }
     return {
         key: datetime.date.fromisoformat(day) if (day := days.get(key[0])) else None for key in out
     }

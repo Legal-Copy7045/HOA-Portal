@@ -1244,16 +1244,23 @@ def _former_ownerships(person, current_lots, on) -> dict:
 
 def _changed_sale_spans(person, spans_by_lot: dict) -> tuple[tuple, tuple]:
     """(kept, barred): the ``Lot.record_spans`` of these homes, split by whether this
-    person was an owner on record then (D-SALE-CHANGED-ERA). A household member or
-    contact of that account is neither: the dates decide for them. Two queries, only
-    for a home whose sale was changed."""
+    person was an owner on record then (D-SALE-CHANGED-ERA): a co-owner who had left, or
+    was not added yet, was not. A household member or contact of that account is neither:
+    the dates decide for them. Three queries, only for a home whose sale was changed."""
     from community.models import AccountContact, Ownership
 
-    own: dict[int, datetime.datetime] = {}
-    for account_id, created in Ownership.objects.filter(
+    own: dict[int, list[tuple]] = {}
+    for pk, account_id, created, end in Ownership.objects.filter(
         person=person, lot_id__in=spans_by_lot
-    ).values_list("account_id", "created_at"):
-        own[account_id] = min(created, own.get(account_id, created))
+    ).values_list("pk", "account_id", "created_at", "end_date"):
+        own.setdefault(account_id, []).append((pk, created, end))
+    ends: dict[int, list[tuple]] = {}
+    for pk, made, end in (
+        Ownership.history.filter(id__in=[row[0] for rows in own.values() for row in rows])
+        .order_by("history_date", "history_id")
+        .values_list("id", "history_date", "end_date")
+    ):
+        ends.setdefault(pk, []).append((made, end))
     household = set(
         AccountContact.objects.filter(person=person, account__lot_id__in=spans_by_lot).values_list(
             "account_id", flat=True
@@ -1262,11 +1269,43 @@ def _changed_sale_spans(person, spans_by_lot: dict) -> tuple[tuple, tuple]:
     kept, barred = [], []
     for lot_id, spans in spans_by_lot.items():
         for account_id, first, until in read_spans(spans):
-            if account_id in own and own[account_id] < until:
-                kept.append((lot_id, first, until))
-            elif account_id not in own and account_id not in household:
-                barred.append((lot_id, first, until))
+            theirs = sorted(
+                _deed_within(created, end, ends.get(pk, []), first, until)
+                for pk, created, end in own.get(account_id, [])
+            )
+            reached = first
+            for start, stop in theirs:
+                if start >= stop or stop <= reached:
+                    continue
+                if start > reached and account_id not in household:
+                    barred.append((lot_id, reached, start))
+                kept.append((lot_id, max(start, reached), stop))
+                reached = stop
+            if reached < until and account_id not in household:
+                barred.append((lot_id, reached, until))
     return tuple(sorted(kept)), tuple(sorted(barred))
+
+
+def _deed_within(created, end, history: list[tuple], first, until) -> tuple:
+    """(from, until) of the part of a time before a changed sale in which this ownership
+    was on record: from when it was recorded, to its end as the portal knew it then. The
+    end the changed sale gave it later says nothing about that time."""
+    known, since = (None, None) if history else (end, None)
+    for made, value in history:
+        if made >= until:
+            break
+        if value != known:
+            known, since = value, made
+    stop = until
+    if known is not None:
+        # The whole of its last day, or until somebody recorded that it had ended.
+        over = datetime.datetime.combine(
+            known + datetime.timedelta(days=1),
+            datetime.time.min,
+            tzinfo=timezone.get_current_timezone(),
+        )
+        stop = min(until, max(over, since or over))
+    return max(first, created), stop
 
 
 def read_spans(spans) -> list[tuple[int, datetime.datetime, datetime.datetime]]:

@@ -727,6 +727,8 @@ def amendment_context(vote: Vote, user) -> dict:
     me = elections._person(user)
     is_reviewer = row is not None and me is not None and me.pk == row.person_id
     closed = vote.closes_at is not None and vote.closes_at <= timezone.now()
+    waits = closed and cert is None and row is not None
+    problem = meeting_problem(vote.meeting) if waits else ""
     online = None
     if closed and cert is None and (is_reviewer or manage):
         with system_access("absentee count"):
@@ -739,7 +741,8 @@ def amendment_context(vote: Vote, user) -> dict:
             "choices": reviewer_choices()
             if manage and row is None and vote.status == VoteStatus.DRAFT
             else [],
-            "certify": closed and cert is None and row is not None and (is_reviewer or manage),
+            "certify": waits and not problem and (is_reviewer or manage),
+            "meeting_problem": problem,
             "is_reviewer": is_reviewer,
             "online_ballots": online,
         }

@@ -2069,15 +2069,20 @@ _DECIDED = r"(?:pre-?)?(?:approved|denied|granted|rejected|declined|disapproved|
 _OWN_STANDING = re.compile(
     r"\b(?:you|your)\b(?:(?!\b(?:must|should|shall|needs?|to be)\b)[^.;:!?]){0,80}?"
     r"\b(?:is|are|was|were|has|have|had|got|gets?|been|being|['\u2019](?:s|re|ve))\s+"
-    r"(?:(?!not\b)\w+\s+){0,3}?" + _DECIDED + r"\b"
-    r"|\b" + _DECIDED + r"\s+(?:of\s+)?(?:you|your)\b",
+    r"(?:\w+\s+){0,3}?" + _DECIDED + r"\b"
+    # "approved your plans", "approved the plans you sent", "denied the request for your shed"
+    r"|\b"
+    + _DECIDED
+    + r"\s+(?:of\s+)?(?:(?:the|a|an|this|that)\s+(?:\w+\s+){1,4}?)?(?:you|your)\b",
     re.I,
 )
 # A condition before the words ("once your plans are approved") or after them ("is approved
 # only if ...") makes it a rule, not a statement.
 _STANDING_IF = re.compile(
-    r"\b(?:if|until|unless|once|when|whenever|after|before|whether|without|must|needs?|"
-    r"required?)\b",
+    r"\b(?:if|until|unless|whether|without|must|needs?|required?)\b"
+    # These only without a comma after them: "After review, your plans are approved" says
+    # where they stand, "after your plans are approved" doesn't.
+    r"|\b(?:once|when|whenever|after|before)\b[^,]*$",
     re.I,
 )
 _STANDING_ONLY_IF = re.compile(r"\b(?:if|unless|until|once|only when|only after)\b", re.I)

@@ -129,7 +129,9 @@ def _counted(late: list[dict], today: datetime.date) -> list[dict]:
     past_holds = None
     for r in late:
         entry = r["entry"] if "entry" in r else r["charge"].entry
-        if later := posted_late(entry):
+        # A month moved by a changed sale comes with its later day already.
+        moved_here = "entry" in r and entry.moved_from_id
+        if not moved_here and (later := posted_late(entry)):
             past_holds = past_holds or collection_holds.PastHolds()
             moved = r["late_from"] + later
             r = {**r, "late_from": moved, "by_due_day": r["late_from"]}

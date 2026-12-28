@@ -924,6 +924,8 @@ def _never_emailed(payloads, *, paper: bool = False) -> None:
                     _on_paper_instead(payload, "not_sent")
             except Exception as exc:
                 logger.error("mailhold.no_paper_copy", extra={"exc_type": type(exc).__name__})
+        # A changed sale names the person too (community.sale_change._send).
+        pk, _, named = pk.partition(".")
         if area not in FORMER_OWNER_AREAS or not pk.isdigit():
             continue
         try:
@@ -931,7 +933,7 @@ def _never_emailed(payloads, *, paper: bool = False) -> None:
 
             with transaction.atomic():
                 if area == sale_change.CHANGE_ABOUT:
-                    sale_change.not_emailed(int(pk), payload.person_id)
+                    sale_change.not_emailed(int(pk), int(named or 0) or payload.person_id)
                 else:
                     transfer_flow.notice_not_emailed(int(pk), payload.person_id)
         except Exception as exc:

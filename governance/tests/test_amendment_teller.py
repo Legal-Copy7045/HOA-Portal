@@ -72,7 +72,7 @@ def test_another_teller_finishes_when_the_first_has_their_own_home_to_check(pw, 
             marks=_marks(ballot, "for", "for"),
         )
         # The first teller can't certify any more; the new one does.
-        with pytest.raises(amendments.AmendmentError):
+        with pytest.raises(PermissionDenied):
             amendments.certify(ballot, actor=pw["teller"])
         assert amendments.certify(ballot, actor=new) == 2
         with pytest.raises(amendments.AmendmentError, match="already certified"):
@@ -117,3 +117,39 @@ def test_no_result_is_certified_without_the_owners_meeting(w, client, status):  
             chair = make_member(board=True)
             LiveMeeting.objects.create(meeting=meeting, started_by=chair, chair=chair)
             assert amendments.certify(ballot, actor=w["owners"][3]) == 1
+
+
+def test_a_teller_without_a_login_is_replaced_once_a_paper_ballot_waits(pw):  # noqa: F811
+    teller = pw["teller"]
+    type(teller).objects.filter(pk=teller.pk).update(is_active=False)
+    assert amendments.teller_problem(pw["ballot"]) == ""  # their signed certificate will do
+    paper.add_photo(pw["ref"], _png())
+    assert "no portal login" in amendments.teller_problem(pw["ballot"])
+    ballot = amendments.name_teller(
+        pw["ballot"], person=_person(pw["owners"][0]), actor=pw["board"]
+    )
+    assert amendments.teller_problem(ballot) == ""
+
+
+def test_the_database_keeps_everything_else_of_an_open_ballot(w):  # noqa: F811
+    from django.db import DatabaseError, transaction
+
+    from governance.models_amendments import AmendmentBallot
+
+    ballot = _open(w, _ballot(w, _change()))
+    rows = AmendmentBallot.objects.filter(pk=ballot.pk)
+    other = _person(w["owners"][0])
+    for values in ({"teller": None}, {"title": "Other"}, {"teller": other, "purpose": "Other"}):
+        with pytest.raises(DatabaseError), transaction.atomic():
+            rows.update(**values)
+    with _after_close(w):
+        amendments.certify(ballot, actor=w["owners"][3])
+    with pytest.raises(DatabaseError), transaction.atomic():
+        rows.update(teller=other)
+
+
+def test_a_board_member_without_a_home_is_asked_for_another_teller(pw):  # noqa: F811
+    _own_scan(pw)
+    member = make_member(board=True, mfa=True)
+    titles = [i.title for i in my_items.items_for(member)]
+    assert f"Name another teller: {pw['ballot'].title}" in titles
