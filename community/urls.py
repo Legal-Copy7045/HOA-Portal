@@ -389,6 +389,7 @@ urlpatterns = [
     path(
         "lots/<int:pk>/transfer/done/", transfer_views.lot_transfer_done, name="lot_transfer_done"
     ),
+    path("lots/<int:pk>/transfer/change/", transfer_views.lot_sale_change, name="lot_sale_change"),
     path(
         "lots/<int:pk>/transfer/statement.pdf",
         transfer_views.lot_transfer_statement,

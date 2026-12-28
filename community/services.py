@@ -631,6 +631,15 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
         Lot.objects.select_for_update().get(pk=lot.pk)
         current = list(Ownership.objects.select_for_update().filter(lot=lot).active(transfer_date))
         continuing = {o.person_id for o in current} & {p.pk for p in new_owners}
+        if continuing and {(o.person_id, o.ownership_type) for o in current} == {
+            (p.pk, ownership_type) for p in new_owners
+        }:
+            # A sale recorded ahead reads so on a later day: nothing would change (D-SALE-MOVED).
+            raise CommunityError(
+                f"These people already own the home on {_long_date(transfer_date)}, so nothing "
+                "would change. To move a sale to another day, use Change this sale on the "
+                "home's page."
+            )
         old_account = Account.objects.get(pk=current[0].account_id) if current else None
         if old_account is not None and continuing:
             _refuse_before_sale(old_account)
@@ -925,6 +934,14 @@ def refresh_account_closings(account_ids, *, actor, request=None) -> None:
 def _reopen_account(account_id: int | None) -> None:
     if account_id is not None:
         Account.objects.filter(pk=account_id).update(closed_on=None, closed_recorded_at=None)
+
+
+@internal("community accounts")
+def _close_account(account_id: int, on: datetime.date) -> None:
+    """A sale that fell through: its account ends the day it began (never held)."""
+    Account.objects.filter(pk=account_id).update(
+        opened_on=on, closed_on=on, closed_recorded_at=timezone.now()
+    )
 
 
 def set_account_number(account: Account, number: str, *, actor, request=None) -> Account:

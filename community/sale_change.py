@@ -1,0 +1,410 @@
+"""A recorded sale moves to another day, or doesn't happen (D-SALE-MOVED).
+
+Closings slip, fall through, or get recorded on the wrong home. The board
+changes the sale from the home's page, in one step:
+
+* **another day**: the same new owners, on the same account, from that day;
+  the previous owners own the home until then, on their own account;
+* **called off**: the new owners never owned the home and the previous owners
+  carry on as if nothing had been recorded.
+
+Nothing is deleted: a sale called off stays in the ownership history as one
+that ended the day it began, which every other part of the portal reads as
+never held. Monthly charges already posted follow the home's owners as after
+any change of dates (``ledger.services.account_periods_change``). The capital
+contribution follows the sale's day, or is taken back when the sale is called
+off. The owners on both sides are emailed, since they were told of the sale.
+
+Board only, never by someone who is buying or selling the home (D65).
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+from dataclasses import dataclass, field
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import F, Q
+from django.db.models.functions import Greatest
+
+from community import services
+from community.models import Account, AccountContact, Lot, Ownership, today
+from community.services import CommunityError
+from core import conflicts
+from core.policy import SYSTEM
+from core.scoping import internal, system_access
+
+logger = logging.getLogger(__name__)
+
+# How long after its day a sale can still be changed here.
+CHANGE_DAYS = 180
+
+
+@dataclass
+class Sale:
+    """The home's latest recorded sale."""
+
+    lot: Lot
+    on: datetime.date
+    account: Account  # the new owners'
+    seller_account: Account | None  # None: nobody owned the home before
+    buyers: list[Ownership] = field(default_factory=list)
+    sellers: list[Ownership] = field(default_factory=list)
+
+    @property
+    def started(self) -> bool:
+        return self.on <= today()
+
+    @property
+    def buyer_names(self) -> str:
+        return services._names(list(dict.fromkeys(o.person.display_name for o in self.buyers)))
+
+    @property
+    def seller_names(self) -> str:
+        return services._names(list(dict.fromkeys(o.person.display_name for o in self.sellers)))
+
+
+@internal("community accounts")
+def latest(lot: Lot) -> Sale | None:
+    """The home's latest sale while it can still be changed, or None."""
+    held = Account.objects.filter(lot_id=lot.pk).filter(
+        Q(closed_on__isnull=True) | ~Q(closed_on=F("opened_on"))
+    )
+    rows = list(held.order_by("-opened_on", "-id")[:2])
+    if not rows or rows[0].opened_on < today() - datetime.timedelta(days=CHANGE_DAYS):
+        return None
+    account = rows[0]
+    on = account.opened_on
+    before = rows[1] if len(rows) > 1 else None
+    if account.closed_on is not None:
+        return None  # those owners have an end date of their own
+    if before is not None and before.closed_on != on:
+        before = None  # the home had no owner in between
+
+    def owners(of, **when):
+        return list(
+            Ownership.objects.filter(account=of, **when)
+            .exclude(end_date=F("start_date"))
+            .select_related("person", "person__user")
+            .order_by("start_date", "pk")
+        )
+
+    buyers = owners(account)
+    if not any(o.start_date == on for o in buyers):
+        return None
+    sellers = owners(before, end_date=on) if before is not None else []
+    if before is not None and not sellers:
+        return None
+    return Sale(lot, on, account, before, buyers, sellers)
+
+
+def guard(actor, lot: Lot, sale: Sale | None = None, request=None) -> None:
+    """Board only; nobody changes a sale they are a party to (D65)."""
+    services._authorize(actor, "ownership.manage")
+    parties = [a for a in (sale.account, sale.seller_account) if a is not None] if sale else []
+    for matter in parties or [lot]:
+        conflicts.refuse(
+            actor,
+            matter,
+            area="account",
+            action="change_sale",
+            request=request,
+            error=CommunityError,
+        )
+
+
+def for_page(user, lot: Lot) -> Sale | None:
+    """The sale the home's page offers to change, for this board member."""
+    sale = latest(lot)
+    if sale is None:
+        return None
+    parties = [a for a in (sale.account, sale.seller_account) if a is not None]
+    if any(conflicts.bars_decision(user, a) for a in parties):
+        return None
+    return sale
+
+
+def change(
+    lot: Lot,
+    *,
+    to: datetime.date | None,
+    expected: datetime.date,
+    tell: bool = True,
+    actor,
+    request=None,
+) -> dict:
+    """Move the home's latest sale to the day ``to``, or call it off (None).
+    ``expected``: the day the page showed. Returns {"sale", "to", "told",
+    "not_told"} (names of the owners emailed, and of those to tell by hand)."""
+    guard(actor, lot, latest(lot), request)
+    with (
+        transaction.atomic(),
+        system_access("change a recorded sale"),
+        services._periods_change(lot.pk, actor=actor, request=request),
+    ):
+        Lot.objects.select_for_update().get(pk=lot.pk)
+        sale = latest(lot)
+        if sale is None or sale.on != expected:
+            raise CommunityError("This home's sale changed since you opened the page. Check again.")
+        _refuse_date(sale, to)
+        _refuse_first_charges(sale)
+        if to is None:
+            _void_buyers(sale)
+        else:
+            _move_buyers(sale, to)
+        _sellers_until(sale, to)
+        services._invalidate_roles()
+        if to is not None:
+            from ledger.services import move_capital_contribution
+
+            move_capital_contribution(sale.account.pk, to, actor=actor)
+        _access_follows(sale, to, actor=actor, request=request)
+        # A notice of the old date still waiting to be printed is not mailed.
+        _discard_letters(sale, request=request)
+    if to is not None:
+        from ledger.services import post_first_month
+
+        post_first_month(lot, actor=actor, request=request)
+    told, not_told = _tell(sale, to) if tell else ([], [])
+    services._audit(
+        "ownership.sale_changed",
+        actor=actor,
+        request=request,
+        target=lot,
+        metadata={
+            "lot_id": lot.pk,
+            "old_date": services._iso(sale.on),
+            "new_date": services._iso(to),
+            "account_id": sale.account.pk,
+            "seller_account_id": sale.seller_account.pk if sale.seller_account else None,
+            "told": len(told),
+            "not_told": len(not_told),
+        },
+    )
+    return {"sale": sale, "to": to, "told": told, "not_told": not_told}
+
+
+def _refuse_date(sale: Sale, to: datetime.date | None) -> None:
+    if to is None:
+        return
+    if to == sale.on:
+        raise CommunityError("That is the day already recorded. Enter the new day.")
+    for o in Ownership.objects.filter(account=sale.seller_account).exclude(
+        end_date=F("start_date")
+    ):
+        if o.start_date >= to:
+            raise CommunityError(
+                "A previous owner's time on this home began on "
+                f"{services._long_date(o.start_date)}. Enter a later day."
+            )
+    for o in sale.buyers:
+        if o.end_date is not None and o.end_date <= to:
+            raise CommunityError(
+                f"One of the new owners left the home on {services._long_date(o.end_date)}. "
+                "Enter a day before that."
+            )
+
+
+def _refuse_first_charges(sale: Sale) -> None:
+    """With no owner before, a monthly charge already posted has nowhere to go."""
+    if sale.seller_account is not None:
+        return
+    from ledger.models import EntryKind, LedgerEntry
+
+    if LedgerEntry.objects.filter(
+        account=sale.account, kind=EntryKind.ASSESSMENT, reversed_by__isnull=True
+    ).exists():
+        raise CommunityError(
+            "These are the home's first owners and a monthly charge is already on their account. "
+            "Reverse that charge on the home's account page first, then change the sale."
+        )
+
+
+def _void_buyers(sale: Sale) -> None:
+    """They never owned the home: every record on their account ends as it began."""
+    for o in sale.buyers:
+        o.end_date = o.start_date
+        o.save(update_fields=["end_date"])
+    AccountContact.objects.filter(account=sale.account).filter(
+        Q(end_date__isnull=True) | Q(end_date__gt=F("start_date"))
+    ).update(end_date=F("start_date"))
+    services._close_account(sale.account.pk, sale.on)
+
+
+def _move_buyers(sale: Sale, to: datetime.date) -> None:
+    for o in sale.buyers:
+        if o.start_date == sale.on or o.start_date < to:
+            o.start_date = to
+            o.save(update_fields=["start_date"])
+    # Their household starts with them; someone whose time ended before never does.
+    contacts = AccountContact.objects.filter(account=sale.account).exclude(end_date=F("start_date"))
+    moving = list(
+        contacts.filter(Q(start_date=sale.on) | Q(start_date__lt=to)).values_list("pk", flat=True)
+    )
+    AccountContact.objects.filter(pk__in=moving, end_date__isnull=False).update(
+        end_date=Greatest(F("end_date"), to), start_date=to
+    )
+    AccountContact.objects.filter(pk__in=moving, end_date__isnull=True).update(start_date=to)
+    Account.objects.filter(pk=sale.account.pk).update(opened_on=to)
+
+
+def _sellers_until(sale: Sale, to: datetime.date | None) -> None:
+    """The previous owners own the home until ``to`` (None: they carry on), on
+    their own account, with the household and tenants the sale took off it."""
+    if sale.seller_account is None:
+        return
+    contacts = AccountContact.objects.filter(account=sale.seller_account, end_date=sale.on).exclude(
+        person_id__in=[o.person_id for o in sale.sellers]
+    )
+    # Taken off by the sale itself, never by a person that same day.
+    from audit.models import AuditEvent
+
+    by_hand = AuditEvent.objects.filter(
+        action="account.contact_ended",
+        target_type=sale.seller_account._meta.label_lower,
+        target_id=str(sale.seller_account.pk),
+        occurred_at__date=sale.on,
+    ).values_list("metadata__person_id", flat=True)
+    back = list(contacts.exclude(person_id__in=list(by_hand)).values_list("pk", flat=True))
+    for o in sale.sellers:
+        o.end_date = to
+        o.save(update_fields=["end_date"])
+    services._sync_account_closing(sale.seller_account.pk)
+    AccountContact.objects.filter(pk__in=back).update(
+        end_date=None if to is None else Greatest(F("start_date"), to)
+    )
+
+
+def _access_follows(sale: Sale, to: datetime.date | None, *, actor, request) -> None:
+    """What a change of owners always brings, for whoever no longer owns the
+    home today; each step is one the transfer itself takes."""
+    from accounts.services import close_invitations_of_called_off_sale, close_letters_of_ended_owner
+
+    now = today()
+    if sale.started and (to is None or to > now):
+        services._revoke_pay_codes(sale.account.pk, "owner_left", actor, request)
+    if to is None:
+        for person_id in {o.person_id for o in sale.buyers}:
+            close_letters_of_ended_owner(person_id, sale.lot.pk, actor=actor, request=request)
+            close_invitations_of_called_off_sale(person_id, actor=actor, request=request)
+    elif to <= now and not sale.started and sale.seller_account is not None:
+        # Moved forward to a day that has come: the sale takes effect now.
+        for person_id in {o.person_id for o in sale.sellers}:
+            close_letters_of_ended_owner(person_id, sale.lot.pk, actor=actor, request=request)
+        services._revoke_pay_codes(sale.seller_account.pk, "owner_left", actor, request)
+        services._close_sellers_requests(sale.seller_account.pk, actor=actor, request=request)
+        services._close_sellers_matters(sale.lot, to)
+    transaction.on_commit(services._open_turns_of_leavers)
+
+
+def _discard_letters(sale: Sale, *, request) -> None:
+    """The "Your home's transfer is recorded" letter still waiting in Paper mail."""
+    from comms import papermail
+    from community.transfer_flow import LETTER_SUBJECT
+
+    for mailing in papermail.open_mailings():
+        if mailing.only_lot_id != sale.lot.pk or mailing.subject != LETTER_SUBJECT:
+            continue
+        try:
+            with transaction.atomic():
+                papermail.record_mailed(mailing, actor=SYSTEM, discard=True, request=request)
+        except papermail.PaperMailError:
+            continue  # with the mail service already: it can't be called back
+
+
+# --- Telling the owners --------------------------------------------------------------
+
+
+def _paragraphs(sale: Sale, to: datetime.date | None, *, seller: bool) -> list[str]:
+    from core import pdf
+
+    street = sale.lot.street_address
+    was = services._long_date(sale.on)
+    if to is None:
+        paras = [
+            f"The association had recorded a transfer of {street} on {was}. That transfer has "
+            "been called off in our records."
+        ]
+        if seller:
+            paras.append(
+                "You are still the owner on record, and your account carries on as before. "
+                "Please disregard our earlier notice about the transfer."
+            )
+        else:
+            paras.append(
+                "You are not recorded as an owner of this home, and nothing is due from you for it."
+            )
+    else:
+        now = services._long_date(to)
+        paras = [f"The transfer of {street} is now recorded for {now}, not {was}."]
+        if seller:
+            paras.append(
+                f"You are the owner on record until {now}, and your account carries on until "
+                "then. This replaces the date in our earlier notice."
+            )
+        else:
+            paras.append(f"You are the owner on record from {now}.")
+    if seller and sale.started and (to is None or to > today()):
+        paras.append(
+            "Automatic payments and saved bank details ended when the earlier date passed. If you "
+            "used them, please set them up again under My account. Requests that were waiting for "
+            "an answer were closed too: please send again any you still need."
+        )
+    paras.append(f"For any question, contact {pdf.letter_contact()}.")
+    return paras
+
+
+def _tell(sale: Sale, to: datetime.date | None) -> tuple[list[str], list[str]]:
+    """Email both sides (after the change is saved: mail trouble never undoes
+    it). Returns the names emailed, and the names nobody could email."""
+    from community.transfer_flow import seller_emails
+
+    told, not_told, seen = [], [], set()
+    for ownership, seller in [(o, True) for o in sale.sellers] + [(o, False) for o in sale.buyers]:
+        person = ownership.person
+        if person.pk in seen:
+            continue
+        seen.add(person.pk)
+        try:
+            addresses = seller_emails(person)
+            if not addresses:
+                raise ValueError("no email")
+            _send(person, addresses, _paragraphs(sale, to, seller=seller), called_off=to is None)
+            told.append(person.display_name)
+        except Exception as exc:
+            logger.warning("sale_change.notice_failed", extra={"exc_type": type(exc).__name__})
+            not_told.append(person.display_name)
+    return told, not_told
+
+
+def _send(person, addresses: list[str], paras: list[str], *, called_off: bool) -> None:
+    from django.core.mail import EmailMessage
+
+    from core.email import NOTICE, mail_kind
+
+    what = "the transfer of your home is called off" if called_off else "a new transfer date"
+    body = "\n\n".join([f"Dear {person.display_name},", *paras, f"-- \n{settings.SITE_NAME}"])
+    for address in addresses:
+        message = EmailMessage(subject=f"{settings.SITE_NAME}: {what}", body=body, to=[address])
+        with mail_kind(NOTICE):
+            message.send()
+
+
+def amount_note(sale: Sale, to: datetime.date) -> str:
+    """When the capital contribution depends on the monthly amount and that
+    differs on the new day: the board is told, since the recorded one stays."""
+    from core.money import format_cents
+    from ledger.capital_contribution import recorded_amount
+    from ledger.services import capital_contribution_terms
+
+    recorded = recorded_amount(sale.account.pk)
+    terms = capital_contribution_terms(to)
+    due = terms.amount_cents if terms else 0
+    if recorded is None or recorded == due:
+        return ""
+    return (
+        f"The capital contribution stays at {format_cents(recorded)} as recorded. For the new day "
+        f"it works out at {format_cents(due)}: adjust the new owners' account if you agreed that."
+    )

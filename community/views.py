@@ -212,6 +212,7 @@ def lot_detail(request, pk):
         account_context(request.user, lot) if policy.can(request.user, "account.manage") else {}
     )
     current = [o for o in ownerships if o.is_active()]
+    from community import sale_change
     from documents.home_documents import for_home
 
     return render(
@@ -228,6 +229,9 @@ def lot_detail(request, pk):
             "history": [o for o in ownerships if not o.is_active()] if can_manage else [],
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
+            "sale": sale_change.for_page(request.user, lot)
+            if can_manage and not own["own_matter"]
+            else None,
             "uncharged": _uncharged(request.user, lot),
             **_sale_money(request.user, lot),
         },
