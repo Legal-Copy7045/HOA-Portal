@@ -26,6 +26,7 @@ from documents.models import Attachment, Document, DocumentVersion, ScanResult
 from documents.tests.helpers import real_pdf
 from documents.tests.test_add_document import board, clean_scan, key, manager, put  # noqa: F401
 from documents.tests.test_board_letters import WORDING
+from operations.tests.test_payouts import w as payouts_w  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 # ruff: noqa: F811 (other files' own fixtures are imported)
@@ -77,6 +78,48 @@ def test_a_flagged_file_is_on_record_whichever_form_it_came_through(board, monke
     event = AuditEvent.objects.filter(action="document.upload_blocked").get()
     assert event.actor == board and event.metadata == {"reason": "malware"}
     assert not Attachment.objects.exists()
+
+
+def test_a_flagged_receipt_is_on_record_though_the_claim_was_undone(client, monkeypatch, payouts_w):
+    """SIR-002: the claim's own transaction took the record of the flagged file with it."""
+    monkeypatch.setattr("documents.attachments.scan", lambda *a, **k: (ScanResult.INFECTED, "t"))
+    client.force_login(payouts_w["member"])
+    page = client.post(
+        reverse("reimbursement_new"),
+        {
+            "amount_cents": "42.50",
+            "spent_on": days_ago(3).isoformat(),
+            "payee": "Fictional Hardware",
+            "category": payouts_w["category"].pk,
+            "description": "Paint",
+            "receipts": real_pdf(),
+        },
+    )
+    assert "flagged by the malware scanner" in page.content.decode()
+    event = AuditEvent.objects.filter(action="document.upload_blocked").get()
+    assert event.actor == payouts_w["member"] and event.metadata == {"reason": "malware"}
+    assert not Attachment.objects.exists()
+
+
+@pytest.mark.parametrize("undone", [True, False], ids=["undone", "kept"])
+def test_the_record_of_a_flagged_file_is_made_once(board, rf, monkeypatch, undone):
+    """SIR-002: whatever the form does with its own transaction."""
+    from django.db import transaction
+    from django.http import HttpResponse
+
+    infected = (ScanResult.INFECTED, "test")
+    monkeypatch.setattr("documents.attachments.scan", lambda *a, **k: infected)
+
+    def view(request):
+        with pytest.raises(services.InfectedUpload), services.keeps_infected(board):
+            if undone:
+                with transaction.atomic():
+                    attach(board, real_pdf(), actor=board)
+            attach(board, real_pdf(), actor=board)
+        return HttpResponse()
+
+    services.FlaggedUploadsMiddleware(view)(rf.post("/"))
+    assert AuditEvent.objects.filter(action="document.upload_blocked").count() == 1
 
 
 # --- Word files are read in a process of their own (#513 SEC-004) --------------------------

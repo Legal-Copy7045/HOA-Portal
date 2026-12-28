@@ -16,6 +16,7 @@ import contextlib
 import datetime
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -600,9 +601,9 @@ def transfer_lot(
                 raise CommunityError(str(exc)) from exc
             # 0.88.0: the owners' "Sale to a new owner" request closes.
             close_transfer_requests(lot, actor=actor, request=request)
-            _close_sellers_requests(
-                current[0].account_id if current else None, actor=actor, request=request
-            )
+            # Dated ahead, the sellers own it until then: the daily pass closes them that day.
+            if current and transfer_date <= today():
+                _close_sellers_requests(current[0].account_id, actor=actor, request=request)
             # Review 12-25 (#706): the sellers' open ARC requests close, and an
             # open violation notice waits for a notice of the buyer's own.
             _close_sellers_matters(lot, transfer_date)
@@ -4381,15 +4382,13 @@ def _signs_in_already(person: Person) -> bool:
 def needs_sign_in_reset(person: Person) -> bool:
     """They have a login, set up before, with nothing left to sign in with: the
     two-person sign-in reset lets them back in, never an invitation."""
-    from accounts.auth import has_strong_authenticator
-    from accounts.models import PhoneSignIn
+    from accounts.auth import has_second_factor
 
     if not _signs_in_already(person):
         return False
     with system_access("account change: can the person sign in"):
         user = Person.objects.select_related("user").get(pk=person.pk).user
-        phone = PhoneSignIn.objects.filter(user=user).exists()
-    return not phone and not has_strong_authenticator(user)
+        return not has_second_factor(user)
 
 
 def _approve_owner_change(change, account: Account, *, actor, request):
@@ -4486,6 +4485,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
         )
     person = None
     with transaction.atomic(), system_access("decide account change"):
+        hold_home(Account.objects.values_list("lot_id", flat=True).get(pk=change.account_id))
         change = AccountChangeRequest.objects.select_for_update().get(pk=change.pk)
         if change.state != "pending":
             raise CommunityError(decided)
@@ -4612,14 +4612,47 @@ def close_transfer_requests(lot, *, actor, request=None) -> int:
 HOME_SOLD_NOTE = "The home changed hands, so the account this was asked for is closed."
 
 
-def _close_sellers_requests(account_id, *, actor, request=None) -> int:
+def close_sold_account_requests() -> int:
+    """Daily: the same for a sale dated ahead or entered step by step, once the sellers'
+    account has closed and somebody else has the home (SIR-001). Returns how many."""
+    from community.models import AccountChangeRequest
+
+    with system_access("account requests of sold homes"):
+        accounts = list(
+            Account.objects.filter(
+                pk__in=AccountChangeRequest.objects.filter(state="pending").values("account_id"),
+                closed_on__lte=today(),
+            )
+        )
+        sold = [
+            a
+            for a in accounts
+            if Ownership.objects.filter(lot_id=a.lot_id)
+            .active(today())
+            .exclude(account_id=a.pk)
+            .exists()
+        ]
+    count = 0
+    for account in sold:
+        with transaction.atomic():
+            hold_home(account.lot_id)
+            count += _close_sellers_requests(account.pk, actor=SYSTEM)
+    return count
+
+
+def hold_home(lot_id: int) -> None:
+    """The home's row, taken before a request about its account: a sale takes them in that
+    order, so two board members never wait for each other (SIR-505)."""
+    with system_access("one change of a home's owners at a time"):
+        Lot.objects.select_for_update(of=("self",)).filter(pk=lot_id).first()
+
+
+def _close_sellers_requests(account_id: int, *, actor, request=None) -> int:
     """Called inside ``transfer_lot``'s transaction, for a sale: the sellers' waiting requests
     to add, remove or rename someone close as declined. Their account is closed, so the board
     could only have declined each by hand (#706)."""
     from community.models import AccountChangeRequest
 
-    if account_id is None:
-        return 0
     with system_access("close the sellers' account requests"):
         waiting = list(
             AccountChangeRequest.objects.select_for_update()
@@ -5488,6 +5521,120 @@ def letter_owner_ids(lot: Lot, at: datetime.datetime) -> list[int]:
         return list(dict.fromkeys(o.person_id for o in _owners_on(lot, timezone.localdate(at), at)))
 
 
+@dataclass(frozen=True)
+class _Deed:
+    pk: int
+    person_id: int  # whoever a merged record is now
+    start: datetime.date
+    end: datetime.date | None
+    recorded: datetime.datetime
+
+
+@dataclass(frozen=True)
+class HomeDeeds:
+    """Every ownership of a home, and what the portal knew of each at a moment: a sale
+    recorded later, also one with an earlier deed date, was not known yet."""
+
+    deeds: tuple[_Deed, ...]
+    ends: tuple[tuple[datetime.datetime, int, datetime.date | None], ...]  # oldest first
+
+    def on_record(self, at: datetime.datetime) -> list[_Deed]:
+        """The ownerships in force at the moment ``at``, as the portal knew them then."""
+        day = timezone.localdate(at)
+        # Each one's last day as it stood then: an end recorded since, also one
+        # dated earlier, was not known yet.
+        ends = {pk: end for made, pk, end in self.ends if made <= at}
+        known = [d for d in self.deeds if d.recorded <= at]
+        # A record entered after the moment (a first import): the dates alone tell.
+        return [
+            d
+            for d in (known or self.deeds)
+            if d.start <= day and ((then := ends.get(d.pk, d.end)) is None or then >= day)
+        ]
+
+    def another_owners(self, person_id, at: datetime.datetime) -> bool:
+        """What was sent at ``at`` went to earlier owners, who had sold by the dates but were
+        still the ones on record, and not to this person, who was not recorded yet."""
+        day = timezone.localdate(at)
+        people = {d.person_id for d in self.on_record(at)}
+        return (
+            bool(people)
+            and person_id not in people
+            and not any(
+                d.person_id in people and d.start <= day and (d.end is None or d.end > day)
+                for d in self.deeds
+            )
+        )
+
+    def still_on_record(self, person_id, start, end, at: datetime.datetime) -> bool:
+        """At ``at`` nobody had recorded yet that this ownership had ended by that day."""
+        day = timezone.localdate(at)
+        ends = {pk: known for made, pk, known in self.ends if made <= at}
+        return any(
+            (d.person_id, d.start, d.end) == (person_id, start, end)
+            and d.recorded <= at
+            and ((then := ends.get(d.pk, d.end)) is None or then > day)
+            for d in self.deeds
+        )
+
+
+def home_deeds(lot_id: int) -> HomeDeeds:
+    from core import request_cache
+
+    def read():
+        with system_access("the home's deeds, as recorded"):
+            return HomeDeeds(
+                tuple(
+                    _Deed(pk, merged or person, start, end, made)
+                    for pk, person, merged, start, end, made in Ownership.objects.filter(
+                        lot_id=lot_id
+                    ).values_list(
+                        "pk",
+                        "person_id",
+                        "person__merged_into_id",
+                        "start_date",
+                        "end_date",
+                        "created_at",
+                    )
+                ),
+                tuple(
+                    Ownership.history.filter(lot_id=lot_id)
+                    .order_by("history_date", "history_id")
+                    .values_list("history_date", "id", "end_date")
+                ),
+            )
+
+    return request_cache.remember(f"home_deeds.{lot_id}", read)
+
+
+def former_period_at(roles, lot_id: int, at: datetime.datetime):
+    """(start, end) of the former ownership of this person that ``at`` belongs to, or None:
+    the one rule for what a former owner still reads of a notice, its steps, files, messages
+    and letters. By the dates, a sale day split where the transfer was recorded, but
+
+    * never what went to an owner before them who was still the one on record (their own
+      purchase was recorded later), and
+    * also the days after the deed's date until anybody recorded the sale: the portal still
+      dealt with them as the owner."""
+    periods = [(start, end) for lot, start, end in roles.former_periods if lot == lot_id]
+    if not periods:
+        return None
+    day, who, deeds = timezone.localdate(at), roles.filer_person_id, home_deeds(lot_id)
+    if deeds.another_owners(who, at):
+        return None
+    moments = {period[:3]: period[3:] for period in roles.former_moments}
+    late = None
+    for start, end in periods:
+        began, ended = moments.get((lot_id, start, end), (None, None))
+        if day < start or (day == start and began is not None and at < began):
+            continue  # their own seller's, that morning
+        if day < end or (day == end and ended is not None and at < ended):
+            return start, end
+        if deeds.still_on_record(who, start, end, at):
+            late = (start, end)
+    return late
+
+
 def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
     """The day the last of the owners on record at the moment ``at`` left the
     deed, or None while one of them still owns the home (a co-owner who stays,
@@ -5497,32 +5644,13 @@ def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
     an earlier deed date, does not make the buyers its owners (0.189.2 review)."""
     from community.models import today as _today
 
-    day, now = timezone.localdate(at), _today()
-    with system_access("home sold since"):
-        rows = list(
-            Ownership.objects.filter(lot_id=lot_id).values_list(
-                "person_id", "person__merged_into_id", "start_date", "end_date", "created_at", "pk"
-            )
-        )
-        # Each row's last day as it stood then: an end recorded since, also one
-        # dated earlier, was not known yet.
-        ends = dict(
-            Ownership.history.filter(lot_id=lot_id, history_date__lte=at)
-            .order_by("history_date", "history_id")
-            .values_list("id", "end_date")
-        )
-    known = [r for r in rows if r[4] <= at]
-    # A record entered after the moment (a first import): the dates alone tell.
-    people = {
-        merged or person
-        for person, merged, start, end, _made, pk in (known or rows)
-        if start <= day and ((then := ends.get(pk, end)) is None or then >= day)
-    }
-    theirs = [r for r in rows if (r[1] or r[0]) in people]
+    now, home = _today(), home_deeds(lot_id)
+    people = {d.person_id for d in home.on_record(at)}
+    theirs = [d for d in home.deeds if d.person_id in people]
     # A start still ahead (they buy the home back next month) owns nothing yet.
-    if any(r[2] <= now and (r[3] is None or r[3] > now) for r in theirs):
+    if any(d.start <= now and (d.end is None or d.end > now) for d in theirs):
         return None
-    return max((r[3] for r in theirs if r[3] is not None and r[3] <= now), default=None)
+    return max((d.end for d in theirs if d.end is not None and d.end <= now), default=None)
 
 
 def lot_letter_recipient(

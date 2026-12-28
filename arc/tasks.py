@@ -28,6 +28,9 @@ def arc_deemed_approvals(timestamp: int) -> int:
     from compliance.services import home_sold
 
     parts.run("sold_notices", home_sold)  # the same for an open violation notice
+    from community.services import close_sold_account_requests
+
+    parts.run("sold_accounts", close_sold_account_requests)  # and what they had asked for
     # Owner 2026-12-14: one return vote sends it back (before deemed).
     parts.run("returns", settle_returns)
     # Votes that already agree decide it, never the clock (#684).

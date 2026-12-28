@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65243
+# highest issued: UNIT-65257
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29402,3 +29402,17 @@ UNIT-65240: "core/tests/test_catch_up_records_1228.py::test_the_guard_on_log_lin
 UNIT-65241: "core/tests/test_catch_up_records_1228.py::test_the_masked_copy_keeps_the_mark_that_a_permit_waits_to_be_checked[the mark]"
 UNIT-65242: "core/tests/test_catch_up_records_1228.py::test_the_masked_copy_keeps_the_mark_that_a_permit_waits_to_be_checked[typed]"
 UNIT-65243: "core/tests/test_catch_up_records_1228.py::test_a_backup_leaves_out_who_was_using_the_portal"
+UNIT-65244: "compliance/tests/test_catch_up_records_1228.py::test_two_sales_recorded_late_together_leave_the_notice_with_who_got_it[in the middle owner's dates]"
+UNIT-65245: "compliance/tests/test_catch_up_records_1228.py::test_two_sales_recorded_late_together_leave_the_notice_with_who_got_it[after both deeds]"
+UNIT-65246: "compliance/tests/test_catch_up_records_1228.py::test_the_owner_between_two_sales_reads_only_the_notice_sent_to_them"
+UNIT-65247: "compliance/tests/test_catch_up_records_1228.py::test_an_end_changed_to_an_earlier_day_gives_the_seller_nothing_of_the_buyers"
+UNIT-65248: "compliance/tests/test_catch_up_records_1228.py::test_a_notice_settled_before_the_sale_was_recorded_reads_settled"
+UNIT-65249: "compliance/tests/test_catch_up_records_1228.py::test_the_sellers_letter_keeps_the_rules_it_named"
+UNIT-65250: "community/tests/test_catch_up_records_1228.py::test_a_sale_dated_ahead_closes_the_sellers_requests_on_its_day"
+UNIT-65251: "community/tests/test_catch_up_records_1228.py::test_a_sale_and_a_decision_take_the_home_before_the_request"
+UNIT-65252: "community/tests/test_catch_up_records_1228.py::test_phone_codes_count_as_a_way_to_sign_in_only_while_they_are_on[codes on]"
+UNIT-65253: "community/tests/test_catch_up_records_1228.py::test_phone_codes_count_as_a_way_to_sign_in_only_while_they_are_on[codes off]"
+UNIT-65254: "documents/tests/test_catch_up_records_1228.py::test_a_flagged_receipt_is_on_record_though_the_claim_was_undone"
+UNIT-65255: "documents/tests/test_catch_up_records_1228.py::test_the_record_of_a_flagged_file_is_made_once[undone]"
+UNIT-65256: "documents/tests/test_catch_up_records_1228.py::test_the_record_of_a_flagged_file_is_made_once[kept]"
+UNIT-65257: "core/tests/test_catch_up_records_1228.py::test_a_form_signed_before_the_neighbors_were_asked_again_is_pointed_out[not asked again yet]"

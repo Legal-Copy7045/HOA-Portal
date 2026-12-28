@@ -6015,7 +6015,10 @@ The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from
 
 - A seller reads their notice as it stood: their own date to fix it by (kept in the sale's history note), the letters of their own time, and the Open and Closed lists and yearly summary by the status when they left. A notice sent after the deed's date, before anybody recorded the sale, stays the seller's.
 - The board can't send the letter of a notice that was set aside at the sale; the buyer gets one of their own.
-- The sellers' waiting requests to add, remove or rename someone close as declined with the sale, and the owner who asked is told. Approving them was already impossible.
+- One rule says what a former owner reads of a notice (`community.services.former_period_at`): the page, lists, letters, files, messages and the yearly summary all ask it. It goes by who was the owner on record when each thing happened. A sale recorded late leaves the seller what came until it was recorded, steps and outcome included; an owner between two sales recorded late together never reads the first owner's notice.
+- The seller's letter keeps the days and rules it named until the buyer is sent a notice; after that the record holds the buyer's rules, so the seller's copy keeps the date and leaves the rules out. The sale's history note now also says the date of the letter.
+- The sellers' waiting requests to add, remove or rename someone close as declined with the sale, and the owner who asked is told. Approving them was already impossible. For a sale dated ahead they stay open until that day; the daily pass closes them then.
+- A sale and a decision on such a request take the home's row first, so two board members never wait for each other.
 - An owner who stays is never sent the letter for new owners.
 
 **Votes, budget and minutes**
@@ -6026,7 +6029,8 @@ The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from
 
 **Files, backups and the server**
 
-- A form that fails removes the file it stored, also one stored a step further down (`core/leftover_files.py`). A flagged file is on record whichever form it came through, once.
+- A form that fails removes the file it stored, also one stored a step further down (`core/leftover_files.py`). A flagged file is on record whichever form it came through, once: the record is made again after the form was handled if the form's own changes were undone (`documents.services.FlaggedUploadsMiddleware`), so a new form cannot miss it.
+- The warning on an old paper form gives no reason for asking again (the home may only have been put back on the list), and also shows while the neighbors still have to be asked again.
 - Word files are read in a process of their own with time and memory limits (`community/docx_text.py`), as PDFs are. *Trade-off*: a file it can't finish in 20 seconds has no text; before, it could hold the worker.
 - Backups leave out the rows that say who was using the portal at that moment. The table itself is kept, so a restore needs nothing.
 - Owner setup reminders, signature reminders and new board members' standing acknowledgments wait after a restore and on the test portal, like the other people-facing jobs. Finishing what everybody signed does not wait.

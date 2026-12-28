@@ -1032,6 +1032,7 @@
   "board_members_public": {uses: 1, reason: "board and committees page"}
   "board_roster_public": {uses: 1, reason: "directory: board roster"}
   "board_user_ids": {uses: 1, reason: "board members' user ids"}
+  "close_sold_account_requests": {uses: 1, reason: "the daily pass finds waiting requests of accounts a sale has closed, for every home; no person reads the result"}
   "close_transfer_requests": {uses: 1, reason: "close the owners' transfer requests"}
   "current_homes": {uses: 1, reason: "current homes"}
   "decide_account_change": {uses: 3, reason: "one account change request by id, after the permission was checked: whether it is still open, its row under lock, and the invitation's outcome"}
@@ -1048,6 +1049,8 @@
   "fill_email_from_register": {uses: 1, reason: "register import: fill in an email"}
   "gets_urgent_texts": {uses: 1, reason: "whether one person may still be texted urgent notices; yes or no only"}
   "has_board_seat": {uses: 1, reason: "has board seat"}
+  "hold_home": {uses: 1, reason: "locks the home's row before a request about it is decided; the caller has checked the actor, and nothing is returned"}
+  "home_deeds.read": {uses: 1, reason: "dates and person ids of every ownership of one home, to tell whose notice it was; compared here, never shown"}
   "letter_after_sale": {uses: 1, reason: "system: yes or no, whether recording this ownership emails the welcome letter"}
   "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
   "link_login": {uses: 1, reason: "link_login"}
@@ -1064,7 +1067,6 @@
   "own_profile.read": {uses: 1, reason: "One person's contact profile, by the id the caller already may see: for their checklist, and yes or no whether to check the address"}
   "owner_notice_plan": {uses: 1, reason: "notice recipients"}
   "owner_notice_recipients": {uses: 1, reason: "notice recipients"}
-  "owners_all_left": {uses: 1, reason: "the day the owners on record at a moment had all left the deed (a request or notice of a sold home); a date only"}
   "paper_mail_groups": {uses: 1, reason: "paper mail recipients"}
   "paper_mail_letters": {uses: 1, reason: "paper mail letters"}
   "paper_statement_groups": {uses: 1, reason: "paper statement recipients"}

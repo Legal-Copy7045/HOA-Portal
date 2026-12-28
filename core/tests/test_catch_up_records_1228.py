@@ -166,8 +166,8 @@ def test_a_backup_leaves_out_who_was_using_the_portal():
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("ask", "signed_ago", "warned"),
-    [(2, 5, True), (2, 0, False), (1, 5, False)],
-    ids=["signed before", "signed after", "never asked again"],
+    [(2, 5, "is dated before"), (2, 0, ""), (1, 5, ""), (0, 5, "may show the project as it was")],
+    ids=["signed before", "signed after", "never asked again", "not asked again yet"],
 )
 def test_a_form_signed_before_the_neighbors_were_asked_again_is_pointed_out(
     client, arc_w, ask, signed_ago, warned
@@ -179,7 +179,8 @@ def test_a_form_signed_before_the_neighbors_were_asked_again_is_pointed_out(
             created_at=timezone.now() - datetime.timedelta(days=30)
         )
         SignoffRequest.objects.filter(arc_request=arc_w["req"]).update(
-            ask_round=ask, sent_at=timezone.now() - datetime.timedelta(days=2)
+            ask_round=ask or 2,  # 0: changed, and nobody has asked again yet (SIR-506)
+            sent_at=timezone.now() - datetime.timedelta(days=2) if ask else None,
         )
         signoff = SignoffRequest.objects.get(arc_request=arc_w["req"], lot=arc_w["paper_lot"])
     client.force_login(arc_w["board"])
@@ -193,6 +194,7 @@ def test_a_form_signed_before_the_neighbors_were_asked_again_is_pointed_out(
         follow=True,
     ).content.decode()
     assert "Paper acknowledgment recorded." in page
-    assert ("The form from Pat Paper is dated before" in page) is warned
+    assert ("The form from Pat Paper" in page) is bool(warned) and warned in page
+    assert "because the project changed" not in page  # it may only have been listed again (507)
     signoff.refresh_from_db()
     assert signoff.state == "acknowledged"  # it counts all the same: a person decides

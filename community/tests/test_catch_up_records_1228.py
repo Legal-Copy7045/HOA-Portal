@@ -13,7 +13,7 @@ from audit.models import AuditEvent
 from comms import sendable
 from community import register_import as ri
 from community import services as community
-from community.models import Account, AccountChangeRequest, CommunityProfile, Ownership, today
+from community.models import Account, AccountChangeRequest, CommunityProfile, Lot, Ownership, today
 from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
 from community.tests.test_register_shared_email import _check_as, _importer
 from compliance import services
@@ -200,6 +200,75 @@ def test_the_sellers_waiting_requests_close_with_the_sale(
     assert [m.to for m in mailoutbox if "account change was declined" in m.subject] == [
         [seller.email]
     ]
+
+
+def test_a_sale_dated_ahead_closes_the_sellers_requests_on_its_day(mailoutbox):
+    """SIR-001: they were declined at once, though the sellers owned the home until then."""
+    lot, board = LotFactory(), make_member(board=True)
+    seller = make_member(lots=[lot])
+    account = Account.objects.unscoped("t").get(lot=lot, closed_on__isnull=True)
+
+    def ask(name):
+        return community.request_account_change(
+            account, action="add", name=name, kind="tenant", no_login=True, actor=seller
+        ).pk
+
+    def states():
+        with system_access("t"):
+            rows = AccountChangeRequest.objects.filter(pk__in=asked).order_by("pk")
+            return [r.state for r in rows]
+
+    asked = [ask("Pat Example")]
+    community.transfer_lot(
+        lot,
+        new_owners=[PersonFactory()],
+        transfer_date=today() + datetime.timedelta(days=20),
+        actor=board,
+        contribution=EXEMPT,
+    )
+    asked.append(ask("Robin Example"))  # still theirs to ask
+    assert community.close_sold_account_requests() == 0
+    assert states() == ["pending", "pending"]
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=20)):
+        from arc.tasks import arc_deemed_approvals
+
+        arc_deemed_approvals(0)
+        assert states() == ["declined", "declined"]
+        assert community.close_sold_account_requests() == 0
+
+
+def test_a_sale_and_a_decision_take_the_home_before_the_request():
+    """SIR-505: each took them in the other's order, and could wait for the other for ever."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    lot = LotFactory()
+    seller = make_member(lots=[lot])
+    account = Account.objects.unscoped("t").get(lot=lot, closed_on__isnull=True)
+    change = community.request_account_change(
+        account, action="add", name="Pat Example", kind="tenant", no_login=True, actor=seller
+    )
+    with CaptureQueriesContext(connection) as ran:
+        community.decide_account_change(change, approve=False, actor=make_member(board=True))
+    held = [q["sql"] for q in ran if "FOR UPDATE" in q["sql"]]
+    home, request = (
+        next(n for n, sql in enumerate(held) if f'FROM "{model._meta.db_table}"' in sql)
+        for model in (Lot, AccountChangeRequest)
+    )
+    assert home < request
+
+
+@pytest.mark.parametrize("feature", [True, False], ids=["codes on", "codes off"])
+def test_phone_codes_count_as_a_way_to_sign_in_only_while_they_are_on(monkeypatch, feature):
+    """SIR-508."""
+    from accounts import phone_signin
+
+    user = make_member()
+    monkeypatch.setattr(community, "_signs_in_already", lambda person: True)
+    monkeypatch.setattr("accounts.auth.has_strong_authenticator", lambda user: False)
+    monkeypatch.setattr(phone_signin, "method_of", lambda user: object())
+    monkeypatch.setattr(phone_signin, "feature_on", lambda: feature)
+    assert community.needs_sign_in_reset(user.person) is not feature
 
 
 @pytest.mark.parametrize("working", [True, False], ids=["signs in", "needs a reset"])

@@ -436,7 +436,9 @@ def _restart_held(v: Violation) -> int:
     sold_on = _sold_on(v)
     if sold_on is None:
         return 0
-    was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}." if v.cure_by else ""
+    was = f" The earlier date to fix it by was {v.cure_by:%B %-d, %Y}" if v.cure_by else ""
+    if was:
+        was += f" (letter of {v.sent_on:%B %-d, %Y})." if v.sent_on else "."
     note = (
         f"The home was sold on {sold_on:%B %-d, %Y}; the notice was addressed to the "
         f"former owner.{was} Send the new owner a notice of their own, or withdraw it."
@@ -485,12 +487,20 @@ def in_readers_time(user, v: Violation, at) -> bool:
 def _restarted_at(user, v: Violation, history: list):
     """For the owners after a sale: when the seller's notice was set aside
     (steps and the seller's own files before it are not theirs to read), else
-    None. The board and the manager read it all."""
+    None. The board and the manager read it all. An owner who sold in turn: the
+    sale to them, not their own."""
     from core.policy import can
 
-    if user is SYSTEM or can(user, "violation.view_all") or former_owner_reader(user, v):
+    if user is SYSTEM or can(user, "violation.view_all"):
         return None
-    return max((e.created_at for e in history if e.action == "home_sold"), default=None)
+    return max(
+        (
+            e.created_at
+            for e in history
+            if e.action == "home_sold" and in_readers_time(user, v, e.created_at)
+        ),
+        default=None,
+    )
 
 
 def history_for(user, v: Violation) -> list:
@@ -657,7 +667,14 @@ DECISION_WORDS = {
 }
 
 
-_EARLIER_DATE = re.compile(r"The earlier date to fix it by was (\w+ \d{1,2}, \d{4})\.")
+_EARLIER_DATE = re.compile(
+    r"The earlier date to fix it by was (\w+ \d{1,2}, \d{4})"
+    r"(?: \(letter of (\w+ \d{1,2}, \d{4})\))?\."
+)
+
+
+def _note_day(words: str | None) -> datetime.date | None:
+    return datetime.datetime.strptime(words, "%B %d, %Y").date() if words else None
 
 
 def _for_reader(v: Violation, reader) -> Violation:
@@ -672,18 +689,22 @@ def _for_reader(v: Violation, reader) -> Violation:
     sent = Violation.noticed_in_former_time(roles_for(reader)).get(v.pk)
     if sent is None:
         return out
-    later = (
+    later = list(
         VIOLATION.history(v)
         .filter(action__in=("home_sold", "send_notice"), created_at__gt=sent)
         .order_by("created_at", "pk")
-        .first()
     )
-    if later is None:
+    if not later:
         return out
-    date = _EARLIER_DATE.search(later.note or "")
-    out.noticed_at, out.sent_on, out.hearing_at, out.hearing_place = sent, None, None, ""
-    out.cure_by = datetime.datetime.strptime(date[1], "%B %d, %Y").date() if date else None
-    out.notice_words_kept, out.notice_citation = True, ""
+    dates = _EARLIER_DATE.search(later[0].note or "")
+    out.noticed_at, out.hearing_at, out.hearing_place = sent, None, ""
+    out.cure_by, out.sent_on = map(_note_day, dates.groups()) if dates else (None, None)
+    if any(e.action == "send_notice" for e in later):
+        # The record's words are the new notice's.
+        out.notice_words_kept, out.notice_citation, out.hearing_citation = True, "", ""
+    elif out.sent_on is None and days_given(out) != rule("violation.cure_days"):
+        # When its letter went out isn't known, so neither are the days it gave.
+        out.notice_words_kept, out.notice_citation = True, ""
     return out
 
 
@@ -733,8 +754,8 @@ def letters_for(v: Violation, user) -> list[str]:
     parts = [p for p in LETTERS if letter_moment(v, p) is not None]
     if policy.can(user, "violation.view_all") and not conflicts.own_matter(user, v):
         return parts
-    if v.lot_id in roles_for(user).account_lot_ids:
-        return parts
+    if v.lot_id in roles_for(user).account_lot_ids or hasattr(v, "own_steps"):
+        return parts  # a former owner's: only the steps of their own time are there
     from community.services import letter_owner_ids
 
     with system_access("violation letters: whose"):
@@ -848,14 +869,11 @@ def _owners_when(v: Violation, moment, reader) -> dict:
     ``moment``. A former owner's letter of the days between the deed and its recording
     went to them, though the register now has the new owner from the deed's date (#746)."""
     if reader is not None and former_owner_reader(reader, v):
-        day = timezone.localdate(moment)
-        theirs = [
-            (start, end)
-            for lot_id, start, end in roles_for(reader).former_periods
-            if lot_id == v.lot_id and start <= day
-        ]
-        if theirs and all(end < day for _start, end in theirs):
-            start, end = max(theirs, key=lambda period: period[1])
+        from community.services import former_period_at
+
+        period = former_period_at(roles_for(reader), v.lot_id, moment)
+        if period is not None and period[1] < timezone.localdate(moment):
+            start, end = period
             return {"on": max(start, end - datetime.timedelta(days=1))}
     return {"at": moment}
 

@@ -7,7 +7,7 @@
   match: ["^unit:governance/tests/test_catch_up_records_1228.py::"]
 - feature: "A seller reads their violation notice, its letters and the lists as they stood when they left, and what they had asked for closes with the sale"
   since: "0.220.0"
-  match: ["^unit:community/tests/test_catch_up_records_1228.py::"]
+  match: ["^unit:community/tests/test_catch_up_records_1228.py::", "^unit:compliance/tests/test_catch_up_records_1228.py::"]
 - feature: "A form that fails leaves no stored copy, a flagged file is on record once, and Word files are read in a process of their own"
   since: "0.220.0"
   match: ["^unit:documents/tests/test_catch_up_records_1228.py::"]

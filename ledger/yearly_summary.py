@@ -386,6 +386,7 @@ def _violations(summary: Summary, scoped, reader=None) -> None:
     day it was cured, dismissed or upheld, from its history (B-4 of the 0.91.0
     review; a record with no history step uses its last change). ``reader``: an owner reads
     each as their pages show it, a former owner as it stood when they left (#746)."""
+    from comms.threads import in_owners_era
     from compliance.models import Violation, ViolationCategory, ViolationState
     from compliance.services import rows_as_read
     from core.models import WorkflowEvent
@@ -409,25 +410,37 @@ def _violations(summary: Summary, scoped, reader=None) -> None:
     )
     if reader is not None:
         rows = rows_as_read(reader, rows)
-    ends: dict[str, datetime.date] = {}
+    ends: dict[str, datetime.datetime] = {}
     for e in first_end.filter(object_id__in=[str(v.pk) for v in rows]).order_by("created_at", "id"):
-        ends.setdefault(e.object_id, _local(e.created_at))
+        ends.setdefault(e.object_id, e.created_at)
+
+    def era_at(moment) -> Era | None:
+        day = _local(moment)
+        if day is None or (era := _era_of(eras, day)) is not None:
+            return era if day else None
+        # After the deed's date, before anybody recorded the sale: still the seller's.
+        if reader is None or day.year != summary.year:
+            return None
+        before = [e for e in eras if e.end < day]
+        theirs = before and in_owners_era(summary.lot.pk, moment, reader)
+        return before[-1] if theirs else None
+
     states = dict(ViolationState.choices)
     categories = dict(ViolationCategory.choices)
     for v in rows:
-        opened = _local(getattr(v, opened_field))
+        opened = getattr(v, opened_field)
         ended = ends.get(str(v.pk))
         if ended is None and v.state in CLOSED_VIOLATION_STATES:
-            ended = _local(v.state_changed_at)
-        era = _era_of(eras, opened) or _era_of(eras, ended)
+            ended = v.state_changed_at
+        era = era_at(opened) or era_at(ended)
         if era is None:
             continue
         summary.violations.append(
             {
                 "violation": v,
                 "category": categories.get(v.category, v.category),
-                "opened": opened if _era_of(eras, opened) else None,
-                "closed": ended if _era_of(eras, ended) else None,
+                "opened": _local(opened) if era_at(opened) else None,
+                "closed": _local(ended) if era_at(ended) else None,
                 "state": states.get(v.state, v.state),
                 "era": era,
             }
