@@ -194,8 +194,18 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
         # contact details lately. The starting value accepts the risk (one
         # board member, recorded as done alone and emailed to the board; the
         # person hears of both steps); "a different board member" refuses.
+        from accounts.signin_email import BOARD_DAYS, changed_by_board_lately
         from core import approval_rules
 
+        # D-SIGNIN-EMAIL: whatever the rule says, whoever redirected the sign-in
+        # email never also resets the sign-in, except the sole board member (D177).
+        if changed_by_board_lately(subject, by=actor) and not approval_rules.fallback(
+            CONTACT_RULE, actor, request, setup=False
+        ):
+            raise MfaResetError(
+                f"You changed this person's sign-in email in the last {BOARD_DAYS} days, so a "
+                "different board member must approve this reset."
+            )
         after_contact = changed_contact_recently(actor, subject)
         contact_basis = approval_rules.BASIS_RULE
         if after_contact and approval_rules.needs_second(CONTACT_RULE):

@@ -179,6 +179,7 @@
 "accounts/signin_email.py":
   "_tell": {uses: 1, reason: "the login's own sign-in phone, to text it that its email changed"}
   "_write": {uses: 1, reason: "the login whose own sign-in email changes, and its own open recovery links"}
+  "changed_by_board_lately": {uses: 1, reason: "the audit trail, ids only: whether the board changed this login's sign-in email in the last week; returns yes or no"}
 "accounts/stronger_signin.py":
   "_phone_only.read": {uses: 1, reason: "own sign-in methods"}
 "accounts/suspension.py":
@@ -1107,8 +1108,10 @@
   "set_lot_address": {uses: 1, reason: "set lot address"}
   "set_method_notices": {uses: 1, reason: "set method notices"}
   "set_ownership_type": {uses: 1, reason: "set ownership type"}
+  "set_signin_email_by_board": {uses: 2, reason: "the board member's change of one owner's sign-in email (person.manage, fresh check, own matters refused)"}
   "set_sms_number": {uses: 1, reason: "set sms number"}
   "set_text_choices": {uses: 1, reason: "the signed-in person's own contact profile (checked against sms.opt_in)"}
+  "signin_email_refusal": {uses: 1, reason: "whether the login of the person on the board's page may be changed; returns words only"}
   "sms_recipients": {uses: 1, reason: "urgent text recipients"}
   "sms_settings": {uses: 1, reason: "own sms settings"}
   "staff_people": {uses: 1, reason: "staff people"}
