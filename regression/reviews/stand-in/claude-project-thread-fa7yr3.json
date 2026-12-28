@@ -130,7 +130,8 @@
    "title": "The person a letter is to can still put it aside: change it first, and it counts as their own draft",
    "file": "documents/board_letters.py",
    "line": 955,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   },
   {
    "id": "SIR-502",
@@ -138,7 +139,8 @@
    "title": "A returned letter email is missed when the bounce is recorded under another person's record",
    "file": "comms/bounces.py",
    "line": 1104,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   },
   {
    "id": "SIR-503",
@@ -146,7 +148,8 @@
    "title": "A letter's returned email is not noticed after an earlier failed try, or when one address was refused",
    "file": "documents/board_letters.py",
    "line": 1147,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   },
   {
    "id": "SIR-504",
@@ -154,7 +157,8 @@
    "title": "A neighbor's letter counts as one's own when the house number ends the same",
    "file": "operations/one_approver.py",
    "line": 147,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   },
   {
    "id": "SIR-505",
@@ -162,7 +166,8 @@
    "title": "A step refused later is still recorded as completed alone",
    "file": "documents/board_letters.py",
    "line": 590,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   },
   {
    "id": "SIR-506",
@@ -170,7 +175,9 @@
    "title": "My items checks every home, person and vendor again for each open letter",
    "file": "documents/board_letters.py",
    "line": 1627,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "a handful of open letters at most; no effect at 44 homes",
+   "issue": "#830"
   },
   {
    "id": "SIR-507",
@@ -178,7 +185,8 @@
    "title": "Editing a letter to a merged record still says 'no longer the owner'",
    "file": "documents/board_letter_views.py",
    "line": 227,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   },
   {
    "id": "SIR-508",
@@ -186,7 +194,8 @@
    "title": "The person a letter is to can still record 'I checked PostGrid's dashboard'",
    "file": "documents/board_letters.py",
    "line": 1374,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   },
   {
    "id": "SIR-509",
@@ -194,7 +203,8 @@
    "title": "A PostGrid problem on a letter emailed more than 60 days ago never reaches My items",
    "file": "documents/board_letters.py",
    "line": 1601,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "0ac9b2f9"
   }
  ]
 }
