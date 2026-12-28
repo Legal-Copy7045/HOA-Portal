@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65354
+# highest issued: UNIT-65812
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -29647,3 +29647,16 @@ UNIT-65351: "accounts/tests/test_first_day_signup.py::test_a_passkey_is_named_af
 UNIT-65352: "comms/tests/test_catch_up_messages_1228.py::test_a_correction_of_a_correction_is_not_put_back_beside_a_newer_one"
 UNIT-65353: "ledger/tests/test_catch_up_money_1228.py::test_a_new_refusal_brings_back_no_month_refused_long_ago"
 UNIT-65354: "payments/tests/test_balance_unknown.py::test_the_front_page_does_not_say_nothing_is_due_before_that"
+UNIT-65800: "community/tests/test_assistant_sources.py::test_an_answer_shows_its_source_and_not_the_documents_text"
+UNIT-65801: "community/tests/test_assistant_sources.py::test_the_boards_exact_answer_shows_in_full"
+UNIT-65802: "community/tests/test_assistant_sources.py::test_about_the_helper_says_where_the_words_are"
+UNIT-65803: "community/tests/test_assistant_sources.py::test_every_kind_of_source_is_folded[document]"
+UNIT-65804: "community/tests/test_assistant_sources.py::test_every_kind_of_source_is_folded[guide]"
+UNIT-65805: "community/tests/test_assistant_sources.py::test_every_kind_of_source_is_folded[help]"
+UNIT-65806: "community/tests/test_assistant_sources.py::test_every_kind_of_source_is_folded[setting]"
+UNIT-65807: "community/tests/test_assistant_sources.py::test_every_kind_of_source_is_folded[manual]"
+UNIT-65808: "community/tests/test_assistant_sources.py::test_every_kind_of_source_is_folded[community]"
+UNIT-65809: "community/tests/test_assistant_sources.py::test_a_source_is_named_once_and_a_manual_has_no_link"
+UNIT-65810: "community/tests/test_assistant_sources.py::test_the_scan_warning_shows_without_opening_anything"
+UNIT-65811: "community/tests/test_assistant_sources.py::test_an_answer_left_to_the_document_says_so"
+UNIT-65812: "community/tests/test_assistant_sources.py::test_the_conversation_for_the_board_names_the_source"

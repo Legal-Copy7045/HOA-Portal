@@ -6145,3 +6145,16 @@ Low points from the reviews of 0.186.0 to 0.215.0, each checked against today's 
 - *A passkey made in Safari on a Mac is named "Mac or iPad"*: an iPad says it is a Mac.
 
 *Left as it is*: a second day-before reminder when an event is moved and moved back while email is down; a co-owner on the board who gets no approval reminder while another owner's copy waits in the hold before go-live; a chain of five or more corrections with the ones between taken down (785 point 2: each step further doubles the time of every announcement query); an earlier "This wasn't me" link after a later one was used (780 point 5; needs more than the event's order); a reply address told by its mailbox (777 point 5: an address of an earlier mailbox would show again); the number a waiting text went to (777 point 6: needs a stored number); a STOP kept per person (756 point 4: a new record); an email about several deadlines naming one finished since (818 point 2); what a weekly summary in the message hold still lists (818 point 3); a second violation decision's phone alert (810 point 8: its email goes).
+
+## D-ASSISTANT-SOURCES. The helper names its sources instead of printing them (owner, 2026-12-28)
+
+**What.** An answer is the short answer and the names of its sources, each a link to its page. The passages stay available, closed, behind "Read the exact words". Owner 2026-12-28, with a phone picture of an answer whose steps were followed by a long piece of the Rules: "the documents and sources would be kept available but not in the answers with the full text". This replaces the quotes shown under an answer since 0.130.0.
+
+**Details**
+
+- The same in the panel, on the Ask page, for the Help guides, the How it works pages, settings and the board's manuals, and in the conversation a person sends to the board (sources by name).
+- Where the portal drops the AI's sentence because the rule says otherwise, the answer says the document is best read in its own words, with the fold right under it. It never guesses.
+- "Read from a scan. Check the figures on the page itself." stands beside the source, so nobody has to open the fold to see it.
+- A board's **Exact answer** in the Community guide still shows in full: the board wrote it as the answer.
+
+**Trade-off.** One more tap to see the rule itself. The checks on the sentence are unchanged, and the welcome still says to check the linked source.

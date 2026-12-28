@@ -55,8 +55,9 @@ def _answer_text(answer) -> str:
     for steps in answer.steps:
         lines.append(f"{steps.title}:\n{steps.text}")
     lines += [f"{task}: {who}." for task, who in answer.others]
-    for q in answer.quotes:
-        lines.append(f"{q.label}: {q.text}")
+    lines += [f"{q.label}: {q.text}" for q in answer.given]
+    # Named, not copied out, as in the answer itself (D-ASSISTANT-SOURCES).
+    lines += [f"Source: {q.label}" for q in answer.sources]
     for mine in (answer.mine, answer.budget):
         if mine is not None:
             lines.append(mine.heading)
