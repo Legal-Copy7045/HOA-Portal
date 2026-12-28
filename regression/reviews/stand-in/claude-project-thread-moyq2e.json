@@ -1,0 +1,128 @@
+{
+ "branch": "claude/project-thread-moyq2e",
+ "reviewed_commit": "cf908db24478b5d2bf1faca363d534acd0ab84fa",
+ "reviewed_at": "2026-12-28 10:59 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The buyers' own payment for dues moved to the sellers when a sale was called off",
+   "file": "ledger/accounts.py",
+   "line": 257,
+   "outcome": "fixed",
+   "note": "payments on the buyers' account stay; test added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A called-off sale's buyer stayed a former owner for the sale's day",
+   "file": "core/policy.py",
+   "line": 1219,
+   "outcome": "catch-up",
+   "note": "same-day ownerships are also real (a home sold twice in one day); needs its own mark",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "info",
+   "title": "An unusual digit gave an error page on election forms",
+   "file": "governance/election_views.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "isdecimal"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "After 7 days the board member who changed a sign-in email can recover that login alone",
+   "file": "accounts/signin_email.py",
+   "line": 184,
+   "outcome": "catch-up",
+   "note": "limit of the trade-off the owner approved",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Tries for the emailed code counted in the session only",
+   "file": "accounts/signin_email.py",
+   "line": 163,
+   "outcome": "catch-up",
+   "note": "needs luck among a million codes",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Account and contact dates of a changed sale written without a history row",
+   "file": "community/sale_change.py",
+   "line": 265,
+   "outcome": "catch-up",
+   "note": "the audit event has both days",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "Buyers' open requests not closed when a started sale is called off",
+   "file": "community/sale_change.py",
+   "line": 296,
+   "outcome": "catch-up",
+   "note": "rare",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "Buyers' automatic payments when a started sale moves later",
+   "file": "community/sale_change.py",
+   "line": 359,
+   "outcome": "catch-up",
+   "note": "not proved",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "A repaid row stays when the matched bill's payment is undone",
+   "file": "ledger/reserve_due.py",
+   "line": 520,
+   "outcome": "catch-up",
+   "note": "named limit of the hand-over",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "info",
+   "title": "Nobody told of a changed sale when the box is unticked",
+   "file": "community/transfer_views.py",
+   "line": 488,
+   "outcome": "catch-up",
+   "note": "audited",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "info",
+   "title": "Who was left out when the whole board stands",
+   "file": "governance/elections.py",
+   "line": 112,
+   "outcome": "catch-up",
+   "note": "as decided",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "info",
+   "title": "Owners only in the decision; the code allows other plain logins",
+   "file": "community/services.py",
+   "line": 2893,
+   "outcome": "catch-up",
+   "note": "no elevated login",
+   "issue": "#830"
+  }
+ ]
+}
