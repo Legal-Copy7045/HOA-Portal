@@ -674,6 +674,26 @@ def test_the_money_audit_watch_flags_a_money_row_without_an_audit_event(monkeypa
 
 
 @pytest.mark.django_db
+def test_a_deferred_job_that_asks_for_its_context_runs(monkeypatch):
+    """A task that asks which try it is on (``pass_context``) gets what the worker would give it. Without
+    it every ARC review email failed in the simulation, and the weekly full check with them."""
+    from django.db import connection
+
+    from arc import review_emails
+    from regression.simulation import tasks
+
+    sent, failed = [], []
+    monkeypatch.setattr(review_emails, "send_started", lambda pk: sent.append(pk) or 1)
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO procrastinate_jobs (queue_name, task_name, args) "
+            "VALUES ('email', 'comms.tasks.send_arc_review_email', '{\"request_id\": 7}'::jsonb)"
+        )
+    tasks.drain(on_failure=lambda name, text: failed.append((name, text)))
+    assert (sent, failed) == ([7], [])
+
+
+@pytest.mark.django_db
 def test_job_health_reads_the_queue_on_the_simulated_clock():
     """0.47.0 backlog: Procrastinate dates its events with Postgres's clock,
     which the simulation cannot move. After each drain the simulation puts
