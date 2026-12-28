@@ -1904,16 +1904,18 @@
   "homes": {uses: 1, reason: "budget homes"}
   "income_actuals": {uses: 1, reason: "budget preparation income"}
 "ledger/capital_contribution.py":
+  "_buyers_account": {uses: 1, reason: "the account of one contribution's own sale, for its day and whether the sale was called off"}
+  "_lock_home": {uses: 1, reason: "locks the contribution's home while its exemption is decided; returns nothing"}
   "_refuse_own": {uses: 1, reason: "capital contribution: seller account"}
-  "_unheld": {uses: 1, reason: "contributions of the home whose buyers' account was called off"}
   "board_items": {uses: 1, reason: "capital contribution items"}
-  "entry_ids": {uses: 1, reason: "entry ids of the home's contributions, so they stay on their own sale's account; returns ids only"}
+  "entry_ids": {uses: 2, reason: "entry ids of the home's contributions, so they stay on their own sale's account; returns ids only"}
   "for_lot": {uses: 1, reason: "capital contributions of a home"}
   "fund_of_entries": {uses: 1, reason: "accounting export: capital contribution funds"}
   "record_on_transfer": {uses: 1, reason: "ledger service"}
   "recorded_amount": {uses: 1, reason: "the amount of the sale's own contribution, for the board's Change this sale page"}
   "sale_moved": {uses: 1, reason: "the contribution of the sale the board just moved, redated with it"}
   "take_back_unheld": {uses: 1, reason: "the contribution of the sale the board just called off, reversed with it"}
+  "was_exempt": {uses: 1, reason: "whether one sale's contribution was exempted, for the board's Change this sale page; returns yes or no"}
 "ledger/carried_stage.py":
   "applying": {uses: 1, reason: "carried collection stage"}
   "history": {uses: 1, reason: "carried collection stage history"}
