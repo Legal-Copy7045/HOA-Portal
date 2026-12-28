@@ -17,6 +17,10 @@ The project's GitHub account has a new name, and every install and recovery addr
 
 - Action needed: print the emergency sheet again. The command on an older print names the old account.
 
+### Changed
+
+- A board member's front page reads their passkey from the database once instead of once for each waiting item. Forms still read it every time.
+
 ### Security
 
 - The install command, the emergency sheet and the setup guide fetch the portal from the account's new name, so they don't depend on GitHub passing the old name on.
