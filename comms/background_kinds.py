@@ -29,8 +29,8 @@ def owner_communication(run, progress):
     left = run.params.get("left")
     failed = list(run.params.get("failed") or [])
     passed = list(run.params.get("passed") or [])  # no longer get it by email
-    # Taken down, corrected or canceled before their turn. Once recorded they stay "not emailed", also
-    # when the server stopped right then and the announcement was put back since (#810).
+    # Taken down, corrected or canceled before their turn. Once recorded they stay "not
+    # emailed", also when the server stopped right then and the announcement was put back since (#810).
     stopped: list[int] = list(run.params.get("stopped") or [])
 
     def note(person_id: int) -> None:  # saved at once: a restart never loses one
