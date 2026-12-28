@@ -230,8 +230,8 @@
    "title": "A bounced official notice sent up to two minutes before a board letter is taken for the letter's, so its paper copy is never asked for",
    "file": "comms/bounces.py",
    "line": 1068,
-   "outcome": "catch-up",
-   "note": "two emails to one owner within two minutes, both returned",
+   "outcome": "fixed",
+   "note": "1f445c54",
    "issue": "#830"
   }
  ]
