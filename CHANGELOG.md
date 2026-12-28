@@ -15,7 +15,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly. New servers download the portal from the association's own address.
 
-Action needed: print the emergency sheet again from System administration, put it in the envelope and shred the old one. Its install address and some of its steps changed.
+- Action needed: Print the emergency sheet again from System administration, put it in the envelope and shred the old one. Its install address and some of its steps changed.
 
 ### Changed
 
