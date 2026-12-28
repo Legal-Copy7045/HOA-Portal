@@ -2807,7 +2807,7 @@ def set_email_by_board(
     """The person page's "Email on record" (owner 2026-12-07): the board
     sets or changes the email of someone who has not signed up, so they can
     be invited. Board only (``person.manage``). Once someone has a login the
-    email is theirs to change (the board can never redirect a sign-in).
+    email is theirs to change; ``set_signin_email_by_board`` is for a lost mailbox.
     Never one's own record or a household member's (D65: My profile is for
     one's own; another board member does a household member's). Refuses an
     email someone else in the portal has. Any open emailed invitation stops

@@ -354,8 +354,10 @@ def test_a_board_member_never_sets_their_own_households_email(world, as_, effect
 def test_once_signed_up_the_email_is_the_persons_own(world, as_):
     target = world["sole_owner"].person
     page = as_("president").get(reverse("person_detail", args=[target.pk]))
-    assert b'data-testid="person-email-locked"' in page.content
-    _post_email(as_("president"), target, "redirected@persona.example.com")
+    # The board can only help someone who lost the mailbox (D-SIGNIN-EMAIL), never the manager.
+    assert b'data-testid="person-email-save"' not in page.content
+    assert b'data-testid="person-signin-email-save"' in page.content
+    _post_email(as_("manager"), target, "redirected@persona.example.com")
     assert _email(target) == world["sole_owner"].email
 
 
