@@ -887,6 +887,7 @@ def tally(election: Election) -> dict:
     return {
         "rows": rows,
         "ballots": ballots,
+        "homes": homes_counted(election),
         "tie_for_last": tie_for_last,
         "pending": pending,
         "quorum": quorum,
@@ -919,6 +920,29 @@ def _homes_counted_at(election: Election):
     return min(t for t in (starts, pressed) if t) if starts or pressed else None
 
 
+def _late_homes(election: Election, homes: set[int]) -> int:
+    from governance.services import late_homes
+
+    if not homes or not election.homes_not_counted:
+        return 0
+    return late_homes(homes, _homes_counted_at(election), election.homes_not_counted)
+
+
+def homes_counted(election: Election) -> int:
+    """The homes its ballots are measured against: those with an owner when voting opened,
+    and any home that got its first owner since and voted (as for a formal vote)."""
+    base = election.eligible_lots or 0
+    if not base or not election.homes_not_counted:
+        return base
+    with system_access("homes counted: election turnout"):
+        voted = set(
+            ElectionParticipation.objects.unscoped("homes counted: election turnout")
+            .filter(election=election)
+            .values_list("lot_id", flat=True)
+        )
+    return base + _late_homes(election, voted)
+
+
 def election_quorum(election: Election) -> dict:
     """Whether enough homes took part to elect: those that cast a ballot and
     those represented at the election's meeting, each home once, against the
@@ -939,12 +963,8 @@ def election_quorum(election: Election) -> dict:
             in_person, by_proxy = _represented_lots(meeting)
             homes |= in_person | by_proxy
     percent = election.quorum_percent or _quorum_percent()
-    from governance.services import late_homes
-
     # A home that got its first owner since voting opened counts on both sides.
-    eligible = (election.eligible_lots or 0) + late_homes(
-        homes, _homes_counted_at(election), election.homes_not_counted
-    )
+    eligible = (election.eligible_lots or 0) + _late_homes(election, homes)
     needed = -(-eligible * percent // 100)
     # Those who attend are a quorum only once the meeting was held.
     held = meeting is not None and meeting.status == MeetingStatus.HELD

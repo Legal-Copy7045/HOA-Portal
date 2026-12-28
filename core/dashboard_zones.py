@@ -1148,6 +1148,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     from core.money import format_cents
     from core.my_items import payer_lot_ids
     from ledger.services import amount_due
+    from payments import opening_hold
     from payments.autopay import shortfall as autopay_shortfall
     from payments.bank_status import covers_balance
     from payments.bank_status import processing as bank_processing
@@ -1224,6 +1225,11 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             # still offers paying ahead.
             tone, url = "success", ""
             step = False
+            if balance == 0 and opening_hold.balance_unknown(lot.pk):
+                # Never that nothing is owed before the older balances are in (D-BALANCE-UNKNOWN).
+                headline = f"{format_cents(0)} due through the portal."
+                line += (" " if line else "") + "Older balances aren't loaded yet."
+                tone = "info"
         if nxt is not None:
             line += (" " if line else "") + (
                 f"Your next payment is {format_cents(nxt.amount_cents)}"

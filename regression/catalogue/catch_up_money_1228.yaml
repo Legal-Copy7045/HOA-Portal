@@ -7,7 +7,7 @@
   match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(a_day_with|one_unread_payment|a_banks_question)"]
 - feature: "A month posted late is charged only once the person who pays was told; after a week of refused emails the board is asked to collect it"
   since: "0.219.0"
-  match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(an_email_refused|the_one_who_pays|an_approved_month|no_day_is_promised|the_next_charge)"]
+  match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(a_yearly_payments_second|an_email_refused|the_one_who_pays|an_approved_month|no_day_is_promised|the_next_charge)"]
 - feature: "No opening balances to load is refused while a file waits for its second board member and told to the board; the board reads why homes wait again after a reversal"
   since: "0.219.0"
   match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(none_to_load|the_board_)"]
@@ -16,7 +16,7 @@
   match: ["^unit:payments/tests/test_catch_up_money_1228.py::test_(a_bank_payment_recorded|every_entry_with|nothing_else_recorded)"]
 - feature: "Late fees after a refused bank payment go by the day it was sent, also months later, and a home behind when the monthly amount goes down is late as before"
   since: "0.219.0"
-  match: ["^unit:ledger/tests/test_catch_up_money_1228.py::test_(a_payment_refused|a_failed_payment|a_payment_that_cleared|a_payoff_page_has|a_payment_after_the_amount)"]
+  match: ["^unit:ledger/tests/test_catch_up_money_1228.py::test_(a_payment_refused|a_new_refusal|a_failed_payment|a_payment_that_cleared|a_payoff_page_has|a_payment_after_the_amount)"]
 - feature: "Statements, the paid-ahead note and Send reminder now ask only for what is due: not for what a raise left to the yearly payment or what a payment plan covers"
   since: "0.219.0"
   match: ["^unit:ledger/tests/test_catch_up_money_1228.py::test_(a_raise_that|a_payment_made_after|the_paper_statement|pay_by_is_said|send_reminder_now)"]

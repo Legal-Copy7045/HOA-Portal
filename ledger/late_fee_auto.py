@@ -183,12 +183,22 @@ def typed_for(typed: list, home: tuple, start, late_from, first) -> bool:
 REFUSED_MONTHS = 4  # how far back a refused bank payment's month is looked at
 
 
+def _last_month(this: datetime.date) -> datetime.date:
+    return (this - datetime.timedelta(days=1)).replace(day=1)
+
+
+def refused_from(this: datetime.date, since: datetime.date | None) -> datetime.date:
+    """From which day a refused payment brings back one of ``refused_months``: the one that
+    made the portal look is another home's perhaps, and none from before the automation."""
+    return max(_last_month(this), since or _last_month(this))
+
+
 def refused_months(before: datetime.date, this: datetime.date) -> list[datetime.date]:
     """The months before ``before`` to look at too, oldest first, while a bank payment
     failed or came back this month or last: a bank can take 60 days and more (#759)."""
     from payments.bank_status import refused_since
 
-    if not refused_since((this - datetime.timedelta(days=1)).replace(day=1)):
+    if not refused_since(_last_month(this)):
         return []
     out: list[datetime.date] = []
     for _ in range(REFUSED_MONTHS):
@@ -206,6 +216,7 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
 
     this = today.replace(day=1)
     automatic = since is not None
+    news = refused_from(this, since)
     since = min(since or this, this)
     firsts = first_months(this, automatic=automatic)
     added = firsts[0]
@@ -229,7 +240,9 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
             and (
                 first == this
                 or (first not in refused and r["late_from"] >= start)
-                or fell_through(r["entry"], r["late_from"])
+                or fell_through(
+                    r["entry"], r["late_from"], since=news if first in refused else None
+                )
             )
             and not by_hand(r, first)  # last: only a month still to be charged uses one up
         ]

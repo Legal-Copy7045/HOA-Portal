@@ -6092,7 +6092,7 @@ Points left on the issues of earlier reviews, each checked against today's code.
 
 **Left, and why**: a late fee typed for a month also spares the home's late installments (it favors the owner, and the board can post that fee on the assessment); PDF files of a meeting packet that was rolled back (a few files, no harm); a statement cut off in the second between its mark and its email; interest of a few cents after a yearly payment cleared; which charges a card payment pays while a bank payment is on its way (the page says so now); a "Record all" button after a restore (the homes and surcharges would be guesses).
 
-## D-SWEEP-RECORDS-1228. Catch-up: records, minutes, home sales and backups (0.218.0, issues #513, #640, #706, #746, #756, #765, #768, #771, #773, #775, #788)
+## D-SWEEP-RECORDS-1228. Catch-up: records, minutes, home sales and backups (issues #513, #640, #706, #746, #756, #765, #768, #771, #773, #775, #788)
 
 **Privacy first**
 

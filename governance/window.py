@@ -703,8 +703,12 @@ def turnout(target) -> dict:
                 .count()
             )
         unit = "homes"
-        eligible = target.eligible_lots or _lot_count()
+        from governance.elections import homes_counted as homes_in_election
+
+        eligible = homes_in_election(target) or _lot_count()
         not_counted = target.homes_not_counted
+        if not_counted and target.eligible_lots:
+            not_counted -= eligible - target.eligible_lots
         # Fixed when voting opened; an election opened before that was kept reads the rule.
         quorum = target.quorum_percent or rule("vote.quorum_percent")
         pending = mixing.pending_count(mixing.ELECTION, target.pk)

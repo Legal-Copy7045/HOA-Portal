@@ -205,9 +205,10 @@ def refused_since(day) -> bool:
     )
 
 
-def fell_through(entry, late_from) -> bool:
+def fell_through(entry, late_from, *, since=None) -> bool:
     """Whether bank payments sent before ``late_from`` held this charge's late fee, because
-    they would have paid all of it, and one then failed, or cleared and came back."""
+    they would have paid all of it, and one then failed, or cleared and came back (on or
+    after ``since``, when given)."""
     from django.utils import timezone
 
     from payments.models import EventKind, StripeEvent
@@ -216,10 +217,11 @@ def fell_through(entry, late_from) -> bool:
         lot_id=entry.lot_id, account_id=entry.account_id, method=Method.BANK
     )
     sent = [c for c in rows.order_by("created_at", "id") if _sent_before(c, late_from)]
+    news = max(late_from, since or late_from)
     lost = {
         c.pk
         for c in sent
-        if c.state == CheckoutState.FAILED and timezone.localdate(c.state_changed_at) >= late_from
+        if c.state == CheckoutState.FAILED and timezone.localdate(c.state_changed_at) >= news
     }
     returned = StripeEvent.objects.unscoped("late fees: came back since").filter(
         kind=EventKind.RETURNED, payment__checkout__in=[c.pk for c in sent]
@@ -227,7 +229,7 @@ def fell_through(entry, late_from) -> bool:
     lost |= {
         e.payment.checkout_id
         for e in returned.select_related("payment")
-        if timezone.localdate(e.seen_at) >= late_from
+        if timezone.localdate(e.seen_at) >= news
     }
     if not lost:
         return False

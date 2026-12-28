@@ -223,6 +223,8 @@ def _late_fees(lot_id, account, today, through, coming) -> list:
     since = late_fee_auto._since()
     firsts = late_fee_auto.first_months(today.replace(day=1))
     refused = late_fee_auto.refused_months(firsts[0], today.replace(day=1))
+    refused_periods = {f"{m:%Y-%m}" for m in refused}
+    news = late_fee_auto.refused_from(today.replace(day=1), since)
     typed = late_fee_auto._typed((refused + firsts)[0])
     past_holds = collection_holds.PastHolds()
     charged = set(
@@ -270,8 +272,9 @@ def _late_fees(lot_id, account, today, through, coming) -> list:
         oldest = f"{late_fee_auto.first_months(this)[0]:%Y-%m}"
         start = this if period == oldest else min(since, this)
         if period < oldest or (period < f"{this:%Y-%m}" and late_from < start):
-            looked_at = period >= oldest or period in {f"{m:%Y-%m}" for m in refused}
-            if entry.pk < 0 or not looked_at or not fell_through(entry, late_from):
+            looked_at = period >= oldest or period in refused_periods
+            after = news if period in refused_periods else None
+            if entry.pk < 0 or not looked_at or not fell_through(entry, late_from, since=after):
                 continue
         if (lot_id, account) in late_fee_suspended(on):
             continue

@@ -117,7 +117,10 @@ def test_a_home_first_owned_between_open_voting_and_its_start_counts_on_both_sid
             e, lot_id=empty.pk, candidate_ids=[candidate.pk], actor=newcomer, request=None
         )
         quorum = elections.election_quorum(e)
+        turnout = window.turnout(e)
     assert (quorum["homes"], quorum["eligible"], quorum["needed"]) == (1, 5, 3)
+    # The page's own total is the same one (release review SIR-601).
+    assert (turnout["eligible"], turnout["not_counted"]) == (5, 0)
 
 
 def test_the_sentence_on_a_vote_counts_the_homes_as_its_result_does(homes):  # noqa: F811

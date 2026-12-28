@@ -4,7 +4,7 @@ Small faults left in payments, late fees, statements and the books (D-SWEEP-MONE
 
 The release was built and reviewed in three parts. Two independent read-only reviewers (design and line by line) read the first version of each part on 2026-12-28 (UTC); after the join with 0.216.0 to 0.218.0, two fresh reviewers read each part again; and fresh reviewers read the three parts as one release.
 
-**Counts:** critical 0, high 0, medium 4, low 38, info 13 (two low ones left on purpose, the others fixed). The numbers below start again in each part.
+**Counts:** critical 0, high 0, medium 4, low 41, info 17 (two low ones left on purpose, the others fixed). The numbers below start again in each part.
 
 ## Fixed: payments and the books
 
@@ -28,6 +28,13 @@ The release was built and reviewed in three parts. Two independent read-only rev
 
 - **SIR-001, SIR-504 (low, info):** the refusal of a sign-in phone after "This wasn't me" was undone together with its audit record.
 - **SIR-501 (low):** Invitations said not to mail a letter that a co-owner could still use.
+
+## Fixed: found when the three parts were read together
+
+- **SIR-501 (low):** a bank payment refused at one home made the portal look four more months back at every home, and a refusal of long ago at another one then brought a late fee for that old month. Only a refusal since the start of last month, and since the automation was turned on, counts for those months.
+- **SIR-001, SIR-502 (low, info):** the home page and the helper's "next payment" still said that nothing is due or owed while the older balances aren't loaded.
+- **SIR-601 (low):** an election's page counted a home that got its first owner after Open voting in the quorum but not in its turnout.
+- **SIR-602 to SIR-604 (info):** a version in the decisions, a blank line in the release notes, a test without its feature in the catalogue.
 
 ## Left on purpose
 

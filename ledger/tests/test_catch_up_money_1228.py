@@ -108,6 +108,23 @@ def test_a_payment_refused_months_later_still_lists_its_month(f):  # noqa: F811
 
 
 @pytest.mark.usefixtures("july")
+def test_a_new_refusal_brings_back_no_month_refused_long_ago(f):  # noqa: F811
+    """Release review SIR-501: a payment refused in October made the portal look at July
+    again, whose own payment the bank had refused in August."""
+    old = bank_payment(f["late"], 45_00, D(2027, 7, 14))
+    with on_day(2027, 8, 3):
+        old.state, old.state_changed_at = CheckoutState.FAILED, timezone.now()
+        old.save()
+    new = bank_payment(f["late"], 1_00, D(2027, 9, 30))
+    with on_day(2027, 10, 5):
+        new.state, new.state_changed_at = CheckoutState.FAILED, timezone.now()
+        new.save()
+        today = timezone.localdate()
+        assert D(2027, 7, 1) in late_fee_auto.refused_months(D(2027, 10, 1), D(2027, 10, 1))
+        assert "2027-07" not in {r["entry"].period for r in late_fee_auto.rows(today)}
+
+
+@pytest.mark.usefixtures("july")
 def test_a_failed_payment_is_judged_by_the_day_it_was_sent(f):  # noqa: F811
     """#759: a month posted since took the payment in the look back, so July's fee was lost."""
     paying = bank_payment(f["late"], 45_00, D(2027, 7, 14))

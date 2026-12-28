@@ -50,6 +50,23 @@ def test_the_balance_is_unknown_until_loaded_or_recorded_as_none(sale):  # noqa:
     assert not opening_hold.balance_unknown(lot)
 
 
+def test_the_front_page_does_not_say_nothing_is_due_before_that(sale, client):  # noqa: F811
+    """Release review SIR-001 and SIR-502: as the statements and the assistant's balance."""
+    from community import assistant_mine
+    from core import dashboard_zones as zones
+
+    lot, owner = sale["lot"], sale["seller"]
+    homes = [{"lot": lot, "balance": 0, "next": None, "pay_now": "", "pay_ahead": ""}]
+    [row] = zones.owner_balances(owner, homes, [])
+    assert row["headline"] == "$0.00: nothing due."
+    _first_charge_ahead()
+    [row] = zones.owner_balances(owner, homes, [])
+    assert row["headline"] == "$0.00 due through the portal."
+    assert "Older balances aren't loaded yet." in row["line"]
+    said = " ".join(line.text for line in assistant_mine._next_payment(owner, None).lines)
+    assert "Nothing is owed and" not in said
+
+
 def test_a_live_portal_without_a_first_charge_date_does_not_know_it(sale, settings):  # noqa: F811
     settings.DEPLOYMENT_STAGE = settings.ENVIRONMENT = "production"
     settings.SEED_DEMO_ALLOWED = False
