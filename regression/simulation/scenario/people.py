@@ -207,15 +207,21 @@ def _board_meeting(sc, day):
 
 def _meeting_notice(sc):
     def run():
+        from comms import owner_comms
         from governance import services as gov
 
         if "meeting" not in sc.notes:
             return SKIP
-        gov.send_notice(
-            _get("governance.Meeting", sc.notes["meeting"]),
-            actor=sc.world.board[-1],
-            approver=list(sc.world.board),
-        )
+        mtg = _get("governance.Meeting", sc.notes["meeting"])
+        # The portal drafts a new meeting's notice itself the night before (prepare_meetings);
+        # the board then approves that draft, as it would on the page.
+        drafted = owner_comms.latest(gov.NOTICE_KIND, mtg.pk)
+        if drafted is None:
+            gov.send_notice(mtg, actor=sc.world.board[-1], approver=list(sc.world.board))
+            return "drafted and sent by the board"
+        owner_comms.approve_with(drafted, list(sc.world.board))
+        owner_comms.deliver_now(drafted)
+        return "the portal's draft approved"
 
     return run
 
