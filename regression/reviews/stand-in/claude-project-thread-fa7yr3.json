@@ -1,0 +1,128 @@
+{
+ "branch": "claude/project-thread-fa7yr3",
+ "reviewed_commit": "9b55c3752ba8e40a1fce7c47041ee1b3623580db",
+ "reviewed_at": "2026-12-28 16:28 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A bounced board letter's My items task points to the wrong place and stays open after the letter is mailed",
+   "file": "documents/board_letters.py",
+   "line": 1049,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "With SMTP the letter's page never says that the email bounced",
+   "file": "documents/board_letters.py",
+   "line": 1089,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "After two records of one person are merged, a letter to the merged record says the owner no longer owns the home",
+   "file": "community/services.py",
+   "line": 5190,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "The own-matter check uses the chosen owner's home but not the chosen person",
+   "file": "operations/one_approver.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Choosing an owner on a draft silently replaces a hand-typed name and address",
+   "file": "documents/board_letters.py",
+   "line": 496,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "An emailed letter with an unsettled PostGrid send or a failed email disappears from the board's work",
+   "file": "documents/board_letters.py",
+   "line": 1529,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "A letter emailed but not recorded can be emailed twice",
+   "file": "documents/board_letters.py",
+   "line": 993,
+   "outcome": "catch-up",
+   "note": "needs a stop of the server in the second between sending and saving; the owner would get the same letter twice",
+   "issue": "#830"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "After an emailed letter's PostGrid check, the page says it can be put aside, which is refused",
+   "file": "documents/board_letter_views.py",
+   "line": 397,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "An owner with a switched-off login is said to have no email address on file",
+   "file": "community/services.py",
+   "line": 5218,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A board member can agree, send or put aside a board letter written to them by someone else",
+   "file": "documents/board_letters.py",
+   "line": 611,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "The writer's own-letter check uses the chosen home but not the chosen person",
+   "file": "operations/one_approver.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A board member can agree, close or put aside a board letter that is addressed to them",
+   "file": "documents/board_letters.py",
+   "line": 1063,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The owner a letter will be emailed to can differ from the recipient written on it, and the board is not shown it when agreeing",
+   "file": "documents/board_letters.py",
+   "line": 428,
+   "outcome": "fixed",
+   "note": "cbfea307"
+  }
+ ]
+}
