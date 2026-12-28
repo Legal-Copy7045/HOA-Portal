@@ -82,7 +82,7 @@ _MANY = "arc.recusal_many"
 
 def expect_many_recusal_checks() -> None:
     """For My items, which asks about every open request: the first ``recusal_lots`` of
-    this page reads those of all open requests, four reads in all instead of three a
+    this page reads those of all open requests, three reads in all instead of three a
     request (D-SPEED-SHARED). Only while a page is read."""
     request_cache.pin(_MANY, True)
 
@@ -91,8 +91,14 @@ def _recusal_lots_of_open() -> dict[int, set[int]]:
     from arc.models import OPEN_STATES, LotNeighbor, SignoffRequest, SignoffState
 
     with system_access("recusal check: open requests"):
-        rows = ArcRequest.objects.filter(state__in=OPEN_STATES).values_list("pk", "lot_id")
-        own = dict(rows)
+        own: dict[int, int] = {}
+        affected: dict[int, set[int]] = {}
+        # One row for each affected home, or a single one without any.
+        for pk, lot_id, other_id in ArcRequest.objects.filter(state__in=OPEN_STATES).values_list(
+            "pk", "lot_id", "affected_lots"
+        ):
+            own[pk] = lot_id
+            affected.setdefault(pk, set()).update({other_id} - {None})
         if not own:
             return {}
         neighbors: dict[int, set[int]] = {}
@@ -100,11 +106,9 @@ def _recusal_lots_of_open() -> dict[int, set[int]]:
             "is recused: neighbors"
         ).values_list("lot_id", "neighbor_id"):
             neighbors.setdefault(lot_id, set()).add(neighbor_id)
-        lots = {pk: {lot_id} | neighbors.get(lot_id, set()) for pk, lot_id in own.items()}
-        for pk, lot_id in ArcRequest.affected_lots.through.objects.filter(
-            arcrequest_id__in=lots
-        ).values_list("arcrequest_id", "lot_id"):
-            lots[pk].add(lot_id)
+        lots = {
+            pk: {lot_id} | neighbors.get(lot_id, set()) | affected[pk] for pk, lot_id in own.items()
+        }
         for pk, lot_id in (
             SignoffRequest.objects.filter(
                 arc_request_id__in=lots, lot__isnull=False, committee_added=True
