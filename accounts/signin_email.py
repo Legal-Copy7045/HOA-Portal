@@ -10,7 +10,7 @@ The change waits in the person's own session until the code is typed.
 Someone who lost both the mailbox and their way in asks the board: a board
 member changes it on the person's page (``community.services.
 set_signin_email_by_board``). For ``BOARD_DAYS`` after that the emailed account
-recovery is off for that login, and that board member can't be the one who
+recovery and new setup links are off for that login, and that board member can't be the one who
 resets its passkey or app: one person never both redirects a sign-in and opens
 it."""
 

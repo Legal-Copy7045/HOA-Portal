@@ -164,3 +164,20 @@ def test_recovery_by_email_is_off_for_a_week(rf, w, monkeypatch):
     later = timezone.now() + timezone.timedelta(days=8)
     monkeypatch.setattr("accounts.signin_email.timezone.now", lambda: later)
     assert recovery.eligible(user)
+
+
+def test_a_login_that_never_set_up_a_way_in_gets_no_setup_link_for_a_week(rf, w):
+    from accounts import setup_requests
+    from accounts.services import setup_again_refusal
+
+    never = make_member(lots=[LotFactory()], email="robin@example.org", mfa=False)
+    with system_access("t"):
+        Person.objects.filter(user=never).update(email="robin@example.org")
+        person = Person.objects.get(user=never)
+    assert setup_again_refusal(person) is None
+    services.set_signin_email_by_board(
+        person, NEW, actor=w["board"], request=_request(rf, w["board"])
+    )
+    person.refresh_from_db()
+    assert "sign-in reset" in setup_again_refusal(person)
+    assert setup_requests.record_request(never.pk) == "not_eligible"
