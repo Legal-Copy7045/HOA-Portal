@@ -414,6 +414,8 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     letters = papermail.letters(mailing)
     prices = mail_prices.current()
     out.letters = len(letters)
+    attachment = papermail.attachment_of(mailing)
+    estimated = 1 + (attachment.pages if attachment is not None else 0)
     if problem := return_problem():
         out.problems.append(problem)
     for letter in letters:
@@ -428,8 +430,9 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
             pages, address_page = made.pages, not made.own_page
         else:
             # A combined mailing knows each envelope's pages from when it was
-            # prepared (D-COMBINE); anything else is estimated at one page.
-            pages = int(((mailing.groups or [])[letter["index"]] or {}).get("pages") or 1)
+            # prepared (D-COMBINE); anything else is estimated at one page,
+            # plus what goes behind it (D-MAIL-ATTACH).
+            pages = int(((mailing.groups or [])[letter["index"]] or {}).get("pages") or estimated)
         for copy, mailing_class in _copies(certified, receipt):
             piece = PlannedPiece(
                 group=letter["index"],

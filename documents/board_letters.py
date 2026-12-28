@@ -149,7 +149,11 @@ def canonical(v) -> str:
             # Only when set, so earlier versions keep their fingerprint.
             *(["mail only"] if v.mail_only else []),
             *([f"owner {v.owner_key}"] if v.owner_key else []),
-            *([f"attachment {v.attachment.sha256}"] if v.attachment_id else []),
+            *(
+                [f"attachment {v.attachment.sha256} {v.attachment.words}"]
+                if v.attachment_id
+                else []
+            ),
         ]
     )
 
@@ -826,7 +830,10 @@ def pages(letter: BoardLetter, st: LetterState, signers: list) -> int:
         return 0
     from documents import esign_pdf
 
-    data, _spots = render(st.version, signers, on=timezone.localdate())
+    try:
+        data, _spots = render(st.version, signers, on=timezone.localdate())
+    except LetterError:  # its attachment can't be read: the page still opens, to replace it
+        return 0
     return esign_pdf.page_count(data)
 
 

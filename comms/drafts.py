@@ -118,7 +118,10 @@ def _below(kept: dict, new: dict) -> dict:
         was = f"{was}\n\n{other}" if was.strip() else other  # only the title differs (#789)
     if len(was) > MAX_CHARS:
         raise DraftError("You saved a longer draft here on another page. Nothing was changed.")
-    return {**new, **kept, "body": was}
+    out = {**new, **kept, "body": was}
+    if new.get("attachment_id"):  # there can only be one: the last one chosen
+        out["attachment_id"] = new["attachment_id"]
+    return out
 
 
 def done(user, kind: str, key: str = "", named=None) -> None:

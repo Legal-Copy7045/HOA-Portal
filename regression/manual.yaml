@@ -1193,7 +1193,7 @@
   steps: "Open a case on a test home; Paper copy; Send through the service in test mode; open the service's proof PDF; check page 2 onward is the statement."
   last: ""
 - key: DocuPost refuses letters that carry a statement
-  check: "With DocuPost chosen, a paper statement batch and a delinquency notice's Paper mail page say DocuPost cannot print the statement and offer printing instead; a plain letter still offers the quote."
+  check: "With DocuPost chosen, a paper statement batch and a delinquency notice's Paper mail page say DocuPost cannot print what goes with each letter and offer printing instead; a plain letter still offers the quote."
   steps: "Choose DocuPost on Print and mail service; open a statement batch and a notice mailing; read the service card; open a plain letter's mailing."
   last: ""
 - key: printed statement reads online first

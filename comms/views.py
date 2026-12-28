@@ -594,11 +594,16 @@ def announcement_pdf(request, pk):
 
     from comms import owner_comms
     from documents.attachments import pdf_response
+    from documents.mail_attachments import AttachmentError
 
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     if announcement.communication_id is None:
         raise Http404
-    data = owner_comms.letter_pdf(announcement.communication)
+    try:
+        data = owner_comms.letter_pdf(announcement.communication)
+    except AttachmentError as exc:
+        messages.error(request, str(exc))
+        return redirect("announcement_detail", pk=announcement.pk)
     return pdf_response(data, f"announcement-{announcement.pk}.pdf")
 
 

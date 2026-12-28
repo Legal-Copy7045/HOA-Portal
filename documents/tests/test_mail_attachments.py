@@ -16,7 +16,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, TextStringObject
 
 from audit.models import AuditEvent
-from comms import combine, owner_comms, papermail, print_mail
+from comms import combine, drafts, owner_comms, papermail, print_mail
 from comms.models import Announcement, Mailing, OwnerCommunication, SavedDraft
 from comms.tasks import email_announcement
 from comms.tests.test_papermail import w  # noqa: F401 - the shared community fixture
@@ -24,6 +24,7 @@ from comms.tests.test_sends import fake  # noqa: F401
 from community.tests.factories import make_member
 from core import pdf as portal_pdf
 from core import send_confirm
+from core.email import EmailUnavailable
 from core.scoping import system_access
 from documents import board_letters as bl
 from documents import esign, mail_attachments, pdf_sheets
@@ -112,6 +113,8 @@ def test_an_upload_is_laid_out_again_scanned_and_kept_once(board):  # noqa: F811
         ("C:\\Users\\x\\List.pdf", "List"),
         ("<b>.pdf", "b"),
         ("__.pdf", "Attachment"),
+        ("\u0421\u043f\u0438\u0441\u043e\u043a.pdf", "Attachment"),  # letters the PDF fonts lack
+        ("R\u00e9sum\u00e9.pdf", "R\u00e9sum\u00e9"),
     ],
 )
 def test_its_name_is_only_words(name, title):
@@ -243,6 +246,9 @@ def test_the_mail_service_gets_it_and_it_is_priced(w):  # noqa: F811
     letter = papermail.letters(mailing)[0]
     one = print_mail.service_letter(mailing, letter)
     assert one.pages == len(texts(one.pdf)) == 3
+    # Its page's price and what a send authorizes count the attachment too.
+    assert [p.pages for p in print_mail.plan(mailing).pieces][:1] == [3]
+    assert [p.pages for p in print_mail.plan(plain).pieces][:1] == [1]
     assert one.own_page == print_mail.service_letter(plain, letter).own_page
     assert papermail.has_enclosure(mailing) and not papermail.has_enclosure(plain)
     assert combine.why_not(mailing).startswith("It has an attachment")
@@ -286,7 +292,8 @@ def test_a_mailed_announcement_carries_it_by_email_and_on_paper(client, w):  # n
     page = client.get(reverse("owner_communication", args=[comm.pk])).content.decode()
     assert 'data-testid="notice-attachment"' in page
     assert owner_comms.sending_cost(comm)["pages"] == 3
-    st = owner_comms.approve(comm, actor=w["board"])
+    # Two approvals at the High security level.
+    st = owner_comms.approve_with(comm, [w["board"], make_member(board=True)])
     owner_comms.deliver_emails(comm)
     assert mail.outbox
     for message in mail.outbox:
@@ -309,6 +316,10 @@ def test_a_mailed_announcement_carries_it_by_email_and_on_paper(client, w):  # n
     (made, *_rest) = owner_comms.paper_instead(comm, [emailed[0]], reason="bounced")
     again = Mailing.objects.unscoped("t").get(pk=made)
     assert again.shared_values["attachment"] == news.attachment_id
+    for file in Attachment.objects.all():
+        file.file.storage.delete(file.file.name)
+    page = client.get(reverse("announcement_pdf", args=[news.pk]), follow=True)
+    assert page.status_code == 200 and "file can&#x27;t be read" in page.content.decode()
 
 
 def test_a_plain_announcement_emails_it_and_a_correction_can_keep_it(client, w):  # noqa: F811
@@ -335,6 +346,26 @@ def test_a_plain_announcement_emails_it_and_a_correction_can_keep_it(client, w):
         )
     fixed = Announcement.objects.latest("pk")
     assert fixed != news and fixed.attachment_id == news.attachment_id
+
+
+def test_a_file_that_cannot_be_read_holds_the_email_back(client, w):  # noqa: F811
+    client.force_login(w["board"])
+    make_member(lots=[w["lots"][0]])
+    with mock.patch("comms.tasks.email_announcement.defer"):
+        announce(client, attachment=upload())
+    news = Announcement.objects.get()
+    for file in Attachment.objects.all():
+        file.file.storage.delete(file.file.name)
+    mail.outbox.clear()
+    with pytest.raises(EmailUnavailable):  # the worker tries it again later
+        email_announcement(news.pk)
+    assert not mail.outbox
+
+
+def test_a_correction_saved_again_from_another_page_keeps_the_file_chosen_last():
+    old = {"body": "June 1.", "attachment_id": "1"}
+    assert drafts._below(old, {"body": "June 2.", "attachment_id": "2"})["attachment_id"] == "2"
+    assert drafts._below(old, {"body": "June 2."})["attachment_id"] == "1"
 
 
 def test_a_draft_keeps_it_and_taking_it_off_works(client, w):  # noqa: F811
@@ -433,3 +464,25 @@ def test_changing_the_attachment_is_a_new_wording_to_agree(client, board, board2
         },
     )
     assert bl.state(letter).version.number == 4 and bl.state(letter).version.attachment is None
+
+
+def test_the_same_file_under_a_better_name_is_a_new_wording(board, board2):  # noqa: F811
+    fields = {**WORDING, "signers": [f"person:{person_of(board2).pk}"]}
+    data = make_pdf("Checklist")
+    first = mail_attachments.add(upload("scan0001.pdf", data), actor=board)
+    letter = bl.create(actor=board, **fields, attachment=first)
+    better = mail_attachments.add(upload("Transition checklist.pdf", data), actor=board)
+    bl.revise(letter, actor=board, **fields, attachment=better)
+    assert bl.state(letter).version.attachment == better
+
+
+def test_an_agreed_letter_opens_when_its_file_cannot_be_read(client, board, board2):  # noqa: F811
+    fields = {**WORDING, "signers": [f"person:{person_of(board2).pk}"]}
+    letter = bl.create(
+        actor=board, **fields, attachment=mail_attachments.add(upload(), actor=board)
+    )
+    bl.agree(letter, actor=board2, version_number=1)
+    for file in Attachment.objects.all():
+        file.file.storage.delete(file.file.name)
+    fresh(client, board)
+    assert client.get(reverse("board_letter", args=[letter.pk])).status_code == 200

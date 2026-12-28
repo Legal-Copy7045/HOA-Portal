@@ -108,7 +108,9 @@ def mail_attachment(request, pk):
         metadata={"attachment_id": found.pk},
     )
     response = pdf_response(data, "attachment.pdf")
-    ascii_name = name.encode("ascii", "ignore").decode().strip() or "attachment.pdf"
+    ascii_name = name.encode("ascii", "ignore").decode().strip()
+    if ascii_name.startswith("."):
+        ascii_name = "attachment.pdf"
     response["Content-Disposition"] = f'attachment; filename="{ascii_name}"'
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response

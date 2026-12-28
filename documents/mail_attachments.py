@@ -46,11 +46,13 @@ class AttachmentError(ValueError):
 
 
 def title_of(filename: str) -> str:
-    """The file's name as people read it. Nothing in it can become a placeholder
-    or bold type in a letter."""
+    """The file's name as people read it and the letter can print it. Nothing in it can
+    become a placeholder or bold type in a letter."""
+    from core import pdf
+
     base = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     stem = base.rsplit(".", 1)[0] if "." in base else base
-    stem = "".join(c if c.isalnum() or c in _TITLE_ALSO else " " for c in stem)
+    stem = "".join(c if c.isalnum() or c in _TITLE_ALSO else " " for c in pdf.safe_text(stem))
     return " ".join(stem.split())[:100].strip(" -,.") or "Attachment"
 
 

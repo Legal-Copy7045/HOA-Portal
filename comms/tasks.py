@@ -43,7 +43,11 @@ def email_announcement(announcement_id: int) -> int:
         from documents import mail_attachments
 
         attached = f"{mail_attachments.line(announcement.attachment)}\n\n"
-        file = mail_attachments.email_file(announcement.attachment)
+        try:
+            file = mail_attachments.email_file(announcement.attachment)
+        except mail_attachments.AttachmentError as exc:
+            # Nobody gets the email without it: tried again, as when the relay is away.
+            raise EmailUnavailable(str(exc)) from exc
     prefix = "URGENT: " if announcement.urgent else ""
     volunteer = ""
     if announcement.volunteer_activity_id:

@@ -811,9 +811,11 @@ def _service_context(request, mailing, closing) -> dict | None:
         both = "1" if print_mail.double_sided_default() else "0"
         double_sided = request.GET.get("double_sided", both) == "1"
         the_plan = print_mail.plan(mailing, receipt=receipt)
+        attachment = papermail.attachment_of(mailing)
         out.update(
             {
                 "plan": the_plan,
+                "attachment_pages": attachment.pages if attachment is not None else 0,
                 "enters_invoice": print_mail.enters_invoice(which),
                 "authorizes": authorize.would_authorize(request.user, the_plan.total_cents),
                 "receipt": receipt,
