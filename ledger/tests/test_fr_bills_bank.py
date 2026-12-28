@@ -106,3 +106,116 @@ def test_b3_signed_amounts_are_left_alone_beside_a_debit_credit_column():
         csvfile._rows(text), {"date": 0, "description": 2, "amount": 1}, "csv"
     )
     assert [x.amount_cents for x in lines] == [45_000, -12_000]
+
+
+# --- B7: the books can be started after bank lines are in -----------------------------------
+
+
+def _fresh_install_with_a_fed_account(w):
+    AccountingSetup.objects.filter(pk=1).update(opening_cash_on=None)  # a fresh install
+    # A second account: in the books, no opening balance yet, no bank lines.
+    w["plain"] = services.add_file_account(display_name="Savings", actor=w["board"])
+    funds.save_account(w["plain"], fund=Fund.RESERVE, opening_balance_cents=None, actor=w["board"])
+    feed = services.add_file_account(display_name="Operating (feed)", actor=w["board"])
+    funds.save_account(feed, fund=Fund.OPERATING, opening_balance_cents=None, actor=w["board"])
+    BankTransaction.objects.create(
+        connection=feed,
+        bank_id="sfin:fr-1",
+        posted_on=datetime.date(2026, 12, 21),
+        amount_cents=-4_200,
+        description="ACH DEBIT PPL ELECTRIC",
+        source="simplefin",
+    )
+    return feed
+
+
+@pytest.mark.parametrize("route", ["accounting_setup", "bank_accounts"])
+def test_b7_the_books_start_after_bank_lines_are_in_and_then_lock(w, route):
+    """Monday: the bank is connected first and its first sync brings bank lines; the
+    books have no start date yet. The start and each account's first opening balance
+    can still be set (for the fed account and for one without lines), then they lock."""
+    from ledger.books import close, opening
+
+    feed = _fresh_install_with_a_fed_account(w)
+    start = datetime.date(2026, 12, 31)
+    if route == "accounting_setup":  # Accounting setup's Save sets the start
+        assert opening.books_start_lock_reason() == ""
+        accounting.save_setup(
+            gl_accounts=AccountingSetup.get().gl_accounts,
+            opening_cash_cents=1_000_000,
+            opening_cash_on=start,
+            actor=w["board"],
+        )
+        assert funds.books_start() == start
+    # Bank accounts and funds: the first opening balance of the fed account (it sets the
+    # start when Accounting setup did not) and of the account without lines.
+    for conn, cents in ((feed, 1_000_000), (w["plain"], 250_000)):
+        assert opening.lock_reason(conn) == ""
+        opening.record(
+            conn, as_of=start, balance_cents=cents, actor=w["board"], evidence_required=False
+        )
+    assert funds.books_start() == start and close.books_in_use()
+    assert funds.setup_for(feed.pk).opening_balance_cents == 1_000_000
+    assert funds.setup_for(w["plain"].pk).opening_balance_cents == 250_000
+
+    # Afterwards the lock holds as before: the start, and the fed account's balance.
+    assert "the start is locked" in opening.books_start_lock_reason()
+    with pytest.raises(accounting.AccountingError, match="the start is locked"):
+        accounting.save_setup(
+            gl_accounts=AccountingSetup.get().gl_accounts,
+            opening_cash_cents=1_000_000,
+            opening_cash_on=datetime.date(2026, 11, 30),
+            actor=w["board"],
+        )
+    with pytest.raises(funds.BooksError, match="locked"):
+        opening.record(
+            feed, as_of=start, balance_cents=5, actor=w["board"], evidence_required=False
+        )
+    with pytest.raises(funds.BooksError, match="locked"):
+        funds.save_account(feed, fund=Fund.OPERATING, opening_balance_cents=5, actor=w["board"])
+    # The account without lines can still be corrected directly, as before...
+    opening.record(
+        w["plain"], as_of=start, balance_cents=260_000, actor=w["board"], evidence_required=False
+    )
+    # ...until a month is closed.
+    PeriodClose.objects.create(
+        kind="month",
+        period="2027-01",
+        starts_on=datetime.date(2027, 1, 1),
+        ends_on=datetime.date(2027, 1, 31),
+        how="manual",
+    )
+    with pytest.raises(funds.BooksError, match="closed"):
+        opening.record(
+            w["plain"], as_of=start, balance_cents=1, actor=w["board"], evidence_required=False
+        )
+
+
+def test_b7_a_first_opening_balance_is_refused_once_a_month_is_closed(w):
+    from ledger.books import opening
+
+    late = services.add_file_account(display_name="Savings", actor=w["board"])
+    funds.save_account(late, fund=Fund.RESERVE, opening_balance_cents=None, actor=w["board"])
+    BankTransaction.objects.create(
+        connection=late,
+        bank_id="fr-late",
+        posted_on=DAY,
+        amount_cents=4_200,
+        description="INTEREST",
+        source="csv",
+    )
+    PeriodClose.objects.create(
+        kind="month",
+        period="2027-01",
+        starts_on=datetime.date(2027, 1, 1),
+        ends_on=datetime.date(2027, 1, 31),
+        how="manual",
+    )
+    with pytest.raises(funds.BooksError, match="closed"):
+        opening.record(
+            late,
+            as_of=datetime.date(2026, 12, 31),
+            balance_cents=1,
+            actor=w["board"],
+            evidence_required=False,
+        )
