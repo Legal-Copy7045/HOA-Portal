@@ -3003,7 +3003,9 @@ def outcome_missing(item) -> bool:
         return False
     from governance.models import LiveItemWork
 
-    return not LiveItemWork.objects.filter(item=item).exclude(record_outcome="").exists()
+    # The newest work only, as applying it reads it (agenda_sources._arc_adopted).
+    work = LiveItemWork.objects.filter(item=item).order_by("-updated_at", "-pk").first()
+    return work is None or not work.record_outcome
 
 
 def latest_decision(item):
