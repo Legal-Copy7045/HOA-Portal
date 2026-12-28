@@ -457,10 +457,15 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
     class Version:
         recipient_name = "Brightwater Paving"
         recipient_address = "9 Elsewhere Rd\nLakeview, PA 19000"
+        owner_person_id = owner_lot_id = None
 
     v = Version()
     assert one_approver.letter(v, w.board)
     v.recipient_address = f"{w.board_home.street_address}\nLakeview, PA 19000"
+    assert not one_approver.letter(v, w.board) and one_approver.letter(v, w.board2)
+    # The owner's home chosen on the form counts too, whatever was typed (D-LETTER-WAYS).
+    v.recipient_address = "9 Elsewhere Rd\nLakeview, PA 19000"
+    v.owner_lot_id = w.board_home.pk
     assert not one_approver.letter(v, w.board) and one_approver.letter(v, w.board2)
 
 
@@ -471,11 +476,12 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
         ("Mrs. Casey Reed", "Casey Ann Reed", True),
         ("Casey and Morgan Reed", "Casey Reed", True),
         ("Morgan Reed", "Casey Reed", False),
+        ("Joann Leeds", "Ann Lee", False),
         ("", "Casey Reed", False),
     ],
 )
 def test_names_written_a_little_differently(to, name, same):
-    assert one_approver._names(to, name) is same
+    assert one_approver.same_name(to, name) is same
 
 
 def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, monkeypatch):
@@ -489,11 +495,14 @@ def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, mo
     class Version:
         recipient_name = "Someone Else"
         recipient_address = "12 Hillcrest Ln., Lakeview, PA 19000"
+        owner_person_id = owner_lot_id = None
 
     v = Version()
     assert one_approver.letter(v, w.board)
     Lot.objects.unscoped("t").filter(pk=w.board_home.pk).update(street_address="12 Hillcrest Lane")
     assert not one_approver.letter(v, w.board)
+    v.recipient_address = "112 Hillcrest Ln., Lakeview, PA 19000"  # another home there
+    assert one_approver.letter(v, w.board)
     v.recipient_address = "PO Box 9, Lakeview, PA 19000"
     assert one_approver.letter(v, w.board)
     Person.objects.unscoped("t").filter(user=w.owner_a).update(display_name="Casey A. Reed")

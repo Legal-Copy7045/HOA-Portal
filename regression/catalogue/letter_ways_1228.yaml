@@ -1,0 +1,4 @@
+# How a signed board letter is sent (D-LETTER-WAYS).
+- feature: "A signed board letter goes by mail, by the portal's email to an owner who chose email, or is marked as emailed by a board member; one that has to go by mail can't be emailed"
+  since: "0.222.0"
+  match: ["^unit:documents/tests/test_letter_ways.py::", "^scenarios:scenarios: area_governance::test_c_a_signed_letter_", "^manual:a board letter emailed to an owner"]

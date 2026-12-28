@@ -76,6 +76,7 @@ ABOUT_WORDS = {
     "action_item": "Action item",
     "live_minutes": "Meeting minutes",
     "presidents_letter": "Annual Board Letter",
+    "board_letter": "Board letter",
     "autopay_lapsed": "Yearly automatic payment not made",
     "autopay_late": "Automatic payment for a month posted late",
     "arc_signoff_closed": "Neighbor acknowledgment closed",
@@ -98,6 +99,7 @@ ABOUT_PERMISSION = {
 SUBJECT_PERMISSION = {
     "": "owner_comms.view",
     "work_order": "workorder.manage",
+    "board_letter": "letters.view",
     "owner_comm": "owner_comms.view",
     "announcement": "owner_comms.view",
     "monthly_statement": "owner_comms.view",

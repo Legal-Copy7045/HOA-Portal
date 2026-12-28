@@ -384,6 +384,7 @@
   "_person_addresses": {uses: 1, reason: "person addresses for bounces"}
   "_was_recipient": {uses: 1, reason: "bounce recipients"}
   "bouncing": {uses: 1, reason: "bouncing addresses"}
+  "came_back": {uses: 1, reason: "a count of returned addresses for one board letter's email; no address or person is shown"}
   "health": {uses: 1, reason: "bounce counts"}
   "homes_done": {uses: 1, reason: "the worker asks for which homes the board already sent this notice's paper copy another way"}
   "paper_copies_needed": {uses: 1, reason: "bounced official notices"}
@@ -1071,8 +1072,11 @@
   "has_board_seat": {uses: 1, reason: "has board seat"}
   "hold_home": {uses: 1, reason: "locks the home's row before a request about it is decided; the caller has checked the actor, and nothing is returned"}
   "home_deeds.read": {uses: 1, reason: "dates and person ids of every ownership of one home, to tell whose notice it was; compared here, never shown"}
+  "kept_person_id": {uses: 1, reason: "one person id to the id of the record it was merged into; ids only"}
   "letter_after_sale": {uses: 1, reason: "system: yes or no, whether recording this ownership emails the welcome letter"}
   "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
+  "letter_owners": {uses: 1, reason: "names and streets of today's owners for the board's letter form; the caller checks letters.write first"}
+  "letter_way": {uses: 1, reason: "one owner's delivery choice and address for a letter the board sends them; the caller checks its action first"}
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
   "lots_by_ids": {uses: 1, reason: "lots by ids"}
@@ -2434,9 +2438,9 @@
   "action": {uses: 1, reason: "vendor conflict link"}
 "operations/one_approver.py":
   "_alone": {uses: 1, reason: "the board's Automations page: number and amount of what one board member finished, never a name or home"}
-  "_to_own": {uses: 1, reason: "yes or no: whether a letter's address or name is the writer's home or household"}
   "chargeback": {uses: 1, reason: "yes or no: whether one more charge stays within the board's 30-day total for that home"}
   "standard_plan": {uses: 1, reason: "yes or no: whether an earlier plan on the same account was missed"}
+  "to_own": {uses: 1, reason: "yes or no: whether a letter's address or name is the writer's home or household"}
 "operations/register.py":
   "_pays_signer": {uses: 1, reason: "self-payment check on the month's payments; sign() requires register.sign first"}
   "_pays_treasurer": {uses: 1, reason: "whether the Treasurer was paid this month, to name the acting signer; board-only service"}

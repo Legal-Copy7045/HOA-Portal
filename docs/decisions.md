@@ -6192,6 +6192,16 @@ The owner listed these faults and said they need to be fixed (2026-12-28). No fi
 - Left on the leftovers issue: the default of Bounced email (C1: with it off, a bounced ARC decision is recorded but nobody is asked for a paper copy; the set-up guide turns it on).
 - **D-OFFSITE-ONE-PART. Files go to and from the off-site bucket one 8 MB part at a time** (`core/offsite.py`, `core/testcopy.py`): slower, but memory stays flat under the worker's 512 MB limit, which is unchanged. A copy that fails names the file; a stop from outside says that memory most likely ran out. The cause was reproduced in a memory-limited process, not on the server. Left: test copies are still written to a folder held in memory.
 
+## D-LETTER-WAYS. A board letter goes by mail, the way the owner chose, or by the board's own email (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28): "we should have the ability to send it by mail, or the homeowners communication choice, and a 'manually sent by email' option too. Some stuff will have to go in the mail, but other things can go via the HO choice."
+
+**How**: a letter can name the owner it is to. Once signed, its page offers the owner's own choice (the portal emails the signed PDF to an owner who chose email and whose address accepts mail; otherwise it says why the letter goes by mail), the two ways to mail it as before, and "Emailed by you", which records the date a board member sent the signed copy from their own email. The writer can mark a letter as one that has to go by mail; a certified letter always is. Those can't be emailed or marked as emailed.
+
+**Choices made**: the letter goes to the one owner chosen, not to every co-owner. Someone who is not an owner has no choice on record, so their letter is mailed or emailed by a board member. An emailed letter is finished, but can still be mailed, for example when the email did not arrive. The pre-launch message hold applies to the portal's email. The email's subject names the letter by its number only. Sending needs the same permission as mailing; no new approval. A board member never changes, agrees, sends or puts aside a letter another member wrote to themselves, their household or a vendor of theirs (own matters, D65), except in setup mode or as the only board member. An email that comes back is asked for on the letter's page and in My items, not a second time as a bounced notice.
+
+**Trade-off**: "Emailed by you" rests on the board member's word, like "Mailed by hand"; the portal has no copy of that email.
+
 ## D-FINAL-REVIEW-1228. What the last review of the whole portal changed (owner, 2026-12-28)
 
 The owner asked for one last review and then for its fixes ("Build the fixes into a release", 2026-12-28). No fix adds an approval.
