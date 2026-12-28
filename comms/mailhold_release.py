@@ -459,6 +459,17 @@ def _mailing(pk: int):
         return Mailing.objects.filter(pk=pk).first()
 
 
+def _notice_over(comm_id: int) -> str:
+    from comms import owner_comms
+    from comms.models import OwnerCommunication
+    from core.scoping import system_access
+
+    with system_access("held mail review: notice"):
+        comm = OwnerCommunication.objects.filter(pk=comm_id).first()
+        why = owner_comms.over(comm) if comm is not None else ""
+    return f"{why} since." if why else ""
+
+
 def _source_changed(source: str, held_at, person=None) -> str:
     """Words when the record a message is about changed after it was held
     (a notice withdrawn or canceled, a record gone or edited, what a reminder
@@ -476,12 +487,7 @@ def _source_changed(source: str, held_at, person=None) -> str:
         if area == "owner_comm":
             if _notice_ended(pk, held_at):
                 return "The notice it carries was withdrawn or canceled since."
-            from comms.models import Announcement
-
-            posted = Announcement.objects.filter(communication_id=pk)
-            if posted.exists() and not posted.current().exists():
-                return "The announcement was taken down or corrected since."
-            return ""
+            return _notice_over(pk)
         if area == "mailing":
             from comms import papermail
 
@@ -490,7 +496,10 @@ def _source_changed(source: str, held_at, person=None) -> str:
                 return "Its mailing is gone."
             if papermail.closing_event(mailing) is not None:
                 return "Its mailing was marked as mailed or not sent since."
-            return ""
+            from comms import owner_comms
+
+            notice = owner_comms.for_mailing(mailing)
+            return _notice_over(notice.pk) if notice is not None else ""
         if area == "announcement":
             from comms.models import Announcement
 

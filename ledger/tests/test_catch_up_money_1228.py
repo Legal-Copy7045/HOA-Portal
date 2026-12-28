@@ -272,7 +272,7 @@ def test_the_paper_statement_says_what_a_fee_took_waits_for_the_plans_end(h, mon
     with system_access("t"):
         later, words = payment_plans.statement_words(h["lot"].pk, h["account"].pk, today)
     assert later == 15_00
-    assert words.startswith("$15.00 of this is in your payment plan and not due yet: a fee took")
+    assert words.startswith("$15.00 of this is due when your payment plan ends.")
 
 
 @pytest.mark.parametrize("last", [True, False])

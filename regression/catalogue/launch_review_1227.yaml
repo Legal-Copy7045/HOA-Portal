@@ -1,0 +1,25 @@
+# What the review of security and money code before launch changed (D-LAUNCH-REVIEW).
+- feature: "An owner who keeps a payment plan and pays each month's charge is asked for nothing more, and the plan lasts to its last installment"
+  since: "0.218.0"
+  match: ["^unit:ledger/tests/test_plan_kept.py::"]
+- feature: "Money that paid an opening balance or a fine pays no later month a second time, so late fees post"
+  since: "0.218.0"
+  match: ["^unit:ledger/tests/test_plan_kept.py::test_a_home_that_stops", "^unit:ledger/tests/test_plan_kept.py::test_months_paid_ahead"]
+- feature: "A bank rule never books an expense claim's repayment or a transfer for several bills a second time"
+  since: "0.218.0"
+  match: ["^unit:operations/tests/test_rule_once.py::"]
+- feature: "A canceled meeting's notice stops: no emails, no reminders to mail its letters, and My items asks to stop them"
+  since: "0.218.0"
+  match: ["^unit:governance/tests/test_canceled_notice.py::"]
+- feature: "A printed letter used while sign-ups are closed says so, and a signed-in owner sees a waiting recovery of their account"
+  since: "0.218.0"
+  match: ["^unit:accounts/tests/test_letter_while_closed.py::"]
+- feature: "A candidate's record is not merged away before the seat is recorded"
+  since: "0.218.0"
+  match: ["^unit:community/tests/test_merge_election.py::"]
+- feature: "A seller who keeps a payment plan or whose case is with the attorney gets no collection notice, and their statement names a bank payment on its way"
+  since: "0.218.0"
+  match: ["^unit:ledger/tests/test_sold_midway.py::", "^unit:payments/tests/test_sold_bank_payment.py::"]
+- feature: "Uploading the owner register again keeps a collection stage the board corrected"
+  since: "0.218.0"
+  match: ["^unit:community/tests/test_reimport_stage.py::"]

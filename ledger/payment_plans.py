@@ -46,10 +46,10 @@ from core import capacity, conflicts
 from core.money import format_cents
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import internal, system_access
+from ledger import plan_money
 from ledger.models import (
     PLAN_ENDINGS,
     CollectionCase,
-    EntryKind,
     PaymentPlan,
     PaymentPlanEvent,
     PaymentPlanInstallment,
@@ -130,46 +130,24 @@ def plan_for_case(case: CollectionCase) -> PaymentPlan | None:
 
 
 @internal("payment plan progress")
-def paid_cents(plan: PaymentPlan, on: datetime.date | None = None) -> int:
-    """How much of the plan's charges the allocation has paid by ``on``."""
-    from ledger import allocation
-
-    on = on or timezone.localdate()
-    state = allocation.state_as_of(plan.lot_id, on)
-    remaining = sum(state.open.get(int(pk), 0) for pk in plan.charge_ids)
-    return max(min(plan.total_cents - remaining, plan.total_cents), 0)
-
-
-@internal("payment plan progress")
-def _taken_by_law(plan: PaymentPlan, on: datetime.date) -> int:
-    """What payments since the plan began paid of interest, late fees and collection costs
-    outside it: the law puts them first (D-LAW-ORDER), and an owner who pays each
-    installment in full has not missed one. A payment sent for such a fee isn't counted."""
-    from ledger import allocation
-    from ledger.models import PaymentApplication
-
-    rows = PaymentApplication.objects.filter(
-        charge__account_id=plan.account_id,
-        charge__kind__in=allocation.LAW_ORDER,
-        source__kind=EntryKind.PAYMENT,
-        source__posted_on__gte=timezone.localdate(plan.created_at),
-        effective_on__lte=on,
-    ).exclude(charge_id__in=[int(pk) for pk in plan.charge_ids])
-    return sum(allocation.law_took(rows).values())
+def toward_plan(plan: PaymentPlan, on: datetime.date | None = None) -> int:
+    """What people read as paid of the plan: the installments, never this month's charge."""
+    return plan.total_cents - sum(plan_money.standing(plan, on or timezone.localdate()).open)
 
 
 @internal("payment plan schedule")
-def schedule(plan: PaymentPlan, today: datetime.date | None = None) -> list[dict]:
+def schedule(plan: PaymentPlan, today: datetime.date | None = None, *, stands=None) -> list[dict]:
     """Each installment with what is due so far and its status: met, missed
     (unmet after the grace days), due (due, within the grace days) or
-    upcoming."""
+    upcoming. ``stands``: how the plan stands, already read."""
     today = today or timezone.localdate()
-    paid = paid_cents(plan, today) + _taken_by_law(plan, today)
+    stands = stands or plan_money.standing(plan, today)
     rows, cumulative = [], 0
-    for inst in PaymentPlanInstallment.objects.filter(plan=plan).order_by("number"):
+    parts = PaymentPlanInstallment.objects.filter(plan=plan).order_by("number")
+    for inst, left in zip(parts, stands.open, strict=True):
         cumulative += inst.amount_cents
         grace_end = inst.due_on + datetime.timedelta(days=plan.grace_days)
-        if paid >= cumulative:
+        if not left:
             state = "met"
         elif today > grace_end:
             state = "missed"
@@ -196,14 +174,15 @@ def overview(plan: PaymentPlan, today=None) -> dict:
     rows = schedule(plan, today)
     events = _events(plan)
     st = status(plan, events)
+    paid = toward_plan(plan, today)
     return {
         "plan": plan,
         "status": st,
         "status_label": STATUS_LABELS[st],
         "events": events,
         "schedule": rows,
-        "paid_cents": paid_cents(plan, today),
-        "remaining_cents": plan.total_cents - paid_cents(plan, today),
+        "paid_cents": paid,
+        "remaining_cents": plan.total_cents - paid,
         "next": next((r for r in rows if r["status"] != "met"), None),
         "missed": [r for r in rows if r["status"] == "missed"],
         "acknowledged": events.get(PlanEventKind.ACKNOWLEDGED),
@@ -539,21 +518,28 @@ def check_plans(today: datetime.date | None = None) -> dict[str, int]:
     """Daily: complete paid plans, default plans with an installment unmet
     past its default date. Returns counts."""
     from ledger import services
-    from ledger.accounts import CURRENT
 
     today = today or timezone.localdate()
     done = {"completed": 0, "defaulted": 0}
     for plan in PaymentPlan.objects.all().order_by("pk"):
         if status(plan) != "active":
             continue
-        rows = schedule(plan, today)
+        stands = plan_money.standing(plan, today)
+        rows = schedule(plan, today, stands=stands)
         # Every installment paid in full although the law put part of the money on a newer fee:
         # the plan is over, and what is left is owed like any other charge (D-LAW-ORDER).
         kept = bool(rows) and all(r["status"] == "met" for r in rows)
-        if paid_cents(plan, today) >= plan.total_cents or (kept and today > rows[-1]["grace_end"]):
+        clear = services.past_due(plan.lot_id, today, account=plan.account_id) <= 0
+        # Before its last day only when nothing newer is left behind (D-PLAN-KEPT).
+        early = kept and not stands.others and not stands.waits
+        overdue = [r for r in rows if r["status"] == "missed" and today > r["default_on"]]
+        # Never in default while the account owes nothing.
+        early = early or (
+            bool(overdue) and services.balance(plan.lot_id, account=plan.account_id) <= 0
+        )
+        if early or (kept and today > rows[-1]["grace_end"]):
             with transaction.atomic():
                 _event(plan, PlanEventKind.COMPLETED, actor=SYSTEM, note="All installments paid")
-                clear = services.past_due(plan.lot_id, today, account=CURRENT) <= 0
                 _return_case(
                     plan,
                     note=f"Payment plan #{plan.pk} completed."
@@ -567,7 +553,6 @@ def check_plans(today: datetime.date | None = None) -> dict[str, int]:
             )
             done["completed"] += 1
             continue
-        overdue = [r for r in rows if r["status"] == "missed" and today > r["default_on"]]
         if overdue:
             missed = len([r for r in rows if r["status"] == "missed"])
             with transaction.atomic():
@@ -645,40 +630,21 @@ def kept_plan(lot_id: int, account_id, today: datetime.date | None = None) -> Pa
     return None
 
 
-@internal("payment plan: bank payments on their way to it")
-def on_the_way(plan: PaymentPlan) -> int:
-    """How much of the bank payments on their way will pay this plan's charges."""
-    from ledger import allocation
-    from payments import bank_status
-
-    pending = bank_status.all_on_the_way(plan.lot_id)
-    if not pending:
-        return 0
-    ids = [int(pk) for pk in plan.charge_ids]
-    credit = allocation.on_the_way_to(plan.lot_id, pending, [], account=plan.account_id)
-    paid = allocation.on_the_way_to(plan.lot_id, pending, ids, account=plan.account_id)
-    return max(paid - credit, 0)
-
-
 @internal("payment plan: not due yet")
 def not_due_yet(
     plan: PaymentPlan, today: datetime.date | None = None, *, coming: int = 0
 ) -> tuple[int, dict | None]:
     """(what is left of the plan that no installment asks for yet, the next installment
-    still to come): a statement never asks for the whole debt while the plan is kept.
-    ``coming``: money about to pay the plan's charges, which leaves less of it. What the
-    law put on a fee outside the plan counts as paid toward the installments, and that much
-    of the plan waits until its end (D-LAW-ORDER)."""
+    still to come): a statement never asks for the whole debt while the plan is kept, nor
+    for this month's charge again when the money for it went to the plan's older ones
+    (D-PLAN-KEPT). ``coming``: money on its way to the account. What the law put on a fee
+    outside the plan counts as paid toward the installments, and that much of the plan waits
+    until its end (D-LAW-ORDER)."""
     today = today or timezone.localdate()
-    rows, paid = schedule(plan, today), paid_cents(plan, today)
-    asked = max(
-        (r["cumulative_cents"] for r in rows if r["installment"].due_on <= today), default=0
-    )
-    paid += coming
-    kept = paid + _taken_by_law(plan, today)
-    later = [r for r in rows if r["installment"].due_on > today and r["cumulative_cents"] > kept]
-    left = max(plan.total_cents - paid - max(asked - kept, 0), 0)
-    return left, later[0] if later else None
+    stands = plan_money.standing(plan, today, coming=coming)
+    rows = schedule(plan, today, stands=stands)
+    later = [r for r in rows if r["installment"].due_on > today and r["status"] != "met"]
+    return stands.later_cents, later[0] if later else None
 
 
 PAY_NOW = "Please pay it now."
@@ -692,16 +658,13 @@ def statement_words(lot_id: int, account_id, on: datetime.date) -> tuple[int, st
     if plan is None:
         return 0, ""
     later, nxt = not_due_yet(plan, on)
-    if not later or nxt is None:
+    if nxt is None:
         # The last installment, due and within its grace days, less what waits until the
         # plan's end because a fee took that much of the installments (#763).
-        rest = plan.total_cents - paid_cents(plan, on) - later
+        rest = plan.total_cents - toward_plan(plan, on)
         rows = schedule(plan, on)
         waits = (
-            f"{format_cents(later)} of this is in your payment plan and not due yet: a fee took "
-            "that much of your installments."
-            if later
-            else ""
+            f"{format_cents(later)} of this is due when your payment plan ends." if later else ""
         )
         if rest <= 0 or not rows or rows[-1]["status"] != "due":
             return later, waits

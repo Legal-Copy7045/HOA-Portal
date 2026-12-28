@@ -100,10 +100,14 @@ def navigation(request):
         person = Person.objects.filter(user=request.user).only("display_name").first()
     data["display_name"] = person.display_name if person else request.user.email
     # D58: while the lock after a self-service recovery lasts, every page says so.
-    from accounts.recovery import locked_until, when
+    from accounts.recovery import for_every_page, when
 
-    until = locked_until(request.user)
+    until, waiting = for_every_page(request.user)
     data["recovery_locked_until"] = when(until) if until else ""
+    # Someone still signed in is told of a recovery they may not have started: the emails
+    # about it may be read by whoever did (D-RECOVERY-SEEN).
+    on_its_page = match is not None and match.url_name == "account_recovery_status"
+    data["recovery_waiting"] = waiting and not on_its_page
     # 0.89.0: what this page's menu or tile count stands for (core.waiting_strip).
     from core import waiting_strip
 

@@ -313,6 +313,20 @@ def _code_hash(code: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
 
 
+def _signups_closed_for(invitation, email: str) -> bool:
+    """Whether the message hold would stop the emailed code (owner sign-ups are closed).
+    Only a board member's or sysadmin's own address on record passes; any other address
+    gets the same answer, so nobody learns whose it is."""
+    from accounts import rollout
+    from comms import mailhold
+
+    if not rollout.signups_closed():
+        return False
+    with system_access("sign-up: address on record"):
+        on_record = (invitation.person.email or "").strip().lower()
+    return email.lower() != on_record or mailhold.invitation_held(email)
+
+
 def _paper_email_step(request, invitation):
     """A printed letter's sign-up: the owner gives an email address of their
     own and types the 6-digit number emailed to it, before choosing a
@@ -350,6 +364,12 @@ def _paper_email_step(request, invitation):
             error = "Enter a valid email address."
         elif len(sent) >= EMAIL_CODE_SENDS or _limited("email_ip", request):
             error = "Too many codes were sent. Wait an hour, or ask the board for help."
+        elif _signups_closed_for(invitation, email):
+            error = (
+                "Sign-ups aren't open yet, so no code was sent. Keep your letter and try again "
+                "once the board says they are open. If the letter's code has expired by then, ask "
+                "the board for a new letter."
+            )
         else:
             code = f"{secrets.randbelow(10**6):06d}"
             # SEC-003 (0.55.0 full check): the page answers the same whether

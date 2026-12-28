@@ -799,7 +799,7 @@ def _plan_installments(sc):
             ]
             if not rows:
                 continue
-            left = rows[-1]["cumulative_cents"] - payment_plans.paid_cents(plan, today)
+            left = rows[-1]["cumulative_cents"] - payment_plans.toward_plan(plan, today)
             if left <= 0:
                 continue
             ledger.record_payment(

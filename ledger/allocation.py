@@ -417,7 +417,8 @@ def month_paid(
     (``_law_first``), and that alone never makes a month late (D-LAW-ORDER). True when either
 
     * what they paid for this month, from ``PAID_AHEAD_DAYS`` before it was due, pays it, or
-    * all they ever paid pays it once fees are left out of the account (paid ahead).
+    * all they ever paid pays it once fees are left out of the account (paid ahead), less what
+      paid an opening balance, a fine or another charge they owed then (D-PAID-ONCE).
 
     A payment the payer sent for other charges counts for those, and money refunded since
     counts for nothing. ``in_time``: bank payments
@@ -494,7 +495,13 @@ def month_paid(
         if e.kind == "payment":
             chosen[e.id] = _meant_for(rows[e.id], charges, fees, days, chosen[e.id])
     money = [e for e in paid if not (e.kind != "payment" and fees & set(chosen[e.id]))] + fakes
-    wanted = {c for e in money for c in chosen[e.id]}
+    # An opening balance, fine or repair cost owed when the money came was paid by it, and that
+    # part pays no later month a second time (D-PAID-ONCE). One charged afterward took money
+    # paid ahead, which still counts for the months.
+    sent = {e.id: e.posted_on for e in money}
+    other = {e.id: e.posted_on for e in charges if e.kind not in LAW_DUES and e.id not in fees}
+    settled = [r for r in applied if r[0] in sent and r[1] in other and other[r[1]] <= sent[r[0]]]
+    wanted = {c for e in money for c in chosen[e.id]} | {r[1] for r in settled}
     return pays(
         [
             e
@@ -502,6 +509,7 @@ def month_paid(
             if e.id in wanted or (e.id not in fees and e.posted_on <= charge.posted_on)
         ],
         money,
+        settled,
     )
 
 

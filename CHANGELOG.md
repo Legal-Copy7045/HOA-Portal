@@ -11,6 +11,32 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.218.0 — 2026-12-27
+
+What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly.
+
+### Changed
+
+- When a meeting is canceled, its notice emails not sent yet are stopped, the board is no longer reminded to mail the letters, and My items asks to stop the letters still waiting. The same holds for the letters of an announcement taken down.
+- The Invitations page says that a printed letter's code works only once owner sign-ups are open.
+
+### Fixed
+
+- An owner on a payment plan who pays each installment and each month's charge on time is no longer asked for the month again, reminded, or taken off the plan early.
+- A home that paid an opening balance or a fine, and later stops paying, gets its late fees. The old payment counted a second time for the later months.
+- The friendly reminder never asks for more than the account owes while a refund waits to be paid.
+- A bank rule no longer books an expense claim's repayment, or one transfer that paid several bills, a second time.
+- A printed invitation letter used while sign-ups are closed says so. It promised an emailed code that never came.
+- Uploading the owner register again keeps a collection stage the board corrected on the Collections page, and the check page says so. The file's older stage replaced it, also when a home was already with the attorney.
+- A former owner who keeps a payment plan after selling gets no collection notice for the whole balance. Their statement says what is not due yet and names a bank payment on its way.
+- A former owner whose case is with the attorney gets no more statements or notices from the portal.
+- When the previous owners' case is still with the attorney and the new owners fall behind, Collections says to close that case first. It said that the new owners were with the attorney.
+- A duplicate record can't be merged away while it stands in an election or waits for a board seat. The seat would have gone to the hidden record.
+
+### Security
+
+- An owner who is still signed in sees on every page that a recovery of their account was asked for, and can cancel it.
+
 ## 0.216.0 — 2026-12-27
 
 Pages open faster, above all for the board and the manager. Nothing on them has changed.

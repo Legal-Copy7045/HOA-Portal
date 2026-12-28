@@ -459,21 +459,28 @@ def statement_paragraphs(
     coming = [c for c in open_rows if c.due_on > as_of and c not in paid_ahead]
     # A payment plan being kept is never asked for in full (#653). The resale certificate's
     # copy goes to the buyer: it never speaks of the seller's plan or automatic payments.
-    from ledger import payment_plans
+    from ledger import payment_plans, plan_money
 
-    later, plan_words, in_plan = 0, "", frozenset()
+    later, plan_words, still = 0, "", None
     if balance > 0 and not certificate:
         later, plan_words = payment_plans.statement_words(lot.pk, account, as_of)
         plan = payment_plans.kept_plan(lot.pk, account, as_of)
-        in_plan = frozenset(int(pk) for pk in plan.charge_ids) if plan is not None else in_plan
+        if plan is not None:
+            # Months whose money went to the plan's older charges were paid (D-PLAN-KEPT).
+            stands = plan_money.standing(plan, as_of)
+            due_days = {c.entry.pk: c.due_on for c in charges}
+            still = {pk: due_days.get(pk, stands.days[pk]) for pk in stands.others}
     # What a raise left open may wait for the home's yearly automatic payment, which takes it
     # (#674, #806): the portal asks for it nowhere else either.
     takes = _yearly_takes(lot.pk, account) if balance > 0 and ours and not certificate else set()
-    raised = [c for c in due_rows if c.entry.pk in takes]
-    in_plan |= {c.entry.pk for c in raised}
-    overdue = [c.due_on for c in open_rows if c.due_on < as_of and c.entry.pk not in in_plan]
+    raised = [c for c in due_rows if c.entry.pk in takes and (still is None or c.entry.pk in still)]
+    asked = {c.entry.pk: c.due_on for c in open_rows} if still is None else still
+    overdue = [day for pk, day in asked.items() if day < as_of and pk not in takes]
     past_due_since = min(overdue) if balance > 0 and overdue else None
-    others = [c.due_on for c in due_rows if c.entry.pk not in in_plan]
+    if still is None:
+        others = [c.due_on for c in due_rows if c.entry.pk not in takes]
+    else:
+        others = [day for pk, day in still.items() if day <= as_of and pk not in takes]
     pay_by = min(others, default=as_of)
     from ledger.services import dues_current_amount
 
