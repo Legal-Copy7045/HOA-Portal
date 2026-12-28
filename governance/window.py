@@ -183,10 +183,11 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
     people who can vote are emailed at once (never held for a digest). Never
     shorter."""
     require(actor, "vote.manage")
+    basis = {}
     if isinstance(target, Election):
         from governance import elections
 
-        elections.refuse_candidate(
+        basis = elections.refuse_candidate(
             actor, target, action="extend", request=request, error=WindowError
         )
     reason = clean_reason(reason)
@@ -237,7 +238,7 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
         actor=actor,
         request=request,
         target=target,
-        metadata={"kind": _kind(target), "hours_added": hours},
+        metadata={"kind": _kind(target), "hours_added": hours, **basis},
     )
     target.refresh_from_db()
     _notify_extension(target, old=old, reason=reason)

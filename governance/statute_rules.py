@@ -163,8 +163,9 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
 
     if candidate.election_id != election.pk:
         raise StatuteError("That candidate is not in this election.")
+    basis = {}
     if not elections._acts_for_nominee(actor, candidate):
-        elections.refuse_candidate(
+        basis = elections.refuse_candidate(
             actor,
             election,
             action="sessionask",
@@ -194,7 +195,7 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
         actor=actor,
         request=request,
         target=election,
-        metadata={"candidate_id": candidate.pk, "contested": contested(election)},
+        metadata={"candidate_id": candidate.pk, "contested": contested(election), **basis},
     )
     return row
 
@@ -210,7 +211,7 @@ def schedule_session(
 
     require(actor, "vote.manage")
     require(actor, "meeting.manage")
-    elections.refuse_candidate(actor, election, action="sessionset", request=request)
+    basis = elections.refuse_candidate(actor, election, action="sessionset", request=request)
     if election.state != ElectionState.NOMINATIONS:
         raise StatuteError("Voting has opened: the session had to come first.")
     if not requests(election):
@@ -246,7 +247,7 @@ def schedule_session(
         actor=actor,
         request=request,
         target=election,
-        metadata={"meeting_id": meeting.pk},
+        metadata={"meeting_id": meeting.pk, **basis},
     )
     return row
 
@@ -798,7 +799,7 @@ def check_cancel(meeting: Meeting, *, actor) -> None:
         )
     if session is not None:
         election = session.election
-        if elections.is_candidate(actor, election):
+        if elections.must_stand_aside(actor, election):
             raise StatuteError(
                 "A candidate in the election does not cancel the meet-the-candidates session."
             )
@@ -908,5 +909,5 @@ def board_may_schedule(user, election: Election) -> bool:
         election.state == ElectionState.NOMINATIONS
         and can(user, "vote.manage")
         and can(user, "meeting.manage")
-        and not elections.is_candidate(user, election)
+        and not elections.must_stand_aside(user, election)
     )

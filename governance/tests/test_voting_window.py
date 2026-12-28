@@ -640,11 +640,11 @@ def test_new_audit_metadata_is_allowlisted():
     expect = {
         "vote.opened": {"kind", "open_days"},
         "vote.closed": {"how"},
-        "vote.deadline_extended": {"kind", "hours_added"},
+        "vote.deadline_extended": {"kind", "hours_added", "all_candidates"},
         "vote.reminders_sent": {"kind", "count"},
         "vote.turnout_exported": {"kind", "rows"},
-        "election.voting_opened": {"open_days"},
-        "election.voting_closed": {"how"},
+        "election.voting_opened": {"open_days", "all_candidates"},
+        "election.voting_closed": {"how", "all_candidates"},
         "survey.closed": {"how"},
     }
     for action, fields in expect.items():

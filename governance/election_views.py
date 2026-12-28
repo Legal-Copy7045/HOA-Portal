@@ -104,9 +104,16 @@ def _render_election(
     )
     # The board's view of nominees who have not answered (0.60.0): a
     # reminder at most once a day; a board member who stands in the election
-    # takes no step for the other nominees (D87).
-    i_stand = me is not None and any(c.person_id == me.pk and not c.withdrawn for c in candidates)
-    board_acts = can_manage and not i_stand and election.state == ElectionState.NOMINATIONS
+    # takes no step for the other nominees (D87), unless all of them stand (D-ALL-STAND).
+    i_stand = me is not None and elections.is_candidate(user, election)
+    all_stand = (
+        can_manage
+        and i_stand
+        and election.state != ElectionState.CERTIFIED
+        and elections.whole_board_stands(election)
+    )
+    may_act = can_manage and (not i_stand or all_stand)
+    board_acts = may_act and election.state == ElectionState.NOMINATIONS
     for c in candidates:
         c.election = election
         c.remind_ok = board_acts and elections.can_remind(c)
@@ -163,6 +170,7 @@ def _render_election(
             "candidates": candidates,
             "me": me,
             "can_manage": can_manage,
+            "all_stand": all_stand,
             "board_acts": board_acts,
             "nominations_open": elections.nominations_open(election),
             "nominations_form": nominations_form

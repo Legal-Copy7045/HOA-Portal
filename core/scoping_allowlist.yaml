@@ -1536,6 +1536,7 @@
   "sign_consent": {uses: 6, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
   "tally": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; turnout"}
   "unaccepted_count": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; unaccepted nominees"}
+  "whole_board_stands": {uses: 2, reason: "whether every serving board member stands in the election: only yes or no leaves"}
   "withdraw_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "withdraw_consent": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
 "governance/govcal.py":

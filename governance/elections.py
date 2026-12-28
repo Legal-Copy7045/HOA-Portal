@@ -4,7 +4,7 @@ Elections: owners nominate owners; nominees accept; the board opens voting;
 one ballot per lot (by an owner, or by the holder of that lot's proxy for the
 meeting), choosing up to the number of open seats; ballots are stored like
 secret votes (who voted apart from the unlinked choices). A board member who
-is not a candidate certifies the count; the elected are proposed for board
+is not a candidate (any, when all stand) certifies the count; the elected are proposed for board
 seats (with the second approval where it applies). A tie for the last seat is
 reported for the board to resolve as the Bylaws say.
 
@@ -80,32 +80,73 @@ NOMINEES_REFUSAL = (
     "other nominees' answers or remind them."
 )
 
+WITHDRAW_OTHER_REFUSAL = (
+    "You're a candidate in this election, so you can't take another nominee off the ballot. "
+    "They can withdraw themselves, or decline the seat after the count."
+)
+
 
 def is_candidate(actor, election: Election) -> bool:
     """Whether ``actor`` stands in ``election``: a live nomination, accepted
     or not yet answered. A nominee who declined or withdrew no longer stands
-    (owner, 2026-12-02, D87 addendum)."""
+    (owner, 2026-12-02, D87 addendum), nor one who never answered once voting
+    has opened: they are not on the ballot and can no longer decline."""
     if actor is policy.SYSTEM or actor is None:
         return False
     me = _person(actor)
     if me is None:
         return False
     with system_access("candidate check"):
-        return (
-            Candidate.objects.unscoped("is candidate: candidates")
-            .filter(election_id=election.pk, person=me, withdrawn=False)
-            .exists()
+        rows = Candidate.objects.unscoped("is candidate: candidates").filter(
+            election_id=election.pk, person=me, withdrawn=False
         )
+        if election.state != ElectionState.NOMINATIONS:
+            rows = rows.filter(accepted=True)
+        return rows.exists()
+
+
+def whole_board_stands(election: Election) -> bool:
+    """Whether every serving board member with a working login has accepted a
+    nomination in ``election`` (a small board all standing again), so nobody
+    could take its steps (D-ALL-STAND). One who was only named by someone else
+    counts as free: they can decline, then take the step."""
+    with system_access("whole board stands: board and candidates"):
+        serving = list(
+            Person.objects.filter(
+                pk__in=BoardSeat.objects.active().values_list("person_id", flat=True),
+                user__is_active=True,
+            ).select_related("user")
+        )
+        standing = set(
+            Candidate.objects.unscoped("whole board stands: candidates")
+            .filter(election_id=election.pk, accepted=True, withdrawn=False)
+            .values_list("person_id", flat=True)
+        )
+    able = [p.pk for p in serving if can(p.user, "vote.manage")]
+    return bool(able) and standing.issuperset(able)
+
+
+def must_stand_aside(actor, election: Election) -> bool:
+    """A candidate leaves the election's steps to another board member, while
+    there is one who doesn't stand (D87, D-ALL-STAND)."""
+    return is_candidate(actor, election) and not whole_board_stands(election)
 
 
 def refuse_candidate(
     actor, election: Election, *, action: str, request=None, error=None, message: str = ""
-):
+) -> dict:
     """A candidate does not open, extend, close or certify their own election
-    (D87), nor act for the other nominees: another board member does.
-    Audited, before any transaction."""
+    (D87), nor act for the other nominees: another board member does. When
+    every board member stands, any of them may: the window rules hold and the
+    portal counts (D-ALL-STAND); only withdrawing someone else stays refused.
+    Refusals are audited, before any transaction. Returns what the step's own
+    audit record adds."""
     if not is_candidate(actor, election):
-        return
+        return {}
+    if whole_board_stands(election):
+        if action != "withdraw":
+            return {"all_candidates": True}
+        message = WITHDRAW_OTHER_REFUSAL
     from core import conflicts
 
     conflicts.audit_refusal(actor, election, area="election", action=action, request=request)
@@ -182,7 +223,7 @@ def extend_nominations(election: Election, *, closes_at, actor, request=None) ->
     opens; nominees with a live nomination are emailed the new time. A board
     member who stands in the election does not (D87)."""
     require(actor, "vote.manage")
-    refuse_candidate(
+    basis = refuse_candidate(
         actor,
         election,
         action="extend_nominations",
@@ -208,7 +249,7 @@ def extend_nominations(election: Election, *, closes_at, actor, request=None) ->
         actor=actor,
         request=request,
         target=election,
-        metadata={"nominees_told": told},
+        metadata={"nominees_told": told, **basis},
     )
     return election
 
@@ -270,8 +311,9 @@ def _acts_for_nominee(actor, candidate: Candidate) -> bool:
 def accept_nomination(candidate: Candidate, *, actor, statement: str | None = None, request=None):
     """The nominee accepts (or the board records a written acceptance), only
     while nominations are open: the ballot is fixed when voting opens."""
+    basis = {}
     if not _acts_for_nominee(actor, candidate):
-        refuse_candidate(
+        basis = refuse_candidate(
             actor, candidate.election, action="accept", request=request, message=NOMINEES_REFUSAL
         )
     fields = {"accepted": True}
@@ -297,7 +339,7 @@ def accept_nomination(candidate: Candidate, *, actor, statement: str | None = No
         actor=actor,
         request=request,
         target=candidate.election,
-        metadata={"candidate_id": candidate.pk},
+        metadata={"candidate_id": candidate.pk, **basis},
     )
     candidate.refresh_from_db()
     if not was_accepted:
@@ -542,7 +584,7 @@ def remind_nominee(candidate: Candidate, *, actor, request=None) -> None:
     most once a day per nominee; audited by ids). A board member who stands
     in the election does not (D87)."""
     require(actor, "vote.manage")
-    refuse_candidate(
+    basis = refuse_candidate(
         actor, candidate.election, action="remind", request=request, message=NOMINEES_REFUSAL
     )
     me = _person(actor)
@@ -577,7 +619,7 @@ def remind_nominee(candidate: Candidate, *, actor, request=None) -> None:
         actor=actor,
         request=request,
         target=candidate.election,
-        metadata={"candidate_id": candidate.pk},
+        metadata={"candidate_id": candidate.pk, **basis},
     )
 
 
@@ -626,7 +668,7 @@ def open_voting(
     from governance import window
 
     require(actor, "vote.manage")
-    refuse_candidate(actor, election, action="open", request=request)
+    basis = refuse_candidate(actor, election, action="open", request=request)
     if election.state != ElectionState.NOMINATIONS:
         raise ElectionError("Voting can only be opened once, after nominations.")
     if election.nominations_close_at is not None and nominations_open(election):
@@ -672,7 +714,7 @@ def open_voting(
             actor=actor,
             request=request,
             target=election,
-            metadata={"open_days": (closes_at - start).days},
+            metadata={"open_days": (closes_at - start).days, **basis},
         )
         election.refresh_from_db()
         try:
@@ -694,9 +736,10 @@ def close_voting(
     ``vote.allow_early_close`` is on, with a reason."""
     from governance import window
 
+    basis = {}
     if actor is not policy.SYSTEM:
         require(actor, "vote.manage")
-        refuse_candidate(actor, election, action="close", request=request)
+        basis = refuse_candidate(actor, election, action="close", request=request)
         at_deadline = False
     with transaction.atomic():
         locked = Election.objects.select_for_update().get(pk=election.pk)
@@ -728,7 +771,7 @@ def close_voting(
         actor=None if actor is policy.SYSTEM else actor,
         request=request,
         target=election,
-        metadata={"how": how},
+        metadata={"how": how, **basis},
     )
     election.refresh_from_db()
     return election
@@ -989,12 +1032,15 @@ def _add_years(day: datetime.date, years: int) -> datetime.date:
 
 
 def certify(election: Election, *, actor, request=None) -> dict:
-    """A board member who is not a candidate certifies the count; results are
+    """A board member who is not a candidate certifies the count (any of them
+    when the whole board stands, D-ALL-STAND); results are
     recorded permanently and the elected are proposed for board seats.
     Without a quorum nobody is elected, and it waits for the election's
     meeting, where more homes may be represented."""
     require(actor, "vote.manage")
-    refuse_candidate(actor, election, action="certify", request=request, message=CERTIFY_REFUSAL)
+    basis = refuse_candidate(
+        actor, election, action="certify", request=request, message=CERTIFY_REFUSAL
+    )
     with transaction.atomic():
         locked = Election.objects.select_for_update().get(pk=election.pk)
         if locked.state != ElectionState.CLOSED:
@@ -1025,12 +1071,18 @@ def certify(election: Election, *, actor, request=None) -> dict:
             "ballots": result["ballots"],
             "tie": result["tie_for_last"],
             "quorum": result["quorum"]["met"],
+            **basis,
         },
     )
     from community.services import CommunityError, propose_board_seat
 
     today = timezone.localdate()
-    for r in result["rows"]:
+    me = _person(actor)
+    # The certifier's own seat last: it always waits for another board member,
+    # who may be one of the others just seated.
+    for r in sorted(
+        result["rows"], key=lambda r: me is not None and r["candidate"].person_id == me.pk
+    ):
         if r["elected"]:
             person = r["candidate"].person
             with system_access("election: the elected person's record"):

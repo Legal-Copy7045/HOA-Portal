@@ -4853,7 +4853,8 @@ def propose_board_seat(
     _authorize(actor, "seat.manage")
     if not elected:  # an owners' election is its own authority
         _require_fresh(actor, request, SEAT_RULE)
-    if not seat_needs_second_approval(actor, elected=elected):
+    own = elected and actor is not SYSTEM and person.user_id == _user(actor).pk
+    if not own and not seat_needs_second_approval(actor, elected=elected):
         return "recorded", record_board_seat(
             _elected=elected,
             person=person,
@@ -4868,7 +4869,10 @@ def propose_board_seat(
         raise CommunityError("Unknown seat type.")
     if term_end is not None and term_end < term_start:
         raise CommunityError("A term cannot end before it starts.")
-    _refuse_self_grant(actor, person, "a board seat")
+    if not elected:  # an elected certifier's own seat: another member approves it below
+        _refuse_self_grant(actor, person, "a board seat")
+    elif actor is not SYSTEM:
+        _refuse_real_login(person.pk)
     with transaction.atomic(), system_access("propose board seat"):
         if BoardSeatNomination.objects.filter(person=person, outcome="").exists():
             raise CommunityError("There is already a proposed seat for this person.")
