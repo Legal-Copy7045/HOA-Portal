@@ -11,6 +11,44 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.219.0 — 2026-12-28
+
+Small faults left in payments, late fees, statements and the books, most of them rare. None charged an owner twice, and nothing needs to be done after installing.
+
+### Changed
+
+- Until the opening balances are loaded, or the board records that there are none, the portal never says that a home owes nothing: no resale certificate or payoff page is issued, and statements, emails and the notice to a previous owner say that the older balances aren't loaded yet.
+- When the email about a month that was posted late can't reach the person who pays, the automatic payment waits, and after a week the board gets an item to ask them to pay that month themselves. A co-owner's copy no longer counts.
+- "There are no opening balances to load" can't be recorded while a file of opening balances waits for its second board member, and the whole board gets an email when it is recorded.
+- A bank payment recorded by hand after a restore, with its Stripe reference, is followed: when the bank refuses it, the portal takes it off the account and tells the board.
+- When the bank refuses a payment months later, the month it was for shows on Late this month again for two months.
+- An invoice that waited for its vendor's approval is approved by itself only while the automation or person behind it still could do so.
+
+### Fixed
+
+- One payment that can't be read no longer stops the day's reconciliation for every home.
+- Clearing the first portal charge date says what happens now: automatic posting waits for the date.
+- My items stops asking for a month that was never charged once its books are closed.
+- A yearly payment's second try also waits for the first portal charge date.
+- A refund of another amount than the approved one keeps its credit until the board records it; closing its item frees the credit at once.
+- Giving back only the card surcharge no longer stops an approved refund from being recorded by itself.
+- "Dispute to answer" closes when the bank closes its question in the association's favor.
+- When every opening balance was reversed, the board reads why automatic payments wait again.
+- The next automatic payment shown is the first one to be charged when two months were posted late.
+- No late fee is lost because a month was posted while a failed bank payment was on its way, and no home that is behind is spared one after the monthly amount went down.
+- An owner reads why, when a higher monthly amount uses up the money they paid ahead exactly.
+- "Send reminder now" leaves out what a kept payment plan or an automatic payment covers.
+- The printed statement no longer calls past due what a raise left for the yearly automatic payment, nor asks at once for what waits until the end of a payment plan.
+- A statement sent by hand for an older month no longer stops this month's refused statement from being sent again, and a letter for a bounced statement is not made once a newer statement went.
+- The treasurer reads when a payment was recorded as the closing's, and refusals about a payoff page call it that.
+- Undoing a reserve transfer that paid two months takes each back on its own day.
+- The refund page also names recent bank payments the board moved to another account.
+- A co-owner of the claimant who may only decline a claim sees the Decline button.
+- A check is voided only together with the email that tells its holder not to cash it.
+- Saving a mailing price without changing it keeps what the portal learned from the charges.
+- "Accept the difference" is not offered on a charge whose difference another invoice already holds.
+- A tax number after "Fed. ID No." or "SS No." is recognized, so such a page is not read by the AI service.
+
 ## 0.218.0 — 2026-12-27
 
 What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly.
