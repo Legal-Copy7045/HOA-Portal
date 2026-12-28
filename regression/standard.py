@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared regression tooling (github.com/Legal-Copy7045/project-standards, regression-kit/standard.py).
+"""Shared regression tooling (github.com/suspicious-goose/project-standards, regression-kit/standard.py).
 
 Vendored into each project as regression/standard.py and never edited there: update it from the standards repository.
 A project's regression/run.py runs its stages (its own code, or run_stages() below for command-based stages) and hands
