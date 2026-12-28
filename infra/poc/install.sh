@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the whole portal on a fresh Ubuntu server in one command (D94).
 #
-#   curl -fsSL https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
+#   curl -fsSL https://updates.oakcreekhoa.com/raw/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
 #
 # (always a release tag in that address, never main), or from a checkout:
 #
@@ -42,7 +42,14 @@
 #   -h, --help              this text
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/suspicious-goose/HOA-Portal.git}"
+# Where the code comes from: the association's own address, which passes each request on to the
+# GitHub repository (D-UPDATES-ADDRESS). MIRROR_URL is that repository itself, used only when a first
+# download from the default address fails.
+MIRROR_URL=""
+if [ -z "${REPO_URL:-}" ]; then
+  REPO_URL="https://updates.oakcreekhoa.com/HOA-Portal.git"
+  MIRROR_URL="https://github.com/suspicious-goose/HOA-Portal.git"
+fi
 LOG="${HOA_INSTALL_LOG:-/var/log/hoa-portal-install.log}"
 STATE_DIR="${HOA_INSTALL_STATE_DIR:-/var/lib/hoa-portal}"
 STATE_FILE="$STATE_DIR/install-state"
@@ -350,7 +357,13 @@ bootstrap() {
   if [ ! -d "$APP_DIR/.git" ]; then
     say "Fetching the portal's code into $APP_DIR"
     install -d -o "$user" -g "$(id -gn "$user")" -m 0750 "$APP_DIR"
-    run_logged release_as "$user" git clone --quiet --no-checkout "$REPO_URL" "$APP_DIR" </dev/null \
+    # No prompts: GitHub asks for a login when an address leads nowhere, and the install would wait there.
+    if ! run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$REPO_URL" "$APP_DIR" </dev/null \
+       && [ -n "$MIRROR_URL" ]; then
+      warn "Could not download from $REPO_URL; fetching from $MIRROR_URL instead."
+      run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$MIRROR_URL" "$APP_DIR" </dev/null || true
+    fi
+    [ -d "$APP_DIR/.git" ] \
       || fail "Could not fetch the code from $REPO_URL." "Check the server's internet access, then run this again."
   fi
   if [ ! -f "$APP_DIR/infra/poc/lib.sh" ]; then
@@ -366,6 +379,13 @@ bootstrap() {
     source <(git -c safe.directory="$APP_DIR" -C "$APP_DIR" show "$newest:infra/poc/lib.sh")
     run_logged checkout_release "$APP_DIR" "$user" </dev/null \
       || fail "Could not check out the newest release." "Run this again; if it repeats, see the log."
+  fi
+  # After a fallback, later updates still come from the default address, so a renamed GitHub
+  # account only ever means a changed redirect (D-UPDATES-ADDRESS).
+  if [ -n "$MIRROR_URL" ] \
+     && [ "$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" remote get-url origin)" = "$MIRROR_URL" ]; then
+    release_as "$user" git -C "$APP_DIR" remote set-url origin "$REPO_URL"
+    say "Later updates come from $REPO_URL"
   fi
   script="$APP_DIR/infra/poc/install.sh"
   [ -f "$script" ] || fail "The code in $APP_DIR is older than install.sh (0.44.0)." \

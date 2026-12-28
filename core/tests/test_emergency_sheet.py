@@ -193,6 +193,11 @@ def test_the_printed_install_commands_match_the_installer(admin):
         assert url.replace(f"/v{settings.APP_RELEASE}/", "/v<VERSION>/") in guide
         assert (ROOT / url.split(f"/v{settings.APP_RELEASE}/", 1)[1]).is_file()
         assert words[words.index("|") + 1 :][:2] == ["sudo", "bash"]
+    # The same file on GitHub, for a day the association's domain is down (D-UPDATES-ADDRESS).
+    front = " ".join(_text(data)[0].split())
+    first, second = emergency_sheet.INSTALLER_SWAP
+    assert f"if {first} fails, type {second} instead" in front
+    assert emergency_sheet.INSTALLER.replace(first, second).format(tag="v<VERSION>") in guide
     host = settings.PORTAL_BASE_URL.split("://", 1)[1]
     asked = fresh.split("bash -s -- ", 1)[1].split()
     assert asked == ["--hostname", host]  # else the installer's default is one Enter away
