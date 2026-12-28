@@ -52,6 +52,9 @@ class StatementAccount:
     last_four: str = ""
     transactions: list[TransactionInfo] = field(default_factory=list)
     balance: BalanceInfo | None = None
+    # The last day the list of transactions covers (BANKTRANLIST DTEND), when
+    # the file says: the balance may be for a later day (the day of the download).
+    period_end: datetime.date | None = None
 
 
 @dataclass
@@ -184,6 +187,9 @@ def parse(data: bytes) -> Statement:
                 txn[name] = value
             elif balance is not None and name in ("BALAMT", "DTASOF"):
                 balance[name] = value
+            elif account is not None and name == "DTEND" and parent == "BANKTRANLIST":
+                with contextlib.suppress(BankFeedError):
+                    account.period_end = ofx_date(value)
             elif account is not None and name == "ACCTID" and parent.endswith("ACCTFROM"):
                 account.last_four = last_four(value)  # the rest of the number is dropped
             continue

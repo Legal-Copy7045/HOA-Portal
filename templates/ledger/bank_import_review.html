@@ -24,6 +24,7 @@
     </form>
     <section class="card"><h2>First lines of the file</h2><div class="table-wrap">{# data-wide: the first lines of the uploaded file, its own columns (WT-029) #}<table data-wide><thead><tr>{% for i, h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for row in sample %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>
   {% elif imp.status == "preview" %}
+    {% if later_balance %}<div class="alert warning" data-testid="later-balance"><p>{{ later_balance }}</p></div>{% endif %}
     {% if check.applies %}<section class="card"><h2>Does it add up?</h2>
       <p>Opening balance {% if imp.opening_cents is not None %}{{ imp.opening_cents|cents }}{% else %}(not read){% endif %} + lines {{ check.total|cents }} {% if check.difference is not None %}= {{ check.expected|cents }}; the statement's closing balance is {{ imp.closing_cents|cents }}.{% endif %}</p>
       {% if check.ok %}<p class="status tone-success">It balances.</p>{% elif check.difference is not None %}<p class="status tone-danger">Difference {{ check.difference|cents }}</p>{% endif %}

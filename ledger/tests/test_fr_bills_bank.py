@@ -353,3 +353,85 @@ def test_b8_a_rule_on_a_bare_word_is_flagged_with_one_button_to_end_it(w, client
     assert reply.status_code == 302
     assert not CodingRule.objects.get(pk=bare.pk).active and coding.bare_rules() == []
     assert "bare-rule-" not in client.get(reverse("books_coding")).content.decode()
+
+
+# --- B6: an OFX/QFX file's balance dated after the file's period is not the closing balance --
+
+QFX_JANUARY = b"""OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+
+<OFX>
+<BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STMTRS><CURDEF>USD
+<BANKACCTFROM><BANKID>031000053<ACCTID>5001234567<ACCTTYPE>CHECKING</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>20270101<DTEND>20270131
+<STMTTRN><TRNTYPE>INT<DTPOSTED>20270115120000[-5:EST]<TRNAMT>10.00<FITID>J1<NAME>INTEREST</STMTTRN>
+</BANKTRANLIST>
+<LEDGERBAL><BALAMT>2010.00<DTASOF>20270205120000[-5:EST]</LEDGERBAL>
+</STMTRS></STMTTRNRS></BANKMSGSRSV1>
+</OFX>
+"""
+
+
+def _upload_qfx(w, data, name="january.qfx", **more):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    return imports.start(w["conn"], SimpleUploadedFile(name, data), actor=w["manager"], **more)
+
+
+def test_b6_a_qfx_downloaded_in_february_does_not_set_januarys_closing_balance(w, client):
+    """On February 5 the treasurer downloads January (Jan 1 to Jan 31) as QFX. The file's
+    LEDGERBAL is the account's balance on the day of the download, $2,010.00: January's
+    $10.00 interest plus a $2,000.00 deposit of February 3, which is not in the file."""
+    import time_machine
+    from django.urls import reverse
+    from django.utils import timezone
+
+    from ledger.books import coding, journal
+    from ledger.books.models import BankAccountSetup, GLCategory
+    from ledger.models import BankBalance
+
+    noon = datetime.datetime.combine(
+        datetime.date(2027, 2, 5), datetime.time(12), tzinfo=timezone.get_default_timezone()
+    )
+    with time_machine.travel(noon, tick=True):
+        imp = _upload_qfx(w, QFX_JANUARY)
+        imp.refresh_from_db()
+        assert imp.closing_cents is None and imp.period_end == datetime.date(2027, 1, 15)
+        note = imports.later_balance_note(imp)
+        assert "$2,010.00" in note and "February 5, 2027" in note and "Reconcile" in note
+        client.force_login(w["manager"])
+        page = client.get(reverse("bank_import_review", args=[imp.pk]))
+        assert page.status_code == 200 and 'data-testid="later-balance"' in page.content.decode()
+        imports.commit(imp, actor=w["manager"], confirm_warnings=True)
+        assert not BankBalance.objects.filter(connection=w["conn"]).exists()
+        (interest,) = BankTransaction.objects.filter(connection=w["conn"])
+        coding.code_line(interest, GLCategory.objects.get(key="interest_income"), actor=w["board"])
+        end = datetime.date(2027, 1, 31)
+        # The portal does not claim to know January 31's balance from this file...
+        assert services.balance_on(w["conn"], end)[0] != 201_000
+        rec = journal.reconcile_account(BankAccountSetup.objects.get(connection=w["conn"]), end)
+        # ...so January shows no false $2,000.00 difference; the typed balance does the rest.
+        assert rec.book_cents == 1_000 and rec.difference != 200_000
+
+
+def test_b6_a_balance_on_the_files_last_day_is_still_the_closing_balance(w):
+    data = QFX_JANUARY.replace(b"2010.00<DTASOF>20270205", b"10.00<DTASOF>20270131")
+    imp = _upload_qfx(w, data)
+    imp.refresh_from_db()
+    assert imp.closing_cents == 1_000 and imp.period_end == datetime.date(2027, 1, 31)
+    assert imports.later_balance_note(imp) == ""
+    imports.commit(imp, actor=w["manager"], confirm_warnings=True)
+    assert services.balance_on(w["conn"], datetime.date(2027, 1, 31)) == (1_000, False)
+
+
+def test_b6_without_a_period_in_the_file_a_balance_of_a_later_month_is_not_taken():
+    from ledger.bankfeeds.base import BalanceInfo
+
+    last = datetime.date(2027, 1, 28)
+    feb, jan = BalanceInfo(datetime.date(2027, 2, 5), 1), BalanceInfo(datetime.date(2027, 1, 31), 1)
+    assert imports.later_balance(feb, last, None, None)
+    assert not imports.later_balance(jan, last, None, None)
+    # The period the person chose at upload decides when the file gives none.
+    assert imports.later_balance(feb, last, None, datetime.date(2027, 1, 31))
+    assert not imports.later_balance(None, last, None, None)
