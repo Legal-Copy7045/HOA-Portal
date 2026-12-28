@@ -1517,6 +1517,7 @@
   "election_quorum": {uses: 2, reason: "quorum of one election: homes that took part, counted, never how anyone voted"}
   "grant_proxy": {uses: 1, reason: "grant proxy"}
   "holds_proxy": {uses: 1, reason: "My items: whether the person holds a live proxy for a coming meeting (yes or no only)"}
+  "homes_counted": {uses: 2, reason: "one election's total of homes: whether homes that voted had no owner when voting opened, only their number leaves"}
   "is_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; candidate check"}
   "lots_actor_may_vote_for": {uses: 3, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; proxy lots; voted lots"}
   "my_lots_participation": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my lots' election participation"}
