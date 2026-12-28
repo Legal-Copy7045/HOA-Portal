@@ -99,14 +99,17 @@ def test_arc_status_lists_only_my_own_time_on_my_current_home(on, lot):
     seller = make_member(lots=[lot], since=timezone.localdate() - datetime.timedelta(days=900))
     _arc(lot, seller, "Seller's deck", created=timezone.now() - datetime.timedelta(days=400))
     buyer = make_member()
+    import time_machine
+
     from community import services as community_services
 
-    community_services.transfer_lot(
-        lot,
-        new_owners=[buyer.person],
-        transfer_date=timezone.localdate() - datetime.timedelta(days=200),
-        actor=SYSTEM,
-    )
+    # Recorded on its day: a record belongs to the owner on record when it was
+    # made (review 2026-12-28 D2), so the sale is not recorded 200 days late here.
+    sold = timezone.now() - datetime.timedelta(days=200)
+    with time_machine.travel(sold, tick=False):
+        community_services.transfer_lot(
+            lot, new_owners=[buyer.person], transfer_date=timezone.localdate(sold), actor=SYSTEM
+        )
     _arc(lot, buyer, "Buyer's shed", created=timezone.now() - datetime.timedelta(days=150))
     stranger_lot = LotFactory()
     stranger = make_member(lots=[stranger_lot])
