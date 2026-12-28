@@ -2598,7 +2598,7 @@
   "StripePayment.every_account_id": {uses: 1, reason: "every account a payment is or was on (moves included), so whoever was on one is refused its refund; account IDs only, never shown"}
 "payments/opening_hold.py":
   "_all_reversed": {uses: 1, reason: "whether an opening balance was ever loaded, for the board's own words; answers yes or no"}
-  "_left_out_lot_ids": {uses: 1, reason: "TODO: opening balances: homes in a posted file still without theirs"}
+  "_left_out_lot_ids": {uses: 1, reason: "opening balances: homes a posted file named whose balance was never loaded, so automatic payments wait; ids only"}
   "_listed_lot_ids": {uses: 1, reason: "opening balances: the homes named in the files the board posted, to know whose balance is unknown; ids only, never shown"}
   "waiting_lot_ids": {uses: 1, reason: "the homes a posted opening-balance file left out (#652); returns ids to the hourly task and the board's own reminders"}
 "payments/pay_codes.py":
