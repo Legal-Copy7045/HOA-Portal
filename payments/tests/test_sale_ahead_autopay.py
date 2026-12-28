@@ -23,9 +23,15 @@ def test_the_notice_of_a_sale_dated_ahead_does_not_say_autopay_has_stopped(
     ta._enrol(client, aw)
     sale_day = aw["due"] + datetime.timedelta(days=5)  # recorded today, closing after the due day
     community.transfer_lot(
-        lot, new_owners=[PersonFactory()], transfer_date=sale_day, actor=aw["board"], contribution=EXEMPT
+        lot,
+        new_owners=[PersonFactory()],
+        transfer_date=sale_day,
+        actor=aw["board"],
+        contribution=EXEMPT,
     )
-    paras = transfer_flow.notice_paragraphs(lot, sale_day, has_login=True, balance_cents=0, as_of=community.today())
+    paras = transfer_flow.notice_paragraphs(
+        lot, sale_day, has_login=True, balance_cents=0, as_of=community.today()
+    )
     said_stopped = any("Automatic payments for this home have been stopped" in p for p in paras)
     ta._post_dues(aw)
     with django_capture_on_commit_callbacks(execute=True):
