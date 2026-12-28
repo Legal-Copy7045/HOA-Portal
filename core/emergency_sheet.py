@@ -59,7 +59,9 @@ UNSTORED_GRACE = datetime.timedelta(days=1)  # before an unconfirmed print is em
 
 DEFAULT_DIR = "/opt/hoa-portal"  # the installer's own (infra/poc/install.sh)
 COMPOSE = "sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml"
-INSTALLER = "https://raw.githubusercontent.com/Legal-Copy7045/HOA-Portal/{tag}/infra/poc/install.sh"
+INSTALLER = (
+    "https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/{tag}/infra/poc/install.sh"
+)
 
 
 class SheetError(ValueError):

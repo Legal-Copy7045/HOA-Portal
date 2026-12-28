@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-9x2bgm",
- "reviewed_commit": "faaad5d169564e8ff5672b8343480b9fd9723b87",
- "reviewed_at": "2026-12-27 23:15 UTC",
+ "reviewed_commit": "99a56343718026deb41559f85004b3d932d54a71",
+ "reviewed_at": "2026-12-28 00:35 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -98,6 +98,33 @@
    "line": 15,
    "outcome": "fixed",
    "note": "the chip is short again with a line beside it; the clock's docstring names the longer waits"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Approving the portal's draft emails every owner the board meeting notice twice",
+   "file": "regression/simulation/scenario/people.py",
+   "line": 223,
+   "outcome": "fixed",
+   "note": "only a waiting draft is approved, and the worker's job sends it once"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A notice that was already sent is reported as approved and emailed again instead of refused",
+   "file": "regression/simulation/scenario/people.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "only a waiting draft is approved, and the worker's job sends it once"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "Comment gives the wrong time for the portal's draft",
+   "file": "regression/simulation/scenario/people.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "only a waiting draft is approved, and the worker's job sends it once"
   }
  ]
 }

@@ -29397,6 +29397,7 @@ UNIT-64624: "core/tests/test_page_reads.py::test_an_automation_turned_off_is_off
 UNIT-64625: "core/tests/test_page_reads.py::test_away_from_a_page_nothing_is_kept"
 UNIT-64626: "core/tests/test_page_reads.py::test_a_changed_answer_is_the_callers_own"
 UNIT-64627: "core/tests/test_page_reads.py::test_an_address_belongs_to_its_feature_whatever_is_on"
+UNIT-64902: "regression/tests/test_simulation.py::test_a_deferred_job_that_asks_for_its_context_runs"
 UNIT-65000: "ledger/tests/test_plan_kept.py::test_a_kept_plan_asks_for_nothing_more_and_lasts_to_its_end"
 UNIT-65001: "ledger/tests/test_plan_kept.py::test_before_the_payment_the_month_and_the_installment_are_asked_for"
 UNIT-65002: "ledger/tests/test_plan_kept.py::test_a_month_left_unpaid_is_still_asked_for"
