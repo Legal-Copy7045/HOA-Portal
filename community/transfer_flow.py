@@ -459,6 +459,7 @@ def plan(lot, data: dict) -> dict:
     Nothing is recorded."""
     from accounts import rollout
     from community import welcome_letter
+    from payments import opening_hold
 
     on = _date(data)
     current = _current(lot, on)
@@ -530,6 +531,7 @@ def plan(lot, data: dict) -> dict:
         "agent_email": data["sale"].get("agent_email") or "",
         "as_of": min(on, today()),
         "post_service": post_service() if sellers else None,
+        "balance_unknown": opening_hold.balance_unknown(lot.pk),
     }
 
 
@@ -685,6 +687,8 @@ def complete(
                 "post": how != "email",
                 "address": fwd.get(person.pk) or fwd.get(str(person.pk)) or "",
             }
+    from payments import opening_hold
+
     kept = _keep_forwarding(leaving, choices, lot, actor=actor, request=request)
     seller_rows, mailing_id, posted = _tell(
         lot,
@@ -706,6 +710,7 @@ def complete(
         "as_of": as_of.isoformat(),
         "account_id": account_id,
         "seller_account_id": seller_account_id if leaving else None,
+        "balance_unknown": opening_hold.balance_unknown(lot.pk),  # as the notice was sent
         "continuing": bool(continuing),
         "buyers": buyer_rows,
         "sellers": seller_rows,
@@ -974,6 +979,14 @@ def later_charges_sentence(as_of, transfer_on) -> str:
     )
 
 
+# D-BALANCE-UNKNOWN: before the opening balances are loaded.
+BALANCE_UNKNOWN = (
+    "This notice doesn't state your balance: the accounts from before this portal haven't been "
+    "carried over yet. Anything you owe, or any credit, through the transfer date is settled "
+    "from the association's earlier records."
+)
+
+
 def _association() -> str:
     from community.models import CommunityProfile
 
@@ -1038,6 +1051,7 @@ def notice_paragraphs(
     continuing: bool = False,
     as_of: datetime.date | None = None,
     copy: bool = False,
+    unknown: bool = False,
 ) -> list[str]:
     """The previous owners' notice, in plain words (``has_login`` None: a
     letter that may reach either; ``copy``: the board's and the closing
@@ -1045,7 +1059,8 @@ def notice_paragraphs(
     the household carries on (BUG-003): their name comes off the home, the
     account continues with the remaining owners, and nothing is said about a
     balance, a refund, autopay or a settlement statement. ``as_of``: the day
-    the balance is stated for (today for a future transfer, BUG-004)."""
+    the balance is stated for (today for a future transfer, BUG-004). ``unknown``:
+    the balances from before the portal aren't loaded, so none is stated."""
     contact = pdf.letter_contact()
     if continuing:
         return _removed_paragraphs(lot, on, has_login=has_login, contact=contact)
@@ -1059,7 +1074,9 @@ def notice_paragraphs(
         "automatically.",
     ]
     balance = balance_paragraph(balance_cents, as_of, has_login=has_login, transfer_on=on)
-    if balance:
+    if unknown:
+        paras.append(BALANCE_UNKNOWN)
+    elif balance:
         paras.append(balance)
     if statement:
         through = "the transfer date" if as_of >= on else _long(as_of)
@@ -1078,8 +1095,8 @@ def notice_paragraphs(
         )
     login = (
         "After that date you can still sign in with your login. You will find My history there, "
-        "with your statements and requests from your time as an owner (view only), and you "
-        "can download your final statement."
+        "with your statements and requests from your time as an owner (view only)"
+        + ("." if unknown else ", and you can download your final statement.")
     )
     ask = f"For your final statement or any question about your balance, contact {contact}."
     if has_login is True:
@@ -1090,7 +1107,7 @@ def notice_paragraphs(
         paras += [
             "If you have an online login, you can still sign in after that date. You will find "
             "My history there, with your statements and requests from your time as an owner "
-            "(view only), and you can download your final statement.",
+            "(view only)" + ("." if unknown else ", and you can download your final statement."),
             ask,
         ]
     paras.append(
@@ -1132,6 +1149,16 @@ def notice_facts(lot, on, seller_account_id, leaving, *, continuing: bool) -> di
     as_of = min(on, today())
     if continuing:
         return {"as_of": as_of, "balance": None, "pdf": None, "continuing": True}
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(lot.pk):  # D-BALANCE-UNKNOWN: never "nothing is owed"
+        return {
+            "as_of": as_of,
+            "balance": None,
+            "pdf": None,
+            "continuing": False,
+            "unknown": True,
+        }
     account, statement = settlement(lot, seller_account_id, as_of)
     balance = statement.balance if statement is not None else None
     names = services._names([p.display_name for p in leaving])
@@ -1153,6 +1180,7 @@ def _paras(lot, on, facts: dict, *, has_login: bool | None, copy: bool = False) 
         statement=facts["pdf"] is not None,
         continuing=facts["continuing"],
         as_of=facts["as_of"],
+        unknown=facts.get("unknown", False),
     )
 
 
@@ -1224,7 +1252,7 @@ def _tell(
     for row in rows:
         row["how"] = row["hows"][0]
     copy = _paras(lot, on, facts, has_login=None, copy=True)
-    board = _board_copy(lot, copy, rows)
+    board = _board_copy(lot, copy, rows, statement=facts["pdf"] is not None)
     agent_sent = False
     if agent["copy"]:
         try:
@@ -1319,7 +1347,7 @@ def _send_notice(person, lot, on, addresses: list[str], *, facts: dict) -> None:
     )
 
 
-def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
+def _board_copy(lot, paras: list[str], rows: list[dict], *, statement: bool = True) -> bool:
     """A copy to the board as board mail ("[Board] ", digest-aware, D64)."""
     from comms.notify import mail_board
 
@@ -1335,9 +1363,13 @@ def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
         post += f", {told['service']} by mail through the print-and-mail service"
     head = (
         f"Here is a copy of the notice we sent to the previous owners of {lot.street_address} "
-        f"({told['email']} by email, {post}). Their settlement statement went with the "
-        "notice; it is not attached to this copy. "
-        f"See the home's page (sign in to open it): "
+        f"({told['email']} by email, {post}). "
+        + (
+            "Their settlement statement went with the notice; it is not attached to this copy. "
+            if statement
+            else ""
+        )
+        + f"See the home's page (sign in to open it): "
         f"{settings.PORTAL_BASE_URL}{reverse('lot_detail', args=[lot.pk])}"
     )
     body = "\n\n".join([head, "---", *paras, f"-- \n{settings.SITE_NAME}"])
@@ -1557,7 +1589,10 @@ def summary(result: dict, *, actor) -> dict:
         "letter_ids": [b["person"].pk for b in buyers if b["how"] == "letter"],
         "rollout_url": reverse("rollout"),
         "seller_account_id": result.get("seller_account_id"),
-        "seller_credit": _refundable(actor, result.get("seller_account_id")),
+        "balance_unknown": bool(result.get("balance_unknown")),
+        "seller_credit": 0
+        if result.get("balance_unknown")
+        else _refundable(actor, result.get("seller_account_id")),
         "told": any(
             set(r.get("hows") or [r["how"]]) & {"email", "paper", *SERVICE_OUTCOMES}
             for r in result["sellers"]

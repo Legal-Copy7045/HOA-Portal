@@ -130,6 +130,29 @@ class Sheet:
     unknown_columns: list[str] = field(default_factory=list)
 
 
+STAGE_KEPT = (
+    "The portal's collection stage was kept: it was corrected on the Collections page, or it is "
+    "the previous owners'. Change it there if the file is right."
+)
+
+
+def _stage_kept(rec, stage: dict, lot) -> bool:
+    """Whether the file's collection stage is left out: the board corrected the recorded one by
+    hand, or it was recorded for owners who have since sold. The same stage again is no change."""
+    from ledger.accounts import current_account_id
+
+    if rec is None:
+        return False
+    same = (rec.stage, rec.last_notice_on, rec.citation) == (
+        stage["stage"],
+        stage["last_notice_on"],
+        " ".join((stage["citation"] or "").split())[:200],
+    )
+    if rec.account_id is not None and rec.account_id != current_account_id(lot.pk):
+        return True
+    return rec.source != "import" and not same
+
+
 def _plain(value) -> str:
     """A planned value as text that is the same each time the file is checked."""
     if isinstance(value, dict):
@@ -952,7 +975,14 @@ def check(sheet: Sheet, *, actor=None) -> Check:
             for email, name in lot["given"]
             if email in mine
         ]
-        if not any(same_person_name(name, n) for _number, name in listed for n in my_names):
+        # Their own row may carry another email, or none: then nobody else is them (#746).
+        whole = {services.name_key(n) for n in my_names}
+        own_row = any(
+            services.name_key(o["name"]) in whole for lot in lots.values() for o in lot["owners"]
+        )
+        if not own_row and not any(
+            same_person_name(name, n) for _number, name in listed for n in my_names
+        ):
             new = [(number, name) for number, name in listed if number not in owned]
             if any(not same_person_name(name, new[0][1]) for _number, name in new[1:]):
                 result.problems.append(
@@ -963,10 +993,18 @@ def check(sheet: Sheet, *, actor=None) -> Check:
                 )
                 return result
             by_email_alone = new[0][1] if new else ""
+    recorded = {}
+    if any(lot.get("stage") for lot in lots.values()):
+        from ledger import carried_stage
+
+        recorded = carried_stage.in_force_map([x.pk for x in existing.values()])
     for number, lot in sorted(lots.items()):
-        if lot.get("stage"):
-            result.stages[number] = lot["stage"]
         current = existing.get(number)
+        if lot.get("stage"):
+            if current is not None and _stage_kept(recorded.get(current.pk), lot["stage"], current):
+                result.notes.append(Problem(STAGE_KEPT, lot=number))
+            else:
+                result.stages[number] = lot["stage"]
         if current is None:
             result.new_lots.append(number)
         elif lot["address"] and not current.has_address:

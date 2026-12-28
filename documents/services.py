@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -9,6 +10,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from audit.services import record_event
+from core import leftover_files
 from core.policy import require
 from core.scoping import system_access
 from documents.models import (
@@ -30,9 +32,11 @@ class DocumentError(ValueError):
 class InfectedUpload(DocumentError):
     """The malware scanner flagged the file: nothing is stored, and it is audited."""
 
+    recorded = None  # its audit event, when whoever raised it made one
 
-def record_infected(document, *, actor, request=None) -> None:
-    record_event(
+
+def record_infected(document, *, actor, request=None):
+    return record_event(
         "document.upload_blocked",
         actor=None if _is_system(actor) else actor,
         request=request,
@@ -41,13 +45,52 @@ def record_infected(document, *, actor, request=None) -> None:
     )
 
 
+# The flagged files of the request being served: (exception, actor, request) of each.
+_flagged: ContextVar[list | None] = ContextVar("flagged_uploads", default=None)
+
+
+def flagged(words: str, target, *, actor, request=None) -> InfectedUpload:
+    """The refusal of a file the malware scan flagged, with its audit event made. When the
+    caller's own transaction undoes that event, ``FlaggedUploadsMiddleware`` makes it again."""
+    exc = InfectedUpload(words)
+    exc.recorded = record_infected(target, actor=actor, request=request).pk
+    if (waiting := _flagged.get()) is not None:
+        waiting.append((exc, actor, request))
+    return exc
+
+
+class FlaggedUploadsMiddleware:
+    """Once a form was handled, and whatever it undid is undone: every file flagged in it is
+    on record, so no form has to see to that itself (SIR-002)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        waiting: list = []
+        token = _flagged.set(waiting)
+        try:
+            return self.get_response(request)
+        finally:
+            _flagged.reset(token)
+            for exc, actor, asked in waiting:
+                note_infected(exc, actor=actor, request=asked)
+
+
 def note_infected(exc: BaseException | None, *, actor, request=None) -> None:
-    """Record a file flagged by the malware scan, also when the caller said so in its own
-    words (``raise ... from``)."""
+    """Record a file flagged by the malware scan, once, also when the caller said so in its
+    own words (``raise ... from``)."""
     while exc is not None and not isinstance(exc, InfectedUpload):
         exc = exc.__cause__
-    if exc is not None:
-        record_infected(None, actor=actor, request=request)
+    if exc is not None and not _still_recorded(exc):
+        exc.recorded = record_infected(None, actor=actor, request=request).pk
+
+
+def _still_recorded(exc: InfectedUpload) -> bool:
+    """Its own record was made (``flagged``) and not undone since."""
+    from audit.models import AuditEvent
+
+    return exc.recorded is not None and AuditEvent.objects.filter(pk=exc.recorded).exists()
 
 
 @contextmanager
@@ -77,8 +120,7 @@ def _store_version(
     try:
         uploaded, kind = take_upload(uploaded, allowed=allowed)
     except UploadInfected as exc:
-        record_infected(document, actor=actor, request=request)
-        raise InfectedUpload(str(exc)) from exc
+        raise flagged(str(exc), document, actor=actor, request=request) from exc
     except UploadRejected as exc:
         raise DocumentError(str(exc)) from exc
     digest = hashlib.sha256()
@@ -88,8 +130,8 @@ def _store_version(
     outcome = scan(uploaded)
     result, scanner = outcome
     if result == ScanResult.INFECTED:
-        record_infected(document, actor=actor, request=request)
-        raise InfectedUpload("The file was flagged by the malware scanner and was not stored.")
+        words = "The file was flagged by the malware scanner and was not stored."
+        raise flagged(words, document, actor=actor, request=request)
     with transaction.atomic(), system_access("store document version"):
         # One version at a time: whoever holds the document has seen its newest one.
         Document.objects.select_for_update(of=("self",)).filter(pk=document.pk).first()
@@ -107,6 +149,7 @@ def _store_version(
             note=note[:200],
         )
         version.file.save("upload", uploaded, save=False)
+        leftover_files.stored(version.file)
         version.save()
         VersionScan.objects.create(
             version=version, result=result, scanner=scanner, detail=detail_of(outcome)
@@ -179,9 +222,9 @@ def create_document(
                 target=document,
                 metadata={"visibility": visibility, "category": category},
             )
-    except InfectedUpload:
+    except InfectedUpload as exc:
         # Its audit record went with the document that was undone.
-        record_infected(None, actor=actor, request=request)
+        note_infected(exc, actor=actor, request=request)
         raise
     document.refresh_from_db()
     return document

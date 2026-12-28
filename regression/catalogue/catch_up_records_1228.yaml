@@ -1,0 +1,16 @@
+# Catch-up: records, minutes, home sales and backups (D-SWEEP-RECORDS-1228).
+- feature: "A private written consent stays withheld from the member whose own matter it is, whichever meetings are marked held later"
+  since: "0.220.0"
+  match: ["^unit:governance/tests/test_catch_up_records_1228.py::test_a_private_consent_"]
+- feature: "Minutes are not said to be published while a phone vote is disputed; election and vote quorums, proxies, the base calendar and certified copies go by the day things happened"
+  since: "0.220.0"
+  match: ["^unit:governance/tests/test_catch_up_records_1228.py::"]
+- feature: "A seller reads their violation notice, its letters and the lists as they stood when they left, and what they had asked for closes with the sale"
+  since: "0.220.0"
+  match: ["^unit:community/tests/test_catch_up_records_1228.py::", "^unit:compliance/tests/test_catch_up_records_1228.py::"]
+- feature: "A form that fails leaves no stored copy, a flagged file is on record once, and Word files are read in a process of their own"
+  since: "0.220.0"
+  match: ["^unit:documents/tests/test_catch_up_records_1228.py::"]
+- feature: "Logs hold no exception's own words; setup and signature reminders wait after a restore; backups leave out who was using the portal; an old paper form is pointed out"
+  since: "0.220.0"
+  match: ["^unit:core/tests/test_catch_up_records_1228.py::"]

@@ -266,6 +266,16 @@ def recipient_person_ids(batch: DisbursementBatch) -> set[int]:
     """Everyone ever on the deed of an account the batch pays, and, where a
     credit stays with the home (D67), the owners of the account it would go
     to today after a sale (CodeRabbit sweep: the buyer is a recipient too)."""
+    from core import request_cache
+
+    return set(
+        request_cache.remember(
+            f"disbursements.recipients:{batch.pk}", lambda: _recipient_person_ids(batch)
+        )
+    )
+
+
+def _recipient_person_ids(batch: DisbursementBatch) -> set[int]:
     lines = list(
         DisbursementLine.objects.filter(batch=batch).values_list("account_id", "lot_id", "method")
     )
@@ -296,8 +306,12 @@ def line_recipient_ids(line: DisbursementLine) -> set[int]:
 def board_person_ids() -> set[int]:
     """People holding a board seat today."""
     from community.models import BoardSeat
+    from core import request_cache
 
-    return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+    def read() -> set[int]:
+        return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+
+    return set(request_cache.remember("disbursements.board_people", read))
 
 
 def payment_refusal(actor, line: DisbursementLine, recipients=None, board=None) -> str:
@@ -785,11 +799,23 @@ def recent_returnable(account_ids, on: datetime.date | None = None) -> list[Ledg
         .select_related("lot")
         .order_by("-posted_on", "-pk")
     )
-    online = set(
-        StripePayment.objects.filter(entry__in=rows, method=Method.BANK).values_list(
-            "entry_id", flat=True
+    # A payment moved to another account is on Stripe's record by its first entry (#744).
+    firsts = {e.pk: e.pk for e in rows}
+    moved = {e.pk: e.moved_from_id for e in rows if e.moved_from_id}
+    while moved:
+        firsts |= moved
+        earlier = dict(
+            LedgerEntry.objects.filter(pk__in=moved.values(), moved_from__isnull=False).values_list(
+                "pk", "moved_from_id"
+            )
         )
+        moved = {pk: earlier[first] for pk, first in moved.items() if first in earlier}
+    paid_by_bank = set(
+        StripePayment.objects.filter(
+            entry__in=set(firsts.values()), method=Method.BANK
+        ).values_list("entry_id", flat=True)
     )
+    online = {pk for pk, first in firsts.items() if first in paid_by_bank}
     for e in rows:
         e.paid_cents = -e.amount_cents
     return [e for e in rows if e.pk in online or method_of(e) in RETURNABLE]

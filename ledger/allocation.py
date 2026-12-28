@@ -348,22 +348,35 @@ def load_book(lot_id: int, *, exclude: int | None = None, holding: bool = False)
 
 
 @internal("allocation")
-def open_after(lot_id: int, on: datetime.date, payments: list, *, account=ALL) -> dict[int, int]:
+def open_after(
+    lot_id: int, on: datetime.date, payments: list, *, account=ALL, known: bool = False
+) -> dict[int, int]:
     """What would have been open of each charge on ``on`` ({charge id: cents}) had
     ``payments`` (a list of (cents, the charge ids chosen)) arrived that day: posted one
     after another on the account as it stood then, so nothing paid later counts for or
-    against them (#650)."""
+    against them (#650). ``known``: only the entries on the books by then, not one posted
+    since with an earlier date."""
     from ledger.models import LedgerEntry, PaymentApplication
 
     book = _new_book()
-    for e in LedgerEntry.objects.filter(lot_id=lot_id, posted_on__lte=on).order_by("id"):
-        book.load_entry(e)
+    entries = LedgerEntry.objects.filter(lot_id=lot_id, posted_on__lte=on)
     rows = PaymentApplication.objects.filter(lot_id=lot_id, effective_on__lte=on)
+    if known:
+        entries = entries.filter(created_at__date__lte=on)
+        rows = rows.filter(created_at__date__lte=on)
+    for e in entries.order_by("id"):
+        book.load_entry(e)
     for s, c, cents in rows.values_list("source_id", "charge_id", "amount_cents"):
         if s in book.entries and c in book.entries:
             book.load_application(s, c, cents)
     charges = [pk for pk, e in book.entries.items() if e.amount > 0]
     kept = None if account == ALL else resolve(lot_id, account)
+    # Credit kept for an approved refund, as far as it was there that day: it is on its way
+    # back, so it pays nothing here either (#744).
+    book.held = {
+        owner: min(cents, book.unapplied(owner))
+        for owner, cents in _held_for_refunds(lot_id).items()
+    }
     for n, (cents, chosen) in enumerate(payments):
         if cents > 0:
             fake = _Entry(-(n + 1), "payment", -cents, on, None, kept)
@@ -371,9 +384,11 @@ def open_after(lot_id: int, on: datetime.date, payments: list, *, account=ALL) -
     return {pk: book.remaining(pk) for pk in charges}
 
 
-def covered_by(charge, on: datetime.date, payments: list, *, account=ALL) -> bool:
+def covered_by(
+    charge, on: datetime.date, payments: list, *, account=ALL, known: bool = False
+) -> bool:
     """Whether ``payments`` would have paid what was open of ``charge`` on ``on``."""
-    left = open_after(charge.lot_id, on, payments, account=account)
+    left = open_after(charge.lot_id, on, payments, account=account, known=known)
     return left.get(charge.pk, 1) <= 0
 
 
@@ -402,7 +417,8 @@ def month_paid(
     (``_law_first``), and that alone never makes a month late (D-LAW-ORDER). True when either
 
     * what they paid for this month, from ``PAID_AHEAD_DAYS`` before it was due, pays it, or
-    * all they ever paid pays it once fees are left out of the account (paid ahead).
+    * all they ever paid pays it once fees are left out of the account (paid ahead), less what
+      paid an opening balance, a fine or another charge they owed then (D-PAID-ONCE).
 
     A payment the payer sent for other charges counts for those, and money refunded since
     counts for nothing. ``in_time``: bank payments
@@ -479,7 +495,13 @@ def month_paid(
         if e.kind == "payment":
             chosen[e.id] = _meant_for(rows[e.id], charges, fees, days, chosen[e.id])
     money = [e for e in paid if not (e.kind != "payment" and fees & set(chosen[e.id]))] + fakes
-    wanted = {c for e in money for c in chosen[e.id]}
+    # An opening balance, fine or repair cost owed when the money came was paid by it, and that
+    # part pays no later month a second time (D-PAID-ONCE). One charged afterward took money
+    # paid ahead, which still counts for the months.
+    sent = {e.id: e.posted_on for e in money}
+    other = {e.id: e.posted_on for e in charges if e.kind not in LAW_DUES and e.id not in fees}
+    settled = [r for r in applied if r[0] in sent and r[1] in other and other[r[1]] <= sent[r[0]]]
+    wanted = {c for e in money for c in chosen[e.id]} | {r[1] for r in settled}
     return pays(
         [
             e
@@ -487,6 +509,7 @@ def month_paid(
             if e.id in wanted or (e.id not in fees and e.posted_on <= charge.posted_on)
         ],
         money,
+        settled,
     )
 
 

@@ -483,6 +483,9 @@ def paper_mail_detail(request, pk):
         {
             "communication": communication,
             "communication_title": owner_comms.title(communication) if communication else "",
+            "communication_over": owner_comms.over(communication)
+            if communication and closing is None
+            else "",
             # D-PAPERFEE: the board's paper fee on these letters (expected
             # before mailing, charged after).
             "paper_fee": _paper_fee_context(mailing, closing),

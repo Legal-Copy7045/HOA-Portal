@@ -51,6 +51,7 @@ from community.models import (
     AccountChangeState,
     AccountContact,
     BoardSeat,
+    BoardSeatNomination,
     ContactMethod,
     ContactMethodKind,
     ContactProfile,
@@ -218,6 +219,23 @@ def structural_refusal(dup: Person, keeper: Person) -> str:
             Q(duplicate=dup) | Q(keeper=dup) | Q(duplicate=keeper), outcome=""
         ).exists():
             return "A merge of one of these records is already waiting for a second board member."
+    return _elected_refusal(dup)
+
+
+def _elected_refusal(dup: Person) -> str:
+    """A candidate keeps their record until the seat is recorded: merged away, the seat would
+    go to the hidden record and the person elected would get no board access."""
+    from governance import services as governance
+
+    with system_access("merge: election"):
+        stands = governance.stands_in_open_election(dup.pk)
+        waiting = BoardSeatNomination.objects.filter(person=dup, outcome="").exists()
+    if stands or waiting:
+        return (
+            "The record to merge away is a candidate in an election, or waits for a board seat. "
+            "Merge once the results are certified and the seat is recorded, or keep this record "
+            "and merge the other one into it."
+        )
     return ""
 
 
@@ -1008,7 +1026,7 @@ def _refusal_for_approval(dup, keeper, proposal) -> str:
             return "Other records were merged into this one since: decline and merge the other way."
     if _has_active_login(dup):
         return "The record merged away now has a sign-in: decline, and merge the other way."
-    return ""
+    return _elected_refusal(dup)
 
 
 def _do_unmerge(merge_pk, *, actor, request, how, proposal=None) -> PersonMerge:

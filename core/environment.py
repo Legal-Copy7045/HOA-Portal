@@ -228,6 +228,16 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "Volunteer turn reminders and gap alerts",
         "operations.tasks.volunteer_reminders",
     ),
+    Job(
+        "owner_setup_reminders",
+        "Reminders to owners who stopped partway through their setup",
+        "accounts.tasks.owner_setup_reminders",
+    ),
+    Job(
+        "esign_daily",
+        "Signature reminders and new board members' standing acknowledgments",
+        "documents.tasks.esign_daily",
+    ),
 )
 JOBS_BY_NAME = {j.name: j for j in PEOPLE_FACING_JOBS}
 

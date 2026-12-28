@@ -446,13 +446,23 @@ def plan(
                 ),
             )
         )
+    # Once the board adopted it, what follows counts from that day, as on Tasks and
+    # deadlines (``budget_adopted``), whatever day the meeting was planned for (#765).
+    from ledger.models import Budget, BudgetStatus
+
+    adopted_on = (
+        Budget.objects.filter(fiscal_year=fiscal_year + 1, status=BudgetStatus.ADOPTED)
+        .values_list("adopted_on", flat=True)
+        .first()
+        or budget_day
+    )
     adopted, adopted_cite, _doc = _cited("opcal.adopted_budget_days", "Board choice")
     out.lines.append(
         Line(
             key="adopted-budget",
             kind="publication",
             title=f"Send every owner the adopted FY{fiscal_year + 1} budget",
-            on=budget_day + datetime.timedelta(days=int(adopted or 10)),
+            on=adopted_on + datetime.timedelta(days=int(adopted or 10)),
             citation=f"{ACT} § 5303(b); {adopted_cite}",
             source="law",
             note=(
@@ -466,7 +476,7 @@ def plan(
             key="budget-rejection",
             kind="deadline",
             title=f"Owners' 30-day window to reject the FY{fiscal_year + 1} budget ends",
-            on=budget_day + datetime.timedelta(days=REJECTION_DAYS),
+            on=adopted_on + datetime.timedelta(days=REJECTION_DAYS),
             citation=f"{ACT} § 5303(b)",
             source="law",
             note=(

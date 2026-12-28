@@ -43,6 +43,11 @@ OUT = HERE.parent / "out"
 SIM_OUT = OUT / "simulation"
 RESULTS = OUT / "simulation.json"
 SNAPSHOT_MONTHS = (6, 12, 18)
+# How often a job that fires more than once an hour or every hour runs in one simulated day
+# (clock.Cron.fire_times): every three hours. It was 24 while a dozen jobs did; with 35 of them that
+# was 840 of a day's 940 runs (D-FULLCHECK-GREEN). What it costs: see clock.py's docstring.
+RUNS_PER_DAY = 8
+FAST_RUNS_PER_DAY = 6
 
 
 @dataclass
@@ -66,7 +71,7 @@ class Options:
     keep_going: bool = False
     snapshots: tuple = SNAPSHOT_MONTHS
     database: str = ""
-    max_per_day: int = 24
+    max_per_day: int = RUNS_PER_DAY
     days: int = 0  # stop after this many days (a short check), 0 for the whole run
     packs: tuple = ()  # scenario packs (scenario/packs/), by name
 

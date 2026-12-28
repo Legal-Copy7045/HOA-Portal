@@ -2373,11 +2373,12 @@ REGISTRY.update(
                 GO_LIVE_GROUP,
                 "From the first portal charge on, automatic payments wait until the opening "
                 "balances are loaded and agreed, so an owner who paid ahead isn't charged for a "
-                "month already paid. Yes: no home owes or has paid ahead anything from before "
-                "the portal, so automatic payments start on the first charge day.",
+                "month already paid. Yes: no home has a balance from before the portal left to "
+                "load, so automatic payments start on the first charge day. Also the way on when a "
+                "loaded balance was reversed and that home has none.",
                 citation_required=True,
                 bool_labels=(
-                    "No home has a balance to carry over",
+                    "No home has a balance left to carry over",
                     "Balances are loaded first",
                 ),
             ),

@@ -501,6 +501,20 @@ def _lock_unchecked(scan: ArcPaperScan) -> None:
             raise PaperError("This form has already been checked.")
 
 
+def old_form_words(check: ArcPaperCheck) -> list[str]:
+    """What the reviewer is told of forms signed before the project changed (#773)."""
+    from arc import signoffs
+    from arc.models import SignoffResponse
+
+    with system_access("arc paper check: the answers recorded"):
+        answers = list(
+            SignoffResponse.objects.filter(pk__in=check.responses)
+            .select_related("signoff")
+            .order_by("pk")
+        )
+    return signoffs.old_form_words(answers)
+
+
 def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcPaperCheck:
     """A reviewer confirms what the form shows: each ticked neighbor's
     signature becomes "Acknowledged on paper" (with the name, date and any

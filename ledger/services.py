@@ -164,11 +164,17 @@ def past_due(lot_id: int, today: datetime.date | None = None, *, account=ALL) ->
 
 @internal("ledger service")
 def balances() -> dict[int, int]:
-    return dict(
-        LedgerEntry.objects.values_list("lot_id")
-        .annotate(s=Sum("amount_cents"))
-        .values_list("lot_id", "s")
-    )
+    """Every home's balance (read once while a page is only read)."""
+    from core import request_cache
+
+    def read() -> dict[int, int]:
+        return dict(
+            LedgerEntry.objects.values_list("lot_id")
+            .annotate(s=Sum("amount_cents"))
+            .values_list("lot_id", "s")
+        )
+
+    return dict(request_cache.remember("ledger.balances", read))
 
 
 @dataclass
@@ -187,17 +193,28 @@ def owner_statement(lot_id: int, since: datetime.date | None, *, account=CURRENT
     nor an entry moved to another account with its reversal (D34-fixmoney-1).
     A home with no account today shows nothing: its money is no owner's
     (D-OWN-ERA; 0.117 review EXP-002, the owner preview)."""
-    if account == CURRENT and accounts.current_account_id(lot_id) is None:
-        return OwnerStatement(0, [], 0)
-    qs = (
-        LedgerEntry.objects.filter(lot_id=lot_id)
-        .filter(account_q(lot_id, account))
-        .exclude(MOVED_AWAY)
-    )
+    if account == CURRENT:
+        account = accounts.current_account_id(lot_id)
+        if account is None:
+            return OwnerStatement(0, [], 0)
     since = since or datetime.date(1900, 1, 1)
-    forward = qs.filter(posted_on__lt=since).aggregate(s=Sum("amount_cents"))["s"] or 0
-    entries = list(qs.filter(posted_on__gte=since))
-    return OwnerStatement(forward, entries, forward + sum(e.amount_cents for e in entries))
+
+    def read() -> tuple[int, list]:
+        qs = (
+            LedgerEntry.objects.filter(lot_id=lot_id)
+            .filter(account_q(lot_id, account))
+            .exclude(MOVED_AWAY)
+        )
+        forward = qs.filter(posted_on__lt=since).aggregate(s=Sum("amount_cents"))["s"] or 0
+        return forward, list(qs.filter(posted_on__gte=since))
+
+    # The front page shows it, and My items on it asks for the same one (D-SPEED-SHARED).
+    from core import request_cache
+
+    forward, entries = request_cache.remember(
+        f"ledger.owner_statement:{lot_id}:{account}:{since}", read
+    )
+    return OwnerStatement(forward, list(entries), forward + sum(e.amount_cents for e in entries))
 
 
 @internal("ledger service")
@@ -429,7 +446,7 @@ def _upcoming_plan_installments(
 
     out: list[UpcomingCharge] = []
     for plan in payment_plans.active_on_current_account(lot_id):
-        paid = payment_plans.paid_cents(plan, on)
+        paid = payment_plans.toward_plan(plan, on)
         rows = payment_plans.schedule(plan, on)
         previous = 0
         count = len(rows)
@@ -807,6 +824,9 @@ def refuse_new_fiscal_year_start(*, error=LedgerError) -> None:
     from ledger.books import periods
     from ledger.models import Budget
 
+    # Adopting a budget and closing a month take the same lock, so neither slips in after
+    # this check (#775).
+    periods.lock_books()
     with system_access("fiscal year start: is it in use"):
         adopted = Budget.objects.filter(adopted_on__isnull=False).exists()
     # Months and years closed with the imported history count too.
@@ -879,14 +899,20 @@ def charge_month_again(
         choice = _months_to_charge_again(entry.lot, [entry.period]).get(entry.period)
         if choice is None:
             raise LedgerError("This month is already charged, or this home isn't charged for it.")
-        cents, words, start = choice
+        cents, words, _start = choice
         if seen_cents is not None and seen_cents != cents:
             raise LedgerError("The amount for this month has changed. Check it and try again.")
-        due = start.replace(day=max(start.day, min(rule("dues.due_day") or 1, 28)))
+        due = accounts.day_charged_again(accounts.periods(entry.lot_id), entry.period)
         with system_access("months whose charge was reversed"):
             charges = LedgerEntry.objects.filter(
                 kind=EntryKind.ASSESSMENT, lot_id=entry.lot_id, period=entry.period
             )
+            # A page from before a later charge of the month was reversed too (#775).
+            if charges.filter(pk__gt=entry.pk).exists():
+                raise LedgerError(
+                    "This month was charged and reversed again since you opened this page. "
+                    "Open the page again to charge it."
+                )
             before = charges.count()
             # Whose month it was by the sales on record now: a charge moved to the buyer by
             # a sale recorded late never goes back to the seller.
@@ -2778,12 +2804,15 @@ def adopt_budget(
     # 0.55.0: the Declaration's cap on a yearly increase of the monthly
     # charge; above it only with the owners' vote linked (ledger/dues_cap.py).
     from ledger import dues_cap
+    from ledger.books import periods as book_periods
 
     try:
         dues_cap.refuse_over_cap(budget, actor=actor, request=request)
     except dues_cap.CapError as exc:
         raise LedgerError(str(exc)) from exc
     with transaction.atomic():
+        # The year the budget is for keeps its months (``refuse_new_fiscal_year_start``).
+        book_periods.lock_books()
         # Checked again under the budget's lock: a line saved meanwhile is seen,
         # and none is saved after.
         budget_versions.lock_draft(budget)

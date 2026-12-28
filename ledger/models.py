@@ -373,7 +373,10 @@ class CollectionCase(ScopedModel):
 
 class ResaleRequest(ScopedModel):
     scope_lot_path = "lot"
-    conflict_noun = "resale certificate"  # own matters (D65)
+
+    @property
+    def conflict_noun(self) -> str:  # own matters (D65)
+        return "payoff page" if self.payoff_only else "resale certificate"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -745,8 +748,12 @@ class AccountingSetup(models.Model):
 
     @classmethod
     def get(cls) -> AccountingSetup:
-        obj, _ = cls.objects.get_or_create(pk=1)
-        return obj
+        """Read once while a page is only read; afresh everywhere else."""
+        from core import request_cache
+
+        return request_cache.remember(
+            "ledger.accounting_setup", lambda: cls.objects.get_or_create(pk=1)[0]
+        )
 
     def accounts(self) -> dict[str, str]:
         out = {}

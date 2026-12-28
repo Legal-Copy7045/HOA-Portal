@@ -105,13 +105,13 @@ def _arc_rows(user, show: str) -> list[dict]:
 
 def _violation_rows(user, show: str) -> list[dict]:
     from compliance.models import Violation
-    from compliance.services import rows_as_read
+    from compliance.services import open_as_read, rows_as_read
 
     qs = own_records(Violation.objects.for_user(user), user).select_related("lot")
     if show == "open":
-        qs = qs.filter(state__in=VIOLATION_OPEN)
+        qs = qs.filter(open_as_read(user, VIOLATION_OPEN))
     elif show == "closed":
-        qs = qs.exclude(state__in=VIOLATION_OPEN)
+        qs = qs.exclude(open_as_read(user, VIOLATION_OPEN))
     today = timezone.localdate()
     return [
         {

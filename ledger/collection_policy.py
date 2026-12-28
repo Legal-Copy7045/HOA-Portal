@@ -213,24 +213,55 @@ def _late_charges(lot_id: int, today: datetime.date) -> dict[int, tuple[int, dat
     }
 
 
+def _to_ask_for(
+    lot_id: int, today: datetime.date
+) -> tuple[dict[int, tuple[int, datetime.date]], int]:
+    """(``_late_charges`` without what an agreed payment plan and the yearly automatic
+    payment take, what stays of them after bank payments on their way and what an automatic
+    payment is about to pay)."""
+    from ledger import go_live, payment_plans, plan_money, services
+    from ledger.accounts import current_account_id
+    from payments import autopay, bank_status
+
+    account = current_account_id(lot_id)
+    late = _late_charges(lot_id, today)
+    plan = payment_plans.kept_plan(lot_id, account, today) if late else None
+    # Never more than the account owes: credit kept for an approved refund leaves charges
+    # open that the balance doesn't show (D-REFUND-HOLD).
+    most = services.balance(lot_id, account=account)
+    sent = max(bank_status.all_processing_cents(lot_id), 0)
+    if plan is not None:
+        # A month whose money went to the plan's older charges was paid (D-PLAN-KEPT).
+        stands = plan_money.standing(plan, today, coming=sent)
+        held = go_live.held_before(today)
+        late = {
+            pk: (cents, stands.days[pk])
+            for pk, cents in stands.others.items()
+            if stands.days[pk] < today and (held is None or stands.days[pk] >= held)
+        }
+    if late:  # the yearly automatic payment takes these (#674)
+        for pk in autopay.yearly_collects(lot_id):
+            late.pop(pk, None)
+    open_cents = {pk: cents for pk, (cents, _posted_on) in late.items()}
+    owed = sum(open_cents.values())
+    if plan is None:
+        owed -= _on_the_way(lot_id, open_cents)
+    owed = min(owed, most - sent)
+    if owed <= 0:
+        return late, 0
+    coming = autopay.retry_pays(lot_id, open_cents) + autopay.posted_late_pays(lot_id, open_cents)
+    return late, max(owed - coming, 0)
+
+
 def reminder_asks(lot_id: int, today: datetime.date) -> int:
     """What the month's friendly reminder asks this home for: what is past due and not
     held at go-live, less an agreed payment plan's charges, bank payments on their way and
     what an automatic payment is about to pay (a failed one's second try, a month posted
     late). When one of those fails, the next day's run asks for it. 0 once a formal notice
     went out for debt that is still open."""
-    from ledger import carried_stage, payment_plans
-    from ledger.accounts import current_account_id
-    from payments import autopay
+    from ledger import carried_stage
 
-    late = _late_charges(lot_id, today)
-    plan = payment_plans.kept_plan(lot_id, current_account_id(lot_id), today) if late else None
-    if plan is not None:  # first: a plan always has a case, often with a notice
-        for pk in plan.charge_ids:
-            late.pop(int(pk), None)
-    if late:  # the yearly automatic payment takes these (#674)
-        for pk in autopay.yearly_collects(lot_id):
-            late.pop(pk, None)
+    late, owed = _to_ask_for(lot_id, today)  # first: a plan has a case, often with a notice
     if not late:
         return 0
     with system_access("reminder: notices sent"):
@@ -242,12 +273,7 @@ def reminder_asks(lot_id: int, today: datetime.date) -> int:
         last = max(letters.values())
         if any(posted_on <= last for _cents, posted_on in late.values()):
             return 0
-    open_cents = {pk: cents for pk, (cents, _posted_on) in late.items()}
-    owed = sum(open_cents.values()) - _on_the_way(lot_id, open_cents)
-    if owed <= 0:
-        return 0
-    coming = autopay.retry_pays(lot_id, open_cents) + autopay.posted_late_pays(lot_id, open_cents)
-    return max(owed - coming, 0)
+    return owed
 
 
 def _on_the_way(lot_id: int, charges) -> int:
@@ -317,7 +343,7 @@ def timeline(
     t = Timeline(lot, owed, since, days, case, STATE_WORDS.get(case.state, "") if case else "")
     if not t.status:
         t.status = "No case"
-    if case is not None and case.state == "referred":
+    if case is not None and case.state == "referred" and not (owed > 0 and is_sellers_case(case)):
         return t  # with counsel: the legal panel on the case page
     rec = carried_stage.applying(
         lot.pk, today, **({} if carried is _UNSET else {"record": carried})
@@ -339,6 +365,12 @@ def timeline(
         t.status = (
             "The open case is the previous owners': close it before notices to the current owners"
         )
+        if case.state == "referred":
+            t.status = (
+                "The open case is the previous owners', with the attorney: notices to the current "
+                "owners wait until it is closed. Closing it starts statements and notices to the "
+                "previous owners again"
+            )
         return t
     if case is not None and _plan_kept(lot.pk, case, today):
         t.status, t.paused = "Paused: payment plan in good standing", True
@@ -613,6 +645,13 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
     if owed <= 0:
         raise CollectionPolicyError(
             "A bank payment on its way covers what is past due. No reminder is needed now."
+        )
+    # As the automatic reminder: never what is agreed or about to be paid (#760).
+    owed = min(owed, _to_ask_for(lot.pk, today)[1])
+    if owed <= 0:
+        raise CollectionPolicyError(
+            "A payment plan or an automatic payment covers what is past due. No reminder is "
+            "needed now."
         )
 
     if carried_stage.with_attorney(lot.pk, today):

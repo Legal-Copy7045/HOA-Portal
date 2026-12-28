@@ -26,6 +26,7 @@ from ledger.models_auto import CollectionHold, HoldReason
 from ledger.services import LedgerError
 
 PLACE, LIFT = "collections.manage", "collections.refer"
+HELD_WORDS = "Collection is on hold for this home. The board lifts the hold on the home's account."
 
 
 class HoldError(LedgerError):
@@ -154,9 +155,7 @@ def words(row: CollectionHold) -> str:
 
 def refusal(lot_id: int) -> str:
     """Why no reminder, notice or late fee goes to this home, or ""."""
-    if in_force(lot_id) is None:
-        return ""
-    return "Collection is on hold for this home. The board lifts the hold on the home's account."
+    return "" if in_force(lot_id) is None else HELD_WORDS
 
 
 def _own(actor, lot, action, request) -> None:

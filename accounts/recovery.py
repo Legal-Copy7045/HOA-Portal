@@ -767,6 +767,25 @@ def locked_until(user) -> datetime.datetime | None:
     return until
 
 
+def for_every_page(user) -> tuple[datetime.datetime | None, bool]:
+    """(``locked_until``, whether a recovery of this login is waiting or ready), in one
+    query: an owner still signed in learns of a recovery they didn't start (D-RECOVERY-SEEN)."""
+    from django.db.models import Q
+
+    now = timezone.now()
+    rows = list(
+        AccountRecovery.objects.unscoped("recovery banner")
+        .filter(subject_id=user.pk)
+        .filter(
+            Q(completed_at__gte=now - datetime.timedelta(hours=MAX_HOURS))
+            | Q(cancelled_at__isnull=True, completed_at__isnull=True, expires_at__gt=now)
+        )
+        .values_list("completed_at", "lock_hours")
+    )
+    ends = [at + datetime.timedelta(hours=hours) for at, hours in rows if at is not None]
+    return max((e for e in ends if e > now), default=None), any(at is None for at, _h in rows)
+
+
 def lock_message(until: datetime.datetime) -> str:
     return (
         f"For your security, this is available again on {when(until)} because your "

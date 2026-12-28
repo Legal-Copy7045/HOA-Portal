@@ -204,6 +204,72 @@ def _event(payment, kind, stripe_id, amount=0) -> bool:
         return False
 
 
+BY_HAND_DAYS = 30  # a bank payment clears or fails well within these
+
+
+@internal("payments poll")
+def poll_recorded_by_hand(now=None) -> int:
+    """Daily: a bank payment the board recorded again after a restore while it was on its
+    way (``restore_catchup``), which then failed: taken off the account like one that was
+    returned, and the board told (#808). Only for what Stripe itself says of the reference."""
+    from ledger import services as ledger
+    from ledger.models import EntryKind, LedgerEntry
+
+    cfg = config()
+    if not cfg.available:
+        return 0
+    now = now or timezone.now()
+    known = StripePayment.objects.values("payment_intent_id")
+    count = 0
+    for entry in (
+        LedgerEntry.objects.filter(
+            kind=EntryKind.PAYMENT,
+            reference__startswith="pi_",
+            reversed_by__isnull=True,
+            created_at__gte=now - datetime.timedelta(days=BY_HAND_DAYS),
+        )
+        .exclude(reference__in=known)
+        .select_related("lot")
+    ):
+        try:
+            pi = stripe_api.retrieve_payment_intent(entry.reference)
+        except (stripe_api.StripeError, ValueError):
+            continue  # not one of Stripe's after all, or no answer: asked again tomorrow
+        if pi.get("id") != entry.reference or bool(pi.get("livemode")) != cfg.livemode:
+            continue
+        if pi.get("status") not in ("requires_payment_method", "canceled"):
+            continue
+        meta = pi.get("metadata") if isinstance(pi.get("metadata"), dict) else {}
+        if str(meta.get("lot_id") or entry.lot_id) != str(entry.lot_id):
+            continue  # another home's reference: a person's to put right
+        amount = format_cents(-entry.amount_cents)
+        with transaction.atomic():
+            detail = (
+                f"Bank payment of {amount} for {entry.lot.label}, recorded by hand, did not go "
+                "through; the payment was reversed on the account."
+            )
+            try:
+                with transaction.atomic():
+                    ledger.reverse_entry(
+                        entry, reason="Bank payment did not go through (Stripe)", actor=SYSTEM
+                    )
+            except ledger.LedgerError:
+                detail = (
+                    f"Bank payment of {amount} for {entry.lot.label}, recorded by hand, did not "
+                    "go through. Reverse it on the home's account."
+                )
+            _alert(
+                AlertKind.RETURNED,
+                f"{entry.reference}-{entry.pk}",  # two entries may name one payment
+                lot_id=entry.lot_id,
+                amount=-entry.amount_cents,
+                ref=entry.reference,
+                detail=detail,
+            )
+        count += 1
+    return count
+
+
 @internal("payments poll")
 def poll_recorded(now=None) -> int:
     """Daily: recorded payments of the last 120 days."""
@@ -360,6 +426,11 @@ def _returned(payment: StripePayment) -> None:
         email_returned(payment, reversed_=done)
 
 
+class PaymentsUnread(RuntimeError):
+    """The lists of refunds and disputes were read, but not every payment they name."""
+
+
+REFUNDS_READ = "payments_refunds_read"  # Heartbeat: up to when the daily check read them all
 RECENT_HOURS = 2  # the 15-minute check looks back this far (missed runs, clock skew)
 
 
@@ -413,13 +484,17 @@ def poll_recent_refunds(now=None, since=None, limit_pages: int = 5, *, strict: b
         "lot", "entry", "checkout"
     ):
         try:
-            watch_one(payment)
+            if not watch_one(payment) and strict:
+                # As ``poll_recorded``: the daily check then isn't recorded as finished (#744).
+                unread = unread or PaymentsUnread("A payment could not be checked")
+                continue
         except stripe_api.StripeError as exc:
-            unread = exc
+            unread = PaymentsUnread("Stripe did not answer about a payment")
+            unread.__cause__ = exc
             continue
         count += 1
     if strict and unread is not None:
-        raise unread  # the others are done; the next daily check looks back as far
+        raise unread  # the others are done
     return count
 
 
@@ -429,19 +504,31 @@ def poll_missed_refunds(now=None) -> int:
     any age (``poll_recorded`` reads each payment only for ``WATCH_DAYS``): back a week, or
     to a day before the last daily check that finished when the portal was down for longer,
     however long that was. When Stripe gives no list it fails, so that day's check is not
-    recorded as finished and the next one looks back as far."""
+    recorded as finished and the next one looks back as far. A payment that can't be read
+    (``PaymentsUnread``) doesn't stop the day's reconciliation: ``REFUNDS_READ`` then stays,
+    so the payment is asked about every day until it is read."""
+    from core.models import Heartbeat
+
     now = now or timezone.now()
-    since = now - datetime.timedelta(days=DAILY_LOOK_BACK_DAYS)
+    day = datetime.timedelta(days=1)
+    since = now - day * DAILY_LOOK_BACK_DAYS
     last = StripeReconciliation.objects.order_by("-ran_at").values_list("ran_at", flat=True).first()
-    if last is not None:
-        since = min(since, last - datetime.timedelta(days=1))
-    return poll_recent_refunds(now, since, ALL_PAGES, strict=True)
+    read = Heartbeat.objects.filter(name=REFUNDS_READ).values_list("at", flat=True).first()
+    since = min([since, *(at - day for at in (last, read) if at is not None)])
+    try:
+        count = poll_recent_refunds(now, since, ALL_PAGES, strict=True)
+    except PaymentsUnread:
+        if read is None:
+            Heartbeat.objects.create(name=REFUNDS_READ, at=since + day)
+        raise
+    Heartbeat.objects.update_or_create(name=REFUNDS_READ, defaults={"at": now})
+    return count
 
 
-def watch_one(payment: StripePayment) -> None:
+def watch_one(payment: StripePayment) -> bool:
     """One payment's refunds, disputes and return, now (the 15-minute check
     of payments with an approved refund request, D-REFUND-REQUEST). Stripe
-    errors are the caller's; anything else is logged, never raised."""
+    errors are the caller's; anything else is logged, never raised. False then."""
     try:
         _watch(payment)
     except stripe_api.StripeError:
@@ -450,6 +537,8 @@ def watch_one(payment: StripePayment) -> None:
         logger.warning(
             "payments.watch_failed", extra={"payment": payment.pk, "error": type(exc).__name__}
         )
+        return False
+    return True
 
 
 def _watch(payment: StripePayment) -> None:
@@ -589,6 +678,12 @@ def _refund_seen(payment, refund_id: str, amount: int, status: str, last4: str) 
             "but the bank took that payment back too, so the payer may have the money twice. "
             "Check it at Stripe and charge the home for the refund if so."
         )
+    elif refund_requests._reversed(payment):  # recording it would be refused (#744)
+        detail = (
+            f"A refund of {format_cents(amount)} was made at Stripe for {payment.lot.label}. "
+            "The payment was reversed on the home's account already, so there is nothing to "
+            "record. Check that the home isn't owed the money twice, then close this item."
+        )
     if matched.get("recorded"):
         detail = f"A refund of {format_cents(amount)} was made at Stripe for {payment.lot.label}."
     alert = _alert(
@@ -607,6 +702,14 @@ def _refund_seen(payment, refund_id: str, amount: int, status: str, last4: str) 
 
 def _dispute_seen(payment, dispute_id: str, amount: int, status: str) -> None:
     if not _event(payment, EventKind.DISPUTE_SEEN, dispute_id, amount):
+        if payment.method == Method.BANK and status in SETTLED:
+            # The bank's question ended without taking anything back (#744).
+            PaymentAlert.objects.filter(
+                kind=AlertKind.DISPUTE, key=dispute_id[:255], resolved_at__isnull=True
+            ).update(
+                resolved_at=timezone.now(),
+                resolution="The bank closed its question; the payment stands.",
+            )
         return
     record_event(
         "payments.dispute_seen",

@@ -49,6 +49,7 @@ from __future__ import annotations
 import datetime
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cached_property
 
 from django.conf import settings
 from django.db import transaction
@@ -132,7 +133,8 @@ class Source:
     ``mail_by`` the last day the paper may be mailed (a meeting's notice
     rule); ``deadline_words`` what missing it means; ``email_link`` a
     portal address the email adds under the text (an announcement's page),
-    or "" for none."""
+    or "" for none; ``over`` why nobody needs it any more (its meeting was
+    canceled), a sentence without its period, or "" (D-NOTICE-OVER)."""
 
     label: str
     title: Callable[[OwnerCommunication], str]
@@ -143,6 +145,7 @@ class Source:
     mail_by: Callable = _none
     deadline_words: str = ""
     email_link: Callable | None = None
+    over: Callable | None = None
 
 
 _SOURCES: dict[str, Source] = {}
@@ -355,6 +358,10 @@ class Status:
     @property
     def paper_waiting(self) -> bool:
         return self.state == SENT and self.paper == PAPER_OPEN
+
+    @cached_property
+    def over(self) -> str:
+        return over(self.comm)
 
     @property
     def mail_by(self) -> datetime.date | None:
@@ -1231,12 +1238,23 @@ EMAIL_RETRY_MINUTES = (15, 60, 240)
 
 
 def withdrawn(comm: OwnerCommunication) -> bool:
-    """Whether the announcement it carries was taken down or corrected since: what still
-    waits to be emailed is not sent (#785); a correction is sent as its own."""
+    """Whether nobody needs it any more (``over``): what still waits to be emailed is not
+    sent (#785); a correction is sent as its own."""
+    return bool(over(comm))
+
+
+def over(comm: OwnerCommunication) -> str:
+    """Why nobody needs it any more, a sentence without its period: the announcement it
+    carries was taken down or corrected, or its meeting was canceled. Else ""."""
     from comms.models import Announcement
 
+    src = source_of(comm)
+    if src is not None and src.over is not None:
+        return src.over(comm)
     mine = Announcement.objects.filter(communication=comm).first()
-    return mine is not None and not Announcement.objects.current().filter(pk=mine.pk).exists()
+    if mine is not None and not Announcement.objects.current().filter(pk=mine.pk).exists():
+        return "The announcement was taken down or corrected"
+    return ""
 
 
 def deliver_emails(
@@ -1383,6 +1401,9 @@ def on_bounce(person_id: int | None, about: str, *, skip=()) -> list[int]:
         comm = OwnerCommunication.objects.filter(pk=comm_id).first()
     if comm is None or release_of(comm) is None:
         return []
+    src = source_of(comm)
+    if src is not None and src.over is not None and src.over(comm):
+        return []  # its meeting was canceled (an announcement taken down can be put back)
     return paper_instead(comm, [person_id], skip=skip)
 
 
@@ -1592,7 +1613,7 @@ def _remind(st: Status, number: int) -> int:
 
 
 def _due_reminder(st: Status, today: datetime.date) -> int | None:
-    if not st.paper_waiting:
+    if not st.paper_waiting or st.over:  # canceled or taken down: nothing left to mail
         return None
     deadline = deadline_of(st.comm)
     if deadline is not None and not st.warned and today >= deadline - datetime.timedelta(days=1):
@@ -1713,6 +1734,18 @@ def my_items(user) -> list:
             comm = st.comm
             if not st.paper_waiting or st.release.mailing_id == spoken_for:
                 continue
+            if st.over:
+                out.append(
+                    Item(
+                        "Paper mail",
+                        f"Stop the paper letters for {title(comm)}",
+                        f"{st.over}: mark the letters not sent, or mail them if owners should "
+                        "still get them",
+                        reverse("paper_mail_detail", args=[st.release.mailing_id]),
+                        "warning",
+                    )
+                )
+                continue
             due = st.mail_by
             letters = st.release.paper_letters
             # #655: no email went out when every owner gets it on paper.
@@ -1786,6 +1819,18 @@ def bounce_copy_items() -> list:
 
     out = []
     for comm, mailing, former in _bounce_copies():
+        ended = over(comm)
+        if ended:
+            out.append(
+                Item(
+                    "Paper mail",
+                    f"Stop the paper copy of {title(comm)}",
+                    f"{ended}: mark it not sent, or mail it if they should still get it",
+                    reverse("paper_mail_detail", args=[mailing.pk]),
+                    "warning",
+                )
+            )
+            continue
         out.append(
             Item(
                 "Paper mail",
@@ -1948,7 +1993,7 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
                 if on_paper[r.lot_id, r.person_id]:
                     words += ": on paper instead"
             elif r.person_id in stopped:
-                words = "not emailed: taken down or corrected first"
+                words = f"not emailed: {(over(comm) or 'It was taken down').lower()} first"
             elif r.person_id in unsent:
                 words = "not emailed yet"
             else:

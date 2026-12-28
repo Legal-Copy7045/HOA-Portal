@@ -95,5 +95,8 @@ def owner_setup_reminders(timestamp: int) -> int:
     """The owner setup wizard (D-OWNER-SETUP): one reminder email to each owner
     who stopped partway a week ago or more (never a second one)."""
     from community import owner_setup
+    from core import environment
 
+    if environment.paused("owner_setup_reminders"):  # the test box, or after a restore
+        return 0
     return owner_setup.remind_stalled()

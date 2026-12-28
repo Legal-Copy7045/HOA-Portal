@@ -619,6 +619,10 @@ def payment_alert_resolve(request, pk):
     PaymentAlert.objects.unscoped("resolve").filter(pk=alert.pk).update(
         resolved_at=timezone.now(), resolved_by=request.user, resolution=note
     )
+    if alert.kind == AlertKind.REFUND and alert.lot_id:
+        from ledger import allocation
+
+        allocation.release_held(alert.lot_id)  # no credit is kept for it now (#744)
     record_event(
         "payments.alert_resolved",
         actor=request.user,

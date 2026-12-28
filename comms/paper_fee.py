@@ -525,7 +525,12 @@ def on_mailed(
                     citation=fee.citation[:200],
                 )
         except (services.LedgerError, IntegrityError) as exc:
-            log.info("paper fee skipped for mailing %s letter %s: %s", mailing.pk, index, exc)
+            log.info(
+                "paper fee skipped for mailing %s letter %s: %s",
+                mailing.pk,
+                index,
+                type(exc).__name__,
+            )
             record_event(
                 "mailing.paper_fee_skipped",
                 actor=None,

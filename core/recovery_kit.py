@@ -1,8 +1,9 @@
 """The recovery kit (decision D136): what a new server needs to open the
 backups, kept by the association in its password manager.
 
-The kit holds the backup encryption key, its signing key and CREDENTIALS_KEK,
-with plain recovery steps (``infra/poc/server_secrets.py kit_note``). The
+The kit holds the backup encryption key, its signing key, CREDENTIALS_KEK and
+the two keys existing records are read with (AUDIT_HASH_KEY and
+BOOKS_PACKAGE_KEY), with plain recovery steps (``infra/poc/server_secrets.py kit_note``). The
 server agent assembles it on the server and encrypts it with a passphrase
 the sysadmin typed (sealed to the agent, ``core.agent_seal``); web only ever
 holds the encrypted file, which it serves once, within 24 hours, to the

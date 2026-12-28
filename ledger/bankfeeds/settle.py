@@ -580,6 +580,7 @@ class Waiting:
     open_bill: bool = False  # the vendor it names has a bill to pay, of whatever amount
     accept_url: str = ""  # and where its button to accept the difference posts
     others: list[Bill] = field(default_factory=list)  # the bills to pick other ones from
+    not_these: str = ""  # why ``together``, only a guess, can't be accepted; ``others`` can
 
     @property
     def cents(self) -> int:

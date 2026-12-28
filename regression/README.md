@@ -70,6 +70,15 @@ check whenever anything changed since the newest one
 
 ## This project in a /regression, /walkthrough or /full-check run
 
+**The weekly full check's artifact has no unit or page results.** CI's weekly
+run on main does those stages the same day (D-FULLCHECK-GREEN). Before the
+report is made, read the newest scheduled run of `ci.yml` on main (jobs `test`
+and `pages`) and put its commit and every failure in `regression/out/notes.yaml`.
+Both jobs must have finished: a run still going is waited for, and a canceled
+or missing one, or one on another commit than the artifact's, is named in the
+notes as not checked. After logging, add those failing IDs to the new `RUNS.md`
+row.
+
 - **Databases and ports** (Postgres with the two roles from
   `docker/postgres/init-roles.sh`; the owner role creates databases): unit
   stage `hoa_reg` (from `REGRESSION_DATABASE_URL`, default
@@ -307,8 +316,8 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
   register import) seeded on the first simulated day. The run ends at the end
   of last month, so nothing is dated in the future.
 - **Clock**: `time-machine` moves Python's clock (`clock.py`); every periodic
-  task fires on its cron each simulated day (sub-hourly ones thinned to 24 a
-  day, 6 with `--fast`); deferred jobs are drained from Procrastinate's queue
+  task fires on its cron each simulated day (one that fires more than 8 times a
+  day is thinned to 8, `engine.RUNS_PER_DAY`; 6 with `--fast`); deferred jobs are drained from Procrastinate's queue
   after each step (`tasks.py`), and the queue's events (dated by Postgres's
   clock, which cannot be moved) are put on the simulated clock after each
   drain (`tasks.stamp_events`), so job health (`core/job_health.py`) judges

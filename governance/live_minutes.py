@@ -467,7 +467,7 @@ def assemble_texts(meeting) -> tuple[str, str]:
         consents = [i for i in agenda.actions_without_meeting(meeting) if i.private]
         if consents:
             private_lines += ["", f"{PRIVATE_CONSENTS} (executive session):"]
-            private_lines += [f"- {i.title}: {i.get_state_display()}." for i in consents]
+            private_lines += [agenda.consent_line(i) for i in consents]
     for row in live_chair.owner_votes_since(meeting):
         open_lines += [
             "",
@@ -479,7 +479,7 @@ def assemble_texts(meeting) -> tuple[str, str]:
     if public_without:
         open_lines += ["", "Actions taken without a meeting since the last meeting:"]
         for item in public_without:
-            open_lines.append(f"- {item.title}: {item.get_state_display()}.")
+            open_lines.append(agenda.consent_line(item))
     # A whole executive session's box is saved as the private one; these minutes are
     # the board's only, so they have it (#512).
     noted = [live_row.general_notes, live_row.private_notes if whole_executive else ""]
@@ -843,7 +843,8 @@ def approve(meeting, *, sha: str, actor, waits: bool = False, request=None) -> L
         hold = approval_hold(meeting, minutes)
         if hold:
             raise MinutesError(hold)
-        if waits and len(_approvers(minutes)) + 1 >= needed():
+        last = len(_approvers(minutes)) + 1 >= needed()
+        if waits and last and not live.open_disputes(meeting).exists():
             raise MinutesError(
                 "No other approval is needed since you opened this page, so yours publishes the "
                 "minutes. Read who gets them, then approve and publish."
@@ -1507,7 +1508,7 @@ def _shared_headings(meeting, private: bool) -> set[str]:
         for a in live_chair.meeting_actions(meeting)
     ):
         out.add("Action items")
-    if private and any(i.private for i in agenda.actions_without_meeting(meeting)):
+    if private and agenda.private_consents_listed(meeting):
         out.add(PRIVATE_CONSENTS)
     return out
 
@@ -1662,6 +1663,9 @@ def review_context(meeting, user) -> dict:
             .count()
         )
     may_send = minutes is not None and _may_edit(meeting, user) and not minutes.published_at
+    last = len(approvers) + 1 >= needed()  # one more approval publishes them
+    # A disputed phone vote keeps them back (``ready_to_publish``).
+    disputed = bool(minutes is not None and last and live.open_disputes(meeting).exists())
     # When a private item is every member's own matter, one of them finishes the open part.
     kept = may_send and kept_from(meeting, user)
     may_add = kept and meeting.kind == MeetingKind.EXECUTIVE
@@ -1709,8 +1713,8 @@ def review_context(meeting, user) -> dict:
             and me.pk in {p.pk for p in agenda.serving_people()}
         ),
         "needed": needed(),
-        # One more approval publishes them.
-        "publishes": len(approvers) + 1 >= needed(),
+        "publishes": last and not disputed,
+        "disputed": disputed,
         "serving": len(agenda.serving_people()),
         "plan": plan,
         "stale": stale,

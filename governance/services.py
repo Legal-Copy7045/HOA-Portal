@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import datetime
 
 from django.conf import settings
@@ -12,7 +13,7 @@ from audit.services import record_event
 from community import services as community_services
 from community.models import Lot, Ownership, Person
 from community.rules import rule, rule_with_citation
-from core import pdf
+from core import pdf, request_cache
 from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.policy import invalidate_roles as _invalidate_roles
@@ -581,6 +582,13 @@ def register_notice() -> None:
     def mail_by(comm):
         return notice_mail_by(_notice_meeting(comm))
 
+    def over(comm):
+        with system_access("meeting notice"):
+            canceled = Meeting.objects.filter(
+                pk=comm.source_id, status=MeetingStatus.CANCELLED
+            ).exists()
+        return "The meeting was canceled" if canceled else ""
+
     comms.register_communication_source(
         NOTICE_KIND,
         comms.communication_source(
@@ -590,6 +598,7 @@ def register_notice() -> None:
             on_release=_notice_on_release,
             mailing_defaults=_notice_mailing_defaults,
             mail_by=mail_by,
+            over=over,
             deadline_words="later than that gives owners less notice than the governing rule "
             "(meeting.owner_notice_days) requires",
         ),
@@ -814,10 +823,17 @@ def minutes_approval(meeting):
     """The board's approval of the meeting's minutes as they stand now (the
     attached document's current version), or None while they are a draft. A
     corrected version published after approval is a draft again."""
-    from governance.models import MinutesApproval
-
     if not meeting.minutes_document_id:
         return None
+    return request_cache.remember(
+        f"minutes.approval:{meeting.pk}:{meeting.minutes_document_id}",
+        lambda: _minutes_approval(meeting),
+    )
+
+
+def _minutes_approval(meeting):
+    from governance.models import MinutesApproval
+
     with system_access("minutes approval status"):
         from documents.models import Document
 
@@ -1764,19 +1780,42 @@ def ballot_choices_for(vote: Vote, user) -> dict:
     held = _proxy_lot_ids(vote.meeting_id, roles.person_id) - own
     if not own | held:
         return {"can_vote": False, "lots": []}
-    voted_lots = set(
-        Ballot.objects.unscoped("ballot choices for: ballots")
-        .filter(vote=vote, lot_id__in=own | held)
-        .values_list("lot_id", flat=True)
-    )
-    remaining = (own | held) - voted_lots
+    remaining = (own | held) - _voted_lots(vote, own | held)
     if not remaining:
         return {"can_vote": False, "lots": []}
-    with system_access("lots for ballot"):
-        lots = list(Lot.objects.filter(pk__in=remaining))
+    lots = _ballot_lots(remaining)
     for lot in lots:
         lot.by_proxy = lot.pk in held
     return {"can_vote": bool(lots), "lots": lots}
+
+
+def _voted_lots(vote: Vote, lot_ids: set[int]) -> set[int]:
+    """Which of these homes have voted. A page that is only read lists several open votes,
+    and reads the homes' ballots on every vote once (D-SPEED-SHARED); casting always
+    reads its own vote afresh."""
+    ballots = Ballot.objects.unscoped("ballot choices for: ballots").filter(lot_id__in=lot_ids)
+    if not request_cache.active():
+        return set(ballots.filter(vote=vote).values_list("lot_id", flat=True))
+
+    def read() -> dict[int, set[int]]:
+        out: dict[int, set[int]] = {}
+        for vote_id, lot_id in ballots.values_list("vote_id", "lot_id"):
+            out.setdefault(vote_id, set()).add(lot_id)
+        return out
+
+    key = ",".join(str(pk) for pk in sorted(lot_ids))
+    return request_cache.remember(f"votes.voted_lots:{key}", read).get(vote.pk, set())
+
+
+def _ballot_lots(lot_ids: set[int]) -> list[Lot]:
+    """The homes still to vote, each a copy of its own: the caller marks them for one vote."""
+
+    def read() -> list[Lot]:
+        with system_access("lots for ballot"):
+            return list(Lot.objects.filter(pk__in=lot_ids))
+
+    key = ",".join(str(pk) for pk in sorted(lot_ids))
+    return [copy.copy(lot) for lot in request_cache.remember(f"votes.lots:{key}", read)]
 
 
 def _proxy_lot_ids(meeting_id, person_id) -> set[int]:
@@ -1792,6 +1831,23 @@ def _proxy_lot_ids(meeting_id, person_id) -> set[int]:
                 Proxy.objects.filter(meeting_id=meeting_id, holder_id=person_id)
             ).values_list("lot_id", flat=True)
         )
+
+
+def _hold_proxy(meeting_id, lot_id, person_id) -> None:
+    """Hold the proxy while its ballot is saved, so one revoked at that moment
+    casts nothing (#765). Inside the ballot's transaction."""
+    from governance.elections import live_proxies
+    from governance.models import Proxy
+
+    with system_access("cast ballot: the proxy"):
+        held = list(
+            Proxy.objects.select_for_update()
+            .filter(meeting_id=meeting_id, lot_id=lot_id, holder_id=person_id)
+            .order_by("pk")
+        )
+        live = live_proxies(Proxy.objects.filter(pk__in=[p.pk for p in held])).exists()
+    if not live:
+        raise GovernanceError("The proxy for that home is no longer in force.")
 
 
 def require_may_cast(vote: Vote, actor) -> None:
@@ -1961,6 +2017,8 @@ def cast_ballot(
                 lot = next((lot for lot in choices["lots"] if lot.pk == lot_id), None)
                 if lot is None:
                     raise GovernanceError("Choose which of your homes this ballot is for.")
+                if lot.by_proxy:
+                    _hold_proxy(vote.meeting_id, lot.pk, person_id)
             ballot = Ballot.objects.unscoped("cast ballot: ballots").create(
                 vote=vote,
                 option=None if vote.secret else option,
@@ -2258,6 +2316,18 @@ def _end_membership(membership, on) -> None:
         pk=membership.pk, end_date__isnull=True
     ).update(end_date=max(on, membership.start_date))
     _invalidate_roles()
+
+
+def stands_in_open_election(person_id: int) -> bool:
+    """Whether they are a candidate in an election whose results aren't certified yet."""
+    from governance.models import Candidate, ElectionState
+
+    return (
+        Candidate.objects.unscoped("merge: candidates")
+        .filter(person_id=person_id, withdrawn=False)
+        .exclude(election__state=ElectionState.CERTIFIED)
+        .exists()
+    )
 
 
 def move_memberships_for_merge(

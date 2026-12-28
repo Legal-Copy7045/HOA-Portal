@@ -87,7 +87,7 @@ def _sold_since(case) -> bool:
 
 def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
     from compliance import services
-    from compliance.models import Violation
+    from compliance.models import Violation, ViolationState
 
     # "12": the notice; "12-hearing" and "12-decision": those steps' letters.
     pk, _, part = (key or "").partition("-")
@@ -96,6 +96,8 @@ def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
     moment = services.letter_moment(v, part) if v is not None else None
     if moment is None:
         return None
+    if user is not None and part == "notice" and v.state == ViolationState.OPEN:
+        return None  # set aside at a sale: the new owner is sent a notice of their own (#746)
     from community.services import letter_owner_ids
 
     def went_out(channel):

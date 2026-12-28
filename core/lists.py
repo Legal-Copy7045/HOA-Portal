@@ -7,6 +7,7 @@ import csv
 import datetime
 
 from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -60,18 +61,22 @@ def _date(value: str):
         return None
 
 
-def filter_list(request, queryset, *, date_field: str, open_states=None, default_show="all"):
+def filter_list(
+    request, queryset, *, date_field: str, open_states=None, open_q=None, default_show="all"
+):
     """Apply ?show=open|closed|all and ?from=YYYY-MM-DD&to=YYYY-MM-DD.
 
     Returns (queryset, context) where context feeds partials/list_tools.html.
     ``date_field`` may be a DateField or a DateTimeField (compared by date).
+    ``open_q``: which rows are open, where the state alone does not tell.
     """
     show = request.GET.get("show", default_show)
     if open_states is not None:
+        open_q = Q(state__in=list(open_states)) if open_q is None else open_q
         if show == "open":
-            queryset = queryset.filter(state__in=list(open_states))
+            queryset = queryset.filter(open_q)
         elif show == "closed":
-            queryset = queryset.exclude(state__in=list(open_states))
+            queryset = queryset.exclude(open_q)
         else:
             show = "all"
     start, end = _date(request.GET.get("from", "")), _date(request.GET.get("to", ""))

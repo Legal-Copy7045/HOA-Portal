@@ -41,6 +41,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
+from core.leftover_files import removed_on_failure
 from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.text import single_line
@@ -593,7 +594,8 @@ def filing(added: AddedDocument | None, *, actor, request=None):
         yield Filing()
         return
     try:
-        with transaction.atomic():
+        with removed_on_failure() as written, transaction.atomic():
+            transaction.on_commit(written.clear)
             locked = AddedDocument.objects.select_for_update().filter(pk=added.pk).first()
             if locked is None or for_user(added.pk, actor) is None:
                 raise AddError("This document was already filed or removed.")

@@ -81,6 +81,12 @@ def figures(lot, day: datetime.date) -> dict:
     }
 
 
+def _none(lot) -> str:
+    from payments import opening_hold
+
+    return "not loaded yet" if opening_hold.balance_unknown(lot.pk) else "none"
+
+
 def intro_paragraphs(lot, day: datetime.date) -> list:
     """The opening block under the address: what was carried over on day 0,
     the credit paid ahead and the next charge."""
@@ -109,7 +115,7 @@ def intro_paragraphs(lot, day: datetime.date) -> list:
             )
         )
     else:
-        paras.append(("normal", f"Balance carried over on {_long(day)}: none."))
+        paras.append(("normal", f"Balance carried over on {_long(day)}: {_none(lot)}."))
     nxt = f["next"]
     if nxt is not None:
         paras.append(
@@ -157,7 +163,7 @@ def email_body(lot, day: datetime.date) -> str:
             "next charges."
         )
     else:
-        lines.append(f"Balance carried over on {_long(day)}: none.")
+        lines.append(f"Balance carried over on {_long(day)}: {_none(lot)}.")
     if f["next"] is not None:
         lines.append(
             f"Next charge: {format_cents(f['next'].amount_cents)} due {_long(f['next'].due_on)}."

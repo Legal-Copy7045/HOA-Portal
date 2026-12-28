@@ -102,6 +102,12 @@ DEFAULT_VALUES: dict[tuple[str, str], tuple[str, str]] = {
     ("community.WelcomeLetterVersion", "body"): ("community.welcome_letter", "DEFAULT_BODY"),
 }
 
+# The portal's own sentence a page goes by, kept as it is in a ``TEXT`` field:
+# (model label, field) -> (module, constant). Anything else there is masked.
+OWN_WORDS: dict[tuple[str, str], tuple[str, str]] = {
+    ("arc.Decision", "conditions"): ("arc.services", "PERMIT_TO_CHECK"),
+}
+
 # Tables emptied in the copy: sign-in secrets, sessions, devices, queues,
 # every Keys-and-connections credential, source addresses, and the sealed
 # pool of secret choices (sealed under production's key; D68).
