@@ -6,6 +6,8 @@ reports, which must not carry personal data. Pages use these helpers.
 
 from __future__ import annotations
 
+from core import request_cache
+
 NO_NAME = "Account holder (no name on record)"
 
 
@@ -22,7 +24,20 @@ def display_name(user) -> str:
     from core.scoping import system_access
 
     with system_access("display name"):
-        name = Person.objects.filter(user_id=user.pk).values_list("display_name", flat=True).first()
+        if request_cache.active():
+            # A page names many people: everybody's name in one read (D-SPEED-SHARED).
+            name = request_cache.remember(
+                "people.display_names",
+                lambda: dict(
+                    Person.objects.filter(user__isnull=False).values_list("user_id", "display_name")
+                ),
+            ).get(user.pk)
+        else:
+            name = (
+                Person.objects.filter(user_id=user.pk)
+                .values_list("display_name", flat=True)
+                .first()
+            )
     name = name or NO_NAME
     user._display_name = name
     return name

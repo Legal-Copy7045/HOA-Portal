@@ -1294,9 +1294,13 @@ def reading_of(invoice) -> BillReading | None:
 
 def approver_warnings(invoice) -> list[tuple[str, str]]:
     """(key, sentence) for the board, on the invoice before it approves."""
+    return warnings_from(invoice, reading_of(invoice))
+
+
+def warnings_from(invoice, reading: BillReading | None) -> list[tuple[str, str]]:
+    """``approver_warnings``, with what was read on the bill already in hand."""
     from core.people import display_name
 
-    reading = reading_of(invoice)
     if reading is None:
         flags, by, what = invoice.entry_flags, invoice.entered_by, "invoice"
     else:

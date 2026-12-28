@@ -239,12 +239,29 @@ def states(kind: str | None = None, vendor_id: int | None = None) -> list[State]
 def shown(kind: str) -> State | None:
     """``in_force`` for what a page shows: every automation in one query, once per
     request. What acts asks ``in_force``."""
-    found = request_cache.remember("standing_states", states)
-    return next((s for s in found if s.approval.kind == kind and s.status == IN_FORCE), None)
+    return in_force(kind) if request_cache.active() else _in_force(states(), kind)
+
+
+def _in_force(found: list[State], kind: str, vendor_id: int | None = None) -> State | None:
+    return next(
+        (
+            s
+            for s in found
+            if s.approval.kind == kind
+            and s.status == IN_FORCE
+            and vendor_id in (None, s.approval.vendor_id)
+        ),
+        None,
+    )
 
 
 def in_force(kind: str, vendor_id: int | None = None) -> State | None:
-    return next((s for s in states(kind, vendor_id) if s.status == IN_FORCE), None)
+    """The approval that counts now. Read afresh by the worker and by a form that is
+    sent; a page that is only read asks for several automations and reads them all
+    once (D-SPEED-SHARED), and a write on the way drops what it read."""
+    if request_cache.active():
+        return _in_force(request_cache.remember("standing_states", states), kind, vendor_id)
+    return _in_force(states(kind, vendor_id), kind, vendor_id)
 
 
 def on_since(kind: str, vendor_id: int | None = None) -> datetime.datetime | None:

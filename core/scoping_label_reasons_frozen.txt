@@ -664,7 +664,6 @@ community/vendor_reviews.py :: edit_review :: 3
 community/vendor_reviews.py :: edit_vendor :: 2
 community/vendor_reviews.py :: ensure_default_trades :: 1
 community/vendor_reviews.py :: hidden_reason :: 1
-community/vendor_reviews.py :: is_new_business :: 1
 community/vendor_reviews.py :: merge :: 4
 community/vendor_reviews.py :: report :: 3
 community/vendor_reviews.py :: save_trade :: 1
@@ -817,7 +816,6 @@ governance/services.py :: committee_members :: 1
 governance/services.py :: documents_requester_may_open :: 3
 governance/services.py :: end_committee_membership :: 1
 governance/services.py :: mark_shared_homes :: 1
-governance/services.py :: minutes_approval :: 1
 governance/services.py :: move_memberships_for_merge :: 1
 governance/services.py :: requester_homes :: 1
 governance/services.py :: submit_records_request :: 1

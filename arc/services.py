@@ -70,7 +70,54 @@ def recusal_lots(req: ArcRequest) -> set[int]:
     and the neighboring ones, and those the committee or the board asked. While a page is
     only read they are worked out once: My items asks for the same request several times.
     A form that is sent always reads them again (core.request_cache)."""
+    if request_cache.pinned(_MANY):
+        together = request_cache.remember("arc.recusal_lots_of_open", _recusal_lots_of_open)
+        if req.pk in together:
+            return set(together[req.pk])
     return set(request_cache.remember(f"arc.recusal_lots:{req.pk}", lambda: _recusal_lots(req)))
+
+
+_MANY = "arc.recusal_many"
+
+
+def expect_many_recusal_checks() -> None:
+    """For My items, which asks about every open request: the first ``recusal_lots`` of
+    this page reads those of all open requests, three reads in all instead of three a
+    request (D-SPEED-SHARED). Only while a page is read."""
+    request_cache.pin(_MANY, True)
+
+
+def _recusal_lots_of_open() -> dict[int, set[int]]:
+    from arc.models import OPEN_STATES, LotNeighbor, SignoffRequest, SignoffState
+
+    with system_access("recusal check: open requests"):
+        own: dict[int, int] = {}
+        affected: dict[int, set[int]] = {}
+        # One row for each affected home, or a single one without any.
+        for pk, lot_id, other_id in ArcRequest.objects.filter(state__in=OPEN_STATES).values_list(
+            "pk", "lot_id", "affected_lots"
+        ):
+            own[pk] = lot_id
+            affected.setdefault(pk, set()).update({other_id} - {None})
+        if not own:
+            return {}
+        neighbors: dict[int, set[int]] = {}
+        for lot_id, neighbor_id in LotNeighbor.objects.unscoped(
+            "is recused: neighbors"
+        ).values_list("lot_id", "neighbor_id"):
+            neighbors.setdefault(lot_id, set()).add(neighbor_id)
+        lots = {
+            pk: {lot_id} | neighbors.get(lot_id, set()) | affected[pk] for pk, lot_id in own.items()
+        }
+        for pk, lot_id in (
+            SignoffRequest.objects.filter(
+                arc_request_id__in=lots, lot__isnull=False, committee_added=True
+            )
+            .exclude(state=SignoffState.WITHDRAWN)
+            .values_list("arc_request_id", "lot_id")
+        ):
+            lots[pk].add(lot_id)
+    return lots
 
 
 def _recusal_lots(req: ArcRequest) -> frozenset[int]:
@@ -530,7 +577,10 @@ def _made_by_staff(req) -> bool:
     from comms.inbox_ui import made_from_email
     from documents.add_document import made
 
-    return made_from_email("arc", req.pk) or made("arc.arcrequest", req.pk)
+    return request_cache.remember(
+        f"arc.made_by_staff:{req.pk}",
+        lambda: made_from_email("arc", req.pk) or made("arc.arcrequest", req.pk),
+    )
 
 
 def _reviews(user) -> bool:
