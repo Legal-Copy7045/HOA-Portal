@@ -219,3 +219,137 @@ def test_b7_a_first_opening_balance_is_refused_once_a_month_is_closed(w):
             actor=w["board"],
             evidence_required=False,
         )
+
+
+# --- B8: a bank rule never takes the line of a check the portal already recorded --------------
+
+
+def _three_checks_booked_by_hand(w, cat):
+    from ledger.books import coding
+
+    for n, day in enumerate((4, 5, 6)):
+        old = BankTransaction.objects.create(
+            connection=w["conn"],
+            bank_id=f"fr-old{n}",
+            posted_on=datetime.date(2027, 1, day),
+            amount_cents=-10_000 - n,
+            description=f"CHECK 99{n}",
+            check_number=f"99{n}",
+            source="csv",
+        )
+        coding.code_line(old, cat, actor=w["board"])
+
+
+def test_b8_a_recorded_checks_bank_line_is_matched_not_coded_by_a_rule(w):
+    """Three checks from before the books' start cleared in January and were booked by
+    hand. A rule on the bare word "CHECK" exists (made by hand). Then check 1043,
+    recorded on Bramblewick's invoice, clears: it is the check's line, not a new cost."""
+    from ledger import services as ledger_services
+    from ledger.bankfeeds import matching
+    from ledger.books import coding, journal
+    from ledger.books.models import GLCategory, GLEntry
+
+    cat = GLCategory.objects.get(key="utilities")
+    _three_checks_booked_by_hand(w, cat)
+    # Nothing is offered for "CHECK": the word names nobody.
+    assert coding.rule_suggestions() == []
+    coding.save_rule(
+        name="Checks", contains="CHECK", category=cat, sign="out", apply_now=False, actor=w["board"]
+    )
+
+    invoice = bill(w, 48_000)
+    ledger_services.accrue_invoice(invoice, actor=SYSTEM)
+    operations.record_payment(
+        invoice,
+        paid_on=DAY,
+        method="check",
+        reference="1043",
+        amount_cents=48_000,
+        actor=w["board"],
+    )
+    cleared = BankTransaction.objects.create(
+        connection=w["conn"],
+        bank_id="fr-1043",
+        posted_on=datetime.date(2027, 1, 14),
+        amount_cents=-48_000,
+        description="CHECK 1043",
+        check_number="1043",
+        source="csv",
+    )
+    other = BankTransaction.objects.create(  # a check the portal knows nothing about
+        connection=w["conn"],
+        bank_id="fr-0993",
+        posted_on=datetime.date(2027, 1, 14),
+        amount_cents=-2_500,
+        description="CHECK 993",
+        check_number="993",
+        source="csv",
+    )
+    # The daily run and every import apply the rules first, then the match.
+    assert coding.apply_rules() == 1
+    coding.auto_match()
+    assert not GLEntry.objects.filter(transaction=cleared).exists()
+    assert matching.active_matches().filter(transaction=cleared).exists()
+    assert GLEntry.objects.filter(transaction=other).exists()  # the rule still works
+    b = journal.balances_as_of(datetime.date(2027, 1, 31), "accrual")
+    cash = sum(v for (f, a), v in b.net.items() if a.startswith("1000"))
+    assert cash == -(30_003 + 48_000 + 2_500)  # the $480.00 check left the books once
+
+
+def test_b8_a_rule_is_suggested_only_for_words_that_name_somebody(w):
+    from ledger.books import coding
+    from ledger.books.models import GLCategory
+
+    cat = GLCategory.objects.get(key="utilities")
+    _three_checks_booked_by_hand(w, cat)
+    for n, text in enumerate(("DEPOSIT", "ACH DEBIT", "ZELLE TO CASEY HOLLOW")):
+        for k in range(3):
+            row = BankTransaction.objects.create(
+                connection=w["conn"],
+                bank_id=f"fr-s{n}{k}",
+                posted_on=datetime.date(2027, 1, 7 + k),
+                amount_cents=-(7_000 + n) if n else 7_000,
+                description=f"{text} {k + 1}",
+                source="csv",
+            )
+            coding.code_line(row, cat, actor=w["board"])
+    assert [s["contains"] for s in coding.rule_suggestions()] == ["ZELLE CASEY HOLLOW"]
+
+
+def test_b8_a_rule_on_a_bare_word_is_flagged_with_one_button_to_end_it(w, client):
+    from django.urls import reverse
+
+    from ledger.books import coding
+    from ledger.books.models import CodingRule, GLCategory
+
+    cat = GLCategory.objects.get(key="utilities")
+    bare = coding.save_rule(
+        name="Checks", contains="CHECK", category=cat, sign="out", apply_now=False, actor=w["board"]
+    )
+    coding.save_rule(
+        name="Electric",
+        contains="PPL ELECTRIC",
+        category=cat,
+        sign="out",
+        apply_now=False,
+        actor=w["board"],
+    )
+    coding.save_rule(  # a transfer rule on "TRANSFER" is what it says
+        name="Transfers",
+        contains="ONLINE TRANSFER",
+        category=GLCategory.objects.get(key="transfer"),
+        sign="out",
+        apply_now=False,
+        actor=w["board"],
+    )
+    assert coding.bare_rules() == [bare]
+    client.force_login(w["board"])
+    page = client.get(reverse("books_coding"))
+    assert page.status_code == 200
+    text = page.content.decode()
+    assert f'data-testid="bare-rule-{bare.pk}"' in text and "End this rule" in text
+    assert text.index(f"bare-rule-{bare.pk}") < text.index("Lines waiting")  # at the top
+    reply = client.post(reverse("books_coding"), {"action": "end_rule", "rule": bare.pk})
+    assert reply.status_code == 302
+    assert not CodingRule.objects.get(pk=bare.pk).active and coding.bare_rules() == []
+    assert "bare-rule-" not in client.get(reverse("books_coding")).content.decode()

@@ -351,6 +351,52 @@ def _vendor_bill_open(lines) -> set[int]:
     return out
 
 
+def _named_item_waits(lines) -> set[int]:
+    """Lines that carry the number of a recorded check or the reference of a recorded
+    deposit, or that are a payout the portal expects (its amount and days): the match
+    takes them, so a rule never codes them (D-RULE-NOT-A-MATCH; full review 2026-12-28,
+    B8: a "CHECK" rule booked every recorded check's bank line as a second cost)."""
+    from ledger.bankfeeds import matching
+
+    out = set()
+    for row in matching.suggestions(lines, limit=None) if lines else []:
+        line = row["line"]
+        for c in row["candidates"]:
+            if c.kind == "payout" or (
+                matching.named_by_reference(c) and matching.carries_reference(line, c)
+            ):
+                out.add(line.pk)
+                break
+    return out
+
+
+def names_somebody(text: str) -> bool:
+    """Whether a rule's words say who was paid or who paid (a name), not only how
+    (CHECK, DEPOSIT, ACH DEBIT): only such words are offered as a rule."""
+    from ledger.books.learned_rules import _names_somebody
+
+    return _names_somebody(text)
+
+
+def bare_rules() -> list[CodingRule]:
+    """The rules in force whose words only say how money moved (CHECK, DEPOSIT, ACH
+    DEBIT and the like) and that book it as income or a cost: such a rule takes
+    every check or deposit, whoever it is for. Shown at the top of Bank categories
+    and rules with one button to end it."""
+    from ledger.bankfeeds.settle import _BANK_WORDS, _words
+
+    out = []
+    for r in active_rules():
+        words = [w for w in _words(r.contains) if not w.isdigit()]
+        if (
+            words
+            and r.category.kind != CategoryKind.TRANSFER
+            and all({w, w.removesuffix("s")} & _BANK_WORDS for w in words)
+        ):
+            out.append(r)
+    return out
+
+
 def _recorded_already(lines) -> set[int]:
     """Money out that names someone the portal already recorded paying, for the amount of
     those payments or of several together (one transfer for three bills), and money out of
@@ -443,7 +489,8 @@ def apply_rules(lines=None) -> int:
     Left alone: a prepaid service's top-ups, which have their own limits
     (D-SERVICE-TOPUPS), and a line that names a vendor with an open bill, which
     would be booked twice (``_vendor_bill_open``), or money the portal recorded
-    already (``_recorded_already``). Lines that pay an approved bill
+    already (``_recorded_already``), or a line carrying a recorded check's number or
+    a deposit's reference (``_named_item_waits``). Lines that pay an approved bill
     are recorded as its payment first (D-BILL-SETTLE)."""
     from comms import mail_prices
     from ledger.bankfeeds import settle
@@ -462,6 +509,7 @@ def apply_rules(lines=None) -> int:
     found = [(x, first_rule_for(x, rules)) for x in lines if x.pk not in held]
     found = [(x, r) for x, r in found if r is not None]
     held = _recorded_already([x for x, _r in found])
+    held |= _named_item_waits([x for x, _r in found])
     for line, r in found:
         if line.pk in held or service_topups.invoiced(line):
             continue
@@ -563,15 +611,16 @@ def rule_text(description: str) -> str:
 
 def rule_suggestions() -> list[dict]:
     """Words a person has coded to the same category, the same way (in or
-    out), at least ``books.rule_suggest_after`` times, with no rule yet."""
+    out), at least ``books.rule_suggest_after`` times, with no rule yet. Only
+    words that name somebody: never the way of paying alone."""
     least = int(rule("books.rule_suggest_after") or 3)
     rules = active_rules()
     counts: Counter = Counter()
     by_hand = coded_entries().filter(rule__isnull=True, service_topup__isnull=True)
     for entry in by_hand.select_related("transaction"):
         text = rule_text(entry.transaction.description)
-        if not text:
-            continue
+        if not text or not names_somebody(text):
+            continue  # CHECK, DEPOSIT, ACH DEBIT: how it was paid, not who (B8)
         sign = LineSign.IN if entry.amount_cents > 0 else LineSign.OUT
         if first_rule_for(entry.transaction, rules) is not None:
             continue
