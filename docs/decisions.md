@@ -6039,3 +6039,16 @@ Nothing is kept between pages or shared between people. A form that is sent and 
 - *The two commits are named in `.gitleaks.toml`*, as one was before; no pattern is allowed and main builds such values from parts.
 
 **Trade-off**: the full check alone no longer holds a week's test results; Monday's review reads them from CI's Sunday run.
+
+## D-ASSISTANT-SOURCES. The helper names its sources instead of printing them (owner, 2026-12-28)
+
+**What.** An answer is the short answer and the names of its sources, each a link to its page. The passages stay available, closed, behind "Read the exact words". Owner 2026-12-28, with a phone picture of an answer whose steps were followed by a long piece of the Rules: "the documents and sources would be kept available but not in the answers with the full text". This replaces the quotes shown under an answer since 0.130.0.
+
+**Details**
+
+- The same in the panel, on the Ask page, for the Help guides, the How it works pages, settings and the board's manuals, and in the conversation a person sends to the board (sources by name).
+- Where the portal drops the AI's sentence because the rule says otherwise, the answer says the document is best read in its own words, with the fold right under it. It never guesses.
+- "Read from a scan. Check the figures on the page itself." stands beside the source, so nobody has to open the fold to see it.
+- A board's **Exact answer** in the Community guide still shows in full: the board wrote it as the answer.
+
+**Trade-off.** One more tap to see the rule itself. The checks on the sentence are unchanged, and the welcome still says to check the linked source.

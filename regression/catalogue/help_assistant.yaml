@@ -75,6 +75,10 @@
   since: "0.136.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_assistant_context\\.py::", "^manual:acorn's welcome and answers that fit the question"]
+- feature: "Sources, not text (D-ASSISTANT-SOURCES): an answer names and links its sources and keeps the documents' own words behind Read the exact words; the scan warning stands beside the source; a board's exact answer shows in full; the conversation sent to the board names the sources"
+  since: "0.220.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_sources\\.py::", "^manual:acorn's welcome and answers that fit the question"]
 - feature: "A quicker Acorn (D-ASSISTANT-THINKING): the board's Help assistant setting for how hard the model thinks, sent as each model's thinking level or budget (the busy fallback included), retried once without it on a 400, more output room for more thinking"
   since: "0.137.0"
   docs: docs/claude/assistant.md

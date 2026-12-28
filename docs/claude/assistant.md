@@ -28,7 +28,14 @@ Code: `community/assistant.py` (library, search, asking), `community/assistant_m
 - Never the internet: no tools, no search grounding; the prompt allows only the numbered
   passages. Quotes are copied by the portal from stored text (the AI returns passage
   ids); a summary whose numbers (whole ones) or words the passages don't support is dropped, and one that
-  allows what the rule forbids gives way to the quote alone; a quote from a scan nobody compared says so.
+  allows what the rule forbids gives way to a pointer to the quote (`DOCUMENT_SAYS`); a source from a
+  scan nobody compared says so.
+- Sources, not text (D-ASSISTANT-SOURCES, owner 2026-12-28): an answer is the summary plus its
+  sources by name, each a link to its page (`Answer.sources`; a manual has no page). The passages
+  (`Answer.folded`) stay behind a closed "Read the exact words", never printed in the answer. Only
+  the board's own **Exact answer** (`Answer.given`, a `qa-<n>` Community guide entry) shows in full:
+  it is the answer. The scan warning stands beside the source, outside the fold. The conversation
+  sent to the board names the sources too.
 
 ## What is sent to the AI
 
@@ -725,8 +732,8 @@ document or record answers is looked up in `docs/manual/{board,finance,arc,manag
   its paragraphs are about) and the AI returns `sections`, at most two. Only when nothing else
   answers does `assistant._from_manuals` send those sections' own words, at most 20 pieces, in a
   second request (counted as one question; given back when it fails).
-- Shown: the summary, checked like any other, over the pieces it rests on, word for word, headed
-  by the manual and section, with a line that the governing documents come first. No link: the
+- Shown: the summary, checked like any other, over the manual and section it rests on,
+  whose own words open under "Read the exact words", with a line that the governing documents come first. No link: the
   manuals are no page of the portal.
 - What is quoted: the file's text without the notes to its maintainers (versions, dates, decision
   numbers); a setting's internal name becomes its label and today's value, never the manual's

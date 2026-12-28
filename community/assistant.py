@@ -1246,9 +1246,9 @@ STEPS_LINE = "Here's how."
 LEAVE_LINE = "This is where to start."
 APPROVAL_LINE = "I can't tell you yes or no, but this is how to ask."
 ASKS_APPROVAL = "start-a-home-change-request-arc"  # the how-to whose steps ask for approval
-MANUAL_SAYS = "Here's what the manual says."
+MANUAL_SAYS = "This one is best read in the manual's own words."
 # In place of a sentence that allowed what the quoted rule forbids (#711).
-DOCUMENT_SAYS = "Here's what the document says."
+DOCUMENT_SAYS = "This one is best read in the document's own words."
 MANUAL_LINE = (
     "This is how the portal works. The governing documents come first, and the board can change "
     "who approves a step."
@@ -1630,6 +1630,12 @@ class Quote:
     source: str = "document"  # document, guide, help, community, setting or manual
     read_once: bool = False  # from a scan nobody compared (#711)
 
+    @property
+    def given(self) -> bool:
+        """The board's own answer to a question ("Exact answer"): it is the answer, so it shows.
+        Any other text is a source: named and linked, its words folded (D-ASSISTANT-SOURCES)."""
+        return self.source == "community" and "#g-qa-" in self.url
+
 
 @dataclass
 class Steps:
@@ -1688,6 +1694,27 @@ class Answer:
     # ``others`` the parts someone else does, as (task, "a board member does this").
     in_parts: bool = False
     others: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def given(self) -> list[Quote]:
+        """The board's exact answers, shown in full."""
+        return [q for q in self.quotes if q.given]
+
+    @property
+    def folded(self) -> list[Quote]:
+        """The passages whose words stay behind "Read the exact words"."""
+        return [q for q in self.quotes if not q.given]
+
+    @property
+    def sources(self) -> list[Quote]:
+        """What the answer rests on, each place named once; one from a scan nobody compared
+        says so if any of its pieces does."""
+        found: dict[tuple[str, str], Quote] = {}
+        for q in self.folded:
+            seen = found.get((q.label, q.url))
+            if seen is None or (q.read_once and not seen.read_once):
+                found[(q.label, q.url)] = q
+        return list(found.values())
 
     @property
     def more_label(self) -> str:
