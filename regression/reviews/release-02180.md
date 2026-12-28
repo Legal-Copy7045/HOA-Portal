@@ -45,7 +45,6 @@ A fresh reviewer read the new download address, with a local git server in place
 
 - **SIR-1103 (low):** the words on a seller's last installment say that a payment on its way covers it, also when it was sent for something else; the amount is right.
 - **SIR-1008, SIR-1009, SIR-1010 (low):** an email that bounces after its meeting was canceled still asks for a paper copy on My items; an installation cut off right after falling back to GitHub keeps GitHub as its address for updates; a collection stage corrected in the moment a register is imported can be replaced.
-
 - **UPD-004 (low, unlikely):** an address that accepts the connection and never answers holds a new installation until it is stopped by hand.
 - **SEC-001 (low, older):** inviting a co-owner whose email already has a login tells the inviting owner so.
 - **SIR-902 (low):** a seller whom the previous manager had handed to the attorney can't be taken off "with counsel" while that balance is open.
