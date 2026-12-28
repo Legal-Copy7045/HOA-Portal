@@ -970,6 +970,22 @@ def reminder_needed(args, user=None) -> bool:
     return bool(w and w.decision.pk == decision.pk and w.stop is None and not w.paused)
 
 
+def _waits_in_the_hold(decision_id: int) -> bool:
+    """Whether the pre-launch message hold keeps an email about this approval: one copy waits,
+    never one a day, which released together would go over the most allowed (#760)."""
+    from comms import mailhold
+    from comms.models import HeldMessage
+
+    if not mailhold.active():
+        return False
+    return HeldMessage.objects.filter(
+        held_at__gte=mailhold.state().since,
+        outcome__isnull=True,
+        payload__kept=True,
+        payload__source=f"{ABOUT}:{decision_id}",
+    ).exists()
+
+
 def run_reminders(today: datetime.date | None = None) -> dict:
     """Daily: email the reminders that are due. One request's failure never
     stops the rest."""
@@ -983,6 +999,8 @@ def run_reminders(today: datetime.date | None = None) -> dict:
                 continue
             # Acknowledged, stopped or appealed since the list was read (core.reminders).
             if not reminders.still(reminders.ref("arc_ack", w.decision.pk)):
+                continue
+            if _waits_in_the_hold(w.decision.pk):
                 continue
             with system_access("ARC approval reminders"):
                 n = send_reminder(w)

@@ -132,6 +132,16 @@ def statement_pdf(lot, day: datetime.date, *, recipient=None) -> bytes:
     )
 
 
+def _autopay_line(lot) -> str | None:
+    """How the first charge is paid when automatic payments are already set up (#822)."""
+    from community.models import Account
+    from ledger.statement_email import autopay_line
+
+    with system_access("opening statement: automatic payments"):
+        account = Account.objects.active().filter(lot=lot).first()
+        return autopay_line(account) if account is not None else None
+
+
 def email_body(lot, day: datetime.date) -> str:
     from ledger import go_live
 
@@ -161,6 +171,8 @@ def email_body(lot, day: datetime.date) -> str:
         pay_link=base + reverse("my_account"),
         check_where="The attached statement says who to make it out to and where to send it.",
     )
+    if automatic := _autopay_line(lot):
+        lines += ["", automatic]
     lines += ["", *(pay or ["See your account online:", base + reverse("my_account")])]
     lines += [
         "",

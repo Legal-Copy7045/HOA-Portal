@@ -520,6 +520,8 @@ def turn_on_with_signin_number(*, user, number: str, request=None) -> str:
     with transaction.atomic():
         # A code still waiting for a number typed before must not move the texts later.
         lock("comms_sms_code_user", str(user.pk))
+        if _stopped_since(user, row.last_verified_at):
+            return ""  # stopped in another tab: only a new code turns them on again (#756)
         SmsVerification.objects.unscoped("sms: no code needed").filter(
             user=user, used_at__isnull=True
         ).update(used_at=timezone.now())
@@ -530,6 +532,14 @@ def turn_on_with_signin_number(*, user, number: str, request=None) -> str:
             request=request,
         )
     return number
+
+
+def _stopped_since(user, when) -> bool:
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="sms.opted_out", actor=user, occurred_at__gte=when
+    ).exists()
 
 
 def stop(*, user, request=None) -> None:
@@ -545,8 +555,8 @@ def stop(*, user, request=None) -> None:
             user=user, used_at__isnull=True
         ).update(used_at=timezone.now())
         stopped = community.stop_sms(user=user)
-    if stopped:
-        _audit("sms.opted_out", actor=user, request=request, metadata={"by": "owner"})
+        if stopped:
+            _audit("sms.opted_out", actor=user, request=request, metadata={"by": "owner"})
 
 
 # --- Urgent notices ------------------------------------------------------------------

@@ -187,7 +187,7 @@
         <div class="form-actions field wide"><button type="submit"{% clarity_unmask %}>Add to the list</button></div></form>
     </div></details>{% endif %}
     {% if social.assign_form %}<details class="panel" id="bring-ask"{% if social.assign_form.errors %} open{% endif %}><summary>Ask a home to bring something</summary><div class="panel-body">
-      <p class="small muted">The owner you choose is emailed and sees it in My items; anyone in that home can accept, change or decline it. A decline is emailed to the committee.</p>
+      <p class="small muted">The owner you choose is emailed and sees it under For you to do; anyone in that home can accept, change or decline it. A decline is emailed to the committee.</p>
       <form method="post" action="{% url 'event_bring_assign' e.pk %}#bring" class="form-grid" data-testid="bring-ask-form">{% csrf_token %}
         {% include "partials/form_errors.html" with form=social.assign_form %}
         {% if social.assign_form.non_field_errors %}<div class="alert danger field wide" role="alert">{% icon "alert" %}<span>{{ social.assign_form.non_field_errors|join:" " }}</span></div>{% endif %}

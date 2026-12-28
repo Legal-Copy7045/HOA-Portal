@@ -14,8 +14,9 @@
     )[0]
   }
 
-  // Before the page's own submit handlers, so no button is left "working".
-  document.addEventListener('submit', function (event) {
+  // Before the page's own submit handlers, its question included (#756), so no button is
+  // left "working" and nobody confirms twice: on window, which hears it first.
+  window.addEventListener('submit', function (event) {
     var form = event.target
     if (!form.matches || !form.matches('form[data-needs-files-added]') || !chosen()) return
     event.preventDefault()

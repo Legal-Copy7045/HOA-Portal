@@ -476,7 +476,7 @@ def _invoice(w, vendor, number="1", cents=10000):
 def test_unapproved_vendors_invoices_are_not_approved_or_paid(w):
     vendor, rnd = invite(w)
     inv = _invoice(w, vendor)
-    with pytest.raises(services.OperationsError, match="two board members"):
+    with pytest.raises(services.OperationsError, match="needs the board's approval"):
         services.approve(inv, actor=w["b1"])
     fill_and_submit(rnd)
     vo.approve(rnd, actor=w["b1"])

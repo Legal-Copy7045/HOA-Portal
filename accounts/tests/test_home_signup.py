@@ -413,8 +413,8 @@ def test_which_owner_are_you_never_offers_an_owner_with_a_role(client, board, pa
     """Release 0.142 review EXP-001: whoever holds the home's letter can't sign
     up as a co-owner with a seat, office or role."""
     _morgan, casey = couple
-    _arc_role(casey)
     code = _pdf_code(_print(client, board, couple))
+    _arc_role(casey)  # after the letter: none is offered once they have it
     response = client.post(reverse("invite_code"), {"code": code})
     assert response["Location"] == reverse("invite_who")
     page = client.get(reverse("invite_who")).content.decode()
@@ -443,8 +443,8 @@ def test_a_letter_down_to_one_owner_with_a_role_is_refused(client, board, paper_
     """Release 0.142 stand-in SIR-001: when only the role holder's copy of a
     shared letter is still open, the letter doesn't go straight to their sign-up."""
     morgan, casey = couple
-    _arc_role(casey)
     code = _pdf_code(_print(client, board, couple))
+    _arc_role(casey)
     with system_access("t"):
         Invitation.objects.filter(pk=_invs(morgan)[0].pk).update(revoked_at=timezone_now())
     response = client.post(reverse("invite_code"), {"code": code})
@@ -483,8 +483,8 @@ def test_which_owner_are_you_never_offers_an_owner_of_another_home_too(
     from community.tests.factories import LotFactory
 
     morgan, casey = couple
-    _owner_also(casey, LotFactory())
     code = _pdf_code(_print(client, board, [morgan, casey]))
+    _owner_also(casey, LotFactory())
     response = client.post(reverse("invite_code"), {"code": code})
     assert response["Location"] == reverse("invite_who")
     page = client.get(reverse("invite_who")).content.decode()

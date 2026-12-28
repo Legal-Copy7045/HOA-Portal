@@ -29,7 +29,9 @@ a name, address or code, and nothing here logs.
 from __future__ import annotations
 
 import datetime
+import re
 import secrets
+from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -247,6 +249,7 @@ def overview(now=None) -> Overview:
     """Every home with its current owners and each owner's status, last
     action and what the roll-out can do for them. Board only: the caller
     checks ``invite.send``."""
+    from accounts import home_signup
     from community.models import Lot, Ownership
 
     now = now or timezone.now()
@@ -327,6 +330,18 @@ def overview(now=None) -> Overview:
                 "letter_to_mail": live_paper and inv.mailed_at is None,
                 "homes": [],
             }
+    # A letter names the owner's first home: with other owners there, the code of somebody who
+    # also holds a role, a seat or a second home would be refused (#822). They need their
+    # own email instead.
+    owners_at = Counter(o.lot_id for o in owned)
+    for o in owned:
+        entry = entries[o.person_id]
+        if "first_lot" in entry:
+            continue
+        entry["first_lot"] = o.lot_id
+        if entry["can_letter"] and owners_at[o.lot_id] > 1:
+            entry["own_email"] = home_signup.holds_more_than_the_home(o.person_id, {o.lot_id})
+            entry["can_letter"] = not entry["own_email"]
     # D-LETTER-TENANT (#676): the letter would reach the tenant, said on the row.
     letter_lots = {
         e["person"].pk: next((o.lot for o in owned if o.person_id == e["person"].pk), None)
@@ -855,6 +870,9 @@ def tenant_lot_ids() -> set[int]:
         )
 
 
+_UNIT = re.compile(r" (?:unit|apt|apartment|suite|ste) \w+$")
+
+
 def _names_street(address: str, home) -> bool:
     """Whether a line of ``address`` names the home's street, however it is spelled
     ("12 Example Ln." and "12 Example Lane"), with its town on the same line or not."""
@@ -872,6 +890,7 @@ def _names_street(address: str, home) -> bool:
             return True
         # The home typed with its town and no comma: "7 Example Lane Hillcrest PA".
         for part in (_street_key(p) for p in line.split(",")):
+            part = _UNIT.sub("", part)  # "7 Example Ln Unit 2" (#753)
             if part[:1].isdigit() and " " in part and f" {part} " in whole:
                 return True
     return False
@@ -1450,9 +1469,12 @@ def letter_went_out(inv: Invitation, when, by=None) -> int:
 def _mark_mailed(wanted: set[int], *, when, by, request) -> int:
     with transaction.atomic(), system_access("record letters mailed"):
         # A home's letter covers its owners (D-OWNER-SETUP): mark them all, also when
-        # the one it was addressed to has left since and their own invitation is closed.
+        # the one it was addressed to has left since and their own invitation is closed. A
+        # letter never printed (no code sent) reached nobody, so it marks no one else (#753).
         hashes = set(
-            Invitation.objects.filter(pk__in=wanted, channel=InvitationChannel.PAPER)
+            Invitation.objects.filter(
+                pk__in=wanted, channel=InvitationChannel.PAPER, sent_at__isnull=False
+            )
             .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
             .values_list("token_hash", flat=True)
         )

@@ -1530,7 +1530,9 @@ def search_howtos(
 
     def found(text: str) -> list[howtos.Found]:
         # Every word typed, "bylaws" and "rule" too: ``terms`` leaves out what names a document.
-        text = howtos.LOG_IN.sub("sign in", text)  # "log" alone is to record something
+        text = howtos.LOG_OUT.sub(
+            "sign out", howtos.LOG_IN.sub("sign in", text)
+        )  # "log" alone is to record something
         plain = [w for w in WORD.findall(text.lower()) if w not in STOP and w != "removed"]
         extra = [w for w in terms(text) if w not in plain]
         return howtos.search(plain, keys, extra=extra, limit=howtos.MAX_SEARCHED)

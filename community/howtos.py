@@ -275,6 +275,7 @@ LOG_IN = re.compile(
     r"since|the (?:portal|site|website))\b)",
     re.I,
 )
+LOG_OUT = re.compile(r"\blog(?:ged|ging)?[ -]?(?:me )?(?:out|off)\b", re.I)
 _ENDING = re.compile(r"(?:ations?|ments?|ings?|ed|es|s|e|y|ies)$")
 TITLE_WEIGHT, NAME_WEIGHT, TEXT_WEIGHT, EXTRA_WEIGHT = 3.0, 1.0, 1.0, 0.3
 # How much of what was asked the title and search words must cover for a how-to to be offered.

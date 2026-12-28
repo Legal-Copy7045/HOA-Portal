@@ -141,11 +141,12 @@ def board_digest_weekly(timestamp: int) -> int:
 # services never hold up email: the worker runs more than one job at once
 # (docker/entrypoint.sh) and push can take only one of those slots (R2-007).
 @app.task(queue="push", lock="push", retry=2)
-def send_push(user_ids: list[int], title: str, path: str) -> dict:
-    """Push a title and a portal path to these logins' devices."""
+def send_push(user_ids: list[int], title: str, path: str, reminder: str = "") -> dict:
+    """Push a title and a portal path to these logins' devices (a ``reminder`` of
+    ``core.reminders`` only while it is still needed)."""
     from comms.push import deliver
 
-    return deliver(user_ids, title=title, path=path)
+    return deliver(user_ids, title=title, path=path, reminder=reminder)
 
 
 @app.periodic(cron="37 * * * *")  # hourly: events starting within the next day
@@ -368,12 +369,12 @@ def send_arc_deemed_email(context, decision_id: int) -> int:
 
 
 @app.task(queue="email", retry=EMAIL_RETRY)
-def send_violation_email(violation_id: int, event: str, address: str) -> None:
+def send_violation_email(violation_id: int, event: str, address: str, hearing: str = "") -> None:
     """A hearing or decision email the mail service did not take when the step was made
     (#765): one job for each owner (``address``: its keyed hash), while the step stands."""
     from compliance.services import email_owner_again
 
-    if not email_owner_again(violation_id, event, address):
+    if not email_owner_again(violation_id, event, address, hearing):
         raise EmailUnavailable("the violation email was not taken")
 
 

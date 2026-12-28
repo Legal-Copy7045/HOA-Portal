@@ -253,8 +253,8 @@ def test_waiting_emails_of_a_mailed_announcement_stop_when_it_changes(client, w,
     assert "1 owner(s) had been emailed, 2 were not" in words and not paper.called
     run.refresh_from_db()
     assert run.params["stopped"] == [2, 3]
-    # Put back while the emails still wait they go; once stopped they don't.
-    assert owner_comms.emails_left(comm) == "waiting"
+    # Once stopped they don't go, also in the moment before the run has ended (#810).
+    assert owner_comms.emails_left(comm) == "stopped"
     BackgroundRun.objects.filter(pk=run.pk).update(state=BackgroundRun.State.DONE)
     assert owner_comms.emails_left(comm) == "stopped"
     if change == "taken down":

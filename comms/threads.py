@@ -655,6 +655,11 @@ STAFF_EVENTS = {
         "The homeowner sent the township permit for {name}.",
         "Check the permit against the approved plans on the request's page.",
     ),
+    "permit_to_check": (
+        "township permit to check",
+        "The review time for {name} ran out with the township permit already uploaded.",
+        "Check the permit against the approved plans on the request's page.",
+    ),
     "late_acknowledgement": (
         "late neighbor answer",
         "A neighbor answered after the deadline on {name}.",

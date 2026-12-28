@@ -1,0 +1,20 @@
+# Small points left on reminders, messages, announcements, architectural requests, sign-in and
+# sign-ups (issues 735 to 822; D-SWEEP-MESSAGES-1228).
+- feature: "Emails stopped because an announcement was taken down stay stopped when it is put back; a correction can't be put back beside the one posted in its place"
+  since: "0.221.0"
+  match: ["^unit:comms/tests/test_catch_up_messages_1228.py::"]
+- feature: "A phone alert for a canceled event, a board notice nobody needs any more and a volunteer notice dropped at the last moment are not sent or counted; an event changed and changed back before anyone was told is announced to nobody"
+  since: "0.221.0"
+  match: ["^unit:comms/tests/test_catch_up_messages_1228.py::"]
+- feature: "Drafts: newer words are never deleted unseen, and a reply, a title or an urgent text that can't be kept is given back"
+  since: "0.221.0"
+  match: ["^unit:comms/tests/test_catch_up_messages_1228.py::"]
+- feature: "Architectural requests: one approval reminder waits in the message hold, never one a day; the committee is told when a review ran out with the permit on file; a reworded agenda item gets the new date"
+  since: "0.221.0"
+  match: ["^unit:arc/tests/test_catch_up_messages_1228.py::"]
+- feature: "Invitations: no reminder to an address another account uses, reminders sent again count toward the daily limit, one link stays good after a failed try, and no letter is offered whose code would be refused"
+  since: "0.221.0"
+  match: ["^unit:accounts/tests/test_catch_up_messages_1228.py::"]
+- feature: "A sign-in phone is not saved after This wasn't me, texts stopped in another tab need a new code, and a code by call is never taken for one by text"
+  since: "0.221.0"
+  match: ["^unit:accounts/tests/test_catch_up_messages_1228.py::"]

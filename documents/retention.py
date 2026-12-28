@@ -122,7 +122,7 @@ OTHER_KINDS = [
     ),
     (
         "Vendors' W-9 forms",
-        "Disposed of on Vendor W-9 retention with two board members (D79).",
+        "Disposed of on Vendor W-9 retention, as the board's Approval rules say (D79).",
     ),
     (
         "Uploaded homes-and-owners register files",
@@ -900,9 +900,7 @@ def scan(today=None) -> RetentionScan:
 
         body = (
             f"{ready} file{'s are' if ready != 1 else ' is'} past the retention period in the "
-            f"document library. Nothing has been removed.\n\nWhat to do: one board member "
-            "proposes removing them on the retention page, and a second board member "
-            "confirms.\n\n"
+            f"document library. Nothing has been removed.\n\nWhat to do: {disposal_steps()}\n\n"
             f"{settings.PORTAL_BASE_URL}{reverse('records_retention')}\n\n-- \n{settings.SITE_NAME}"
         )
         mail_board(
@@ -912,6 +910,22 @@ def scan(today=None) -> RetentionScan:
             area="Records",
         )
     return row
+
+
+def disposal_steps() -> str:
+    """How files past their period are removed under today's Approval rules."""
+    from core import approval_rules
+
+    first = "a board member proposes removing them on the retention page"
+    if approval_rules.needs_second(RULE):
+        return f"{first}, and a second board member confirms."
+    days = approval_rules.wait_hours(RULE) // 24
+    if not days:
+        return f"{first}."
+    return (
+        f"{first}. It takes effect after {days} day{'s' if days != 1 else ''}' notice, unless a "
+        "board member cancels it."
+    )
 
 
 def my_items(user, today=None) -> list:
@@ -930,7 +944,7 @@ def my_items(user, today=None) -> list:
             Item(
                 "Records retention",
                 f"{n} file{'s' if n != 1 else ''} past the retention period",
-                "Review them; disposal needs two board members",
+                f"Review them: {disposal_steps()}",
                 reverse("records_retention"),
                 "info",
                 nav="records_retention",

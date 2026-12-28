@@ -205,7 +205,8 @@ def queue_for_users(user_ids, *, title: str, link: str, reminder: str = "") -> N
         from core import reminders
 
         if reminders.still(reminder):
-            send_push.defer(user_ids=with_devices, title=title, path=path)
+            asked = {"reminder": reminder} if reminder else {}
+            send_push.defer(user_ids=with_devices, title=title, path=path, **asked)
 
     transaction.on_commit(go)
 
@@ -228,11 +229,14 @@ def sender():
     return WebPushSender()
 
 
-def deliver(user_ids, *, title: str, path: str) -> dict[str, int]:
-    """Send to every device of these logins (worker). Gone devices are removed."""
+def deliver(user_ids, *, title: str, path: str, reminder: str = "") -> dict[str, int]:
+    """Send to every device of these logins (worker). Gone devices are removed. A
+    ``reminder`` nobody needs any more (the event was canceled meanwhile) goes to none."""
+    from core import reminders
+
     counts = {"sent": 0, "failed": 0, "removed": 0}
     # The board may have switched push off since this was queued (#441 F002).
-    if not available() or _safe_path(path) != path:
+    if not available() or _safe_path(path) != path or not reminders.still(reminder):
         return counts
     try:
         # A broken server key is the server's fault, not the devices': stop
@@ -249,7 +253,7 @@ def deliver(user_ids, *, title: str, path: str) -> dict[str, int]:
     from comms import mailhold
 
     # D173: the worker's last check (a held push is kept for review, D178).
-    user_ids = mailhold.hold_push(user_ids, path=path, title=title[:TITLE_MAX])
+    user_ids = mailhold.hold_push(user_ids, path=path, title=title[:TITLE_MAX], reminder=reminder)
     payload = json.dumps({"title": title[:TITLE_MAX], "url": path}).encode()
     subs = list(
         PushSubscription.objects.unscoped("push: deliver")

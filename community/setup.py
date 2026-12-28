@@ -262,11 +262,11 @@ STEPS: list[Step] = [
         "with two-step sign-in, sysadmins and invitations. Changes are made on the linked "
         "pages. The roll-out settings say how many invitation emails go out a day, when a "
         "reminder is offered and when the board is told someone hasn't signed up; printed "
-        "invitation letters for owners with no email or a bouncing one are an optional "
-        "feature. So are sign-in codes by phone for people who find passkeys and apps "
-        "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
-        "cents a code, never for the board or staff (anyone else, a person with no home "
-        "yet included), and off until you switch them on. "
+        "invitation letters for owners with no email, a bouncing one or one that signs in to "
+        "another account are an optional feature. So are sign-in codes by phone for people who "
+        "find passkeys and apps hard: weaker than a passkey or an app (a phone number can be "
+        "taken over), a few cents a code, never for the board or staff (anyone else, a "
+        "person with no home yet included), and off until you switch them on. "
         "Encourage stronger sign-in nudges people who use phone codes to add a passkey or an "
         "app instead.",
         kind=PEOPLE,

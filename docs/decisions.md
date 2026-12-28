@@ -6003,3 +6003,18 @@ The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from
 - *Not chosen*: tying it to the pre-launch message hold (opening mail, or switching the hold on later, would have changed what is charged), or refusing to switch automatic posting on (the order of two settings should not matter). *Trade-off*: a live community that has never posted a charge records one date more.
 - *Two owners, one inbox* (D-SHARED-INBOX): a login belongs to one person and one address, so the second owner needs an address of their own. The page behind the emailed link says so. Only whoever reads that inbox sees it, so it tells no stranger who has an account. A printed letter lets the owner type another address, so the board is offered one: D151's rule for letters (no login, and no email or a bouncing one) now also covers an email that signs in to another account. Its other limits are unchanged.
 - *The reminder to finish the setup is account mail while sign-ups are open*, like the invitation before it (D-GOLIVE-SIGNUP).
+
+## D-SWEEP-MESSAGES-1228. Small points left on messages, requests and sign-ups (2026-12-28)
+
+Low points from the reviews of 0.186.0 to 0.215.0, each checked against today's code. No new page, setting, approval or migration.
+
+- *A stop is final for that run.* Whoever an announcement's email run recorded as "not emailed" stays so, also when the announcement is put back a moment later: the page and what happened agree. *Not chosen*: sending to them after all, which the page would not say.
+- *One correction shows at a time.* A correction taken down is not put back while another one, posted for the same announcement, stands.
+- *An invitation job sends only while no link is out.* Every new send first clears the old link, so a job tried again, or run late, finds a link and leaves it alone. The daily cap counts a reminder sent again.
+- *No letter whose code would be refused.* Where a home has other owners, an owner who also has a role, a seat or another home needs an email of their own; Invitations says so instead of offering a letter.
+- *One approval reminder in the message hold.* While one waits there, the daily run keeps no second copy, so a release can't go over the most allowed.
+- *A code by call within ten minutes before a text counts as a call.* The record doesn't say which number each code went to, and keeping the number, even hashed, in the audit log for this would be worse than one more code.
+- *Setup mode asks for the fresh check first*, where one person can finish an approval alone, instead of recording half of it.
+- *A passkey made in Safari on a Mac is named "Mac or iPad"*: an iPad says it is a Mac.
+
+*Left as it is*: a chain of five or more corrections with the ones between taken down (785 point 2: each step further doubles the time of every announcement query); an earlier "This wasn't me" link after a later one was used (780 point 5; needs more than the event's order); a reply address told by its mailbox (777 point 5: an address of an earlier mailbox would show again); the number a waiting text went to (777 point 6: needs a stored number); a STOP kept per person (756 point 4: a new record); an email about several deadlines naming one finished since (818 point 2); what a weekly summary in the message hold still lists (818 point 3); a second violation decision's phone alert (810 point 8: its email goes).

@@ -2928,7 +2928,8 @@ def renew_words(item, old: re.Pattern, new: str, *, after: str) -> None:
             return
         text, found = old.subn(lambda _m: new, locked.description, count=1)
         if not found:
-            text = text.replace(after, after + new, 1)
+            # Reworded there too: the sentence goes at the end (#777).
+            text = text.replace(after, after + new, 1) if after in text else text + new
         if text != locked.description:
             _items().filter(pk=item.pk).update(description=text)
         item.description = text

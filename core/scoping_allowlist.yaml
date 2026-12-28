@@ -2098,6 +2098,7 @@
   "waiting_lines": {uses: 1, reason: "opening balances: home labels of a waiting proposal, for the board member asked to agree"}
 "ledger/opening_statements.py":
   "_accounts_not_reached": {uses: 1, reason: "opening statements not reached"}
+  "_autopay_line": {uses: 1, reason: "whether the home's own opening statement says automatic payments are set up; the caller already chose who that statement goes to"}
   "_sent_accounts": {uses: 1, reason: "opening statements sent"}
   "email_sends": {uses: 1, reason: "opening statements"}
   "plan": {uses: 1, reason: "opening statements"}

@@ -496,7 +496,12 @@ def last_code_was_a_text(row: PhoneSignIn) -> bool:
         occurred_at__lte=row.last_verified_at,
     ).order_by("-occurred_at", "-pk")
     event = sent.first()
-    return event is not None and event.metadata.get("channel") == SMS
+    if event is None:
+        return False
+    # The record doesn't say which number each code went to: a call in the minutes before the
+    # last one may have been the code that was typed, so it counts as a call (#756).
+    near = sent.filter(occurred_at__gte=event.occurred_at - datetime.timedelta(minutes=10))
+    return all(e.metadata.get("channel") == SMS for e in near)
 
 
 def _check(
@@ -925,7 +930,10 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
     request.session.pop(PENDING_KEY, None)
     now = timezone.now()
     with transaction.atomic(), system_access("phone sign-in setup"):
-        _lock(user)
+        locked = _lock(user)
+        if locked is None or locked.session_generation != user.session_generation:
+            # Signed out everywhere while this waited ("This wasn't me"): save nothing (#780).
+            raise _refuse(user, request, "not_fresh", "setup")
         row = method_of(user)
         # Decided again under the lock (0.60.1 review SEC-001): a number saved
         # meanwhile by another session makes this a change, which needs the

@@ -344,7 +344,8 @@ def _permit_uploaded(obj, actor):
 def _permit_submitted(obj, actor):
     from arc.notify import notify_permit_submitted
 
-    notify_permit_submitted(obj)
+    # The portal itself sends it on when the review time ran out (apply_deemed_approvals).
+    notify_permit_submitted(obj, time_ran_out=actor is SYSTEM)
 
 
 # True while the clock approves a request (apply_deemed_approvals).

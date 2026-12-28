@@ -59,3 +59,12 @@ def draft_ref(context, draft):
     if request is not None and request.method == "POST":
         return request.POST.get("draft", "")
     return drafts.ref(draft)
+
+
+@register.simple_tag
+def saved_ref(draft):
+    """A Delete form's hidden ``draft``: this one as the page shows it, so words saved into it
+    since aren't deleted unseen (#789)."""
+    from comms import drafts
+
+    return drafts.ref(draft)

@@ -83,8 +83,10 @@ def _tell_owners(event: str):
                 fresh = Violation.objects.select_related("lot").get(pk=obj.pk)
             for address in threads.owner_side_hashes("violation", fresh):
                 if not email_owner(fresh, event, address):
+                    hearing = fresh.hearing_at if event == "hearing" else None
+                    when = {"hearing": hearing.isoformat()} if hearing else {}
                     send_violation_email.configure(schedule_in={"minutes": 5}).defer(
-                        violation_id=obj.pk, event=event, address=address
+                        violation_id=obj.pk, event=event, address=address, **when
                     )
 
         transaction.on_commit(tell)
@@ -107,11 +109,14 @@ def email_owner(violation: Violation, event: str, address: str, again: bool = Fa
     return not counts.failed
 
 
-def email_owner_again(violation_id: int, event: str, address: str) -> bool:
-    """The worker's try, while the step still stands and they may still see it."""
+def email_owner_again(violation_id: int, event: str, address: str, hearing: str = "") -> bool:
+    """The worker's try, while the step still stands and they may still see it. ``hearing``:
+    the time it was set for; one moved since was emailed by itself (#810)."""
     with system_access("violation: tell the owners"):
         fresh = Violation.objects.select_related("lot").filter(pk=violation_id).first()
     if fresh is None or fresh.state not in _STILL[event]:
+        return True
+    if hearing and (fresh.hearing_at is None or fresh.hearing_at.isoformat() != hearing):
         return True
     return email_owner(fresh, event, address, again=True)
 

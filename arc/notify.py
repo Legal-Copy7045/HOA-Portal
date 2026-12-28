@@ -475,12 +475,15 @@ def unsent_for(req, user) -> dict:
     return out
 
 
-def notify_permit_submitted(req) -> None:
+def notify_permit_submitted(req, *, time_ran_out: bool = False) -> None:
     """D119: the owner sent the township permit; the committee (not recused)
-    is told through the usual update email (comms.notify.send_update)."""
+    is told through the usual update email (comms.notify.send_update).
+    ``time_ran_out``: nobody sent it now, the review ended with it on file (#756)."""
     from comms import threads
 
-    threads.notify_staff("arc", req, event="permit_submitted")
+    threads.notify_staff(
+        "arc", req, event="permit_to_check" if time_ran_out else "permit_submitted"
+    )
 
 
 def notify_permit_returned(req) -> None:

@@ -612,12 +612,13 @@ FEATURES: list[Feature] = [
         default=False,
     ),
     # Roll-out (0.55): printed invitation letters with a one-time activation code
-    # for owners with no email or a bouncing one (accounts/rollout.py).
+    # for owners with no email, a bouncing one or one another account uses (accounts/rollout.py).
     _f(
         "paper_invitations",
         "Printed invitation letters",
-        "For owners with no email on record or whose email bounces: the board prints one "
-        "letter per home with a one-time activation code and a QR code, valid for the days set "
+        "For owners with no email on record, one that bounces or one that signs in to another "
+        "account: the board prints one letter per home with a one-time activation code and a QR "
+        "code, valid for the days set "
         'under Invitations. An owner types the code at "Have an activation code?" on the '
         "sign-in page, picks their name, confirms an email address of their own with an "
         "emailed code and chooses a passkey, an authenticator app or a text code, as with "
