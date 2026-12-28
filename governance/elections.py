@@ -816,10 +816,10 @@ def cast_election_ballot(
         if not set(candidate_ids) <= valid:
             raise ElectionError("Choose from the candidates on the ballot.")
         if allowed[lot_id]:
-            from governance.services import GovernanceError, hold_proxy
+            from governance.services import GovernanceError, _hold_proxy
 
             try:
-                hold_proxy(locked.meeting_id, lot_id, roles_for(actor).person_id)
+                _hold_proxy(locked.meeting_id, lot_id, roles_for(actor).person_id)
             except GovernanceError as exc:
                 raise ElectionError(str(exc)) from exc
         try:
