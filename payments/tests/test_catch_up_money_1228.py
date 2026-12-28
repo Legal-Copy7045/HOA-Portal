@@ -192,13 +192,13 @@ def test_an_approved_month_also_waits_for_the_payers_email(client, aw, on, monke
     with system_access("t"):
         review = AutopayReview.objects.get()
     on(LATE + 3, lambda: autopay_review.approve(make_member(board=True), review.pk))
+    mail.outbox.clear()
     with monkeypatch.context() as patch:
         patch.setattr(autopay, "_was_told", lambda *a, **k: False)
         assert on(LATE + 3, autopay.charge_approved) == 0
-    assert not _intent_posts(aw["fake"])
-    mail.outbox.clear()
-    assert on(LATE + 3, autopay.charge_approved) == 0  # told again first
     assert mail.outbox and not any("The board approves" in m.body for m in mail.outbox)
+    assert not _intent_posts(aw["fake"])
+    assert on(LATE + 3, autopay.charge_approved) == 0  # told again first
     assert on(LATE + 3 + autopay.NOTICE_DAYS, autopay.charge_approved) == 1
 
 

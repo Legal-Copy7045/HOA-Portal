@@ -1833,7 +1833,7 @@ def _proxy_lot_ids(meeting_id, person_id) -> set[int]:
         )
 
 
-def hold_proxy(meeting_id, lot_id, person_id) -> None:
+def _hold_proxy(meeting_id, lot_id, person_id) -> None:
     """Hold the proxy while its ballot is saved, so one revoked at that moment
     casts nothing (#765). Inside the ballot's transaction."""
     from governance.elections import live_proxies
@@ -2018,7 +2018,7 @@ def cast_ballot(
                 if lot is None:
                     raise GovernanceError("Choose which of your homes this ballot is for.")
                 if lot.by_proxy:
-                    hold_proxy(vote.meeting_id, lot.pk, person_id)
+                    _hold_proxy(vote.meeting_id, lot.pk, person_id)
             ballot = Ballot.objects.unscoped("cast ballot: ballots").create(
                 vote=vote,
                 option=None if vote.secret else option,
