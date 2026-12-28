@@ -53,6 +53,11 @@ def _active_q(start: str, end: str, on: datetime.date) -> Q:
 class Lot(NeverDeleteMixin, ScopedModel):
     number = models.PositiveSmallIntegerField(unique=True)
     street_address = models.CharField(max_length=200)
+    # Times when others were the owners on record than today's dates say, left by a sale
+    # that was moved or called off (``community.sale_change``, D-SALE-CHANGED-ERA):
+    # [{"account": id, "from": moment, "until": moment}], never overlapping. What was
+    # filed or sent then stays with that account's owners (``core.scoping``).
+    record_spans = models.JSONField(default=list, blank=True, editable=False)
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()
@@ -193,6 +198,9 @@ class Account(ScopedModel):
     # the account was still open, dated after a closing recorded later with
     # an earlier date, was put here by the date rule, not chosen by hand.
     closed_recorded_at = models.DateTimeField(null=True, blank=True)
+    # Its sale was called off (D-SALE-MOVED): these owners never held the home. Told
+    # apart from a home sold twice in one day, whose dates look the same.
+    called_off_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(default=timezone.now)
     history = HistoricalRecords()
 

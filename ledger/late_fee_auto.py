@@ -129,7 +129,9 @@ def _counted(late: list[dict], today: datetime.date) -> list[dict]:
     past_holds = None
     for r in late:
         entry = r["entry"] if "entry" in r else r["charge"].entry
-        if later := posted_late(entry):
+        # A month moved by a changed sale comes with its later day already.
+        moved_here = "entry" in r and entry.moved_from_id
+        if not moved_here and (later := posted_late(entry)):
             past_holds = past_holds or collection_holds.PastHolds()
             moved = r["late_from"] + later
             r = {**r, "late_from": moved, "by_due_day": r["late_from"]}
@@ -206,6 +208,23 @@ def refused_months(before: datetime.date, this: datetime.date) -> list[datetime.
     return out
 
 
+def moved_months(before: datetime.date, this: datetime.date) -> set[datetime.date]:
+    """The months before ``before`` to look at too for the dues a changed sale moved to
+    these owners: their grace days count from the day of the change, months later perhaps."""
+    from ledger.models import EntryKind, LedgerEntry
+
+    grace = datetime.timedelta(days=int(rule("late_fee.grace_days") or 0) + 1)
+    with system_access("late fees: months moved by a changed sale"):
+        moved = LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT,
+            moved_from__isnull=False,
+            posted_on__lt=before,
+            created_at__date__gte=this - grace,
+        )
+        periods = set(moved.values_list("period", flat=True))
+    return {datetime.date.fromisoformat(f"{p}-01") for p in periods if p}
+
+
 def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int, int], list[dict]]:
     """{(year, month): the homes late} of the fees nobody decided yet: this month's, and
     earlier months' that fell due this month (long grace days), since it was turned on (a
@@ -220,8 +239,9 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     since = min(since or this, this)
     firsts = first_months(this, automatic=automatic)
     added = firsts[0]
-    refused = refused_months(firsts[0], this)
-    firsts = refused + firsts
+    window = set(firsts)
+    refused = refused_months(added, this)
+    firsts = sorted({*refused, *moved_months(added, this), *firsts})
     typed = list(_typed(firsts[0]))
 
     def by_hand(r, first) -> bool:
@@ -239,9 +259,13 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
             if r["lot"].pk not in waived
             and (
                 first == this
-                or (first not in refused and r["late_from"] >= start)
-                or fell_through(
-                    r["entry"], r["late_from"], since=news if first in refused else None
+                or (first in window and r["late_from"] >= start)
+                or (r["entry"].moved_from_id and r["late_from"] >= this)
+                or (
+                    (first in window or first in refused)
+                    and fell_through(
+                        r["entry"], r["late_from"], since=news if first in refused else None
+                    )
                 )
             )
             and not by_hand(r, first)  # last: only a month still to be charged uses one up

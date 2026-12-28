@@ -1013,6 +1013,8 @@
 "community/sale_change.py":
   "change": {uses: 1, reason: "one home's sale, moved or called off by a board member the service checked (ownership.manage, own matters refused)"}
   "latest": {uses: 1, reason: "the home's own last sale, for the board's Change this sale page; its callers check ownership.manage"}
+  "not_emailed": {uses: 1, reason: "the hold drops an email about a changed sale (no actor): the one home it names, for the audit event"}
+  "note_told": {uses: 1, reason: "the home an email about its changed sale was for, to record that it went (ids only)"}
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
@@ -1452,6 +1454,7 @@
   "scan_for": {uses: 1, reason: "amendment paper: one scan of the ballot for the teller's page, after the caller checked the teller"}
   "scans": {uses: 1, reason: "amendment paper: the ballot's scans for the teller's list, after the caller checked the teller"}
   "waiting_lot_ids": {uses: 1, reason: "amendment paper: homes with a paper ballot waiting, so online voting is refused for them meanwhile (ids only)"}
+  "waits_for_another": {uses: 1, reason: "amendment paper: whether a waiting paper ballot is one this teller can't check; only a yes or no leaves the service"}
 "governance/amendment_paper_views.py":
   "_ballot_of": {uses: 1, reason: "amendment photo page: the ballot of the reference the HMAC link names, for its title only"}
   "paper_file": {uses: 1, reason: "amendment paper: streams a scan's file to the teller, after _teller_ballot checked the teller and the scan belongs to that ballot"}
@@ -1470,6 +1473,7 @@
   "certified": {uses: 1, reason: "amendment ballot: the teller's certificate rows (counts only)"}
   "certify": {uses: 2, reason: "amendment ballot: the teller certifies the count; ballots read to tally per question (totals only)"}
   "of_vote": {uses: 1, reason: "amendment ballot: which amendment ballot a question's Vote belongs to (ids only)"}
+  "teller_problem": {uses: 1, reason: "amendment ballot: the named teller's own record, to say why they can't finish the count (vote.manage shown)"}
   "turnout": {uses: 2, reason: "amendment ballot: turnout counts the board sees before certification (numbers only, D-AMEND card 4)"}
 "governance/attendance_log.py":
   "_last": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
@@ -1732,6 +1736,7 @@
   "check_cancel": {uses: 1, reason: "whether the meeting being canceled holds a candidates session or an open Bylaws amendment vote; only a yes or no leaves the service"}
   "contested": {uses: 1, reason: "counts accepted candidates against seats; no names leave the service"}
   "current_session": {uses: 1, reason: "the session meeting of an election the caller can open"}
+  "meeting_problem": {uses: 1, reason: "whether the vote's own meeting is running on its live page; only a sentence leaves the service"}
   "name_reviewer": {uses: 1, reason: "SEC-002: the amendment reviewer named for one vote (board only)"}
   "notice_sentence": {uses: 1, reason: "whether this meeting's notice carries the statutory quorum sentence"}
   "on_amendment_ballot": {uses: 1, reason: "statute rules: whether a Vote is an amendment ballot question (ids only)"}
@@ -2114,6 +2119,7 @@
 "ledger/late_fee_auto.py":
   "_posted": {uses: 1, reason: "automatic late fees: homes charged this month, counted against the board's limit"}
   "_typed": {uses: 1, reason: "automatic late fees: fees a person typed lately, so none is charged twice; ids and days only"}
+  "moved_months": {uses: 1, reason: "which months a changed sale moved to other owners, to look at their late day (periods only)"}
   "panel": {uses: 1, reason: "automatic late fees: what stopped the month and which homes wait, joined to the late list"}
   "recent": {uses: 1, reason: "automatic late fees: last six for the Automations page; no home named"}
 "ledger/legal.py":

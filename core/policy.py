@@ -906,6 +906,12 @@ class Roles:
     # (lot_id, start, end, began, ended): the same for each former period, whose
     # first and last day split at moments of their own (``_former_moments``).
     former_moments: tuple[tuple, ...] = ()
+    # (lot_id, from, until): times on a home whose sale was changed later
+    # (``Lot.record_spans``): this person was the owner on record then
+    # (``kept_spans``) or somebody else was (``barred_spans``), whatever the
+    # dates say now.
+    kept_spans: tuple[tuple[int, datetime.datetime, datetime.datetime], ...] = ()
+    barred_spans: tuple[tuple[int, datetime.datetime, datetime.datetime], ...] = ()
     # View as a person (test systems only, core.preview): the previewed
     # person, whose own filed requests the preview reads. None otherwise; the
     # viewer stays ``person_id``/``user_id`` (nothing is done as them).
@@ -1074,9 +1080,12 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
     from core.scoping import system_access
 
     with system_access("policy: compute roles"):
-        lots = frozenset(
-            Ownership.objects.filter(person=person).active(on).values_list("lot_id", flat=True)
+        spans = dict(
+            Ownership.objects.filter(person=person)
+            .active(on)
+            .values_list("lot_id", "lot__record_spans")
         )
+        lots = frozenset(spans)
         since, moments = _continuous_ownership_starts(person, lots)
         groups = set()
         if lots:
@@ -1106,6 +1115,8 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
             # The buyer's household members and view-only contacts split the
             # sale day where the buyer does (0.109.0 review EXP-003).
             moments.update(_buyer_recorded_moments(contact_days, last=True, late=True))
+        spans = {k: v for k, v in {**spans, **contacts["spans"], **former["spans"]}.items() if v}
+        kept, barred = _changed_sale_spans(person, spans) if spans else ((), ())
         committees = _committees(person, on) if (lots or BOARD in groups) else {}
     if contacts["authorized"]:
         groups.add(AUTHORIZED)
@@ -1132,6 +1143,8 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         former_account_ids=frozenset(former["accounts"]),
         era_moments=tuple(sorted((lot, day, at) for (lot, day), at in moments.items())),
         former_moments=former_moments,
+        kept_spans=kept,
+        barred_spans=barred,
         user_id=user_id,
         committee_ids=frozenset(committees),
         chair_committee_ids=frozenset(k for k, v in committees.items() if v == "chair"),
@@ -1190,21 +1203,23 @@ def _account_contacts(person, on) -> dict:
     from community.models import AccountContact, ContactKind, today
 
     on = on or today()
-    out = {"authorized": set(), "view_only": set(), "tenant": set(), "account": set(), "since": {}}
+    out = {"authorized": set(), "view_only": set(), "tenant": set(), "account": set()}
+    out |= {"since": {}, "spans": {}}
     rows = (
         AccountContact.objects.filter(person=person)
         .active(on)
         # Open on ``on``: a sale recorded ahead closes the account on its
         # date, and the contacts keep their roles until then (CodeRabbit sweep).
         .filter(Q(account__closed_on__isnull=True) | Q(account__closed_on__gt=on))
-        .values_list("kind", "account__lot_id", "account__opened_on")
+        .values_list("kind", "account__lot_id", "account__opened_on", "account__lot__record_spans")
     )
-    for kind, lot_id, opened_on in rows:
+    for kind, lot_id, opened_on, spans in rows:
         if kind == ContactKind.TENANT:
             out["tenant"].add(lot_id)
             continue
         out["authorized" if kind == ContactKind.AUTHORIZED else "view_only"].add(lot_id)
         out["account"].add(lot_id)
+        out["spans"][lot_id] = spans
         out["since"][lot_id] = min(opened_on, out["since"].get(lot_id, opened_on))
     return out
 
@@ -1214,16 +1229,93 @@ def _former_ownerships(person, current_lots, on) -> dict:
     from community.models import Ownership
 
     on = on or timezone.localdate()
-    periods, accounts = set(), set()
-    for lot_id, start, end, account_id in Ownership.objects.filter(
+    periods, accounts, home_spans = set(), set(), {}
+    for lot_id, start, end, account_id, spans in Ownership.objects.filter(
         person=person, end_date__isnull=False, end_date__lte=on
-    ).values_list("lot_id", "start_date", "end_date", "account_id"):
+    ).values_list("lot_id", "start_date", "end_date", "account_id", "lot__record_spans"):
         if lot_id in current_lots:
             continue
         periods.add((lot_id, start, end))
+        home_spans[lot_id] = spans
         if account_id:
             accounts.add(account_id)
-    return {"periods": periods, "accounts": accounts}
+    return {"periods": periods, "accounts": accounts, "spans": home_spans}
+
+
+def _changed_sale_spans(person, spans_by_lot: dict) -> tuple[tuple, tuple]:
+    """(kept, barred): the ``Lot.record_spans`` of these homes, split by whether this
+    person was an owner on record then (D-SALE-CHANGED-ERA): a co-owner who had left, or
+    was not added yet, was not. A household member or contact of that account is neither:
+    the dates decide for them. Three queries, only for a home whose sale was changed."""
+    from community.models import AccountContact, Ownership
+
+    own: dict[int, list[tuple]] = {}
+    for pk, account_id, created, end in Ownership.objects.filter(
+        person=person, lot_id__in=spans_by_lot
+    ).values_list("pk", "account_id", "created_at", "end_date"):
+        own.setdefault(account_id, []).append((pk, created, end))
+    ends: dict[int, list[tuple]] = {}
+    for pk, made, end in (
+        Ownership.history.filter(id__in=[row[0] for rows in own.values() for row in rows])
+        .order_by("history_date", "history_id")
+        .values_list("id", "history_date", "end_date")
+    ):
+        ends.setdefault(pk, []).append((made, end))
+    household = set(
+        AccountContact.objects.filter(person=person, account__lot_id__in=spans_by_lot).values_list(
+            "account_id", flat=True
+        )
+    )
+    kept, barred = [], []
+    for lot_id, spans in spans_by_lot.items():
+        for account_id, first, until in read_spans(spans):
+            theirs = sorted(
+                _deed_within(created, end, ends.get(pk, []), first, until)
+                for pk, created, end in own.get(account_id, [])
+            )
+            reached = first
+            for start, stop in theirs:
+                if start >= stop or stop <= reached:
+                    continue
+                if start > reached and account_id not in household:
+                    barred.append((lot_id, reached, start))
+                kept.append((lot_id, max(start, reached), stop))
+                reached = stop
+            if reached < until and account_id not in household:
+                barred.append((lot_id, reached, until))
+    return tuple(sorted(kept)), tuple(sorted(barred))
+
+
+def _deed_within(created, end, history: list[tuple], first, until) -> tuple:
+    """(from, until) of the part of a time before a changed sale in which this ownership
+    was on record: from when it was recorded, to its end as the portal knew it then. The
+    end the changed sale gave it later says nothing about that time."""
+    known, since = (None, None) if history else (end, None)
+    for made, value in history:
+        if made >= until:
+            break
+        if value != known:
+            known, since = value, made
+    stop = until
+    if known is not None:
+        # The end date is no longer theirs; one recorded late counts from its recording.
+        over = datetime.datetime.combine(
+            known, datetime.time.min, tzinfo=timezone.get_current_timezone()
+        )
+        stop = min(until, max(over, since or over))
+    return max(first, created), stop
+
+
+def read_spans(spans) -> list[tuple[int, datetime.datetime, datetime.datetime]]:
+    """``Lot.record_spans`` as (account id, from, until)."""
+    return [
+        (
+            s["account"],
+            datetime.datetime.fromisoformat(s["from"]),
+            datetime.datetime.fromisoformat(s["until"]),
+        )
+        for s in spans or []
+    ]
 
 
 def _continuous_ownership_starts(person, lots) -> tuple[dict, dict]:
@@ -1244,8 +1336,11 @@ def _continuous_ownership_starts(person, lots) -> tuple[dict, dict]:
         return since, moments
     periods: dict[int, list[tuple]] = {}
     others_ended: set[tuple[int, datetime.date]] = set()
-    rows = Ownership.objects.filter(lot_id__in=lots).filter(
-        Q(person=person) | Q(end_date__isnull=False)
+    # A sale called off never happened: nobody's time begins or ends with it.
+    rows = Ownership.objects.filter(
+        Q(person=person) | Q(end_date__isnull=False),
+        Q(account=None) | Q(account__called_off_at=None),
+        lot_id__in=lots,
     )
     for person_id, lot_id, start, end, created in rows.values_list(
         "person_id", "lot_id", "start_date", "end_date", "created_at"
@@ -1281,22 +1376,31 @@ def _former_moments(person, periods) -> tuple:
     day, however the two steps were entered (0.109.0 review EXP-004/BUG-005),
     or else when this end was. Each period has its own two moments: a home can
     be sold twice in one day (#512). Two queries, only for former owners."""
-    from django.db.models import Min, Q
+    from django.db.models import Q
 
     from community.models import Ownership
 
-    recorded = {
-        (r["lot_id"], r["start_date"], r["end_date"]): r["at"]
-        for r in Ownership.history.filter(person_id=person.pk, end_date__isnull=False)
-        .values("lot_id", "start_date", "end_date")
-        .annotate(at=Min("history_date"))
-    }
+    recorded: dict[tuple, list[datetime.datetime]] = {}
+    for lot_id, start, end, made in (
+        Ownership.history.filter(person_id=person.pk, end_date__isnull=False)
+        .order_by("history_date", "history_id")
+        .values_list("lot_id", "start_date", "end_date", "history_date")
+    ):
+        recorded.setdefault((lot_id, start, end), []).append(made)
     days = {day for _lot, start, end in periods for day in (start, end)}
     rows: dict[int, list[tuple]] = {}
     for row in (
         Ownership.objects.filter(lot_id__in={lot for lot, _start, _end in periods})
         .filter(Q(start_date__in=days) | Q(end_date__in=days))
-        .values_list("lot_id", "person_id", "account_id", "start_date", "end_date", "created_at")
+        .values_list(
+            "lot_id",
+            "person_id",
+            "account_id",
+            "start_date",
+            "end_date",
+            "created_at",
+            "account__called_off_at",
+        )
     ):
         rows.setdefault(row[0], []).append(row[1:])
     out = []
@@ -1304,6 +1408,14 @@ def _former_moments(person, periods) -> tuple:
         near = rows.get(lot_id, [])
         own = [r for r in near if (r[0], r[2], r[3]) == (person.pk, start, end)]
         account, created = own[0][1], own[0][4]
+        if own[0][5] is not None:
+            # Their sale was called off: nothing by the dates, only what came while
+            # they were on record (``kept_spans``).
+            out.append((lot_id, start, end, None, None))
+            continue
+        # An end recorded with a sale since called off was taken back with it.
+        off = max((r[5] for r in near if r[5] is not None), default=None)
+        near = [r for r in near if r[5] is None]
         began = None
         # Recorded on the day or, late, after it: their time began when they
         # were recorded (D-SALE-RECORDED-LATE).
@@ -1321,7 +1433,8 @@ def _former_moments(person, periods) -> tuple:
         if at is None:
             # Not recorded on the day itself: when this end was recorded, or the next
             # owner if that came first (a deed date corrected later moves nothing).
-            ended = recorded.get((lot_id, start, end))
+            ends = recorded.get((lot_id, start, end), [])
+            ended = next((e for e in ends if off is None or e > off), next(iter(ends), None))
             at = min([*after, ended]) if ended is not None else None
         out.append((lot_id, start, end, began, _era_end(end, at) if at is not None else None))
     return tuple(out)
@@ -1342,10 +1455,14 @@ def sale_day_split(
     split = _buyer_recorded_moments({(lot_id, day)}, last=last).get((lot_id, day))
     if split is not None:
         return split
-    ended = Ownership.objects.filter(lot_id=lot_id, end_date=day).values_list("pk", flat=True)
-    at = Ownership.history.filter(id__in=list(ended), end_date=day).aggregate(
-        at=Min("history_date")
-    )["at"]
+    rows = Ownership.objects.filter(lot_id=lot_id, end_date=day).values_list(
+        "pk", "account__called_off_at"
+    )
+    ended = [pk for pk, off in rows if off is None]
+    made = Ownership.history.filter(id__in=ended, end_date=day)
+    if off := max((off for _pk, off in rows if off is not None), default=None):
+        made = made.filter(history_date__gt=off)
+    at = made.aggregate(at=Min("history_date"))["at"]
     return _split_moment(day, at) if at is not None else None
 
 
@@ -1363,7 +1480,8 @@ def _buyer_recorded_moments(days, *, last: bool = False, late: bool = False) -> 
         return {}
     lots = {lot for lot, _day in days}
     rows = Ownership.objects.filter(lot_id__in=lots).filter(
-        Q(start_date__in={d for _l, d in days}) | Q(end_date__in={d for _l, d in days})
+        Q(start_date__in={d for _l, d in days}) | Q(end_date__in={d for _l, d in days}),
+        Q(account=None) | Q(account__called_off_at=None),
     )
     starts: dict[tuple, datetime.datetime] = {}
     ended: set[tuple] = set()

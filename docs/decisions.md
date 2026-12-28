@@ -6202,6 +6202,18 @@ The owner listed these faults and said they need to be fixed (2026-12-28). No fi
 
 **Trade-off**: "Emailed by you" rests on the board member's word, like "Mailed by hand"; the portal has no copy of that email.
 
+## D-FINAL-REVIEW-1228. What the last review of the whole portal changed (owner, 2026-12-28)
+
+The owner asked for one last review and then for its fixes ("Build the fixes into a release", 2026-12-28). No fix adds an approval.
+
+- **D-SALE-CHANGED-ERA. After Change this sale, what was filed or sent stays with whoever was the owner on record then.** A co-owner who had already left the deed, or was not on it yet, was not on record. The change keeps those times on the home (`Lot.record_spans`) and marks a called-off sale (`Account.called_off_at`), so it is told apart from a home sold twice in one day. The other side never reads them, and the first keeps them, whatever the new dates say. A notice sent to buyers whose sale was called off or moved ahead is set aside by the daily pass, like a seller's after a sale. Household members and contacts go by the dates, and never read the other side's. Home documents keep D194 (both sides see an overlap). Sales changed on 0.221.0, before this, are not worked out again.
+- **D-SALE-MOVED-MONEY. A payment stays on the buyers' account when a sale is changed only if it was theirs from the start**, with the fee for its check or its return. One that an earlier, too early sale day had moved there goes back to the sellers with the month it paid. A capital contribution already in the bank keeps its day and pays the moved charge. A month that reaches an account through a changed sale has its grace days from that moment on the board's own late list too, as the automatic late fees already had.
+- **D-SALE-CHANGE-HELD. News of a changed sale kept by the pre-launch message hold is called "not sent yet"**, goes out when mail opens although its reader may own nothing here, and, if it never goes, asks the board on My items to tell that person, until a member says they did. The notice of a transfer called off since is no longer asked for.
+- **D-1099-BEFORE. For a year the portal has no or only part of the vendor payments for** (no start of the books yet, or a year up to the one they start in), the 1099 item and checklist send the board to the previous manager instead of saying "0 vendors".
+- **D-ACORN-OWN-STANDING. The helper never says as a fact that the asker's own request was approved or turned down.** When the AI service writes such a sentence, only the document's own words are shown.
+- **D-AMEND-TELLER. The board may name another teller for an open amendment ballot only when the present one can't finish it**: no longer an owner, now on the board or the manager, or a paper ballot waits that they may not check (their own home's, one they sent in, or any while they have no portal login). The database allows that one change until every question is certified, and nothing else on an open ballot. Never otherwise, so nobody can look for a friendlier count. The new teller meets the same tests; the first one stays in the record and the change is audited.
+- **D-AMEND-MEETING-HELD. The count of an amendment vote is certified only once its owners' meeting is running or was held.** A canceled meeting leaves no result: the amendments go on a new ballot. Canceling after voting closed stays possible (a meeting that can't take place must not be marked held), which differs from the review's proposal to refuse it.
+
 ## D-MAIL-ATTACH. A PDF can go with a mailing (owner, 2026-12-28)
 
 **Owner's request** (2026-12-28): "We might need the feature to be able to upload an attachment to go with a mailing", after a letter whose appendix is a table, which the portal's plain letters can't hold.

@@ -281,7 +281,7 @@ def test_the_checklist_asks_about_tax_withheld_from_vendors_outside_pennsylvania
     assert step["done"] is None and "$5,000" in step["detail"]
 
 
-@pytest.mark.parametrize(("start_year", "asked"), [(YEAR, True), (YEAR - 1, False), (None, False)])
+@pytest.mark.parametrize(("start_year", "asked"), [(YEAR, True), (YEAR - 1, False), (None, True)])
 def test_the_portals_first_year_asks_for_the_managers_payments(w, start_year, asked):
     from ledger.models import AccountingSetup
 

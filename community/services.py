@@ -5757,8 +5757,14 @@ def _owners_on(lot: Lot, day: datetime.date, at: datetime.datetime | None) -> li
     ``at`` (split where ``owner_era_q`` splits it: once the sale is recorded)."""
     from core.policy import sale_day_split
 
-    split = sale_day_split(lot.pk, day) if at is not None else None
     rows = Ownership.objects.filter(lot=lot).select_related("person")
+    if at is not None and home_deeds(lot.pk).changed_at(at) is not None:
+        # Before the sale was changed, others were on record than the dates now say.
+        ids = [d.pk for d in home_deeds(lot.pk).on_record(at)]
+        # Once each: a household recorded again has two rows for whoever stayed.
+        then = {o.person_id: o for o in rows.filter(pk__in=ids).order_by("start_date", "pk")}
+        return list(then.values())
+    split = sale_day_split(lot.pk, day) if at is not None else None
     if split is not None and at < split:
         # Still the sellers': in force the day before, or ended by this sale.
         rows = rows.filter(start_date__lt=day).filter(
@@ -5788,6 +5794,7 @@ class _Deed:
     start: datetime.date
     end: datetime.date | None
     recorded: datetime.datetime
+    account_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -5797,6 +5804,12 @@ class HomeDeeds:
 
     deeds: tuple[_Deed, ...]
     ends: tuple[tuple[datetime.datetime, int, datetime.date | None], ...]  # oldest first
+    # (account, from, until): who was on record before the sale was changed.
+    spans: tuple[tuple[int, datetime.datetime, datetime.datetime], ...] = ()
+
+    def changed_at(self, at: datetime.datetime) -> tuple | None:
+        """The ``Lot.record_spans`` entry the moment ``at`` falls in, if any."""
+        return next((s for s in self.spans if s[1] <= at < s[2]), None)
 
     def on_record(self, at: datetime.datetime) -> list[_Deed]:
         """The ownerships in force at the moment ``at``, as the portal knew them then."""
@@ -5805,6 +5818,14 @@ class HomeDeeds:
         # dated earlier, was not known yet.
         ends = {pk: end for made, pk, end in self.ends if made <= at}
         known = [d for d in self.deeds if d.recorded <= at]
+        if (span := self.changed_at(at)) is not None:
+            # The sale's day was another then; a co-owner who had left was gone all the same.
+            return [
+                d
+                for d in known
+                if d.account_id == span[0]
+                and ((then := ends.get(d.pk, d.end)) is None or then > day)
+            ]
         # A record entered after the moment (a first import): the dates alone tell.
         return [
             d
@@ -5842,26 +5863,32 @@ def home_deeds(lot_id: int) -> HomeDeeds:
     from core import request_cache
 
     def read():
+        from core.policy import read_spans
+
         with system_access("the home's deeds, as recorded"):
+            rows = list(
+                Ownership.objects.filter(lot_id=lot_id).values_list(
+                    "pk",
+                    "person_id",
+                    "person__merged_into_id",
+                    "start_date",
+                    "end_date",
+                    "created_at",
+                    "account_id",
+                    "lot__record_spans",
+                )
+            )
             return HomeDeeds(
                 tuple(
-                    _Deed(pk, merged or person, start, end, made)
-                    for pk, person, merged, start, end, made in Ownership.objects.filter(
-                        lot_id=lot_id
-                    ).values_list(
-                        "pk",
-                        "person_id",
-                        "person__merged_into_id",
-                        "start_date",
-                        "end_date",
-                        "created_at",
-                    )
+                    _Deed(pk, merged or person, start, end, made, account)
+                    for pk, person, merged, start, end, made, account, _spans in rows
                 ),
                 tuple(
                     Ownership.history.filter(lot_id=lot_id)
                     .order_by("history_date", "history_id")
                     .values_list("history_date", "id", "end_date")
                 ),
+                tuple(read_spans(rows[0][-1])) if rows else (),
             )
 
     return request_cache.remember(f"home_deeds.{lot_id}", read)
@@ -5879,6 +5906,11 @@ def former_period_at(roles, lot_id: int, at: datetime.datetime):
     periods = [(start, end) for lot, start, end in roles.former_periods if lot == lot_id]
     if not periods:
         return None
+    from core.scoping import on_record_then
+
+    theirs = on_record_then(roles, lot_id, at)
+    if theirs is not None:  # the home's sale was changed since
+        return max(periods) if theirs else None
     day, who, deeds = timezone.localdate(at), roles.filer_person_id, home_deeds(lot_id)
     if deeds.another_owners(who, at):
         return None
@@ -5910,7 +5942,11 @@ def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
     # A start still ahead (they buy the home back next month) owns nothing yet.
     if any(d.start <= now and (d.end is None or d.end > now) for d in theirs):
         return None
-    return max((d.end for d in theirs if d.end is not None and d.end <= now), default=None)
+    left = [d.end for d in theirs if d.end is not None and d.end <= now]
+    if (span := home.changed_at(at)) is not None and theirs:
+        # The day their sale was changed, or a later one on which they sold after all.
+        left.append(timezone.localdate(span[2]))
+    return max(left, default=None)
 
 
 def lot_letter_recipient(

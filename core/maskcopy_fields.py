@@ -353,7 +353,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "metadata": K,
     },
     # --- community -----------------------------------------------------------------------
-    "community.Lot": {"street_address": STREET},
+    "community.Lot": {"street_address": STREET, "record_spans": K},
     "community.Person": {"display_name": NAME, "legal_name": NAME, "email": EMAIL},
     "community.PersonNameChange": {
         "old_display_name": NAME,

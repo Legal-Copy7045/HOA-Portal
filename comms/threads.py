@@ -240,6 +240,7 @@ def in_owners_era(lot_id, at, user) -> bool:
     earlier owner still on record wrote or got before the sale was recorded.
     A former owner: ``community.services.former_period_at``."""
     from community.services import former_period_at, home_deeds
+    from core.scoping import on_record_then
 
     roles = policy.roles_for(user)
     since = roles.lot_since.get(lot_id)
@@ -249,6 +250,9 @@ def in_owners_era(lot_id, at, user) -> bool:
         # A seller who can still open a carried notice reads only what came in
         # their own time, never the buyer's messages after the sale (SIR-001).
         return former_period_at(roles, lot_id, at) is not None
+    theirs = on_record_then(roles, lot_id, at)
+    if theirs is not None:
+        return theirs  # the home's sale was changed since
     day = timezone.localdate(at)
     moment = {(lot, on): when for lot, on, when in roles.era_moments}.get((lot_id, since))
     if day < since or (day == since and moment is not None and at < moment):

@@ -507,6 +507,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "launch_review_1227.yaml",
             "full_review_1228.yaml",
             "full_review_1228_2.yaml",
+            "final_review_1228.yaml",
         ),
         ("sole_owner", "paper_owner", "buyer", "manager", "sysadmin", "president"),
     ),
@@ -2553,7 +2554,7 @@ FUNCTIONS += (
         "Amendment ballots: board members draft a ballot of proposed amendments for a coming "
         "owners' meeting; the manager, auditor, owners and former owners are refused; paper "
         "ballots, the teller and recording are covered by governance/tests",
-        ("amendment_ballots.yaml",),
+        ("amendment_ballots.yaml", "final_review_1228.yaml"),
         (*_BOARD, "manager", "auditor", "sole_owner", "former_owner", "anonymous"),
     ),
 )

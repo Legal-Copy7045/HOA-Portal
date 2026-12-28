@@ -39,7 +39,9 @@ HISTORY_READS = {
     # When the seller's end of one home on one day was recorded: only the time leaves.
     # Homes with an owner when a vote opened: a count of homes, never who owned them.
     ("community/owned_homes.py", "rows = Ownership.history.as_of(moment).filter("),
-    ("core/policy.py", "at = Ownership.history.filter(id__in=list(ended), end_date=day)"),
+    ("core/policy.py", "made = Ownership.history.filter(id__in=ended, end_date=day)"),
+    # This person's own end dates, as recorded before a home's sale was changed.
+    ("core/policy.py", "Ownership.history.filter(id__in=[row[0] for rows in own.values()"),
     ("core/policy.py", "Ownership.history.filter(person_id=person.pk"),
     # One home's end dates as recorded at a moment, to answer a date.
     ("community/services.py", "Ownership.history.filter(lot_id=lot_id, history_date__lte=at)"),

@@ -30,6 +30,29 @@ A PDF, such as a table or a checklist, can now go with a mailing, behind every p
 
 - An uploaded attachment is scanned and laid out again without links, scripts, form fields or hidden files. Only people who may read what it goes with can open it.
 
+## 0.223.0 — 2026-12-28
+
+What the last review of the whole portal found: whose records and money are whose after a recorded sale is changed, and two gaps in counting a vote on the Declaration or the Bylaws. Nothing needs to be done after installing.
+
+### Added
+
+- When the independent teller of an open amendment ballot can't finish the count, because they joined the board, sold their home, or a paper ballot waits that they can't check (from their own home, or they have no portal login), the ballot page and My items ask the board to name another. A teller who can finish stays.
+
+### Changed
+
+- The count of an amendment vote is certified once its owners' meeting has started or is marked held. If the meeting is canceled, the vote has no result and the page says to put the amendments on a new ballot.
+- While the pre-launch message hold is on, Change this sale says its emails are not sent yet instead of naming people as emailed. If they are never sent, My items asks the board to tell each person.
+- In January, the Forms 1099 item says to ask the previous manager about a year whose vendor payments are not in the portal, instead of showing 0 vendors.
+
+### Fixed
+
+- After a sale is moved or called off, the previous and the new owners no longer see each other's architectural requests, resale requests, notices or messages, and each keeps its own.
+- A seller's check comes back to the seller's account, with the month it paid, when a sale recorded with too early a day is corrected.
+- The fee for a buyer's check, or for its return, stays on the buyer's account when the sale is changed.
+- A monthly charge that reaches an account because a sale was changed gets its grace days before it appears on the board's list of late homes.
+- A capital contribution already in the bank keeps its day in the books and still pays that contribution when the sale moves.
+- The help assistant no longer shows a sentence saying that an owner's own plans are approved or denied; it shows the document's own words.
+
 ## 0.222.0 — 2026-12-28
 
 A signed board letter can now be emailed as well as mailed: the way the owner chose, or from a board member's own email. Nothing needs to be done after installing.

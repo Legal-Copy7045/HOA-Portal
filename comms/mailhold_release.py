@@ -805,7 +805,7 @@ def _current(person) -> bool:
 
 # Mail written on purpose to people who have left a home: never dropped
 # because they are "no longer an owner" (review 2026-12-28, S5).
-FORMER_OWNER_AREAS = frozenset({"transfer_notice"})
+FORMER_OWNER_AREAS = frozenset({"transfer_notice", "sale_change"})
 
 
 def _left_since(person, about: str = "", left: bool = False) -> bool:
@@ -924,15 +924,36 @@ def _never_emailed(payloads, *, paper: bool = False) -> None:
                     _on_paper_instead(payload, "not_sent")
             except Exception as exc:
                 logger.error("mailhold.no_paper_copy", extra={"exc_type": type(exc).__name__})
+        # A changed sale names the person too (community.sale_change._send).
+        pk, _, named = pk.partition(".")
         if area not in FORMER_OWNER_AREAS or not pk.isdigit():
             continue
         try:
-            from community import transfer_flow
+            from community import sale_change, transfer_flow
 
             with transaction.atomic():
-                transfer_flow.notice_not_emailed(int(pk), payload.person_id)
+                if area == sale_change.CHANGE_ABOUT:
+                    sale_change.not_emailed(int(pk), int(named or 0) or payload.person_id)
+                else:
+                    transfer_flow.notice_not_emailed(int(pk), payload.person_id)
         except Exception as exc:
             logger.error("mailhold.board_not_asked", extra={"exc_type": type(exc).__name__})
+
+
+def _news_reached(held, payload) -> None:
+    """A kept email about a changed sale went out: the board isn't asked to tell that
+    person any more. Never fails the caller."""
+    from community import sale_change
+
+    area, _, pk = (getattr(payload, "source", "") or "").partition(":")
+    lot_id, _, person_id = pk.partition(".")
+    if area != sale_change.CHANGE_ABOUT or not (lot_id.isdigit() and person_id.isdigit()):
+        return
+    try:
+        with transaction.atomic():
+            sale_change.note_told(int(lot_id), int(person_id), written_at=held.held_at)
+    except Exception as exc:
+        logger.error("mailhold.news_not_noted", extra={"exc_type": type(exc).__name__})
 
 
 def _elsewhere(payload, address: str, people) -> set[int]:
@@ -1432,6 +1453,8 @@ def _settle(release, held, payload) -> None:
             if timezone.now() <= release.decided_at + GIVE_UP:
                 raise NotNow from exc
         _never_emailed([payload] if payload is not None else [])
+    elif outcome == "released" and held.channel == "email":
+        _news_reached(held, payload)
     HeldOutcome.objects.create(
         held=held,
         release=release,
