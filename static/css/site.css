@@ -1138,7 +1138,9 @@ svg.chart.time-track { height: 12px; margin: .4rem 0; border-radius: 3px; }
 }
 @media (max-width: 640px) {
   table.job-lines.stack-sm td.track-cell { flex: 1 1 100%; order: 1; }
-  table.job-lines.stack-sm td[data-label] { flex: 1 1 0; }
+  /* The title keeps its own line, so "Takes" is never squeezed into what the title leaves free. */
+  table.job-lines.stack-sm td:nth-child(2) { flex: 1 1 100%; }
+  table.job-lines.stack-sm td[data-label] { flex: 1 1 9rem; }
   table.job-lines.stack-sm td.actions { flex: 0 0 auto; margin: 0 0 0 auto; }
 }
 

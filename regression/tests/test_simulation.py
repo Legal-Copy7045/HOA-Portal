@@ -49,6 +49,23 @@ def test_every_periodic_task_has_a_cron_the_simulation_reads():
         assert p.cron.per_day() >= 1
 
 
+def test_jobs_that_fire_all_day_are_thinned_the_daily_ones_never():
+    """35 jobs that fire every hour or oftener were 840 of a simulated day's 940 runs, and the
+    weekly simulation ran out of time in month 8 of 18 (2026-12-27)."""
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings.test")
+    from regression.simulation import engine, tasks
+
+    limit = engine.Options().max_per_day
+    assert limit == engine.RUNS_PER_DAY == 8
+    day = datetime.date(2026, 1, 14)
+    every = tasks.periodic_tasks()
+    ran = {p.name for _at, p in tasks.schedule_for(day, every, max_per_day=limit)}
+    assert ran == {p.name for p in every if p.cron.fire_times(day)}  # each still runs
+    hourly = Cron("13 * * * *").fire_times(day, max_per_day=limit)
+    assert [t.hour for t in hourly] == [0, 3, 6, 9, 12, 15, 18, 21]
+    assert len(Cron("20 9-16 * * *").fire_times(day, max_per_day=limit)) == 8
+
+
 def _data(**over):
     data = {
         "options": {"start": "2025-06-01", "months": 2},
