@@ -180,6 +180,22 @@ def typed_for(typed: list, home: tuple, start, late_from, first) -> bool:
     return False
 
 
+REFUSED_MONTHS = 4  # how far back a refused bank payment's month is looked at
+
+
+def refused_months(before: datetime.date, this: datetime.date) -> list[datetime.date]:
+    """The months before ``before`` to look at too, oldest first, while a bank payment
+    failed or came back this month or last: a bank can take 60 days and more (#759)."""
+    from payments.bank_status import refused_since
+
+    if not refused_since((this - datetime.timedelta(days=1)).replace(day=1)):
+        return []
+    out: list[datetime.date] = []
+    for _ in range(REFUSED_MONTHS):
+        out.insert(0, ((out or [before])[0] - datetime.timedelta(days=1)).replace(day=1))
+    return out
+
+
 def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int, int], list[dict]]:
     """{(year, month): the homes late} of the fees nobody decided yet: this month's, and
     earlier months' that fell due this month (long grace days), since it was turned on (a
@@ -192,6 +208,9 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     automatic = since is not None
     since = min(since or this, this)
     firsts = first_months(this, automatic=automatic)
+    added = firsts[0]
+    refused = refused_months(firsts[0], this)
+    firsts = refused + firsts
     typed = list(_typed(firsts[0]))
 
     def by_hand(r, first) -> bool:
@@ -202,13 +221,15 @@ def _months(today: datetime.date, since: datetime.date | None) -> dict[tuple[int
     for first in firsts:
         waived = waived_late_fee_lots(f"{first:%Y-%m}")
         late = services.late_fee_candidates(year=first.year, month=first.month, on=today)
-        start = this if automatic and first == firsts[0] else since  # the month added above
+        start = this if automatic and first == added else since  # the month added above
         out[(first.year, first.month)] = [
             r
             for r in (_counted(late, today) if automatic else late)
             if r["lot"].pk not in waived
             and (
-                first == this or r["late_from"] >= start or fell_through(r["entry"], r["late_from"])
+                first == this
+                or (first not in refused and r["late_from"] >= start)
+                or fell_through(r["entry"], r["late_from"])
             )
             and not by_hand(r, first)  # last: only a month still to be charged uses one up
         ]

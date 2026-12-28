@@ -812,6 +812,10 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     if ahead is not None:
         lines[-1] += " (payment on its way)" if ahead.on_the_way else ""
         lines.append(ahead.text)
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(p.lot.pk):
+        lines.append(opening_hold.STATEMENT_NOTE)
     grace = go_live.owner_line(p.lot.pk)
     if grace:
         lines.append(grace)

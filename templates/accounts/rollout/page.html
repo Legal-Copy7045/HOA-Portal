@@ -68,7 +68,7 @@
   </table></div></div>
   <div class="form-actions">
     <button type="submit">{% icon "email" %} Preview and send to the chosen owners</button>
-    {% if letters_on %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters' %}" data-download data-confirm="Print a letter with a new activation code for each chosen owner with no email, a bouncing one or one another account uses? Any earlier letter's code stops working.">{% icon "download" %} Print letters for the chosen owners ({{ letter_count }} can get one)</button>
+    {% if letters_on %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters' %}" data-download data-confirm="Print a letter with a new activation code for each chosen owner with no email, a bouncing one or one another account uses? Any earlier letter's code stops working.{% if signups_closed %} Sign-ups are closed: open them before you mail the letters.{% endif %}">{% icon "download" %} Print letters for the chosen owners ({{ letter_count }} can get one)</button>
     {% if can_mail_letters %}{% confirm_send title="Send letters with a new activation code?" to="Each chosen owner with no email, a bouncing one or one another account uses" how=invitation_mail_service.how note="Any earlier letter's code stops working." yes="Send letters by mail" on="step=mail" %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters_mail' %}" data-testid="rollout-mail-letters" name="step" value="mail">{% icon "paper-mail" %} Send letters by mail</button>{% endif %}{% endif %}
     {% if can_edit_welcome %}<a class="btn secondary" href="{% url 'letters_settings' %}{{ welcome_anchor }}" data-testid="edit-welcome-letter">{% icon "pencil" %} Edit the welcome letter</a>{% endif %}
   </div>

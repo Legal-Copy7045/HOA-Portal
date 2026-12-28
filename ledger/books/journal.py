@@ -154,11 +154,49 @@ def cash_locator() -> CashLocator:
 
 
 def journal(start: datetime.date, end: datetime.date, basis: str = "modified_cash") -> list[JLine]:
+    from core import request_cache
     from ledger.accounting import journal_lines
 
     if end < start:
         return []
-    return journal_lines(start, end, basis)
+    if not request_cache.active():
+        return journal_lines(start, end, basis)
+    first, last, lines = _page_journal(start, end, basis)
+    if (first, last) == (start, end):
+        return list(lines)
+    return [line for line in lines if start <= line.date <= end]
+
+
+def _page_journal(
+    start: datetime.date, end: datetime.date, basis: str
+) -> tuple[datetime.date, datetime.date, list[JLine]]:
+    """One reading of the journal for everything a page works out from it
+    (D-SPEED-SHARED): the invoices' budget lines, the fund balances at the last
+    close and the year so far each read every source again, about 40 database
+    reads a time. The first one asked for reads from the books' start to the end
+    of this fiscal year, and the others are the lines dated within their days: each
+    source keeps the lines of the days asked for, the same as in
+    ``activity_by_month`` (``core/tests/test_page_reads.py`` checks that both ways agree).
+    Only while a page is read, and dropped at any write (core.request_cache)."""
+    from django.utils import timezone
+
+    from core import request_cache
+    from ledger.accounting import journal_lines
+    from ledger.books import periods
+
+    readings = request_cache.remember("books.journal", dict)
+    kept = readings.get(basis)
+    if kept is not None and kept[0] <= start and end <= kept[1]:
+        return kept
+    today = timezone.localdate()
+    _first, year_end = periods.year_bounds(periods.fiscal_year_of(today))
+    books = funds.books_start()
+    first = min(start, books + datetime.timedelta(days=1)) if books else start
+    last = max(end, year_end)
+    if kept is not None:
+        first, last = min(first, kept[0]), max(last, kept[1])
+    readings[basis] = (first, last, journal_lines(first, last, basis))
+    return readings[basis]
 
 
 def with_interfund(lines: list[JLine]) -> list[JLine]:

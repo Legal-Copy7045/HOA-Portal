@@ -3164,6 +3164,11 @@ def set_rule(
             raise CommunityError(str(exc)) from exc
         over_limit = str(exc)
     problem = citation_problem(key, value, citation)
+    none_to_load = key == "golive.no_opening_balances" and value.lower() in ("true", "yes", "1")
+    if not problem and none_to_load:
+        from payments.opening_hold import refuse_none
+
+        problem = refuse_none(actor)
     if problem:
         raise CommunityError(problem)
     with transaction.atomic():
@@ -3171,6 +3176,12 @@ def set_rule(
         # as it stands under the lock, and ``expected`` (the workbook's
         # preview) refuses a change someone made since.
         locked = GoverningRule.objects.select_for_update().filter(key=key).first()
+        if none_to_load:  # not while a file is being sent (``opening_import.send``)
+            from core.locks import lock
+
+            lock("ledger.opening_import", 1)
+            if problem := refuse_none(actor):
+                raise CommunityError(problem)
         now = [locked.value, locked.citation] if locked is not None else ["", ""]
         if expected is not None and now != list(expected):
             raise CommunityError("Changed by someone since the preview: upload the workbook again.")
@@ -3239,6 +3250,10 @@ def set_rule(
             _board_notice("prorate_changed")  # D175 addendum: the board is told
         if key == "requests.household_staff_see_private" and actor is not SYSTEM:
             _board_notice("household_private_changed")  # D184 follow-up
+        if none_to_load and actor is not SYSTEM and now[0] != value:
+            from payments.opening_hold import tell_none_recorded
+
+            tell_none_recorded()  # #744
     return row
 
 
@@ -3256,6 +3271,10 @@ AUTO_POST_OFF = (
 AUTO_POST_STAYS = (
     "Automatic monthly posting is still on, so the charge goes onto every home on the next "
     "1st. To stop it, change Post the monthly charge automatically to No."
+)
+AUTO_POST_WAITS = (
+    "Automatic monthly posting is still on, but nobody is charged until you record a first "
+    "charge date again or post a month by hand."
 )
 
 
@@ -3289,6 +3308,7 @@ def _auto_post_without_first_charge(*, actor, request) -> str:
     recorded itself stays (before or since, under the same resolution or another), and
     the words to show say so ("" when automatic posting is off)."""
     from community.models import GoverningRule
+    from ledger import go_live
     from ledger.services import charges_began
 
     row = GoverningRule.objects.select_for_update().filter(key="dues.auto_post").first()
@@ -3297,7 +3317,8 @@ def _auto_post_without_first_charge(*, actor, request) -> str:
     last = row.history.first()
     came_with_it = last is not None and last.history_change_reason == WITH_FIRST_CHARGE
     if not came_with_it or charges_began() is not None:
-        return AUTO_POST_STAYS
+        waits = go_live.posting_waits(timezone.localdate().replace(day=1))
+        return AUTO_POST_WAITS if waits else AUTO_POST_STAYS
     set_rule(key="dues.auto_post", value="", actor=actor, request=request)
     return AUTO_POST_OFF
 

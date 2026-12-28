@@ -402,7 +402,7 @@ def lot_transfer_statement(request, pk):
     # The statement through the day the notice states (today for a future
     # transfer, BUG-004).
     on = result.get("as_of") or result.get("transfer_date")
-    if not result.get("seller_account_id") or not on:
+    if not result.get("seller_account_id") or not on or result.get("balance_unknown"):
         raise Http404
     import datetime
 

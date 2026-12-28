@@ -275,6 +275,7 @@ def test_autopay_hook_is_used_when_present(w, mailoutbox, monkeypatch):
     said = "Autopay will pay this ({})."
     module.describe_for_statement = lambda account: said.format(account.pk)
     module.statement_line = lambda account: (said.format(account.pk), 0)
+    module.yearly_collects = lambda lot_id, account_id=None: set()
     monkeypatch.setitem(sys.modules, "payments.autopay", module)
     services.post_monthly_assessments(year=YEAR, month=MONTH, actor=SYSTEM)
     statement_email.send_for_account(w["account"], year=YEAR, month=MONTH)

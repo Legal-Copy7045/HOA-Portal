@@ -234,14 +234,16 @@ def reimbursement_detail(request, pk):
     files = [{"file": f, "scan": attachments.current_scan(f)} for f in rb.receipts(claim)]
     refusal = rb.payment_refusal(user, claim)
     credit = claim_credit.page(claim, st, user)
-    can_decide = (
+    deciding = (
         st["status"] == "awaiting"
         and policy.can(user, "reimbursement.approve")
         and not own["own_matter"]
         and user.pk not in st["approvers"]
     )
-    waits = can_decide and rb.co_owner_waits(user, claim)
-    can_decide = can_decide and not waits
+    waits = deciding and rb.co_owner_waits(user, claim)
+    can_decide = deciding and not waits
+    # Judged by itself, as the step is: only the approval may be another member's (#759).
+    can_decline = can_decide or (deciding and rb.may_decline(user, claim))
     return render(
         request,
         "operations/reimbursement_detail.html",
@@ -258,6 +260,7 @@ def reimbursement_detail(request, pk):
             "files": files,
             **own,
             "can_decide": can_decide,
+            "can_decline": can_decline,
             "topups_alike": service_topups.like_topups(
                 [claim.payee], claim.amount_cents, claim.spent_on
             )

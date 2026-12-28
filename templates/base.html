@@ -72,6 +72,9 @@
           {% backup_one_line as one_line %}<div class="passkey-ask-box"><div class="alert info passkey-ask"{% if one_line %} data-one-line{% endif %} role="status" data-testid="backup-ask"{% if passkey_ask == "passkey_backup" %} data-backup-fallback hidden{% endif %}>{% icon "lock" %}<span class="passkey-ask-text"><strong>Add a backup way to sign in.</strong>{% if not one_line %} A second passkey (another phone or computer) or an authenticator app keeps you in if you lose this one.{% endif %}</span><span class="passkey-ask-actions"><a class="btn small" href="{% url 'mfa_index' %}" data-testid="backup-ask-add">Add a backup</a></span></div></div>
         {% endif %}
         {% if passkey_ask == "passkey" or passkey_ask == "passkey_backup" %}<script src="{% static 'js/passkey-ask.js' %}"></script>{% endif %}
+        {% if nav.recovery_waiting %}
+          <div class="alert danger recovery-lock" role="alert" data-testid="recovery-waiting">{% icon "lock" %}<span><strong>Someone asked to recover your account.</strong> It gives whoever finishes it your sign-in. If it wasn't you, <a href="{% url 'account_recovery_status' %}">see it and cancel it</a>.</span></div>
+        {% endif %}
         {% if nav.recovery_locked_until %}
           <div class="alert warning recovery-lock" role="status">{% icon "lock" %}<span><strong>Your sign-in was recently recovered.</strong> For your security, voting, proxies, contact details, notice and text choices, automatic payments and account change requests are available again on {{ nav.recovery_locked_until }}. <a href="{% url 'account_recovery_status' %}">Why?</a></span></div>
         {% endif %}

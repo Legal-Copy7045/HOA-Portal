@@ -459,16 +459,28 @@ def statement_paragraphs(
     coming = [c for c in open_rows if c.due_on > as_of and c not in paid_ahead]
     # A payment plan being kept is never asked for in full (#653). The resale certificate's
     # copy goes to the buyer: it never speaks of the seller's plan or automatic payments.
-    from ledger import payment_plans
+    from ledger import payment_plans, plan_money
 
-    later, plan_words, in_plan = 0, "", frozenset()
+    later, plan_words, still = 0, "", None
     if balance > 0 and not certificate:
         later, plan_words = payment_plans.statement_words(lot.pk, account, as_of)
         plan = payment_plans.kept_plan(lot.pk, account, as_of)
-        in_plan = frozenset(int(pk) for pk in plan.charge_ids) if plan is not None else in_plan
-    overdue = [c.due_on for c in open_rows if c.due_on < as_of and c.entry.pk not in in_plan]
+        if plan is not None:
+            # Months whose money went to the plan's older charges were paid (D-PLAN-KEPT).
+            stands = plan_money.standing(plan, as_of)
+            due_days = {c.entry.pk: c.due_on for c in charges}
+            still = {pk: due_days.get(pk, stands.days[pk]) for pk in stands.others}
+    # What a raise left open may wait for the home's yearly automatic payment, which takes it
+    # (#674, #806): the portal asks for it nowhere else either.
+    takes = _yearly_takes(lot.pk, account) if balance > 0 and ours and not certificate else set()
+    raised = [c for c in due_rows if c.entry.pk in takes and (still is None or c.entry.pk in still)]
+    asked = {c.entry.pk: c.due_on for c in open_rows} if still is None else still
+    overdue = [day for pk, day in asked.items() if day < as_of and pk not in takes]
     past_due_since = min(overdue) if balance > 0 and overdue else None
-    others = [c.due_on for c in due_rows if c.entry.pk not in in_plan]
+    if still is None:
+        others = [c.due_on for c in due_rows if c.entry.pk not in takes]
+    else:
+        others = [day for pk, day in still.items() if day <= as_of and pk not in takes]
     pay_by = min(others, default=as_of)
     from ledger.services import dues_current_amount
 
@@ -513,13 +525,29 @@ def statement_paragraphs(
     paras += list(opening or [])
 
     # 1. The summary box.
+    from payments import opening_hold
+
+    unknown = opening_hold.balance_unknown(lot.pk)
+    nothing = opening_hold.nothing_to_pay(lot.pk)
     paras += [("gap", ""), ("box_start", "")]
     if balance > 0:
         paras.append(("big", f"Amount due: {format_cents(amount)}"))
         if plan_words:
             paras.append(("normal", f"**{pdf.plain(plan_words)}**"))
-        if later >= balance or (plan_words and not later and not others):
-            pass  # the plan's sentence says it all
+        if raised:
+            paras.append(
+                (
+                    "normal",
+                    f"The {format_cents(sum(c.open_cents for c in raised))} the amount rose by "
+                    "can wait: your yearly automatic payment takes it.",
+                )
+            )
+        # What is left to ask for today when nothing else is open: an installment within its
+        # grace days. The last one's sentence asks for it itself.
+        rest = balance - later - sum(c.open_cents for c in raised)
+        said = rest <= 0 or payment_plans.PAY_NOW in plan_words
+        if later >= balance or ((plan_words or raised) and not others and said):
+            pass  # the sentence above says it all
         elif past_due_since:
             paras.append(
                 (
@@ -530,7 +558,7 @@ def statement_paragraphs(
         else:
             paras.append(("normal", f"Pay by: **{_long(pay_by)}**"))
     elif balance < 0:
-        paras.append(("big", f"You have a credit of {format_cents(-balance)}. Nothing to pay."))
+        paras.append(("big", f"You have a credit of {format_cents(-balance)}. {nothing}."))
         see = " (see Paid ahead below)" if dues_cents else ""
         if ours:  # the home's next charges are never a former owner's (SIR-652)
             paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
@@ -540,7 +568,9 @@ def statement_paragraphs(
             if short:  # #674
                 paras.append(("note", f"**{pdf.plain(short)}**"))
     else:
-        paras.append(("big", "Nothing to pay. Thank you."))
+        paras.append(("big", f"{nothing}." + ("" if unknown else " Thank you.")))
+    if unknown:
+        paras.append(("note", f"**{pdf.plain(opening_hold.STATEMENT_NOTE)}**"))
     if dues_cents and ours:
         nxt = upcoming_charges(0, lot_id=lot.pk, months=1, on=as_of)
         text = term_text(
@@ -555,6 +585,7 @@ def statement_paragraphs(
             text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
     past_due_amount = _past_due(lot, as_of) if ours else 0
+    past_due_amount -= sum(c.open_cents for c in raised if c.due_on < as_of)
     if past_due_amount > 0 and not (balance > 0 and plan_words):
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
@@ -931,6 +962,13 @@ def _statement_letterhead(profile) -> list[tuple[str, str]]:
     return pdf.letterhead()
 
 
+def _yearly_takes(lot_id: int, account) -> set[int]:
+    """The charges the home's yearly automatic payment takes (``autopay.yearly_collects``)."""
+    from payments.autopay import yearly_collects
+
+    return yearly_collects(lot_id, account)
+
+
 def _past_due(lot: Lot, on=None) -> int:
     """Past due on the current owners' account (their letters are about
     their own account only)."""
@@ -1140,13 +1178,18 @@ def _mailed_box(mailed: Mailed, lot: Lot) -> list:
 
 def _mailed_summary(mailed: Mailed, lot: Lot) -> list:
     """The amount due and how to pay, on the first page."""
+    from payments import opening_hold
+
     due = mailed.due or 0
+    nothing = opening_hold.nothing_to_pay(lot.pk)
     if due > 0:
         words = f"Amount due: {format_cents(due)}"
     elif due < 0:
-        words = f"You have a credit of {format_cents(-due)}. Nothing to pay."
+        words = f"You have a credit of {format_cents(-due)}. {nothing}."
+    elif opening_hold.balance_unknown(lot.pk):  # the note above says what is missing
+        words = f"{nothing}."
     else:
-        words = "Nothing to pay. Thank you."
+        words = f"{nothing}. Thank you."
     return [
         ("gap", ""),
         ("box_start", ""),
@@ -1239,6 +1282,10 @@ def period_statement_paragraphs(
         ]
     if note:
         paras.append(("note", pdf.plain(note)))
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(lot.pk):
+        paras.append(("note", f"**{pdf.plain(opening_hold.STATEMENT_NOTE)}**"))
     if mailed is not None:
         paras += _mailed_summary(mailed, lot)
     if totals:

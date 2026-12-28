@@ -13,3 +13,11 @@
   since: "0.127"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_query_budget\\.py::test_(noting_a_dashboard_visit|no_remembered_value_is_made)"]
+- feature: "Page speed with every community-wide automation on (not those set per vendor): My items for eleven people and the front page for the president, treasurer, manager, an ARC reviewer and an owner stay within their read budgets; My items lists the very items worked out without sharing anything"
+  since: "0.216.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_page_reads\\.py::test_(every_automation_is_on|my_items_with|the_front_page_with)"]
+- feature: "What a page reads once is what is read afresh: the journal for any days, recused homes, invoice files and warnings, homes that may still vote, names and vendors; a write drops it, and nothing is kept away from a page"
+  since: "0.216.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_page_reads\\.py::test_(a_page_reads|the_homes|the_files|a_later_scan|names_and|an_automation_turned|away_from|a_changed|an_address)"]

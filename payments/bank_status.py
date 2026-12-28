@@ -31,12 +31,13 @@ from core.site_name import short_name
 from payments.models import AutopayAttempt, CheckoutState, Method, PendingCheckout
 
 
-def _on_current_account(rows, lot_id: int):
+def _on_current_account(rows, lot_id: int, account_id: int | None = None):
     """Bank payments still processing on this home's current account (the
-    one selection for My account and the year-ahead limit)."""
+    one selection for My account and the year-ahead limit), or on ``account_id``
+    (a former owner's)."""
     from ledger.accounts import current_account_id
 
-    account_id = current_account_id(lot_id)
+    account_id = account_id or current_account_id(lot_id)
     rows = rows.filter(lot_id=lot_id, state=CheckoutState.PROCESSING)
     return rows.filter(account_id=account_id) if account_id else rows.filter(account__isnull=True)
 
@@ -53,11 +54,13 @@ def one_time_processing_cents(lot_id: int) -> int:
     return sum(rows.exclude(pk__in=automatic).values_list("base_cents", flat=True))
 
 
-def all_processing_cents(lot_id: int) -> int:
+def all_processing_cents(lot_id: int, *, account_id: int | None = None) -> int:
     """Every bank payment still processing on the account, automatic ones
     included (their base): money on its way that autopay's shortfall note
     must not ask for again (Aikido PR 264). A sum only, never per payer."""
-    rows = _on_current_account(PendingCheckout.objects.unscoped("autopay shortfall"), lot_id)
+    rows = _on_current_account(
+        PendingCheckout.objects.unscoped("autopay shortfall"), lot_id, account_id
+    )
     return sum(rows.values_list("base_cents", flat=True))
 
 
@@ -127,20 +130,6 @@ def sent_by(lot_id: int, account_id: int | None, *, before, on) -> list[tuple[in
     ]
 
 
-def _would_pay(entry, waiting) -> tuple[int, int]:
-    """(what the payments ``waiting`` (cents, chosen charges) pay of this charge, what is
-    left to pay of it), posted as each would be."""
-    from ledger import allocation
-
-    left = allocation.load_book(entry.lot_id).remaining(entry.pk)
-    if not left or not waiting:
-        return 0, left
-    account = entry.account_id or allocation.ALL
-    credit = allocation.on_the_way_to(entry.lot_id, waiting, [], account=account)
-    paid = allocation.on_the_way_to(entry.lot_id, waiting, [entry.pk], account=account) - credit
-    return paid, left
-
-
 def paid_but_for_fees(entry, late_from, on, unposted=()) -> bool:
     """Whether the owners paid this month's dues (or installment) in full before
     ``late_from``, although the law put some of the money on interest, a late fee,
@@ -197,6 +186,25 @@ def paid_in_time(entry, open_cents: int, late_from, on) -> bool:
     return bool(rows) and allocation.covered_by(entry, on, rows, account=account)
 
 
+def refused_since(day) -> bool:
+    """Whether any owner's bank payment failed, or cleared and came back, since ``day``."""
+    import datetime
+
+    from django.utils import timezone
+
+    from payments.models import EventKind, StripeEvent
+
+    since = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+    return (
+        PendingCheckout.objects.unscoped("late fees: failed lately")
+        .filter(method=Method.BANK, state=CheckoutState.FAILED, state_changed_at__gte=since)
+        .exists()
+        or StripeEvent.objects.unscoped("late fees: came back lately")
+        .filter(kind=EventKind.RETURNED, seen_at__gte=since)
+        .exists()
+    )
+
+
 def fell_through(entry, late_from) -> bool:
     """Whether bank payments sent before ``late_from`` held this charge's late fee, because
     they would have paid all of it, and one then failed, or cleared and came back."""
@@ -223,13 +231,37 @@ def fell_through(entry, late_from) -> bool:
     }
     if not lost:
         return False
+    from ledger import allocation
+    from payments.models import StripePayment
+
+    if allocation.load_book(entry.lot_id).remaining(entry.pk) <= 0:
+        return False
+    # Against the account of the last day in time: a month posted since took nothing of a
+    # payment sent before it, and the bank paid nothing twice (#759).
+    day = max(late_from - datetime.timedelta(days=1), timezone.localdate(entry.created_at))
+    posted = set(
+        StripePayment.objects.unscoped("late fees: posted by then")
+        .filter(checkout__in=[c.pk for c in sent], entry__posted_on__lte=day)
+        .values_list("checkout_id", flat=True)
+    )
+    # One sent in time that cleared after that day held the fee too, as in ``sent_by``.
+    cleared = set(
+        StripePayment.objects.unscoped("late fees: cleared since")
+        .filter(
+            checkout__in=[c.pk for c in sent],
+            entry__posted_on__gt=day,
+            entry__reversed_by__isnull=True,
+        )
+        .values_list("checkout_id", flat=True)
+    )
     waiting = [
         (c.base_cents, c.charge_ids)
         for c in sent
-        if c.pk in lost or c.state == CheckoutState.PROCESSING
+        if c.pk not in posted
+        and (c.pk in lost or c.pk in cleared or c.state == CheckoutState.PROCESSING)
     ]
-    paid, left = _would_pay(entry, waiting)
-    return left > 0 and paid >= left
+    account = entry.account_id or allocation.ALL
+    return allocation.covered_by(entry, day, waiting, account=account, known=True)
 
 
 def processing(user, lot_id: int, since=None) -> list[dict]:

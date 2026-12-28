@@ -960,7 +960,7 @@ def test_a_prepared_notice_stays_stopped_after_a_sale_in_bankruptcy(due):
     )
     assert collection_holds.in_force(due["lot_a"].pk) is None
     said = print_mail.on_hold(result.mailing)  # kept with the send: never the reason
-    assert "on hold" in said and "bankruptcy" not in said
+    assert said == collection_holds.HELD_WORDS  # as for every hold (#759)
     with pytest.raises(print_mail.PrintMailError, match="on hold"):
         print_mail.check_send(result.mailing, actor=due["board"], category=due["postage"])
 

@@ -599,6 +599,8 @@ def journal_items(start: datetime.date, end: datetime.date):
         if r.posted_on >= start:
             accrual(r.posted_on, ref, -r.amount_cents, memo)
         back = undone.get(r.gl_entry_id) if r.kind == ReserveDueKind.SETTLED else None
+        if back is not None:
+            back = max(back, r.posted_on)  # a part that paid a later month: not before it (#744)
         if back is not None and start <= back <= end:
             accrual(back, ref + "R", r.amount_cents, "Transfer to the reserve uncoded: due again")
     return out
