@@ -205,3 +205,4 @@ def test_a_phone_saved_while_this_wasnt_me_is_used_is_not_kept(rf, monkeypatch):
     with pytest.raises(phone_signin.PhoneSignInError):
         phone_signin.confirm_enrolment(owner, "123456", request=request)
     assert not PhoneSignIn.objects.unscoped("t").filter(user=owner).exists()
+    assert AuditEvent.objects.filter(action="phone_signin.refused").exists()  # not undone with it
