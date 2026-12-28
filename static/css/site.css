@@ -756,6 +756,14 @@ button.assistant-fab { position: fixed; right: 24px; bottom: calc(24px + var(--f
 .assistant-more-ask button.link { font-weight: 600; min-height: 44px; }
 .assistant-more[open] > summary { margin-bottom: .5rem; }
 .assistant-quote { border-left: 3px solid var(--green-600); background: var(--green-50); padding: .55rem .75rem; border-radius: 0 8px 8px 0; margin: .2rem 0 .7rem; }
+/* D-ASSISTANT-SOURCES: an answer names and links its sources; their words fold away. */
+.assistant-sources { margin: .2rem 0 .7rem; }
+.assistant-sources ul { list-style: none; margin: 0; padding: 0; }
+.assistant-sources li { font-size: .92rem; overflow-wrap: anywhere; }
+.assistant-sources li a { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; }
+.assistant-sources li .small { display: block; }
+.assistant-words { margin: 0; }
+.assistant-words > summary { cursor: pointer; color: var(--link, var(--green-700)); font-size: .92rem; min-height: 44px; display: flex; align-items: center; }
 .assistant-steps { border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; margin: .2rem 0 .7rem; }
 .assistant-steps ol { margin: .2rem 0 .6rem; padding-left: 1.4rem; }
 .assistant-steps li { margin: 0 0 .35rem; }

@@ -524,6 +524,8 @@ def bank_import_review(request, pk):
                     1 for x in lines if not (x.include or x.problem or x.duplicate_of_id)
                 ),
                 "months": imports.month_summary(imp),
+                "later_balance": imports.later_balance_note(imp),
+                "skipped_rows": (imp.mapping or {}).get("skipped_rows") or [],
                 "warnings": imports.warnings(imp) if imp.status == ImportStatus.PREVIEW else [],
             }
         )

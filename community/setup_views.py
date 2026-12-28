@@ -578,6 +578,10 @@ def _server_status():
         email_ok, email_detail = health._email()
     except Exception as exc:  # shown like a failed check
         email_ok, email_detail = False, f"Check failed ({type(exc).__name__})"
+    try:
+        email_set_up = health.email_set_up()
+    except Exception:  # the line above already shows the failed check
+        email_set_up = True
     test = AuditEvent.objects.filter(action="system.test_email_sent").order_by("-occurred_at")
     test = test.only("occurred_at", "metadata").first()
     stripe = config()
@@ -644,6 +648,8 @@ def _server_status():
         # SMTP2Go or Amazon SES (0.87.0): the one-line comparison, no prices.
         "email_api_comparison": _email_api_comparison(),
         "email_ok": email_ok,
+        # Full review 1228 O4: a new portal with no email service says so.
+        "email_set_up": email_set_up,
         "email_detail": email_detail,
         "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
         "test_email": test,

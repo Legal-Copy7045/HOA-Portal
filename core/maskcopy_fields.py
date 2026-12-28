@@ -1646,6 +1646,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "eligible": JSON_TEXT,
         "excluded": JSON_TEXT,
         "path": K,
+        "record_outcome": K,
         "rule": K,
         "rule_citation": K,
         "text": TEXT,
@@ -1830,7 +1831,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "name": TEXT,
         "org_name": K,
     },
-    "ledger.StatementImport": {"kind": K, "mapping": K, "missing_note": TEXT, "status": K},
+    "ledger.StatementImport": {"kind": K, "mapping": JSON_TEXT, "missing_note": TEXT, "status": K},
     "ledger.StatementImportLine": {
         "bank_id": REF,
         "check_number": K,

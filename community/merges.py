@@ -901,6 +901,11 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
             ).update(person=dup)
             if n:
                 back.append({"kind": kind, "from": old, "to": old})
+        elif kind == "invitation":
+            from accounts.services import close_moved_for_unmerge
+
+            if close_moved_for_unmerge(old, keeper, actor=actor):
+                back.append({"kind": kind, "from": old})
         elif kind == "person_email":
             n = Person.objects.filter(pk=keeper.pk, email=dup.email).update(email="")
             if n:
@@ -984,6 +989,10 @@ def _do_merge(dup_pk, keeper_pk, *, actor, request, how, proposal=None) -> Perso
                 "the merge."
             )
         moved = _move_items(dup, keeper, actor)
+        # Full review 1228 A1: no open invitation stays on the record merged away.
+        from accounts.services import move_or_close_for_merge
+
+        moved.extend(move_or_close_for_merge(dup, keeper, actor=actor, request=request))
         _refresh_closings(dup, keeper, actor, request)
         Person.objects.filter(pk=dup.pk).update(merged_into=keeper, merged_at=timezone.now())
         row = PersonMerge.objects.create(

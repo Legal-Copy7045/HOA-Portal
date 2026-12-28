@@ -155,12 +155,14 @@
   "_tell_board_first_email_signup": {uses: 1, reason: "invitation: which board member recorded a first email, for the board's notice"}
   "accept_invitation": {uses: 1, reason: "accept_invitation"}
   "close_letters_of_ended_owner": {uses: 1, reason: "printed invitations: the ended owner's own open ones, to cancel them"}
+  "close_moved_for_unmerge": {uses: 1, reason: "a merge undone closes the invitation it moved; called inside the merge service after its permission check"}
   "create_invitation": {uses: 1, reason: "create_invitation"}
   "email_on_a_login": {uses: 1, reason: "email on a login"}
   "email_taken": {uses: 1, reason: "invitation: whether its address already signs in to an account (yes or no only)"}
   "find_open_invitation": {uses: 1, reason: "find_open_invitation"}
   "issue_invitation_link": {uses: 1, reason: "issue_invitation_link"}
   "mark_opened": {uses: 1, reason: "invitation opened"}
+  "move_or_close_for_merge": {uses: 1, reason: "a merge moves or closes the duplicate's open invitations; called inside the merge service after its permission check"}
   "onboarding_rows": {uses: 1, reason: "onboarding status"}
   "resend_invitation": {uses: 1, reason: "resend_invitation"}
   "revoke_for_new_address": {uses: 1, reason: "invitations: email on record changed"}
@@ -215,6 +217,7 @@
   "acknowledge": {uses: 2, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approval: the owner acknowledging"}
   "acknowledgement_for": {uses: 1, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope"}
   "collect": {uses: 3, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approvals waiting"}
+  "denials_to_mail": {uses: 1, reason: "the denials nobody was emailed about, for the board and Paper mail My items line; callers filter by recusal"}
   "email_targets": {uses: 1, reason: "ARC approval: who chose email"}
   "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
   "my_items": {uses: 1, reason: "which waiting approvals the signed-in owner may open, by the same scope as the request page (scope_for_owner)"}
@@ -538,6 +541,7 @@
   "_current": {uses: 1, reason: "held mail: still current"}
   "_elsewhere": {uses: 1, reason: "the worker checks whether the same held notice reached the person at another address of theirs"}
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
+  "_left_already": {uses: 1, reason: "reads the person a held email is kept under, to note whether they had already left when it was written; runs inside the send that was held, for no person"}
   "_mailing": {uses: 1, reason: "held mail review (board only): the mailing a kept message is about, to say whether it is gone or closed; none of its words are shown"}
   "_notice_ended": {uses: 1, reason: "held mail review (board only): whether the notice a kept message carries was withdrawn or canceled since (yes or no only)"}
   "_notice_over": {uses: 1, reason: "held mail review (board only): whether the meeting or announcement of a kept notice is over (yes or no only)"}
@@ -1126,6 +1130,7 @@
   "email_taken": {uses: 1, reason: "transfer: email already on a record"}
   "enclosure_paragraphs": {uses: 1, reason: "paper mail: the settlement statement enclosed"}
   "forwarding_items": {uses: 1, reason: "transfer: notices waiting for an address"}
+  "notice_not_emailed": {uses: 1, reason: "reads the home and how its previous owners were told (audit rows), to ask the board to mail a held notice that was never emailed; called by the worker, no person acts"}
   "seller_how": {uses: 1, reason: "transfer: how the previous owner is told"}
   "send_queued": {uses: 2, reason: "queued transfer invitations"}
   "service_items": {uses: 1, reason: "transfer: letters the service could not send"}
@@ -1385,6 +1390,7 @@
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
   "serving_people": {uses: 1, reason: "agenda: serving board members"}
   "sign": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
+  "signers_without_login": {uses: 1, reason: "Board members an open written consent still waits for, read to tell which cannot sign in yet; shown on the agenda item to those who may open it (agenda item access is checked first) (review G4)"}
   "tally": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
   "unreachable_signers": {uses: 1, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}

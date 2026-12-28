@@ -215,7 +215,13 @@ def books_action(request):
                 and category.key != coding.REFUND_CATEGORY
             ):
                 text = coding.rule_text(line.description)
-                if text:
+                if text and not coding.names_somebody(text):
+                    messages.success(
+                        request,
+                        f'Coded. No rule was made: "{text}" says how the money moved, not '
+                        "who it went to or came from, so a rule would take every such line.",
+                    )
+                elif text:
                     coding.save_rule(
                         name=text.title(),
                         contains=text,
@@ -610,6 +616,7 @@ def books_coding(request):
             "rules": CodingRule.objects.select_related("category", "connection"),
             "waiting": coding.unhandled_lines()[:100],
             "suggestions": coding.rule_suggestions(),
+            "bare_rules": coding.bare_rules(),
             "recent": GLEntry.objects.select_related(
                 "transaction__connection", "category", "rule"
             ).order_by("-id")[:30],

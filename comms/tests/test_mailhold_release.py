@@ -339,14 +339,23 @@ def test_a_changed_address_is_skipped(production, people):
     assert list(_outcomes().values()) == [("skipped", "address_changed")]
 
 
-def test_an_official_notice_needs_consent_to_be_emailed(production, people):
+def test_an_official_notice_sent_whatever_the_choice_is_released_whatever_the_choice(
+    production, people
+):
+    """Review 2026-12-28 C7: an ARC decision goes to its applicant whatever
+    their delivery choice, so the release does not ask for it either. An owner
+    communication, emailed because of the choice, still needs it
+    (test_fr_messages_hold_release.py)."""
     _consent(people["owner"], electronic_notice_consent=False)
     _consent(people["other"], electronic_notice_consent=True)
     _send("owner.a@example.com", kind="notice")
     _send("owner.b@example.com", kind="notice")
     _decide_and_run(people["board"], "all")
-    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
-    assert sorted(_outcomes().values()) == [("released", ""), ("skipped", "no_consent")]
+    assert sorted(a for m in mail.outbox for a in m.recipients()) == [
+        "owner.a@example.com",
+        "owner.b@example.com",
+    ]
+    assert sorted(_outcomes().values()) == [("released", ""), ("released", "")]
 
 
 def test_a_text_is_released_only_with_consent_and_the_same_number(production, people):

@@ -234,6 +234,52 @@ def allowed_topics() -> list[tuple[str, str]]:
     return [(k, label) for k, label in EXECUTIVE_TOPICS if k in keys]
 
 
+def outcome_choices(item) -> list:
+    """[(key, label)] the motion may record on the item's own record (an ARC
+    request referred to the board); empty for any other item."""
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item) if source is not None else None
+    return list(source.outcomes(obj)) if obj is not None else []
+
+
+def outcome_asked(item) -> list:
+    """The outcomes to choose from when the item is decided without a live meeting's
+    chair (a written consent, votes typed in afterward): an ARC request or appeal
+    referred to the board, which the board's decision then decides (0.222.0, review G3).
+    A violation keeps its own step on its page."""
+    return outcome_choices(item) if item.source_key == "arc_referral" else []
+
+
+def _outcome_for(item, chosen: str, *, meeting=None) -> str:
+    """The outcome a decision made outside the live meeting records, checked against
+    what the item's record offers now. At a meeting, what the chair already chose live
+    stands when none is given."""
+    choices = outcome_asked(item)
+    if not choices:
+        return ""
+    chosen = (chosen or "").strip()
+    if not chosen and meeting is not None:
+        from governance.models import LiveItemWork
+
+        work = LiveItemWork.objects.filter(item=item, meeting=meeting).first()
+        chosen = work.record_outcome if work is not None else ""
+    if chosen not in {k for k, _label in choices}:
+        raise AgendaError(
+            "Choose what the board decides on the request (approve, deny, ...): the "
+            "request is decided with it when the motion is adopted."
+        )
+    return chosen
+
+
+def outcome_label(item, key: str) -> str:
+    if not key:
+        return ""
+    from arc.models import ArcState
+
+    labels = dict(ArcState.choices) | dict(outcome_choices(item))
+    return labels.get(key, key.replace("_", " ").capitalize())
+
+
 def consent_offered(item) -> bool:
     return item.needs_decision and item.kind not in open_meeting_kinds()
 
@@ -1033,8 +1079,14 @@ def _subject(item):
 
 def _is_own(person, item) -> bool:
     subject = _subject(item)
-    if subject is None or person.user_id is None:
+    if subject is None:
         return False
+    if person.user_id is None:
+        # A board member with no portal login is left out of their own matter like any
+        # other (D65 goes by the person, review G4): read from the record, which needs
+        # no login. The sole-board fallback (D177) needs a login, so it never applies.
+        lots, people, _users, _on = conflicts.parties(subject)
+        return person.pk in people or bool(conflicts.person_ties(person)[0] & lots)
     return conflicts.own_matter(person.user, subject)
 
 
@@ -1322,7 +1374,16 @@ def _motion_for(item, posted: str, mark: str, current: str, actor) -> str:
     )
 
 
-def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request=None):
+def send(
+    item,
+    *,
+    path: str,
+    motion_text: str = "",
+    meeting=None,
+    record_outcome: str = "",
+    actor,
+    request=None,
+):
     """Send an item for board approval: a written consent (without a
     meeting) or the next board meeting's agenda. Board only, never on one's
     own matter. Returns the consent's ``BoardDecision`` or the meeting."""
@@ -1366,7 +1427,9 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
             # board writes a motion for it.
             _items().filter(pk=item.pk).update(needs_decision=True)
             item.needs_decision = True
-        result = _send_consent(item, text, captured, actor, request)
+        result = _send_consent(
+            item, text, captured, actor, request, record_outcome=_outcome_for(item, record_outcome)
+        )
         _end_offline(item)
         _topic_waits_again(item)
         _topic_follows(item, actor, considering=True)
@@ -1446,7 +1509,7 @@ def _topic_adopted(item, actor, label: str) -> None:
     )
 
 
-def _send_consent(item, text, captured, actor, request):
+def _send_consent(item, text, captured, actor, request, *, record_outcome: str = ""):
     if not item.needs_decision:
         raise AgendaError("This item needs no decision: put it on a meeting's agenda.")
     if item.kind in open_meeting_kinds():
@@ -1487,6 +1550,7 @@ def _send_consent(item, text, captured, actor, request):
             excluded=[p.pk for p in excluded],
             setup_seated=setup_seated,
             documents=_doc_hashes(item),
+            record_outcome=record_outcome,
             sent_by=actor,
         )
         _note_on_running(item, actor)
@@ -1523,6 +1587,10 @@ def _send_consent(item, text, captured, actor, request):
                     f"{_who(actor)} sent {email_name(item)} to the board for approval without "
                     "a meeting (written consent).",
                     motion_text(item, text),
+                    # The item's page says which outcome; a private item's email never does.
+                    "If it is approved, the request is decided with it and the owner is told."
+                    if record_outcome
+                    else "",
                 )
                 if p
             ),
@@ -2336,6 +2404,23 @@ def unreachable_signers(decision) -> list:
     ]
 
 
+def signers_without_login(decision) -> list:
+    """The board members an open written consent still waits for who cannot sign in (no
+    login, or no passkey or authenticator app yet): the item's page says so at the top, so
+    the board invites them or takes the item to a meeting instead of waiting for the
+    deadline (review G4). Those who can never sign are ``unreachable_signers``."""
+    if decision is None or decision.path != DecisionPath.CONSENT:
+        return []
+    signed = _signed(decision)
+    gone = {p.pk for p in unreachable_signers(decision)}
+    waiting = [pk for pk in asked(decision) if pk not in signed and pk not in gone]
+    if not waiting:
+        return []
+    with system_access("agenda: consent signers with no login"):
+        people = list(Person.objects.filter(pk__in=waiting).select_related("user").order_by("pk"))
+    return [p for p in people if not has_login(p)]
+
+
 def consent_unreachable(decision) -> bool:
     """The open written consent can no longer pass: the signatures it still needs include
     one that can never come."""
@@ -2447,7 +2532,15 @@ def refuse_blanks(text: str) -> None:
         raise AgendaError(f"Fill in the blanks in the motion first: {blank.group(0)[:120]}")
 
 
-def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
+def record_meeting_votes(
+    item,
+    *,
+    votes: dict,
+    motion_text: str = "",
+    record_outcome: str = "",
+    actor,
+    request=None,
+):
     """A board member records each serving member's vote on an item at its
     meeting (approve, object, abstain or absent). Own-matter members abstain
     and are left out. Passes with a majority of the votes cast, abstentions
@@ -2482,6 +2575,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
     refuse_blanks(text)
     if _from_an_old_page(item, text, item.motion_text):
         raise AgendaError(OLD_PAGE)
+    record_outcome = _outcome_for(item, record_outcome, meeting=meeting)
     eligible, excluded = voters(item)
     choices = {}
     for person in eligible:
@@ -2525,6 +2619,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
             eligible=[p.pk for p in eligible],
             excluded=[p.pk for p in excluded],
             documents=_doc_hashes(item),
+            record_outcome=record_outcome,
             sent_by=actor,
         )
         BoardVote.objects.unscoped("record meeting votes: board votes").bulk_create(
@@ -2842,7 +2937,7 @@ def _lapse_to_meeting(item, actor, request, *, reason="", outcome=DecisionOutcom
     )
 
 
-def _apply(item, resolution, actor, request) -> None:
+def _apply(item, resolution, actor, request, *, outcome: str = "") -> None:
     """The source's own adoption point; a refusal leaves the item adopted
     with the reason, to apply again."""
     source = agenda_sources.source_for(item)
@@ -2857,6 +2952,8 @@ def _apply(item, resolution, actor, request) -> None:
     kwargs = {}
     if item.source_fingerprint and "fingerprint" in inspect.signature(source.on_adopted).parameters:
         kwargs["fingerprint"] = item.source_fingerprint
+    if outcome and "outcome" in inspect.signature(source.on_adopted).parameters:
+        kwargs["outcome"] = outcome
     try:
         with transaction.atomic():
             note = source.on_adopted(obj, resolution, actor, request, **kwargs)
@@ -2881,13 +2978,34 @@ def _apply(item, resolution, actor, request) -> None:
     )
 
 
-def apply_again(item, *, actor, request=None):
+def apply_again(item, *, record_outcome: str = "", actor, request=None):
+    """Apply an adopted item to its record again. ``record_outcome``: what the board
+    decided on an ARC request when the adopted motion's decision carries no outcome (one
+    adopted before 0.222.0), so such an item is never stuck (review G3)."""
     require(actor, "agenda.decide")
     if item.state != AgendaState.ADOPTED:
         raise AgendaError("Only an adopted item waiting to be applied can be applied.")
     _refuse_own(actor, item, "apply", request)
-    _apply(item, item.resolution, actor, request)
+    # Asked only where the board's decision names no outcome; otherwise that one stands.
+    chosen = (record_outcome or "").strip() if outcome_missing(item) else ""
+    if chosen and chosen not in {k for k, _label in outcome_asked(item)}:
+        raise AgendaError("Choose what the board decided on the request.")
+    _apply(item, item.resolution, actor, request, outcome=chosen)
     return item
+
+
+def outcome_missing(item) -> bool:
+    """An adopted ARC item whose decision names no outcome: Apply again asks for it."""
+    if item.state != AgendaState.ADOPTED or not outcome_asked(item):
+        return False
+    decision = latest_decision(item)
+    if decision is None or decision.record_outcome:
+        return False
+    from governance.models import LiveItemWork
+
+    # The newest work only, as applying it reads it (agenda_sources._arc_adopted).
+    work = LiveItemWork.objects.filter(item=item).order_by("-updated_at", "-pk").first()
+    return work is None or not work.record_outcome
 
 
 def latest_decision(item):

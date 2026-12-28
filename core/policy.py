@@ -1105,7 +1105,7 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         if contact_days:
             # The buyer's household members and view-only contacts split the
             # sale day where the buyer does (0.109.0 review EXP-003).
-            moments.update(_buyer_recorded_moments(contact_days, last=True))
+            moments.update(_buyer_recorded_moments(contact_days, last=True, late=True))
         committees = _committees(person, on) if (lots or BOARD in groups) else {}
     if contacts["authorized"]:
         groups.add(AUTHORIZED)
@@ -1263,10 +1263,12 @@ def _continuous_ownership_starts(person, lots) -> tuple[dict, dict]:
             else:
                 break
         since[lot_id] = start
-        # Split the sale day only where a seller's ownership ended that day
-        # and the buyer was recorded on it (recorded later: the buyer keeps
-        # the whole day, and the seller does too; EXP-002).
-        if (lot_id, start) in others_ended and timezone.localtime(created).date() == start:
+        # Where a seller's ownership ended that day, the buyer's time begins
+        # at the moment the sale was recorded: on the day itself (EXP-002) or,
+        # recorded late, days after the deed's date: until then the portal
+        # dealt with the seller as the owner, and what they filed stays theirs
+        # (D-SALE-RECORDED-LATE). Recorded ahead: the buyer's whole day.
+        if (lot_id, start) in others_ended and timezone.localtime(created).date() >= start:
             moments[(lot_id, start)] = created
     return since, moments
 
@@ -1303,19 +1305,25 @@ def _former_moments(person, periods) -> tuple:
         own = [r for r in near if (r[0], r[2], r[3]) == (person.pk, start, end)]
         account, created = own[0][1], own[0][4]
         began = None
-        if timezone.localtime(created).date() == start and any(
+        # Recorded on the day or, late, after it: their time began when they
+        # were recorded (D-SALE-RECORDED-LATE).
+        if timezone.localtime(created).date() >= start and any(
             r[3] == start and (r[2] < start or (r[1] != account and r[4] < created)) for r in near
         ):
             began = created
-        buyers = [
+        after = [
             r[4]
             for r in near
-            if r[2] == end
-            and timezone.localtime(r[4]).date() == end
-            and (start < end or (r[1] != account and r[4] > created))
+            if r[2] == end and (start < end or (r[1] != account and r[4] > created))
         ]
-        at = min(buyers, default=None) or recorded.get((lot_id, start, end))
-        out.append((lot_id, start, end, began, _split_moment(end, at) if at is not None else None))
+        buyers = [at for at in after if timezone.localtime(at).date() == end]
+        at = min(buyers, default=None)
+        if at is None:
+            # Not recorded on the day itself: when this end was recorded, or the next
+            # owner if that came first (a deed date corrected later moves nothing).
+            ended = recorded.get((lot_id, start, end))
+            at = min([*after, ended]) if ended is not None else None
+        out.append((lot_id, start, end, began, _era_end(end, at) if at is not None else None))
     return tuple(out)
 
 
@@ -1341,7 +1349,7 @@ def sale_day_split(
     return _split_moment(day, at) if at is not None else None
 
 
-def _buyer_recorded_moments(days, *, last: bool = False) -> dict:
+def _buyer_recorded_moments(days, *, last: bool = False, late: bool = False) -> dict:
     """(lot, day) -> when the first ownership starting that day was recorded
     (``last``: the first of those that outlast the day, for a home sold twice
     on it), for days some other ownership of the lot ended on (a sale) and the buyer
@@ -1368,11 +1376,10 @@ def _buyer_recorded_moments(days, *, last: bool = False) -> dict:
     for lot_id, start, end, created, account_id in found:
         # Not the owner this contact came with, unless their account went on.
         sold_at_once = last and end == start and (lot_id, start, account_id) not in stayed
-        if (
-            (lot_id, start) in days
-            and timezone.localtime(created).date() == start
-            and not sold_at_once
-        ):
+        on = timezone.localtime(created).date()
+        # ``late``: also a sale recorded days after the deed's date (whose
+        # records these are: D-SALE-RECORDED-LATE).
+        if (lot_id, start) in days and (on == start or (late and on > start)) and not sold_at_once:
             key = (lot_id, start)
             starts[key] = min(created, starts.get(key, created))
         if end is not None and (lot_id, end) in days:
@@ -1388,6 +1395,18 @@ def _split_moment(day: datetime.date, recorded: datetime.datetime) -> datetime.d
     first = datetime.datetime.combine(day, datetime.time.min, tzinfo=tz)
     last = first + datetime.timedelta(days=1)
     return min(max(recorded, first), last)
+
+
+def _era_end(day: datetime.date, recorded: datetime.datetime) -> datetime.datetime:
+    """Where a seller's time on record ends: the moment the sale was recorded,
+    never before the day of the deed (recorded ahead: midnight, the buyer's
+    whole day). Recorded late, days after the deed's date, it is that later
+    moment: the seller was the owner on record until then, and what they filed
+    in those days stays theirs (D-SALE-RECORDED-LATE)."""
+    first = datetime.datetime.combine(
+        day, datetime.time.min, tzinfo=timezone.get_current_timezone()
+    )
+    return max(recorded, first)
 
 
 def refused_while_switched(action: str) -> bool:

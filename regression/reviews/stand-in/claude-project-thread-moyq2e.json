@@ -1,0 +1,126 @@
+{
+ "branch": "claude/project-thread-moyq2e",
+ "reviewed_commit": "7e9c2a78b846d6077a66dbe4ddc2cbe67e1ba876",
+ "reviewed_at": "2026-12-28 09:40 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Skipped bank-file rows kept unmasked in the masked copy",
+   "file": "core/maskcopy_fields.py",
+   "line": 1834,
+   "outcome": "fixed",
+   "note": "mapping is JSON_TEXT; test added"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Two-member opening-balance rule applied after the sender left a board of three",
+   "file": "ledger/opening_import.py",
+   "line": 458,
+   "outcome": "fixed",
+   "note": "only while the two are the whole board"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A total row switched the DEBIT/CREDIT column off",
+   "file": "ledger/bankfeeds/imports.py",
+   "line": 387,
+   "outcome": "fixed",
+   "note": "only dated rows decide; test added"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Apply again took a posted ARC outcome where one was on record",
+   "file": "governance/agenda.py",
+   "line": 2981,
+   "outcome": "fixed",
+   "note": "taken only when none is on record"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Held official notices not re-checked for the email choice at release",
+   "file": "comms/mailhold_release.py",
+   "line": 1054,
+   "outcome": "catch-up",
+   "note": "an owner who went back to paper during the hold gets one email",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A consent's stored ARC outcome refused at adoption can't be corrected",
+   "file": "governance/agenda_sources.py",
+   "line": 581,
+   "outcome": "catch-up",
+   "note": "rare; a new consent decides it",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "Merged reason told before the corrected-mailbox rule",
+   "file": "accounts/invite_reasons.py",
+   "line": 40,
+   "outcome": "catch-up",
+   "note": "no name or home shown",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "No-login board member's own matters judged by today's homes only",
+   "file": "governance/agenda.py",
+   "line": 1084,
+   "outcome": "catch-up",
+   "note": "insider, unlikely",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-009",
+   "severity": "low",
+   "title": "Late-recorded sale with different end and start dates (not proved)",
+   "file": "core/policy.py",
+   "line": 1271,
+   "outcome": "catch-up",
+   "note": "read from code only",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-010",
+   "severity": "info",
+   "title": "Email not set up stays green after opening",
+   "file": "core/health.py",
+   "line": 216,
+   "outcome": "catch-up",
+   "note": "not a regression",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-011",
+   "severity": "info",
+   "title": "Discarded held notices make paper copies",
+   "file": "comms/mailhold_release.py",
+   "line": 754,
+   "outcome": "catch-up",
+   "note": "stated intent; say so on the page",
+   "issue": "#830"
+  },
+  {
+   "id": "SIR-012",
+   "severity": "low",
+   "title": "Masked copy shows placeholder for an account's last four in a PDF preview",
+   "file": "core/maskcopy_fields.py",
+   "line": 1834,
+   "outcome": "catch-up",
+   "note": "test site only",
+   "issue": "#830"
+  }
+ ]
+}

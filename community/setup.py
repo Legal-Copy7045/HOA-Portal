@@ -1307,9 +1307,29 @@ def data_states(run: int | None) -> dict[str, str]:
     homes and lots still being built are normal), whatever was
     clicked. Used for every count and badge; the records stay clicks only."""
     out = step_states(run)
-    if run is not None and homes_check()["ok"]:
+    if run is None:
+        return out
+    if homes_check()["ok"]:
         out["homes"] = "completed"
+    elif out.get("homes") == "completed":
+        # D-SETUP-HOMES-REAL: "Save and next" pressed on Homes and owners
+        # with no owned home loaded is a step passed over, not done, so the
+        # review never reads "Ready to open" and initial setup mode stays on.
+        out["homes"] = "skipped"
+    if out.get("server") == "completed" and not _email_set_up():
+        # D-SETUP-EMAIL-REAL (full review 1228 O4): "Save and next" pressed on
+        # Server and email while nothing can send email is a step passed over.
+        out["server"] = "skipped"
     return out
+
+
+def _email_set_up() -> bool:
+    from core import health
+
+    try:
+        return health.email_set_up()
+    except Exception:  # an unreadable key is shown on the step; the click stands
+        return True
 
 
 def steps_left(run: int | None) -> int:

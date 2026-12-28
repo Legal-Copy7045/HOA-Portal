@@ -11,6 +11,45 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.220.0 — 2026-12-28
+
+Faults found by a review of the whole portal, the ones that matter for setting a new portal up first: the Setup guide, the books' start, bank files, opening balances, automatic payments, home sales, the message hold and architectural decisions. The help assistant's answers now link their sources instead of printing them.
+
+### Changed
+
+- The help assistant's answers name and link their sources instead of printing the documents' text. Read the exact words, under the sources, opens the passages. A board's exact answer still shows in full.
+- A conversation sent to the board names the sources of each answer instead of copying them.
+- When the board decides an architectural request or appeal that was referred to it, by written consent or by typing in a meeting's votes, the request is decided with it and the owner gets the decision letter and email. The form asks what the board decides on the request.
+- A board member who has not signed up to the portal is left out of a board vote on their own home's matter, like one who has. A written consent waiting for a board member who cannot sign in yet says so at the top of the item's page.
+- When a sale is recorded some days after its date, what the seller filed in those days stays the seller's. The new owner's time for requests and other records begins when the board records the sale.
+- A sale recorded while the pre-launch message hold is on says that the previous owner's email is held. It is sent when mail to the community is opened, and if it is never sent My items asks the board to mail it.
+- An owner notice whose held email is never sent (left out, or older than 60 days) gets its letter in Paper mail.
+- When the committee denies a request whose applicant has no email address, My items shows "Mail the decision letter" with the home until the letter is sent.
+- The preview of a bank statement file lists the rows it left out, with their row numbers.
+- Bank categories and rules suggests a rule only for words that name somebody, never for words like CHECK or DEPOSIT, and flags an existing rule on such a word with a button to end it.
+- With exactly two board members, the member who agrees to a file of opening balances may post their own home's balance, because the other member checked and sent that amount. With three or more members another member still agrees.
+- When the person whose card or bank account paid a home's automatic payments leaves the deed, the automatic payments end at once and the owners still on the account and the board are told.
+- The notice of a sale dated ahead says that automatic payments stop on the day of the sale and that a payment due before it is still made.
+- With no email service entered, System status and the Setup guide's Server and email step say "Not set up yet" instead of "OK".
+
+### Fixed
+
+- Pressing Save and next on the Setup guide's Homes and owners step with no home loaded, or on Server and email with no email service, no longer marks the step done, so initial setup mode does not end on an empty portal.
+- The books' start date and an account's first opening balance can be entered after bank lines are already in, from a bank feed or an uploaded statement.
+- A bank file whose amounts carry no sign and whose own column says DEBIT or CREDIT is read as money out and money in.
+- A balance in an OFX or QFX file dated after the days the file covers is no longer taken as the month's closing balance. The page asks for the statement's ending balance.
+- A bank line that carries the number of a recorded check or the reference of a deposit is matched to it and never booked by a rule as a second cost.
+- A doubled quotation mark in a bank file's row no longer makes the row disappear.
+- An invitation sent to a duplicate record no longer leads to an empty account after the duplicate is merged. It moves to the kept record or is closed, and a merged record can't be invited.
+- An appeal of an architectural decision that is still open closes with the sale of the home, like every other open request.
+- When the co-owner who filed an architectural request leaves the deed, Changes requested, Township permit needed and the project reminder go to the owners who stay.
+- After a "Send now, before launch" announcement, the letter for an owner whose email bounced can go through the print-and-mail service right away.
+- An architectural decision held for an applicant who chose paper is sent when mail is opened, instead of being skipped.
+
+### Maintenance
+
+- Tests for each fault above, and page read limits raised by one on board pages that draw My items.
+
 ## 0.219.0 — 2026-12-28
 
 Small faults left all over the portal, most of them rare: payments, late fees, statements and the books; minutes, documents, home sales and backups; announcements, reminders, letters and sign-in. None charged an owner twice. One closes a privacy gap for board members' own matters. Nothing needs to be done after installing.

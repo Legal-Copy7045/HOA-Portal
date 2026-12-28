@@ -582,6 +582,9 @@ def agenda_item(request, pk):
             "past_deadline": past_deadline,
             "consent_stuck": open_consent is not None and agenda.consent_unreachable(open_consent),
             "consent_gone": gone,
+            "consent_no_login": agenda.signers_without_login(open_consent)
+            if open_consent is not None and not past_deadline
+            else [],
             "can_prepare": policy.can(user, "agenda.prepare"),
             "can_send": policy.can(user, "agenda.send") and not own.get("own_matter"),
             "can_decide": policy.can(user, "agenda.decide") and not own.get("own_matter"),
@@ -605,6 +608,14 @@ def agenda_item(request, pk):
             "form": form,
             "typed": typed,
             "motions": motions,
+            # 0.222.0 (review G3): an ARC request referred to the board is decided by
+            # whichever way the board decides, so each way says what is decided.
+            "record_choices": agenda.outcome_asked(item) if item.state in OPEN_STATES else [],
+            "typed_outcome": typed.get("record_outcome", "") if typed else "",
+            "consent_outcome": agenda.outcome_label(item, open_consent.record_outcome)
+            if open_consent is not None
+            else "",
+            "outcome_missing": agenda.outcome_missing(item),
             "typed_words": [
                 typed[k]
                 for k in ("title", "description", "motion_text", "private_reason")
@@ -709,6 +720,7 @@ def _item_action(request, item):
                 path=path,
                 motion_text=post.get("motion_text", ""),
                 meeting=meeting,
+                record_outcome=post.get("record_outcome", ""),
                 actor=user,
                 request=request,
             ),
@@ -767,7 +779,13 @@ def _item_action(request, item):
             "Reply agreed and sent to the owner.",
         )
     elif action == "apply":
-        _ok(request, lambda: agenda.apply_again(item, actor=user, request=request), "Applied.")
+        _ok(
+            request,
+            lambda: agenda.apply_again(
+                item, record_outcome=post.get("record_outcome", ""), actor=user, request=request
+            ),
+            "Applied.",
+        )
     elif action == "outcome":
         _ok(
             request,
@@ -788,6 +806,7 @@ def _item_action(request, item):
                 item,
                 votes=votes,
                 motion_text=post.get("motion_text", ""),
+                record_outcome=post.get("record_outcome", ""),
                 actor=user,
                 request=request,
             ),

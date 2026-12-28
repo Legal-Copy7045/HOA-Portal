@@ -17,6 +17,7 @@ from accounts.models import Invitation, InvitationChannel
 from core.scoping import system_access
 
 USED, HOME_USED, REPLACED, EXPIRED = "used", "home_used", "replaced", "expired"
+MERGED = "merged"
 
 
 def why(code_hash: str) -> dict:
@@ -34,6 +35,10 @@ def why(code_hash: str) -> dict:
         if not rows:
             return {}
         letter = rows[0].channel == InvitationChannel.PAPER
+        # Full review 1228 A1: the board merged two records of this person and the
+        # invitation was closed with the duplicate. Said plainly; nothing else is told.
+        if len(rows) == 1 and rows[0].person.merged_into_id and rows[0].accepted_at is None:
+            return {"why": MERGED, "letter": letter}
         # The board corrected the email since: that mailbox is told nothing.
         on_file = (rows[0].person.email or "").strip().lower()
         if rows[0].channel == InvitationChannel.EMAIL and not services.matches_record(rows[0]):

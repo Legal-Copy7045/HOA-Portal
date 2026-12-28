@@ -630,8 +630,11 @@ class EventRsvpHousehold(ScopedModel):
         """The owners' side of a home its account's people see (from when
         their time on it began); the tenants' side only that home's tenants."""
         condition = models.Q(pk__in=[])
+        from core.scoping import owned_since_q
+
         for lot_id, since in roles.lot_since.items():
-            condition |= models.Q(lot_id=lot_id, tenant=False, created_at__date__gte=since)
+            # From the moment a sale was recorded, as every record of a home.
+            condition |= models.Q(tenant=False) & owned_since_q(roles, lot_id, since)
         if roles.tenant_lot_ids:
             condition |= models.Q(lot_id__in=roles.tenant_lot_ids, tenant=True)
         return queryset.filter(condition)

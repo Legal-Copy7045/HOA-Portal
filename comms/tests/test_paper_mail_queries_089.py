@@ -51,7 +51,9 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # D-REACH both +1: whether the mailing was mailed, so that a mailed letter keeps its names.
 # D-FAILED-WORK board +1: My items asks for work the portal could not finish.
 # Part 40 manager +1: My items asks which quotes wait (#592).
-BUDGET = {"board": 224, "manager": 103}
+# 0.220.0 +1: My items reads the letters the board mails itself (a denial or a notice of a
+# transfer that could not be emailed).
+BUDGET = {"board": 225, "manager": 104}
 
 
 @pytest.fixture(autouse=True)

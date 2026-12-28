@@ -78,7 +78,11 @@ def auto_complete_on(req: ArcRequest) -> datetime.date | None:
 
 def _addresses(req: ArcRequest) -> list[str]:
     """The applicant's, while they still own the home (a buyer is never
-    reminded of the seller's project)."""
+    reminded of the seller's project). Review 12-28 (S7): when the applicant
+    left the deed and someone who owned the home with them still does, the
+    request stays open and theirs to act on, so it goes to those owners (never
+    to someone who bought in since, and never to a bounced address)."""
+    from arc import approval_notice
     from arc.notify import _addresses as person_addresses
     from community.models import Ownership
 
@@ -88,7 +92,24 @@ def _addresses(req: ArcRequest) -> list[str]:
             .active()
             .exists()
         )
-        return person_addresses(req.applicant) if owns else []
+        if owns:
+            return person_addresses(req.applicant)
+    today = timezone.localdate()
+    rows = approval_notice._ownerships([req.lot_id]).get(req.lot_id, [])
+    stayed = [
+        p
+        for p in approval_notice._active_on(rows, today)
+        if p != req.applicant_id and approval_notice._their_time(p, rows, req, today)
+    ]
+    # Their own home's request, which they can resubmit or withdraw: like the
+    # applicant, whether or not they chose email for official notices.
+    targets = approval_notice.email_targets(stayed, consent_needed=False)
+    out: list[str] = []
+    for person_id in stayed:
+        for address in targets.get(person_id, []):
+            if address.lower() not in [a.lower() for a in out]:
+                out.append(address)
+    return out
 
 
 def _already_told(req: ArcRequest, due: datetime.date) -> dict[str, datetime.datetime]:

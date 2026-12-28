@@ -33,7 +33,7 @@ import hashlib
 import io
 import itertools
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -77,6 +77,7 @@ MAX_BYTES = {
 }
 MAX_ROWS = csvfile.MAX_ROWS
 MAX_COLUMNS = csvfile.MAX_COLUMNS
+SKIPPED_SHOWN = 10  # skipped rows listed on the preview
 MAP_FIELDS = (
     ("date", "Date", True),
     ("description", "Description", True),
@@ -329,6 +330,9 @@ class DateReading:
     alternatives: list[str]
     example: str = ""
     example_read: datetime.date | None = None
+    # The first rows left out for want of a readable date or amount, as
+    # [row number, the row's text]: shown on the preview (B9), never guessed at.
+    skipped_rows: list = field(default_factory=list)
 
     @property
     def label(self) -> str:
@@ -363,6 +367,36 @@ def detect_date_format(values: list[str], preferred: str | None = None) -> DateR
     )
 
 
+# D-BANK-WAY: some banks print every amount without a sign and say in a column
+# of its own whether it was money out or in.
+_WAY_WORDS = {
+    "debit": -1,
+    "dr": -1,
+    "withdrawal": -1,
+    "credit": 1,
+    "cr": 1,
+    "deposit": 1,
+}
+
+
+def _way_column(body: list[list[str]], mapping: dict) -> int | None:
+    """The one column, not chosen for anything else, whose cells say only
+    DEBIT or CREDIT (DR/CR, Withdrawal/Deposit) on every line that has an
+    amount, while no amount carries a minus sign. None when there is none."""
+    used = {v for k, v in mapping.items() if k not in ("flip", "date_format")}
+    with_amount = [r for r in body if r[mapping["amount"]].strip()]
+    if not with_amount or any(
+        r[mapping["amount"]].strip().startswith(("-", "(")) for r in with_amount
+    ):
+        return None
+    found = [
+        c
+        for c in range(MAX_COLUMNS)
+        if c not in used and all(r[c].strip().lower() in _WAY_WORDS for r in with_amount)
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
     """(lines, rows skipped, the date reading). Rows without a date in the
     column's format or without an amount (totals, notes) are skipped and
@@ -373,6 +407,9 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
     out: list[Parsed] = []
     seen: dict = {}
     skipped = 0
+    # Only the lines that will be read decide: a total without a date doesn't count.
+    dated = [r for r in body if _read_date(reading.fmt, " ".join(r[mapping["date"]].split())[:30])]
+    way = _way_column(dated, mapping) if "amount" in mapping else None
     for n, cells in enumerate(body, start=2):
         posted = _read_date(reading.fmt, " ".join(cells[mapping["date"]].split())[:30])
         try:
@@ -390,8 +427,14 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
                 )
         except BankFeedError:
             skipped += 1
+            if len(reading.skipped_rows) < SKIPPED_SHOWN:
+                text = clean_description(" | ".join(c.strip() for c in cells if c.strip()), 200)
+                reading.skipped_rows.append([n, text])
             continue
-        if mapping["flip"]:
+        word = _WAY_WORDS.get(cells[way].strip().lower()) if way is not None else None
+        if word is not None:
+            amount = word * abs(amount)  # the column says which way, not the sign
+        elif mapping["flip"]:
             amount = -amount
         balance = None
         if "balance" in mapping and cells[mapping["balance"]].strip():
@@ -417,7 +460,47 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
     return out, skipped, reading
 
 
+def later_balance_note(imp: StatementImport) -> str:
+    """What the preview says about a file balance that was not taken (B6)."""
+    found = (imp.mapping or {}).get("later_balance")
+    if not found:
+        return ""
+    day = _iso(found[0])
+    if day is None:
+        return ""
+    from core.money import format_cents
+
+    last = f" ({imp.period_end:%B %-d, %Y})" if imp.period_end else ""
+    return (
+        f"The file's balance ({format_cents(found[1])}) is for {day:%B %-d, %Y}, after the "
+        f"last day this file covers{last}, so it is not used as the closing balance. Type the "
+        "statement's ending balance on Reconcile."
+    )
+
+
 def parse_ofx(imp: StatementImport, data: bytes) -> tuple[list[Parsed], int, BalanceInfo | None]:
+    lines, skipped, balance, _end = _parse_ofx(imp, data)
+    return lines, skipped, balance
+
+
+def later_balance(
+    balance: BalanceInfo | None, last_line: datetime.date, covered_end, chosen_end
+) -> bool:
+    """An OFX/QFX file's balance is often the account's balance on the day of the
+    download, not at the end of the period the file covers (D-FILE-BALANCE-DAY; full
+    review 2026-12-28, B6). True when it is dated after that period: after the file's
+    own last day (DTEND) or the period the person chose; with neither, when it falls in
+    a later month than the file's last line. Such a balance is not taken as the closing
+    balance: lines between the period's end and its day are not in the file."""
+    if balance is None:
+        return False
+    ends = [d for d in (covered_end, chosen_end) if d is not None]
+    if ends:
+        return balance.as_of > max(last_line, min(ends))
+    return (balance.as_of.year, balance.as_of.month) > (last_line.year, last_line.month)
+
+
+def _parse_ofx(imp: StatementImport, data: bytes):
     statement = ofx.parse(data)
     conn = imp.connection
     accounts = statement.accounts
@@ -453,7 +536,7 @@ def parse_ofx(imp: StatementImport, data: bytes) -> tuple[list[Parsed], int, Bal
     ]
     if not lines:
         raise BankFeedError("The statement holds no transactions.")
-    return lines, statement.skipped, account.balance
+    return lines, statement.skipped, account.balance, account.period_end
 
 
 def _iso(value) -> datetime.date | None:
@@ -964,10 +1047,14 @@ def _read(imp: StatementImport, *, actor) -> None:
                 _store_preview(imp, lines, skipped)
             return
         if imp.kind == ImportKind.OFX:
-            lines, skipped, balance = parse_ofx(imp, file_bytes(imp))
+            lines, skipped, balance, covered_end = _parse_ofx(imp, file_bytes(imp))
             imp.period_start = min(x.posted_on for x in lines)
             imp.period_end = max(x.posted_on for x in lines)
-            if balance is not None:
+            if later_balance(balance, imp.period_end, covered_end, imp.chosen_end):
+                # Not the period's closing balance (B6): shown on the preview, and the
+                # person types the statement's ending balance on Reconcile.
+                imp.mapping = {"later_balance": [balance.as_of.isoformat(), balance.balance_cents]}
+            elif balance is not None:
                 imp.period_end = max(imp.period_end, balance.as_of)
                 imp.closing_cents = balance.balance_cents
             imp.save(update_fields=["period_start", "period_end", "closing_cents"])
@@ -985,6 +1072,7 @@ def _read(imp: StatementImport, *, actor) -> None:
 def _with_reading(mapping: dict, reading) -> dict:
     return {
         **mapping,
+        "skipped_rows": reading.skipped_rows,
         "date_format": reading.fmt,
         "date_ambiguous": reading.ambiguous,
         "date_example": [reading.example, f"{reading.example_read:%B %-d, %Y}"],
