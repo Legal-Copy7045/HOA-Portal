@@ -121,13 +121,14 @@ def test_a_failed_payment_is_judged_by_the_day_it_was_sent(f):  # noqa: F811
 
 
 @pytest.mark.usefixtures("july")
-def test_a_payment_that_cleared_late_still_counts_beside_a_refused_one(f):  # noqa: F811
+@pytest.mark.parametrize("posted_on", [D(2027, 7, 19), D(2027, 7, 15)])  # the 15th: entered later
+def test_a_payment_that_cleared_late_still_counts_beside_a_refused_one(f, posted_on):  # noqa: F811
     """Release review SIR-001: two payments held the fee, one cleared after the last day in
     time, the other failed; the fee was lost because the first counted nowhere."""
     cleared = bank_payment(f["late"], 20_00, D(2027, 7, 14))
     refused = bank_payment(f["late"], 25_00, D(2027, 7, 14))
     entry = services.record_payment(
-        lot=f["late"], amount_cents=20_00, received_on=D(2027, 7, 19), actor=f["board"]
+        lot=f["late"], amount_cents=20_00, received_on=posted_on, actor=f["board"]
     )
     StripePayment.objects.create(
         checkout=cleared,

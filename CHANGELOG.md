@@ -17,7 +17,7 @@ Small faults left in payments, late fees, statements and the books, most of them
 
 ### Changed
 
-- Until the opening balances are loaded, or the board records that there are none, the portal never says that a home owes nothing: no resale certificate or payoff page is issued, and statements, emails and the notice to a previous owner say that the older balances aren't loaded yet.
+- Until the opening balances are loaded, or the board records that there are none, the portal never states in writing that a home owes nothing: no resale certificate or payoff page is issued, and statements, emails and the notice to a previous owner say that the older balances aren't loaded yet.
 - When the email about a month that was posted late can't reach the person who pays, the automatic payment waits, and after a week the board gets an item to ask them to pay that month themselves. A co-owner's copy no longer counts.
 - "There are no opening balances to load" can't be recorded while a file of opening balances waits for its second board member, and the whole board gets an email when it is recorded.
 - A bank payment recorded by hand after a restore, with its Stripe reference, is followed: when the bank refuses it, the portal takes it off the account and tells the board.
