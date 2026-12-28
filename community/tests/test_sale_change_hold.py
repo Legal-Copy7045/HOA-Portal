@@ -96,9 +96,12 @@ def test_a_held_notice_not_sent_is_asked_of_the_board(done, client):
     for who in ("seller", "buyer"):
         url = reverse("lot_transfer_forward", args=[lot.pk, done[who].person.pk])
         assert "called off" in client.get(url).content.decode()
-        assert client.post(url, {"day": "2020-01-01"}, follow=True).status_code == 200
-        assert transfer_flow.forwarding_items(done["board"])  # an outdated page changes nothing
-        assert client.post(url).status_code == 302
+        waiting = len(transfer_flow.forwarding_items(done["board"]))
+        for old in ({"news": "2020-01-01"}, {"address": "1 Elm St"}):  # an outdated page
+            assert client.post(url, old, follow=True).status_code == 200
+            assert len(transfer_flow.forwarding_items(done["board"])) == waiting
+        assert 'name="news" value="called_off"' in client.get(url).content.decode()
+        assert client.post(url, {"news": "called_off"}).status_code == 302
     assert not transfer_flow.forwarding_items(done["board"])
     # An owner never reaches that page.
     _fresh_client(client, done["seller"])

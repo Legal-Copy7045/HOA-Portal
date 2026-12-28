@@ -1015,6 +1015,7 @@
   "latest": {uses: 1, reason: "the home's own last sale, for the board's Change this sale page; its callers check ownership.manage"}
   "not_emailed": {uses: 1, reason: "the hold drops an email about a changed sale (no actor): the one home it names, for the audit event"}
   "note_told": {uses: 1, reason: "the home an email about its changed sale was for, to record that it went (ids only)"}
+  "told_by_hand": {uses: 1, reason: "locks the one home the board member was checked for, while it is recorded that a person was told"}
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":

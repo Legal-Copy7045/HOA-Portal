@@ -575,18 +575,31 @@ def untold(
     }
 
 
-def told_by_hand(lot: Lot, person, *, actor, request=None) -> None:
-    """A board member told them another way: the line leaves My items."""
+def news_mark(day: datetime.date | None) -> str:
+    """What the page told the board member to pass on, for its form to send back."""
+    return day.isoformat() if day else "called_off"
+
+
+def told_by_hand(lot: Lot, person, *, news: str, actor, request=None) -> bool:
+    """A board member told them another way: the line leaves My items. False, and nothing
+    is recorded, when ``news`` (``news_mark``) is no longer what they need to hear."""
     from community import transfer_flow
 
     transfer_flow.guard(actor, lot, request)
-    services._audit(
-        "ownership.sale_change_told",
-        actor=actor,
-        request=request,
-        target=lot,
-        metadata={"lot_id": lot.pk, "person_id": person.pk},
-    )
+    with transaction.atomic(), system_access("told of a changed sale by hand"):
+        Lot.objects.select_for_update().get(pk=lot.pk)  # as ``change`` does
+        waits = untold(lot.pk)
+        key = (lot.pk, person.pk)
+        if key not in waits or news != news_mark(waits[key]):
+            return False
+        services._audit(
+            "ownership.sale_change_told",
+            actor=actor,
+            request=request,
+            target=lot,
+            metadata={"lot_id": lot.pk, "person_id": person.pk},
+        )
+    return True
 
 
 def amount_note(sale: Sale, to: datetime.date) -> str:
