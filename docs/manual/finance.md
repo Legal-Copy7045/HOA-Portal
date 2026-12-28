@@ -94,6 +94,10 @@ Opening balances are locked once the account has a bank line or a month is close
 5. **Record the payment** (board or manager) or print a check (Checks feature).
 6. **Void** an approved, unpaid invoice: one board member with a note, never their own matter; the board is emailed.
 
+**A payment recorded by mistake** (wrong invoice, wrong date, a check torn up): press **Undo** beside it under Payments on the invoice. The invoice waits for its payment again, and a bank line matched to that payment is free for the bill it did pay. No money moves. Not once its month is closed or it is on a reconciled statement; a check written in the portal is voided on Vendor checks instead.
+
+**A bill settled for less** (a credit, a discount, a corrected bill): record what was paid, then a board member presses **Close the rest** on the invoice and says why. The rest is no longer owed and doesn't count as spent (books that had the whole bill take it off that day, in the open month); every board member is told. **Undo** beside it makes it owed again.
+
 Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot be approved or paid.
 
 ### Automations: bills that need nobody (0.185.0)

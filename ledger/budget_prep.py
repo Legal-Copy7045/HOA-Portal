@@ -119,9 +119,11 @@ def _before_the_books(invoices, started: datetime.date, basis: str):
         )
         invoices = invoices.exclude(pk__in=booked.values("invoice_id"))
     for inv in invoices.prefetch_related("payments"):
-        paid = [(p.paid_on, p.amount_cents) for p in inv.payments.all()]
+        rows = list(inv.payments.all())
+        paid = [(p.paid_on, p.amount_cents) for p in rows if p.method != "less"]
         if inv.state == "paid":
-            yield inv.category_id, inv.amount_cents - sum(c for d, c in paid if d > started)
+            less = sum(p.amount_cents for p in rows if p.method == "less")  # never a cost
+            yield inv.category_id, inv.amount_cents - less - sum(c for d, c in paid if d > started)
         else:
             yield inv.category_id, sum(c for d, c in paid if d <= started)
 

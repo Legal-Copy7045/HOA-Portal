@@ -2763,8 +2763,11 @@ def retention_due(on: datetime.date | None = None) -> list[dict]:
             start = timezone.localdate(f.uploaded_at)
             last_paid = None
             if f.pk == current_id or f.pk in approved:  # else never the vendor's W-9
-                payments = InvoicePayment.objects.filter(
-                    invoice__vendor_id=vendor_id, paid_on__gte=start, amount_cents__gt=0
+                payments = InvoicePayment.made.filter(
+                    invoice__vendor_id=vendor_id,
+                    paid_on__gte=start,
+                    amount_cents__gt=0,
+                    taken_back__isnull=True,
                 )
                 later = [
                     approved[g.pk]
@@ -3304,8 +3307,8 @@ def vendors_missing_w9(today: datetime.date | None = None) -> list[Vendor]:
     today = today or timezone.localdate()
     # One query (0.56.0): both vendor lists as subqueries.
     approved = Invoice.objects.filter(state="approved").values("vendor_id")
-    paid = InvoicePayment.objects.filter(
-        paid_on__year__gte=today.year - 1, amount_cents__gt=0
+    paid = InvoicePayment.made.filter(
+        paid_on__year__gte=today.year - 1, amount_cents__gt=0, taken_back__isnull=True
     ).values("invoice__vendor_id")
     vendors = Vendor.objects.filter(Q(pk__in=approved) | Q(pk__in=paid)).order_by("name")
     return [v for v in vendors if needs_w9(v)]

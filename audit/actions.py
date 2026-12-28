@@ -2499,6 +2499,7 @@ _SPECS = [
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     _spec("invoice.payment_reversed", "Invoice payment undone", "amount_cents", "payment_id"),
+    _spec("invoice.rest_closed", "Rest of an invoice closed", "amount_cents", "payment_id"),
     # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.
     _spec(
         "finance.register_signed",

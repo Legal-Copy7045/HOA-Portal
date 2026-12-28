@@ -169,9 +169,7 @@ def figures(project: CapitalProject, links=None) -> dict:
     )
     invoice_ids = [link.invoice_id for link in links if link.kind == LinkKind.INVOICE]
     spent = (
-        InvoicePayment.objects.filter(invoice_id__in=invoice_ids).aggregate(s=Sum("amount_cents"))[
-            "s"
-        ]
+        InvoicePayment.made.filter(invoice_id__in=invoice_ids).aggregate(s=Sum("amount_cents"))["s"]
         or 0
     )
     return {

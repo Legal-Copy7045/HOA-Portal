@@ -56,7 +56,7 @@ def payments(month: str) -> list:
     start, end = month_bounds(month)
     with system_access("finance: disbursement register"):
         return list(
-            InvoicePayment.objects.filter(paid_on__gte=start, paid_on__lte=end)
+            InvoicePayment.made.filter(paid_on__gte=start, paid_on__lte=end)
             .select_related("invoice__vendor", "invoice__category")
             .order_by("paid_on", "id")
         )
@@ -218,7 +218,7 @@ def waited(month: str, today=None) -> bool:
     start, end = month_bounds(month)
     with system_access("finance: disbursement register"):
         newest = (
-            InvoicePayment.objects.filter(paid_on__gte=start, paid_on__lte=end)
+            InvoicePayment.made.filter(paid_on__gte=start, paid_on__lte=end)
             .order_by("-created_at")
             .values_list("created_at", flat=True)
             .first()

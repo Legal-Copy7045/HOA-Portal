@@ -2935,6 +2935,7 @@ def income_entries(source: str, present) -> Q:
 @internal("ledger service")
 def _actual_for(line: BudgetLine, months) -> list[int]:
     from operations.models import Invoice
+    from operations.spending import invoices_cost
 
     present = {x.income_source for x in line.budget.lines.all() if x.kind == LineKind.INCOME}
     out = []
@@ -2944,15 +2945,14 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
         return _reserve_transfers(months)
     for year, month in months:
         if line.kind == LineKind.EXPENSE:
-            total = (
+            total = invoices_cost(
                 Invoice.objects.filter(
                     category=line.category,
                     fund="operating",
                     state__in=["approved", "paid"],
                     invoice_date__year=year,
                     invoice_date__month=month,
-                ).aggregate(s=Sum("amount_cents"))["s"]
-                or 0
+                )
             )
         else:
             total = (
@@ -3040,6 +3040,7 @@ def budget_position(
     approval, and each used to work out the whole income statement again
     (about 50 reads an invoice, D-SPEED-NAV)."""
     from operations.models import Invoice
+    from operations.spending import closed_unpaid, invoices_cost
 
     if not category_id:
         return None
@@ -3094,10 +3095,10 @@ def budget_position(
                 and inv.state in ("approved", "paid")
                 and start <= inv.invoice_date <= end
             )
-            return inv.amount_cents if counts else 0
-        return (
-            spent_query().filter(pk=exclude_invoice_id).aggregate(s=Sum("amount_cents"))["s"] or 0
-        )
+            if not counts:
+                return 0
+            return inv.amount_cents - closed_unpaid(Invoice.objects.filter(pk=inv.pk))
+        return invoices_cost(spent_query().filter(pk=exclude_invoice_id))
 
     from ledger.books import close
 
@@ -3123,7 +3124,7 @@ def budget_position(
     else:
         total = kept(
             ("spent", category_id, start, end),
-            lambda: spent_query().aggregate(s=Sum("amount_cents"))["s"] or 0,
+            lambda: invoices_cost(spent_query()),
         )
         spent_cents = total - excluded_cents()
     return {

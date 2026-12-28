@@ -415,14 +415,25 @@ class PaymentMethod(models.TextChoices):
     # A member's expense claim put on their homeowner account instead of paid
     # out (D-CLAIM-CREDIT, operations.claim_credit): no money leaves the bank.
     CREDIT = "credit", "Credited to a homeowner account, no cash"
+    # The rest of a part-paid invoice the vendor will not be paid (D-BILL-LESS,
+    # operations.services.close_rest): nobody received it.
+    LESS = "less", "Closed for less than the invoice, not paid"
 
 
 class CashPaymentManager(models.Manager.from_queryset(AppendOnlyQuerySet)):
     """The payments money left the bank for: every bank balance, deposit and
-    matching figure reads these. The costs and the register read ``objects``."""
+    matching figure reads these. What is still open on an invoice reads ``objects``."""
 
     def get_queryset(self):
-        return super().get_queryset().exclude(method=PaymentMethod.CREDIT)
+        return super().get_queryset().exclude(method__in=[PaymentMethod.CREDIT, PaymentMethod.LESS])
+
+
+class MadePaymentManager(models.Manager.from_queryset(AppendOnlyQuerySet)):
+    """What somebody was paid, by the bank or as a credit: the costs, the register
+    and the 1099 figures read these, never the rest of an invoice closed for less."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(method=PaymentMethod.LESS)
 
 
 class InvoicePayment(AppendOnlyModel):
@@ -430,6 +441,7 @@ class InvoicePayment(AppendOnlyModel):
 
     objects = AppendOnlyQuerySet.as_manager()
     cash = CashPaymentManager()
+    made = MadePaymentManager()
 
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
     paid_on = models.DateField()
@@ -444,6 +456,10 @@ class InvoicePayment(AppendOnlyModel):
     # Empty when the portal recorded it from the bank statement (D-BILL-SETTLE).
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # On a reversal: the payment it takes back, once (D-PAYMENT-UNDO).
+    takes_back = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="taken_back"
     )
     created_at = models.DateTimeField(default=timezone.now)
 

@@ -750,8 +750,8 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             cfund=fund,
         )
     for p in payments:
-        if p.method == PaymentMethod.CREDIT:
-            continue  # no cash: booked with the credit on the homeowner account
+        if p.method in (PaymentMethod.CREDIT, PaymentMethod.LESS):
+            continue  # no cash: booked with the homeowner's credit, or with the accrual
         inv = p.invoice
         expense = f"{inv.category.code} {inv.category.name}".strip()
         memo = f"{inv.vendor.name} invoice {inv.number}"[:120]
@@ -1400,7 +1400,7 @@ def vendor_1099_totals(year: int) -> list[dict]:
 
     threshold = rule("accounting.1099_threshold_cents") or 0
     paid = (
-        InvoicePayment.objects.filter(paid_on__year=year)
+        InvoicePayment.made.filter(paid_on__year=year)
         # Expense reimbursements (D77) repay a volunteer, not a vendor: not 1099.
         .filter(invoice__reimbursement__isnull=True)
     )

@@ -605,6 +605,8 @@ def _approval_trail(start, end, who) -> bytes:
             [
                 "Member repayment (credited to a homeowner account, no cash)"
                 if p.method == "credit"
+                else "Rest of a bill closed for less (no cash)"
+                if p.method == "less"
                 else "Member repayment"
                 if p.invoice_id in claims
                 else "Vendor payment",

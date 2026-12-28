@@ -739,7 +739,7 @@ def _nothing_paid(obj, actor):
     if ReimbursementInvoice.objects.filter(invoice_id=obj.pk).exists():
         return NotForYou("An expense reimbursement is handled from its claim.")
     if paid_cents(obj):
-        return "Part of this invoice is paid: void the payment first."
+        return "Part of this invoice is paid: undo the payment first."
     return None
 
 
@@ -1248,7 +1248,11 @@ def record_payment(
 ) -> InvoicePayment:
     require(actor, "invoice.record_payment")
     _claim_may_be_paid(invoice, actor, request, from_claim=from_claim)
-    if method not in PaymentMethod.values or (method == PaymentMethod.CREDIT and not from_claim):
+    if (
+        method not in PaymentMethod.values
+        or method == PaymentMethod.LESS  # ``close_rest`` only
+        or (method == PaymentMethod.CREDIT and not from_claim)
+    ):
         raise OperationsError("Choose a payment method.")
     if _ACCOUNT_NUMBER.search(reference.replace(" ", "").replace("-", "")):
         raise OperationsError("Enter a check number or short reference, never an account number.")
@@ -1287,18 +1291,25 @@ def record_payment(
 
 
 def reverse_payment(payment: InvoicePayment, *, note: str, actor, request=None) -> InvoicePayment:
-    """Take back a payment recorded from a bank line that was not this invoice's
-    (``ledger.bankfeeds.settle.undo``, the only caller): the same day's negative
-    payment, and the invoice waits for its payment again. Month still open."""
+    """Take back a payment that was not this invoice's (``ledger.bankfeeds.settle.undo``
+    and ``undo_payment``, the only callers): the same day's negative payment, and the
+    invoice waits for its payment again. Month still open; the rest of an invoice
+    closed for less is no payment, so in a closed month it is taken back today."""
     require(actor, "invoice.record_payment")
-    from ledger.books.periods import refuse_closed
+    from ledger.books.periods import open_date, refuse_closed
 
-    refuse_closed(payment.paid_on, error=OperationsError, what="The payment date")
+    day = payment.paid_on
+    if payment.method == PaymentMethod.LESS:
+        day = open_date(day)
+    refuse_closed(day, error=OperationsError, what="The payment date")
     with transaction.atomic():
         invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+        if InvoicePayment.objects.filter(takes_back=payment).exists():
+            raise OperationsError(PAYMENT_UNDONE)
         reversal = InvoicePayment.objects.create(
             invoice=invoice,
-            paid_on=payment.paid_on,
+            takes_back=payment,
+            paid_on=day,
             method=payment.method,
             reference=payment.reference,
             note=note[:200],
@@ -1315,6 +1326,165 @@ def reverse_payment(payment: InvoicePayment, *, note: str, actor, request=None) 
         if invoice.state == "paid":
             INVOICE.apply(invoice, "payment_voided", actor=SYSTEM, note=note)
     return reversal
+
+
+PAYMENT_UNDONE = "This payment is already undone."
+
+
+def why_payment_stays(payment: InvoicePayment, *, undone=None) -> str:
+    """Why nobody can take this payment back on the invoice, or "" (D-PAYMENT-UNDO).
+    ``undone``: ``settle.undone_payment_ids()``, where the caller has it."""
+    from ledger.bankfeeds import settle
+    from ledger.books.periods import is_closed
+    from ledger.models import ReconciledItem
+    from operations.models import ReimbursementInvoice, RequestPayoutItem, VendorCheck
+
+    if undone is None:
+        undone = settle.undone_payment_ids()
+    if payment.amount_cents <= 0 or payment.pk in undone:
+        return PAYMENT_UNDONE
+    if ReimbursementInvoice.objects.filter(invoice_id=payment.invoice_id).exists():
+        return "An expense reimbursement is handled from its claim."
+    if payment.method == PaymentMethod.LESS:
+        return ""
+    if (
+        VendorCheck.objects.filter(payment=payment).exists()
+        or RequestPayoutItem.objects.filter(payment=payment).exists()
+    ):
+        return "Paid by a check written in the portal: void the check on Vendor checks."
+    if settle.standing().filter(items__payment=payment).exists():
+        return "The bank line recorded this payment: undo it there."
+    if ReconciledItem.objects.filter(kind="payment", object_id=payment.pk).exists():
+        return "This payment is on a reconciled statement, so it stays."
+    if is_closed(payment.paid_on):
+        return f"{payment.paid_on:%B %Y} is closed, so this payment stays."
+    return ""
+
+
+def undo_payment(payment: InvoicePayment, *, actor, request=None) -> InvoicePayment:
+    """Take back a payment somebody typed on an invoice by mistake (D-PAYMENT-UNDO):
+    its reversal on the same day, and the invoice waits for its payment again. A bank
+    line matched to it is free again, for the bill it did pay. Every board member is
+    told; never for a bill of one's own."""
+    from core.delayed import name, tell_board
+    from core.money import format_cents
+    from ledger.bankfeeds import matching
+    from ledger.bankfeeds.base import BankFeedError
+    from ledger.models import AccountingSetup
+
+    invoice = payment.invoice
+    less = payment.method == PaymentMethod.LESS
+
+    require(actor, "invoice.record_payment")
+    if less:  # owed again: whoever may close it (``close_rest``)
+        require(actor, "invoice.approve", matter=invoice, second=False, request=request)
+    own = own_interest(actor, invoice)
+    if own:  # before the transaction, so the audit record stays (D65)
+        conflicts.audit_refusal(
+            actor, invoice, area="invoice", action="payment_undo", request=request
+        )
+        raise OperationsError(f"{own}, so somebody else undoes it.")
+    with transaction.atomic():
+        # The lock of matching, reconciling and closing: none of them happens meanwhile.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        why = why_payment_stays(payment)
+        if why:
+            raise OperationsError(why)
+        for match in matching.active_matches().filter(kind="payment", object_id=payment.pk):
+            try:
+                matching.undo(match, actor=actor, request=request)
+            except BankFeedError as exc:
+                raise OperationsError(str(exc)) from exc
+        reversal = reverse_payment(
+            payment, note="Recorded by mistake", actor=actor, request=request
+        )
+        cents, day = (
+            format_cents(payment.amount_cents),
+            f"{payment.paid_on:%B} {payment.paid_on.day}",
+        )
+        what = (
+            f"the closing of {cents} that would not be paid"
+            if less
+            else f"the payment of {cents} recorded for {day}"
+        )
+        tell_board(
+            "Invoice is owed again" if less else "Invoice payment undone",
+            f"{name(actor)} undid {what} on invoice {invoice.number} from "
+            f"{invoice.vendor.name}. That amount is owed again. No money moved.",
+            reverse_url("invoice_detail", invoice.pk),
+        )
+    return reversal
+
+
+def why_not_closed(invoice: Invoice, actor) -> str:
+    """Why ``actor`` can't close the rest of this invoice, or "" (D-BILL-LESS)."""
+    from operations.models import ReimbursementInvoice
+
+    if ReimbursementInvoice.objects.filter(invoice_id=invoice.pk).exists():
+        return "An expense reimbursement is handled from its claim."
+    own = own_interest(actor, invoice)
+    if own:
+        return f"{own}, so another board member decides."
+    if invoice.state != "approved":
+        return "Only an approved invoice that is not paid in full has a rest to close."
+    made = InvoicePayment.made.filter(invoice=invoice).aggregate(s=Sum("amount_cents"))["s"]
+    if not made or made <= 0:
+        return "Nothing is paid on this invoice yet: void it instead."
+    return ""
+
+
+def close_rest(invoice: Invoice, *, rest_cents, note: str, actor, request=None) -> InvoicePayment:
+    """D-BILL-LESS: the vendor takes less than a part-paid invoice asks (a credit, a
+    discount, a corrected bill). A board member closes the rest with a note: it is owed
+    no longer and its cost comes off today, in the open month. ``rest_cents``: the rest
+    they saw. ``undo_payment`` takes it back. Every board member is told."""
+    from core.delayed import name, tell_board
+    from core.money import format_cents
+
+    require(actor, "invoice.approve", matter=invoice, second=False, request=request)
+    note = " ".join((note or "").replace("\x00", "").split())[:200]
+    if own_interest(actor, invoice):
+        conflicts.audit_refusal(
+            actor, invoice, area="invoice", action="close_rest", request=request
+        )
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        why = why_not_closed(invoice, actor)
+        if why:
+            raise OperationsError(why)
+        if len(note) < 3:
+            raise OperationsError("Add a note saying why the rest will not be paid.")
+        rest = invoice.amount_cents - paid_cents(invoice)
+        if rest_cents != rest:
+            raise OperationsError(
+                f"{format_cents(rest)} is open now, not what this page showed. Nothing was closed: "
+                "check the payments and try again."
+            )
+        closed = InvoicePayment.objects.create(
+            invoice=invoice,
+            paid_on=timezone.localdate(),
+            method=PaymentMethod.LESS,
+            note=note,
+            amount_cents=rest,
+            recorded_by=actor,
+        )
+        record_event(
+            "invoice.rest_closed",
+            actor=actor,
+            request=request,
+            target=invoice,
+            metadata={"amount_cents": rest, "payment_id": closed.pk},
+        )
+        INVOICE.apply(invoice, "mark_paid", actor=actor, note=note, request=request)
+        tell_board(
+            "Invoice closed for less",
+            f"{name(actor)} closed invoice {invoice.number} from {invoice.vendor.name}: "
+            f"{format_cents(rest)} of its {format_cents(invoice.amount_cents)} will not be paid."
+            f"\n\nNote: {note}\n\nIt is no longer owed and doesn't count as spent. A board member "
+            "can undo this on the invoice.",
+            reverse_url("invoice_detail", invoice.pk),
+        )
+    return closed
 
 
 def ensure_workflow_error_is_operations_error(exc: WorkflowError) -> OperationsError:

@@ -442,7 +442,11 @@ def _invoice(pk: int, user) -> Timeline:
             Entry(
                 _aware(p.paid_on),
                 "money",
-                "Payment recorded" if p.amount_cents > 0 else "Payment reversed",
+                ("Rest closed, not paid" if p.amount_cents > 0 else "Rest owed again")
+                if p.method == "less"
+                else "Payment recorded"
+                if p.amount_cents > 0
+                else "Payment reversed",
                 p.get_method_display(),
                 who=p.recorded_by,
                 amount_cents=p.amount_cents,

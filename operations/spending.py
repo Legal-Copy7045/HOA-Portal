@@ -126,6 +126,21 @@ def budget_view(invoice, memo: dict | None = None) -> dict:
 # --- Contracts --------------------------------------------------------------------------
 
 
+def closed_unpaid(invoices) -> int:
+    """What of these invoices was closed without paying (D-BILL-LESS): never spent."""
+    from operations.models import InvoicePayment, PaymentMethod
+
+    rows = InvoicePayment.objects.filter(
+        method=PaymentMethod.LESS, invoice__in=invoices.order_by().values("pk")
+    )
+    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+
+
+def invoices_cost(invoices) -> int:
+    """What these invoices cost: their amounts, less what was closed without paying."""
+    return (invoices.aggregate(s=Sum("amount_cents"))["s"] or 0) - closed_unpaid(invoices)
+
+
 def contract_spent_cents(contract, *, exclude_invoice_id=None) -> int:
     """Approved and paid invoices under the contract (approved-unpaid count)."""
     from operations.models import Invoice
@@ -133,7 +148,7 @@ def contract_spent_cents(contract, *, exclude_invoice_id=None) -> int:
     rows = Invoice.objects.filter(contract=contract, state__in=SPENT_STATES)
     if exclude_invoice_id:
         rows = rows.exclude(pk=exclude_invoice_id)
-    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+    return invoices_cost(rows)
 
 
 def _level(percent: int) -> str:
@@ -201,7 +216,7 @@ def work_order_invoiced_cents(work_order, *, exclude_invoice_id=None) -> int:
     rows = Invoice.objects.filter(work_order=work_order).exclude(state__in=LIVE_STATES_EXCLUDED)
     if exclude_invoice_id:
         rows = rows.exclude(pk=exclude_invoice_id)
-    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+    return invoices_cost(rows)
 
 
 def estimate_view(work_order, invoice=None) -> dict:
