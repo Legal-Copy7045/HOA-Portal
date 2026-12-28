@@ -465,6 +465,20 @@ def test_a_letter_to_an_owner_whose_records_were_merged(client, board, to_owner,
     )
     way = bl.owner_way(bl.state(to_owner).version)
     assert way is not None and way.emails == [kept.email]
+    # Whoever shares the kept record's home never agrees the letter (D65).
+    member, far = make_member(board=True, lots=[home]), LotFactory(street_address="9 Example Court")
+    double = make_member(lots=[far])
+    letter = bl.create(
+        actor=board,
+        **{**PLAIN, "recipient_name": "The residents", "owner": key(double, far)},
+        signers=[f"person:{person_of(board).pk}"],
+    )
+    assert not bl.own_letter(bl.state(letter).version, member)
+    Person.objects.unscoped("test").filter(pk=person_of(double).pk).update(
+        merged_into=person_of(kept)
+    )
+    with pytest.raises(bl.LetterError, match="another board member"):
+        bl.agree(letter, actor=member, version_number=1)
 
 
 # --- Mail after email -------------------------------------------------------------------------
@@ -526,6 +540,17 @@ def test_an_email_that_came_back_is_asked_for_once(
     assert bounces.paper_copies_needed() == []
     bounce(sent.sent_at - datetime.timedelta(days=1), "another notice")
     assert [c.lot.pk for c in bounces.paper_copies_needed()] == [home.pk]
+    # Another notice to the same address a minute before the letter is not the letter.
+    OutgoingEmail.objects.create(
+        ref="another",
+        provider="smtp",
+        mail_kind="notice",
+        about="arc_decision:1",
+        address_hashes=sent.address_hashes,
+        sent_at=sent.sent_at - datetime.timedelta(seconds=60),
+    )
+    bounce(sent.sent_at - datetime.timedelta(seconds=61), "a minute before")
+    assert [len(c.bounces) for c in bounces.paper_copies_needed()] == [2]
     bl.mailed_by_hand(to_owner, actor=board, mailed_on=None, mail_class=bl.FIRST_CLASS)
     assert not any(to_owner.ref in i.title for i in bl.my_items(board))
 

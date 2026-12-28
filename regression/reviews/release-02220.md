@@ -17,12 +17,11 @@ A fourth reader checked the fixes: critical 0, high 0, medium 5, low 4, all fixe
 
 ## Third round
 
-Three low points on the second fixes; two fixed (somebody who started a letter to themself keeps it only until its wording is agreed, and a refused agreement is audited).
+Three low points on the second fixes, all fixed (a returned email is matched to the first message sent to that address after its time; somebody who started a letter to themself keeps it only until its wording is agreed, and a refused agreement is audited).
 
 ## Left, on the leftovers issue (#830)
 
 - **BUG-007 (low):** if the server stops in the second between sending the email and recording it, the letter can be emailed twice.
 - **SIR-506 (low):** My items reads every home, person and vendor for each open letter to tell whose own it is.
-- **SIR-603 (low):** a returned email is matched to a letter by address and a two-minute window, so another document emailed to the same owner in the two minutes before a letter, with both returned, is not asked for on paper.
 
 Of the 53 security claims, 16 were checked closely and 37 carried from the audit of 0.221.0 the same day: code this release doesn't change. The deployment and workflow surface is unchanged. Gitleaks, bandit and pip-audit: clean in the ci stage.
