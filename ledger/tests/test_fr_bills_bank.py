@@ -435,3 +435,56 @@ def test_b6_without_a_period_in_the_file_a_balance_of_a_later_month_is_not_taken
     # The period the person chose at upload decides when the file gives none.
     assert imports.later_balance(feb, last, None, datetime.date(2027, 1, 31))
     assert not imports.later_balance(None, last, None, None)
+
+
+# --- B9: a CSV row with a doubled quote mark is read; a skipped row is shown ----------------
+
+
+def _long_csv(last_rows: str) -> str:
+    head = "Date,Description,Amount,Balance\n"
+    body = "".join(
+        f'01/{d:02d}/2027,"POS PURCHASE LAKEVIEW HARDWARE, PA",-{d}.00,"1,{900 - d}.00"\n'
+        for d in range(1, 29)
+    )
+    assert len(head + body * 3) > 4096
+    return head + body * 3 + last_rows
+
+
+COLUMNS = {"date": 0, "description": 1, "amount": 2, "balance": 3}
+
+
+def test_b9_a_csv_line_with_a_quote_mark_far_down_the_file_is_read():
+    text = _long_csv(
+        '01/29/2027,"ZELLE TO ""CASEY"" HOLLOW, LLC",-55.00,"1,000.00"\n'
+        '01/30/2027,DEPOSIT,10.00,"1,010.00"\n'
+    )
+    lines, skipped, reading = imports.parse_rows(csvfile._rows(text), COLUMNS, "csv")
+    assert skipped == 0 and reading.skipped_rows == [] and len(lines) == 28 * 3 + 2
+    (zelle,) = [x for x in lines if x.amount_cents == -5_500]
+    assert "CASEY" in zelle.description and zelle.balance_cents == 100_000
+
+
+def test_b9_the_preview_lists_the_rows_it_skipped(w, client):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.urls import reverse
+
+    text = _long_csv(
+        "01/29/2027,ZELLE TO CASEY HOLLOW,fifty-five,\n"
+        "Total for the period,,-1273.00,\n"
+        "01/30/2027,DEPOSIT,10.00,\n"
+    )
+    lines, skipped, reading = imports.parse_rows(csvfile._rows(text), COLUMNS, "csv")
+    assert skipped == 2 and len(lines) == 28 * 3 + 1
+    assert reading.skipped_rows == [
+        [86, "01/29/2027 | ZELLE TO CASEY HOLLOW | fifty-five"],
+        [87, "Total for the period | -1273.00"],
+    ]
+    imp = imports.start(
+        w["conn"], SimpleUploadedFile("january.csv", text.encode()), actor=w["manager"]
+    )
+    imp = imports.set_mapping(imp, COLUMNS, actor=w["manager"])
+    client.force_login(w["manager"])
+    page = client.get(reverse("bank_import_review", args=[imp.pk])).content.decode()
+    assert 'data-testid="skipped-rows"' in page
+    assert "Row 86: 01/29/2027 | ZELLE TO CASEY HOLLOW | fifty-five" in page
+    assert "Row 87: Total for the period" in page

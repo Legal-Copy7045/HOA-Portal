@@ -33,7 +33,7 @@ import hashlib
 import io
 import itertools
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -77,6 +77,7 @@ MAX_BYTES = {
 }
 MAX_ROWS = csvfile.MAX_ROWS
 MAX_COLUMNS = csvfile.MAX_COLUMNS
+SKIPPED_SHOWN = 10  # skipped rows listed on the preview
 MAP_FIELDS = (
     ("date", "Date", True),
     ("description", "Description", True),
@@ -329,6 +330,9 @@ class DateReading:
     alternatives: list[str]
     example: str = ""
     example_read: datetime.date | None = None
+    # The first rows left out for want of a readable date or amount, as
+    # [row number, the row's text]: shown on the preview (B9), never guessed at.
+    skipped_rows: list = field(default_factory=list)
 
     @property
     def label(self) -> str:
@@ -421,6 +425,9 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
                 )
         except BankFeedError:
             skipped += 1
+            if len(reading.skipped_rows) < SKIPPED_SHOWN:
+                text = clean_description(" | ".join(c.strip() for c in cells if c.strip()), 200)
+                reading.skipped_rows.append([n, text])
             continue
         word = _WAY_WORDS.get(cells[way].strip().lower()) if way is not None else None
         if word is not None:
@@ -1063,6 +1070,7 @@ def _read(imp: StatementImport, *, actor) -> None:
 def _with_reading(mapping: dict, reading) -> dict:
     return {
         **mapping,
+        "skipped_rows": reading.skipped_rows,
         "date_format": reading.fmt,
         "date_ambiguous": reading.ambiguous,
         "date_example": [reading.example, f"{reading.example_read:%B %-d, %Y}"],
