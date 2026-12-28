@@ -51,7 +51,7 @@
       {% if name_waiting %}<p class="small" data-testid="name-waiting"><span class="badge tone-warning">Waiting for the board</span> Change to {{ name_waiting.name }}, asked {{ name_waiting.created_at|date:"M j, Y" }}.</p>{% endif %}
       <div class="card-foot">
         <div class="form-actions"><a class="btn secondary" href="{% url 'my_name_change' %}" data-testid="change-my-name">{% icon "pencil" %} Change my name</a></div>
-        <p class="small muted">{% if name_can_ask %}Only your own name; the board confirms it.{% else %}Only an owner on the deed asks here; anyone else asks the board to correct their name.{% endif %} To change your sign-in email, ask the board.</p>
+        <p class="small muted">{% if name_can_ask %}Only your own name; the board confirms it.{% else %}Only an owner on the deed asks here; anyone else asks the board to correct their name.{% endif %}</p>
       </div>
     </section>
 
