@@ -1,8 +1,6 @@
 """Full review 12-28 (reviewer 1): the co-owner who set up automatic payments leaves the
 deed; the other owner stays. Fictional data only."""
 
-import datetime
-
 import pytest
 from django.core import mail
 
@@ -10,9 +8,8 @@ from community import services as community
 from community.models import Account, Person
 from community.tests.factories import make_member
 from core.scoping import system_access
-from ledger import services as ledger
 from payments import autopay
-from payments.models import AlertKind, PaymentAlert
+from payments.models import PaymentAlert
 from payments.tests import test_autopay as ta
 
 pytestmark = pytest.mark.django_db
