@@ -465,6 +465,20 @@ def test_a_letter_to_an_owner_whose_records_were_merged(client, board, to_owner,
     )
     way = bl.owner_way(bl.state(to_owner).version)
     assert way is not None and way.emails == [kept.email]
+    # Whoever shares the kept record's home never agrees the letter (D65).
+    member, far = make_member(board=True, lots=[home]), LotFactory(street_address="9 Example Court")
+    double = make_member(lots=[far])
+    letter = bl.create(
+        actor=board,
+        **{**PLAIN, "recipient_name": "The residents", "owner": key(double, far)},
+        signers=[f"person:{person_of(board).pk}"],
+    )
+    assert not bl.own_letter(bl.state(letter).version, member)
+    Person.objects.unscoped("test").filter(pk=person_of(double).pk).update(
+        merged_into=person_of(kept)
+    )
+    with pytest.raises(bl.LetterError, match="another board member"):
+        bl.agree(letter, actor=member, version_number=1)
 
 
 # --- Mail after email -------------------------------------------------------------------------
