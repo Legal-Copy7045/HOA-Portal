@@ -40,6 +40,8 @@ The last three reviewers (bugs, security claims, new code and deployment) read t
 
 After the join with 0.218.0's last fixes, two reviewers read the final commit: one info (SIR-801).
 
+Two checks that 0.218.0 left red on main are fixed with it: a condition in the install script that the shell checker refuses (same behavior), and a test's environment.
+
 ## Left on purpose
 
 - **SIR-502 (low):** a second day-before reminder when an event is moved and moved back while email is down.
