@@ -20,3 +20,6 @@
 - feature: "The daily mail check waits, and sends nothing, while the pre-launch message hold is on"
   since: "0.221.0"
   match: ["^unit:core/tests/test_canary_hold.py::"]
+- feature: "Large files go to and from the off-site backups one part at a time, and a failed copy names its file"
+  since: "0.221.0"
+  match: ["^unit:core/tests/test_offsite_large_files.py::", "^unit:core/tests/test_safety_backup_offsite.py::"]

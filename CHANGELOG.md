@@ -34,6 +34,11 @@ The second part of what the review of the whole portal found: a recorded sale ca
 
 - A closed election on a canceled meeting without a quorum waits to be moved instead of being certified with nobody elected.
 - While the pre-launch message hold is on, the daily mail check no longer reports a mail fault or adds a held message every hour; it waits until mail to the community is opened.
+- Large files go to and from the off-site backups one part at a time, so a long upload no longer uses up the server's memory. When a copy fails, the message names the file that was not sent.
+
+### Maintenance
+
+- The simulated 18 months answer the portal's question for Amazon's bill, and the page check knows the printed letters are a PDF, so the weekly full check no longer reports either.
 
 ## 0.220.0 — 2026-12-28
 
