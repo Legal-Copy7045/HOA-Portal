@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-4obsuq",
- "reviewed_commit": "6d42ec0fc4f72e84f999f6261e672a94697a9ec2",
- "reviewed_at": "2026-12-28 01:56 UTC",
+ "reviewed_commit": "dd8754313ff6235cd9b4627be75a085555fa6436",
+ "reviewed_at": "2026-12-28 04:58 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -275,6 +275,52 @@
    "title": "An owner with an old balance who pays each month's dues more than 10 days early now gets a late fee",
    "file": "ledger/allocation.py",
    "line": 488,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-001",
+   "severity": "low",
+   "title": "The repair command on the emergency sheet has no GitHub address beside it",
+   "file": "core/emergency_sheet.py",
+   "line": 319,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-002",
+   "severity": "low",
+   "title": "The sheet doesn't say to paste the tunnel token when asked",
+   "file": "core/emergency_sheet.py",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-003",
+   "severity": "low",
+   "title": "The installer's fallback covers only the clone, not the fetch after a stopped run",
+   "file": "infra/poc/install.sh",
+   "line": 373,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "UPD-004",
+   "severity": "low",
+   "title": "An address that accepts the connection but never answers holds the install",
+   "file": "infra/poc/install.sh",
+   "line": 361,
+   "outcome": "catch-up",
+   "note": "unlikely; low",
+   "issue": "#825"
+  },
+  {
+   "id": "UPD-005",
+   "severity": "low",
+   "title": "The disaster recovery guide doesn't name the new address",
+   "file": "docs/disaster-recovery.md",
+   "line": 29,
    "outcome": "fixed",
    "note": "in this release"
   }

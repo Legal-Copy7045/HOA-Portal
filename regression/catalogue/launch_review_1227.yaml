@@ -23,3 +23,6 @@
 - feature: "Uploading the owner register again keeps a collection stage the board corrected"
   since: "0.218.0"
   match: ["^unit:community/tests/test_reimport_stage.py::"]
+- feature: "New servers download the portal from the association's own address, and from GitHub when it doesn't answer; the emergency sheet prints both"
+  since: "0.218.0"
+  match: ["^unit:core/tests/test_install.py::test_a_first_download"]

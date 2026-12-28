@@ -27,7 +27,8 @@ Kept outside the server — in 1Password:
    of date on System administration: download a new one.
 3. **Cloudflare login** with access to the zone and to Zero Trust → Tunnels.
 4. **GitHub**: the repository is public; the install command downloads a release
-   tag from it.
+   tag from it, by way of `updates.oakcreekhoa.com`. If that address doesn't answer,
+   use the GitHub address printed on the emergency sheet and in `infra/poc/README.md`.
 5. Your **passkey or authenticator app** for the portal (passkeys keep working: the
    portal's address does not change).
 

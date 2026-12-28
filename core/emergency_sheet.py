@@ -59,9 +59,9 @@ UNSTORED_GRACE = datetime.timedelta(days=1)  # before an unconfirmed print is em
 
 DEFAULT_DIR = "/opt/hoa-portal"  # the installer's own (infra/poc/install.sh)
 COMPOSE = "sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml"
-INSTALLER = (
-    "https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/{tag}/infra/poc/install.sh"
-)
+INSTALLER = "https://updates.oakcreekhoa.com/raw/HOA-Portal/{tag}/infra/poc/install.sh"
+# What to type in place of the first with the second, for a day the association's domain is down.
+INSTALLER_SWAP = ("updates.oakcreekhoa.com/raw", "raw.githubusercontent.com/suspicious-goose")
 
 
 class SheetError(ValueError):
@@ -312,28 +312,30 @@ def _steps(address: str, email: str, tag: str) -> list:
         ("formhead", "C. The sysadmin is gone for good"),
         step(
             "One board member opens **People**, the new sysadmin's page, **Nominate as "
-            "sysadmin**. A different board member approves it under **Decisions waiting for "
-            "you**. If they can't sign in, do B first. Then change the logins on the other side."
+            "sysadmin**. Another approves it under **Decisions waiting for you**. If they can't "
+            "sign in, do B first. Then change the logins on the other side."
         ),
         ("formhead", "D. The portal doesn't open"),
         step(
-            f"First look from another connection at {address}, and at cloudflarestatus.com: "
-            "if Cloudflare is down, wait. If the server is there, restart it from its provider's "
-            "page. Still down after 15 minutes: type this on the server's console. It repairs and "
-            "loses nothing."
+            f"Look from another connection at {address}, and at cloudflarestatus.com: if "
+            "Cloudflare is down, wait. If the server is there, restart it from its provider's "
+            "page. Still down after 15 minutes: type this on its console. It repairs and loses "
+            f"nothing. Here and below, if {INSTALLER_SWAP[0]} fails, type {INSTALLER_SWAP[1]} "
+            "instead."
         ),
         *typed(install_command(tag, repair=True)),
         step(
             "**If the server is lost**, get a new one (Ubuntu 24.04 LTS, 2 CPUs, 4 GB memory, "
             "40 GB disk) and a tunnel token (Cloudflare, Zero Trust, Networks, Tunnels, the "
-            "portal's tunnel). On its console type this and give your name and email when asked:"
+            "portal's tunnel). On its console type this. When asked, paste the token and give "
+            "your name and email:"
         ),
         *typed(install_command(tag, address=address)),
         step(
             "Open the link it shows. Under System administration choose **Restore from a recovery "
-            "kit** (you need the kit and its passphrase), then **Restore from a backup** and pick "
-            "the newest off-site backup made before the server was lost. Sign in again and **Make "
-            "this the production site**, or owners get no email."
+            "kit** (you need the kit and its passphrase), then **Restore from a backup** and the "
+            "newest off-site one from before the loss. Sign in again and **Make this the "
+            "production site**, or owners get no email."
         ),
     ]
 

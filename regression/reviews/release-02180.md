@@ -1,12 +1,14 @@
 # Security review: release 0.218.0 (`main...claude/project-thread-4obsuq`)
 
-What the review of security and money code before launch found (D-LAUNCH-REVIEW). No migration, permission, address or dependency changed. No new approval.
+What the review of security and money code before launch found (D-LAUNCH-REVIEW). No migration, permission or dependency changed, and no page's address. No new approval. New servers download the portal from the association's own address (D-UPDATES-ADDRESS; the owner approved the trade-off on 2026-12-27).
 
 Two more reviewers read the finished release, joined with 0.216.0, on the same day, and a last one the parts reworked after them.
 
 Two independent read-only reviewers (design and line by line) read the first version on 2026-12-27, and a third read the reworked payment plan part.
 
-**Counts:** critical 0, high 0, medium 13, low 17, info 0 (several found by two reviewers; all fixed but SIR-902 and SIR-903, which are rare and in the leftovers issue).
+A fresh reviewer read the new download address, with a local git server in place of the real one.
+
+**Counts:** critical 0, high 0, medium 13, low 22, info 0 (several found by two reviewers; all fixed but SIR-902, SIR-903 and UPD-004, which are rare and in the leftovers issue).
 
 ## Fixed in 0.218.0
 
@@ -28,7 +30,13 @@ Two independent read-only reviewers (design and line by line) read the first ver
 
 - **BUG-001 (medium):** an owner with an old balance who pays the dues more than ten days early would have got a late fee. The amount now says that it was for the months.
 
+- **UPD-001, UPD-002 (low):** the emergency sheet named the GitHub address only beside the second command, and didn't say to paste the token when asked.
+- **UPD-003 (low):** the installer fell back to GitHub for its download, not when an earlier run had stopped right after it.
+- **UPD-005 (low):** the disaster recovery guide didn't name the new address.
+
 ## Left for later
+
+- **UPD-004 (low, unlikely):** an address that accepts the connection and never answers holds a new installation until it is stopped by hand.
 
 - **SEC-001 (low, older):** inviting a co-owner whose email already has a login tells the inviting owner so.
 - **SIR-902 (low):** a seller whom the previous manager had handed to the attorney can't be taken off "with counsel" while that balance is open.

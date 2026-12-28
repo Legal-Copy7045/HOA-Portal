@@ -6056,6 +6056,17 @@ Four independent reviewers read everything changed from 0.183.1 to 0.215.0, with
 - **D-SOLD-MIDWAY. A sale doesn't undo what was agreed with the seller.** While the seller keeps their payment plan, nobody is asked to send them a notice, and their statement says what is not due yet. While their case is with the attorney, also one the previous manager had handed over (D169) with that balance still open, the portal writes to them no more; the board writes a letter by hand if it must. A bank payment on its way is named and not asked for again. The buyer's own arrears wait until the seller's case is closed (as before), and Collections now says so, and that closing it starts the seller's statements again.
 - **D-STAGE-KEPT. Uploading the owner register again never replaces a collection stage corrected by hand**, nor the previous owners' stage. The check page says that the portal's was kept. A stage that itself came from a file is still changed by a newer file.
 
+## D-UPDATES-ADDRESS. Updates come from the association's own address (owner, 2026-12-27)
+
+The owner renamed the GitHub account and asked for updates to come from `updates.oakcreekhoa.com`.
+
+1. **What it is.** Two redirect rules on the association's Cloudflare zone: `/HOA-Portal(.git)` and everything below it (such as `/HOA-Portal/releases`) goes to the repository, `/raw/HOA-Portal/` to its raw files. The code stays on GitHub; if the account changes again, only the rules change, never a server. Both servers' git remote was moved to it by hand on 2026-12-27.
+2. **What uses it.** The update check and download (the git remote), a fresh install (`install.sh`, `provision-vm.sh`), the install command on the emergency sheet and in the guides, and the link to all release notes.
+3. **Unchanged.** Which release is picked, the refusal of a tag that moved and the check of the commit are as before.
+4. **If the domain is down.** A fresh install (`install.sh`) falls back to GitHub for its first download, also when an earlier run stopped right after it, then sets the git remote to the default address; `provision-vm.sh` on its own takes `REPO_URL`. The emergency sheet and the guides print the GitHub address too.
+
+**Trade-off** (approved by the owner, 2026-12-27, for new servers too): whoever controls the association's Cloudflare zone could now point installs and updates at other code (before, only whoever controls the GitHub account). An installed server still refuses a changed tag or a history that doesn't follow its own, but not a new release made up on top of it. The same goes for whoever gets the domain itself. That code runs as root, so this is more than control of the portal's address. They could also hide a new release. The domain and its Cloudflare zone are in one account of the association: keep its holders few.
+
 ## D-BALANCE-UNKNOWN. No balance is stated before the old ones are loaded (2026-12-27)
 
 In the second go-live rehearsal a home was sold in March, before the balances from the earlier records were loaded. The portal wrote to the seller that nothing was owed, with a settlement statement to match. It could not know that.
