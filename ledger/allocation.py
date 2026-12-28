@@ -489,9 +489,10 @@ def month_paid(
         for e in money
         if e.id not in rows or not _of_months([rows[e.id]], charge, charges, days)
     }
-    by_day = defaultdict(list)  # co-owners who split a month pay it together
+    by_day = defaultdict(list)  # co-owners who split a month pay it together, each a part
     for pk in sent.keys() & rows.keys():
-        by_day[sent[pk]].append(rows[pk])
+        if -rows[pk].amount < charge.amount_cents:
+            by_day[sent[pk]].append(rows[pk])
     for together in by_day.values():
         if len(together) > 1 and _of_months(together, charge, charges, days):
             for e in together:

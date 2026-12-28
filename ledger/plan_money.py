@@ -210,7 +210,7 @@ def standing(
         for cents, wanted in coming_for:
             left = cents = min(cents, coming)
             for pk in wanted or []:
-                left = out._charge(int(pk), left)
+                left = 0 if int(pk) in to_come else out._charge(int(pk), left)
             coming -= cents - left
         out._spend(spare + coming, on)
         _wait(out)
