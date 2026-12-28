@@ -8210,3 +8210,58 @@ def test_c_a_signed_letter_is_sent_by_nobody_off_the_board(world, as_, effects, 
     for action in ("email_owner", "emailed_hand"):
         assert _c_send_letter(as_(who), letter, action).status_code == 404
     assert effects.emails == [] and bl.state(letter).status == bl.SIGNED
+
+
+# --- A PDF that goes with a mailing (D-MAIL-ATTACH, 0.224.0) ----------------------------------
+
+
+@pytest.fixture
+def c_attachment(world):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from core import pdf
+    from documents import mail_attachments
+
+    data = pdf.render([("normal", "Keys and gate codes")], title="Checklist")
+    file = SimpleUploadedFile("Checklist.pdf", data, "application/pdf")
+    return mail_attachments.add(file, actor=world.user("president"))
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_an_attachment_is_opened_only_by_who_reads_what_it_goes_with(
+    world, as_, effects, c_attachment, who
+):
+    from comms import services
+
+    client, url = as_(who), reverse("mail_attachment", args=[c_attachment.pk])
+    reads = client.get(url).status_code == 200
+    assert reads is (who in P.BOARD), "before it goes with anything: the board only"
+    services.publish_announcement(
+        title="Pool rules",
+        body="The new rules are attached.",
+        actor=world.user("president"),
+        attachment=c_attachment,
+    )
+    listed = "Pool rules" in client.get(reverse("announcements")).content.decode()
+    effects.mark()
+    assert (client.get(url).status_code == 200) is (listed or who in P.BOARD)
+    assert len(effects.audit("mail_attachment.opened")) == int(listed or who in P.BOARD)
+
+
+@pytest.mark.scenario("esign.envelope", persona="sole_owner")
+def test_c_an_attachment_reaches_the_owner_with_the_signed_letter(
+    world, as_, effects, c_letter_to, c_attachment
+):
+    import io
+
+    from pypdf import PdfReader
+
+    letter = c_letter_to("sole_owner", attachment=c_attachment)
+    effects.mark()
+    _c_send_letter(as_("president"), letter, "email_owner")
+    [message] = effects.emailed("sole_owner")
+    [(_name, data, _kind)] = message.attachments
+    pages = PdfReader(io.BytesIO(data)).pages
+    assert "Attached: Checklist (1 page)." in pages[0].extract_text()
+    assert "Keys and gate codes" in pages[-1].extract_text() and len(pages) == 2

@@ -136,8 +136,8 @@ def test_mode(which: str | None = None) -> bool | None:
 # PDF (``papermail.one_letter_pdf``), enclosure included.
 TEXT_ONLY = frozenset({DOCUPOST})
 ENCLOSURE_REFUSED = (
-    "{name} prints letters from their text only and cannot print the statement that goes "
-    "with each letter: print this mailing instead"
+    "{name} prints letters from their text only and cannot print what goes with each letter "
+    "(a statement or an attachment): print this mailing instead"
 )
 
 

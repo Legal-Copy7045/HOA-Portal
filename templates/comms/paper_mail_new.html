@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>New mailing</h1><p class="subtitle">{{ kind_label }}{% if source %}: {{ source }}{% endif %}. Preview the letters as a PDF, then prepare the mailing and print it.</p></div></div>
   <div class="split">
     <section class="card">
-      <form method="post" class="mail-compose" data-warn-unsaved="This letter">{% csrf_token %}
+      <form method="post" enctype="multipart/form-data" class="mail-compose" data-warn-unsaved="This letter">{% csrf_token %}
         {% include "partials/form_errors.html" %}
         {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
         {% for k, v in hidden.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}

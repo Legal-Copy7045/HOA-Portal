@@ -1616,6 +1616,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "signers": K,
         "sha256": K,
     },
+    # D-MAIL-ATTACH: its file is an Attachment, masked as every other.
+    "documents.MailAttachment": {"title": TEXT, "sha256": FILE_SHA},
     "documents.BoardLetterEvent": {
         "kind": K,
         "text": TEXT,

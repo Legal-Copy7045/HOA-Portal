@@ -44,6 +44,7 @@ PHOTO_SIDE = 1650  # about 200 dots an inch across the sheet
 SHORT, LONG = 612.0, 792.0  # US letter, points
 EDGE = 36.0  # white at the sides and the foot
 LABEL_H = 54.0  # the strip at the top, for the label
+MAIL_FOOT = 44.0  # free at the foot of a sheet behind a mailed letter
 MAX_NOTES = 500  # marks drawn from one page
 
 
@@ -60,6 +61,13 @@ class Sheets:
 def sheets(data: bytes, pages: int, *, seconds: float = SECONDS) -> Sheets:
     """At most ``pages`` first pages of ``data``, each on its own sheet."""
     return _run("pdf", data, int(pages), seconds)
+
+
+def mail(data: bytes, pages: int, *, seconds: float = SECONDS) -> Sheets:
+    """At most ``pages`` first pages of ``data`` as they go behind a mailed letter
+    (D-MAIL-ATTACH): nearly full size, each on an upright sheet. A wide page lies on its
+    side there, and is turned upright on a screen (its /Rotate)."""
+    return _run("mail", data, int(pages), seconds)
 
 
 def photo(data: bytes, *, seconds: float = SECONDS) -> Sheets:
@@ -114,6 +122,13 @@ def fit(width: float, height: float) -> tuple[float, float, float, float, float]
     scale = min(1.0, room_w / width, room_h / height)
     left = (across - width * scale) / 2
     return across, up, scale, left, up - LABEL_H - height * scale
+
+
+def fit_mail(width: float, height: float) -> tuple[float, float, float, float, float]:
+    """The same for an upright page behind a letter, with room at the foot for the line
+    a signed board letter has there."""
+    scale = min(1.0, SHORT / width, (LONG - MAIL_FOOT) / height)
+    return SHORT, LONG, scale, (SHORT - width * scale) / 2, LONG - height * scale
 
 
 # --- The child ---------------------------------------------------------------------------
@@ -261,18 +276,23 @@ def _hides_layers(reader) -> bool:
     return bool(off is not None and len(off.get_object())) or shown.get("/BaseState") == "/OFF"
 
 
-def _lay(writer, page) -> None:
+def _lay(writer, page, mail: bool = False) -> None:
     from pypdf.generic import (
         ArrayObject,
         DecodedStreamObject,
         DictionaryObject,
         FloatObject,
         NameObject,
+        NumberObject,
     )
 
     box = _seen(page)
-    turn, width, height = _turned(box, int(page.get("/Rotate", 0) or 0))
-    across, up, scale, left, bottom = fit(width, height)
+    rotate = int(page.get("/Rotate", 0) or 0)
+    turn, width, height = _turned(box, rotate)
+    on_side = mail and width > height
+    if on_side:
+        turn, width, height = _turned(box, rotate + 270)
+    across, up, scale, left, bottom = (fit_mail if mail else fit)(width, height)
 
     def stream(data: bytes):
         made = DecodedStreamObject()
@@ -306,11 +326,13 @@ def _lay(writer, page) -> None:
         drawn[NameObject(f"/Mark{n}")] = copy.indirect_reference or writer._add_object(copy)
         ops.append(f"q {_numbers(matrix)} cm /Mark{n} Do Q")
     sheet = writer.add_blank_page(width=across, height=up)
+    if on_side:
+        sheet[NameObject("/Rotate")] = NumberObject(90)
     sheet[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): drawn})
     sheet[NameObject("/Contents")] = writer._add_object(stream("\n".join([*ops, "Q"]).encode()))
 
 
-def _pdf_child(data: bytes, pages: int) -> tuple[object, int] | int:
+def _pdf_child(data: bytes, pages: int, mail: bool = False) -> tuple[object, int] | int:
     import pypdf
 
     reader = pypdf.PdfReader(io.BytesIO(data))
@@ -321,7 +343,7 @@ def _pdf_child(data: bytes, pages: int) -> tuple[object, int] | int:
         return 1
     writer = pypdf.PdfWriter()
     for page in reader.pages[:pages]:
-        _lay(writer, page)
+        _lay(writer, page, mail)
     return writer, total
 
 
@@ -440,7 +462,9 @@ def _child(kind: str, pages: int, seconds: int) -> int:
         if kind == "join":
             made = _join_child(data)
         else:
-            made = _photo_child(data) if kind == "photo" else _pdf_child(data, pages)
+            made = (
+                _photo_child(data) if kind == "photo" else _pdf_child(data, pages, kind == "mail")
+            )
         if isinstance(made, int):
             return made
         writer, total = made

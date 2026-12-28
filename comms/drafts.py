@@ -30,8 +30,9 @@ KINDS = {
         "send_text",
         "text_message",
         "volunteer_activity",
+        "attachment_id",
     ),
-    CORRECTION: ("title", "body"),
+    CORRECTION: ("title", "body", "attachment_id"),
     URGENT_TEXT: ("message", "link"),
     REPLY: ("body", "internal"),
 }

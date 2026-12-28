@@ -2071,6 +2071,8 @@ def _resale_check(data: bytes, digest: str, *, by_title: bool = True) -> Verific
 
 
 def _compare(data: bytes, seen) -> Verification:
+    from documents import esign_pdf
+
     if not seen.readable:
         return Verification("unreadable")
     candidates = SignatureEnvelope.objects.filter(ref__in=sorted(seen.refs)[:5])
@@ -2111,7 +2113,7 @@ def _compare(data: bytes, seen) -> Verification:
             if looked < seen.pages:
                 missing = []
             words = f"{signed.pages - seen.pages} page(s) were removed"
-            if missing and len(missing) <= 20:
+            if missing and len(missing) == signed.pages - seen.pages <= 20:
                 words += " (page " + ", ".join(str(n) for n in missing) + " of the signed file)"
             out.differences.append(
                 words + f": the signed file has {signed.pages}, this copy {seen.pages}."
@@ -2123,7 +2125,11 @@ def _compare(data: bytes, seen) -> Verification:
                 f"{signed.pages}, this copy {seen.pages}"
                 + (f" ({extra} without the signing footer)." if extra else ".")
             )
-        elif numbers != list(range(1, looked + 1)):
+        # Pages behind a letter have no number of their own (D-MAIL-ATTACH).
+        elif (
+            numbers != list(range(1, looked + 1))
+            and numbers != esign_pdf.inspect(stored).page_numbers[:looked]
+        ):
             out.differences.append("The pages are out of order or some were swapped.")
         if not out.differences or (len(out.differences) == 1 and not matches):
             out.differences.append(

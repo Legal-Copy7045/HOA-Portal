@@ -1391,6 +1391,9 @@ PROTECTED = {
     "board_letter_action": ("POST", None),
     "board_letter_preview": ("GET", None),
     "board_letter_signed": ("GET", None),
+    # D-MAIL-ATTACH: its uploader, the board, and whoever reads what it goes with; else 404
+    # (documents/tests/test_mail_attachments.py).
+    "mail_attachment": ("GET", None),
     # Release 0.49.0: audit export (D105, board and auditor), anomaly checks
     # (D106, board, manager and auditor read; board decides), budgets and the
     # reserve minimum (D115, the manager drafts, the board adopts), expense
@@ -1533,6 +1536,7 @@ PK_ONE = {
     "board_letter_action",
     "board_letter_preview",
     "board_letter_signed",
+    "mail_attachment",
     "audit_export_download",
     "anomaly_detail",
     "incident_detail",

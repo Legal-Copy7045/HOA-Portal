@@ -4,6 +4,7 @@ from documents import (
     add_views,
     board_letter_views,
     esign_views,
+    mail_attachment_forms,
     public_verify_views,
     renewal_views,
     retention_views,
@@ -134,6 +135,9 @@ urlpatterns = [
     path("signatures/<int:pk>/signed/", esign_views.signature_signed, name="signature_signed"),
     path("signatures/<int:pk>/record/", esign_views.signature_record, name="signature_record"),
     # Board letters (D-LETTERS)
+    path(
+        "mail-attachments/<int:pk>/", mail_attachment_forms.mail_attachment, name="mail_attachment"
+    ),
     path("letters/", board_letter_views.board_letters, name="board_letters"),
     path("letters/new/", board_letter_views.board_letter_new, name="board_letter_new"),
     path("letters/<int:pk>/", board_letter_views.board_letter, name="board_letter"),

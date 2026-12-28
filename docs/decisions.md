@@ -6201,3 +6201,13 @@ The owner listed these faults and said they need to be fixed (2026-12-28). No fi
 **Choices made**: the letter goes to the one owner chosen, not to every co-owner. Someone who is not an owner has no choice on record, so their letter is mailed or emailed by a board member. An emailed letter is finished, but can still be mailed, for example when the email did not arrive. The pre-launch message hold applies to the portal's email. The email's subject names the letter by its number only. Sending needs the same permission as mailing; no new approval. A board member never changes, agrees, sends or puts aside a letter another member wrote to themselves, their household or a vendor of theirs (own matters, D65), except in setup mode or as the only board member. An email that comes back is asked for on the letter's page and in My items, not a second time as a bounced notice.
 
 **Trade-off**: "Emailed by you" rests on the board member's word, like "Mailed by hand"; the portal has no copy of that email.
+
+## D-MAIL-ATTACH. A PDF can go with a mailing (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28): "We might need the feature to be able to upload an attachment to go with a mailing", after a letter whose appendix is a table, which the portal's plain letters can't hold.
+
+**How**: a board letter, an announcement and a Paper mail mailing take one PDF. It goes behind every paper letter and with every email, and the text names it. This replaces "the email has no attachment" for mailed announcements (2026-12-07) when the writer adds one.
+
+**Choices made**: a PDF only; Word and Excel files are saved as a PDF first, so that everybody gets the same pages. At most 10 pages (five sheets) and 5 MB, because each home's envelope and email carries it. The portal keeps and sends its own copy of the pages, laid out again on letter sheets by a separate process without links, scripts, form fields or files inside, never the uploaded file itself. In a board letter it is part of the wording the board agrees and of the signed PDF. A delinquency notice and a combined envelope take none: their statements are checked page by page before they are mailed. Anyone who may read the announcement, notice, mailing or letter may open its attachment; nobody else.
+
+**Trade-off**: the pages are printed at about 94% to leave room for the line at the foot of a signed letter, and links in the PDF don't work in the copy owners get. Notices drafted from a meeting, a budget or a special assessment page don't offer it yet.

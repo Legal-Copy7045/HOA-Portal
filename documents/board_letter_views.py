@@ -20,6 +20,7 @@ from audit.services import record_event
 from core import approval_rules, features, pdf, policy
 from documents import board_letters as bl
 from documents import esign, letter_sheet
+from documents.mail_attachment_forms import AttachmentFormMixin, received
 from documents.models import SigningOrder
 
 # How one board member agreed the wording alone (core.approval_rules).
@@ -37,7 +38,7 @@ def _board(request, action: str = "letters.view") -> None:
         raise Http404
 
 
-class LetterForm(forms.Form):
+class LetterForm(AttachmentFormMixin):
     owner = forms.ChoiceField(
         required=False,
         label="Is it to an owner?",
@@ -104,6 +105,7 @@ class LetterForm(forms.Form):
             "certified_note": d["certified_note"],
             "mail_only": d["mail_only"],
             "owner": d["owner"],
+            "attachment": d["attachment"],
             "signers": [d.get(f"signer_{i}") or "" for i in range(1, bl.MAX_SIGNER_LINES + 1)],
         }
 
@@ -119,6 +121,7 @@ def _initial(version) -> dict:
         "certified_note": version.certified_note,
         "mail_only": version.mail_only,
         "owner": bl.owner_key_now(version),
+        "attachment_id": str(version.attachment_id or ""),
     }
     for i, line in enumerate(version.signers, start=1):
         out[f"signer_{i}"] = line
@@ -193,7 +196,10 @@ def board_letters(request):
 @login_required
 def board_letter_new(request):
     _board(request, "letters.write")
-    form = LetterForm(request.POST or None, initial={"signer_1": "office:president"})
+    data, problem = received(request) if request.method == "POST" else (None, "")
+    form = LetterForm(
+        data, user=request.user, problem=problem, initial={"signer_1": "office:president"}
+    )
     if request.method == "POST" and form.is_valid():
         try:
             letter = bl.create(actor=request.user, request=request, **form.values())
@@ -221,8 +227,12 @@ def board_letter_edit(request, pk):
     if not st.editable:
         messages.error(request, "This letter can't change now.")
         return redirect("board_letter", pk=letter.pk)
+    data, problem = received(request) if request.method == "POST" else (None, "")
     form = LetterForm(
-        request.POST or None,
+        data,
+        user=request.user,
+        kept=st.version.attachment_id,
+        problem=problem,
         initial=_initial(st.version),
         # Only used when they are not on the list of today's owners.
         kept_owner=(

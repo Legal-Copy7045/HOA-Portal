@@ -106,6 +106,26 @@ def letter_portrait(data: bytes) -> bytes:
     return out.getvalue()
 
 
+def followed_by(letters: list[bytes], sheets: bytes, *, duplex: bool = False) -> bytes:
+    """One PDF: each of ``letters`` with ``sheets`` after it (D-MAIL-ATTACH). ``duplex``:
+    a blank page where the next letter would start on the back of a sheet."""
+    from pypdf import PdfReader, PdfWriter
+
+    behind = PdfReader(io.BytesIO(sheets))
+    writer = PdfWriter()
+    for letter in letters:
+        reader = PdfReader(io.BytesIO(letter))
+        for page in (*reader.pages, *behind.pages):
+            writer.add_page(page)
+        if duplex and len(writer.pages) % 2:
+            writer.add_blank_page(width=PAGE_W, height=PAGE_H)
+        if reader.metadata and reader.metadata.title:
+            writer.add_metadata({"/Title": reader.metadata.title})
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 def _only_fields(page) -> bool:
     notes = page.get("/Annots")
     notes = notes.get_object() if notes is not None else []

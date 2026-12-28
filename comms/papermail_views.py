@@ -28,9 +28,10 @@ from community.home_picker import HomeField
 from core import policy
 from core.money import format_cents
 from documents.attachments import pdf_response
+from documents.mail_attachment_forms import AttachmentFormMixin, received
 
 
-class ComposeForm(forms.Form):
+class ComposeForm(AttachmentFormMixin):
     subject = forms.CharField(label='Subject (the "RE:" line)', max_length=200)
     body = forms.CharField(
         label="Letter",
@@ -297,8 +298,10 @@ def paper_mail_new(request):
     homes = _homes(request.user)
     lapse_notice = data.get("notice") == "insurance_lapse"
     preview = preview_at = None
+    takes = papermail.takes_attachment(defaults["kind"])
     if request.method == "POST":
-        form = ComposeForm(request.POST, homes=homes)
+        posted, problem = received(request) if takes else (request.POST, "")
+        form = ComposeForm(posted, homes=homes, user=request.user, problem=problem, takes=takes)
         if (
             form.is_valid()
             and lapse_notice
@@ -322,6 +325,7 @@ def paper_mail_new(request):
                 "body": form.cleaned_data["body"],
                 "everyone": everyone,
                 "lot_id": lot_id,
+                "attachment": form.cleaned_data.get("attachment"),
             }
             try:
                 if request.POST.get("step") == "create":
@@ -359,7 +363,7 @@ def paper_mail_new(request):
             initial["audience"] = "all"
         if _int(data.get("home")):
             initial["home"] = _int(data.get("home"))
-        form = ComposeForm(initial=initial, homes=homes)
+        form = ComposeForm(initial=initial, homes=homes, user=request.user, takes=takes)
     return render(
         request,
         "comms/paper_mail_new.html",
@@ -446,6 +450,7 @@ def paper_mail_detail(request, pk):
     from comms.models import MailPiece
 
     closing = papermail.closing_event(mailing)
+    attachment = papermail.attachment_of(mailing)
     letters = papermail._letters(mailing)
     statements = mailing.kind == MailingKind.STATEMENT
     combined = None
@@ -507,7 +512,9 @@ def paper_mail_detail(request, pk):
             # Paper statements (0.55): the homes in the batch, not a letter.
             "statement_letters": letters if statements else None,
             # Owner 2026-12-02: each letter prints with an enclosure after it.
+            "attachment": attachment,
             "enclosure": papermail.carries_enclosure(mailing)
+            and attachment is None
             and not papermail.statement_alone(mailing)
             and not statements
             and combined is None,

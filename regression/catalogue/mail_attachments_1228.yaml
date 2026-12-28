@@ -1,0 +1,4 @@
+# A PDF that goes with a mailing (D-MAIL-ATTACH).
+- feature: "A PDF uploaded with a board letter, an announcement or a paper mailing goes behind every letter and with every email; only those who may read the mailing can open it"
+  since: "0.224.0"
+  match: ["^unit:documents/tests/test_mail_attachments.py::", "^scenarios:scenarios: area_governance::test_c_an_attachment_", "^manual:a mailing with a PDF attached"]

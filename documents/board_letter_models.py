@@ -61,6 +61,14 @@ class BoardLetterVersion(AppendOnlyModel):
     # anyone else. Read only behind ``letters.view``.
     owner_person_id = models.PositiveBigIntegerField(null=True, blank=True)
     owner_lot_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # A PDF that goes behind the letter, signed and sent with it (D-MAIL-ATTACH).
+    attachment = models.ForeignKey(
+        "documents.MailAttachment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     # Signer lines as the e-signature send form takes them ("office:president",
     # "person:12", "board"), in order.
     signers = models.JSONField(default=list)

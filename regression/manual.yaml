@@ -2817,3 +2817,7 @@
   check: "On the test site, write a board letter, choose a fictional owner who chose email under Is it to an owner? and leave the name and address blank: theirs are filled in. Once signed, press Email the letter: the email arrives with the signed PDF, which opens on a phone, and the Verify page accepts it. Write a second letter with This letter has to go by mail ticked: neither email choice is offered (MAN-1782, D-LETTER-WAYS)."
   steps: "The test site, two board logins with passkeys, an owner whose email is a test address, a phone."
   last: "not done yet"
+- key: "a mailing with a PDF attached"
+  check: "On the test site, save a two-page Word table as a PDF with one page landscape. Post an announcement with it under Attachment (PDF) and Also mail this to paper homes checked: Preview the letter (PDF) shows both pages behind each letter, the wide one on its side and nothing cut off. Send it: the email arrives with the PDF, which opens on a phone with the wide page upright, and the announcement's page offers it. Print one letter on both sides: the next letter starts on a front side. Write a board letter with the same PDF, sign it and send it through PostGrid in test mode: PostGrid's copy has every page, each with the line that says how to check it (MAN-1783, D-MAIL-ATTACH)."
+  steps: "The test site, two board logins with passkeys, an owner whose email is a test address, a PostGrid test key, a printer, a phone."
+  last: "not done yet"
