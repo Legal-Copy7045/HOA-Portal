@@ -539,6 +539,7 @@
   "_current": {uses: 1, reason: "held mail: still current"}
   "_elsewhere": {uses: 1, reason: "the worker checks whether the same held notice reached the person at another address of theirs"}
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
+  "_left_already": {uses: 1, reason: "reads the person a held email is kept under, to note whether they had already left when it was written; runs inside the send that was held, for no person"}
   "_mailing": {uses: 1, reason: "held mail review (board only): the mailing a kept message is about, to say whether it is gone or closed; none of its words are shown"}
   "_notice_ended": {uses: 1, reason: "held mail review (board only): whether the notice a kept message carries was withdrawn or canceled since (yes or no only)"}
   "_notice_over": {uses: 1, reason: "held mail review (board only): whether the meeting or announcement of a kept notice is over (yes or no only)"}
@@ -1127,6 +1128,7 @@
   "email_taken": {uses: 1, reason: "transfer: email already on a record"}
   "enclosure_paragraphs": {uses: 1, reason: "paper mail: the settlement statement enclosed"}
   "forwarding_items": {uses: 1, reason: "transfer: notices waiting for an address"}
+  "notice_not_emailed": {uses: 1, reason: "reads the home and how its previous owners were told (audit rows), to ask the board to mail a held notice that was never emailed; called by the worker, no person acts"}
   "seller_how": {uses: 1, reason: "transfer: how the previous owner is told"}
   "send_queued": {uses: 2, reason: "queued transfer invitations"}
   "service_items": {uses: 1, reason: "transfer: letters the service could not send"}

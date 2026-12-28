@@ -256,6 +256,22 @@ def _email_content(message) -> dict:
     }
 
 
+def _left_already(found) -> bool:
+    """Whether the person a held email is kept under is on the register but
+    no owner, contact, board member or staff at this moment."""
+    from community.models import Person
+
+    if not found:
+        return False
+    try:
+        with system_access("held mail: recipient"):
+            person = Person.objects.filter(pk=getattr(found[0], "pk", found[0])).first()
+        return person is not None and not person.merged_into_id and not _current(person)
+    except Exception as exc:  # the hold stands; it is then judged as an owner's
+        logger.warning("mailhold.left_unknown", extra={"exc_type": type(exc).__name__})
+        return False
+
+
 def keep_email(message, removed, rows, *, signin: bool = False) -> None:
     """One payload per held recipient (``rows`` from ``note_held``)."""
     if signin:
@@ -269,7 +285,10 @@ def keep_email(message, removed, rows, *, signin: bool = False) -> None:
         found = known.get(bounces.address_hash(address))
         _store(
             row,
-            content={**content, "to": address},
+            # "left": written to someone who had already left (a previous
+            # owner told of the sale, a former owner's statement): the release
+            # then never drops it for "no longer an owner" (S5).
+            content={**content, "to": address, "left": _left_already(found)},
             summary={"subject": content["subject"][:200], "address": address},
             person=found[0] if found else None,
             source=content["about"],
@@ -729,9 +748,11 @@ def decide(*, actor, request=None, choice: str = "none", selected=(), shown=None
                 )
             )
         HeldOutcome.objects.bulk_create(outcomes)
-        HeldPayload.objects.unscoped("decide: held mail").filter(
+        dropped = HeldPayload.objects.unscoped("decide: held mail").filter(
             held_id__in=[o.held_id for o in outcomes]
-        ).delete()
+        )
+        _never_emailed(list(dropped.filter(held__channel="email")))
+        dropped.delete()
         request_cache.forget("mailhold.")
         mailhold._audit(actor, request, on=False, held=len(pending), alone=alone)
         record_event(
@@ -782,6 +803,23 @@ def _current(person) -> bool:
         )
 
 
+# Mail written on purpose to people who have left a home: never dropped
+# because they are "no longer an owner" (review 2026-12-28, S5).
+FORMER_OWNER_AREAS = frozenset({"transfer_notice"})
+
+
+def _left_since(person, about: str = "", left: bool = False) -> bool:
+    """Whether this person stopped being an owner, contact, board member or
+    staff after the message was written to them. Someone who had already left
+    when it was held (``left``: a previous owner told of the sale, a former
+    owner's statement or refund notice) was written to as one: it still goes."""
+    if _current(person):
+        return False
+    if person.merged_into_id:
+        return True
+    return not (left or (about or "").partition(":")[0] in FORMER_OWNER_AREAS)
+
+
 def _person(payload):
     from community.models import Person
 
@@ -825,8 +863,8 @@ def _recipient_problem(person, content: dict) -> str:
     from core.email import ACCOUNT, NOTICE, STATEMENT
 
     address, kind = content["to"], content.get("kind", "")
-    about = content.get("about") or ""
-    first = _email_problem(person, address, kind, about=about)
+    about, left = content.get("about") or "", bool(content.get("left"))
+    first = _email_problem(person, address, kind, about=about, left=left)
     if not first or person is None:
         return first
     emailed = owner_comms.emailed(about)
@@ -838,7 +876,14 @@ def _recipient_problem(person, content: dict) -> str:
         people = [p for p in people if p.pk in emailed]
         if people and person not in people:
             first = _email_problem(people[0], address, kind, about=about)
-    return "" if any(not _email_problem(p, address, kind, about=about) for p in people) else first
+    return (
+        ""
+        if any(
+            not _email_problem(p, address, kind, about=about, left=left and p == person)
+            for p in people
+        )
+        else first
+    )
 
 
 def _on_paper_instead(payload, reason: str) -> None:
@@ -862,6 +907,23 @@ def _on_paper_instead(payload, reason: str) -> None:
     with system_access("held owner notice: paper copy"):
         comm = OwnerCommunication.objects.get(pk=int(about.partition(":")[2]))
     owner_comms.paper_instead(comm, sorted(who), reason=why.get(reason, DeliveryReason.NO_EMAIL))
+
+
+def _never_emailed(payloads) -> None:
+    """Held email that will not be sent any more (skipped, not chosen, kept too
+    long): a previous owner's notice of a sale asks the board on My items, with
+    the home, to mail it (S5). Never fails the caller."""
+    for payload in payloads:
+        area, _, pk = (getattr(payload, "source", "") or "").partition(":")
+        if area not in FORMER_OWNER_AREAS or not pk.isdigit():
+            continue
+        try:
+            from community import transfer_flow
+
+            with transaction.atomic():
+                transfer_flow.notice_not_emailed(int(pk), payload.person_id)
+        except Exception as exc:
+            logger.error("mailhold.board_not_asked", extra={"exc_type": type(exc).__name__})
 
 
 def _elsewhere(payload, address: str, people) -> set[int]:
@@ -959,7 +1021,7 @@ def _contact(person):
         return ContactProfile.objects.filter(person=person).first()
 
 
-def _email_problem(person, address: str, kind: str, *, about=None) -> str:
+def _email_problem(person, address: str, kind: str, *, about=None, left=False) -> str:
     """Why an email may not go to this person now, or "". ``about`` (the
     record the held email names; None: an owner notice, as ``NOTICE`` always
     was) decides which of the send's own rules apply again."""
@@ -968,7 +1030,7 @@ def _email_problem(person, address: str, kind: str, *, about=None) -> str:
 
     if person is None:
         return "not_on_register"
-    if not _current(person):
+    if _left_since(person, about or "", left):
         return "not_current"
     addresses = [a.lower() for a in bounces._person_addresses(person)]
     if address.lower() not in addresses:
@@ -1360,6 +1422,7 @@ def _settle(release, held, payload) -> None:
             logger.error("mailhold.no_paper_copy", extra={"exc_type": type(exc).__name__})
             if timezone.now() <= release.decided_at + GIVE_UP:
                 raise NotNow from exc
+        _never_emailed([payload] if payload is not None else [])
     HeldOutcome.objects.create(
         held=held,
         release=release,
@@ -1560,9 +1623,11 @@ def expire_old(now=None) -> int:
                 for r in rows
             ]
         )
-        HeldPayload.objects.unscoped("expire old: held mail").filter(
+        dropped = HeldPayload.objects.unscoped("expire old: held mail").filter(
             held_id__in=[r.pk for r in rows]
-        ).delete()
+        )
+        _never_emailed(list(dropped.filter(held__channel="email")))
+        dropped.delete()
         request_cache.forget("mailhold.")
         record_event(
             "comms.held_mail_expired",

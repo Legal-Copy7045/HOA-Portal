@@ -61,3 +61,24 @@ def _sell(owner, days_ago: int) -> None:
     day = timezone.localdate() - datetime.timedelta(days=days_ago)
     with system_access("test"):
         Ownership.objects.filter(person=owner.person).update(end_date=day)
+
+
+def test_mail_written_to_someone_who_had_already_left_is_still_sent(production):
+    """A former owner's statement or refund notice held by the hold: they had
+    left before it was written, so "no longer an owner" is no reason to drop it."""
+    board, owner = _people()
+    _sell(owner, 3)
+    _send("owner.a@example.com", kind="account", about=("refund", 7), subject="Your credit")
+    _decide_and_run(board)
+    assert list(_outcomes().values()) == [("released", "")], _outcomes()
+
+
+def test_mail_to_an_owner_who_left_while_it_was_held_is_skipped(production):
+    """Also when the sale is then recorded with an earlier date: they were the
+    owner on record when it was written."""
+    board, owner = _people()
+    _send("owner.a@example.com", kind="account", about=("arc_decision", 7), subject="Your request")
+    _sell(owner, 2)
+    _decide_and_run(board)
+    assert list(_outcomes().values()) == [("skipped", "not_current")], _outcomes()
+    assert not mail.outbox

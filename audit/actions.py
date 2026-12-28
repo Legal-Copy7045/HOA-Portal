@@ -380,6 +380,9 @@ _SPECS = [
         "paper",
         "not_told",
         "email_failed",
+        # Review 2026-12-28 (S5): kept by the pre-launch message hold; then never emailed.
+        "email_held",
+        "email_lost",
         "no_address",
         "no_letter",
         # Owner 2026-12-02: the posted letter through the print-and-mail service.

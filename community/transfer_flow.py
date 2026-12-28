@@ -78,6 +78,9 @@ HOW_BUYER = {
 # print-and-mail service's name).
 HOW_SELLER = {
     "email": "By email",
+    "email_held": "By email, not sent yet: the pre-launch message hold is on and keeps it. "
+    "It goes out when a board member opens mail to the community and sends the held "
+    "messages; if it is not sent then, My items asks you to mail it",
     "paper": "By mail: the letter is ready to print in Paper mail, with the settlement "
     "statement (if any) as its following pages; print it and mail it in one envelope",
     "service": "By mail: sent through {service} as a First-Class letter, with the settlement "
@@ -343,6 +346,14 @@ def seller_emails(person) -> list[str]:
     return [address]
 
 
+def _held_now(address: str) -> bool:
+    """Whether the pre-launch message hold would keep an email to this
+    address back now (the review says so; S5)."""
+    from comms import mailhold
+
+    return bool(address) and mailhold.active() and not mailhold.address_allowed(address)
+
+
 def seller_options(person, lot) -> dict:
     """The review's choices for one leaving owner (owner 2026-12-02): Email
     only when they have an email, ticked by default then; Post ticked by
@@ -355,6 +366,7 @@ def seller_options(person, lot) -> dict:
         "email_address": address or "",
         "consent": consent,
         "email": bool(address),
+        "email_held": _held_now(address),
         "post": not address or not consent,
         "forwarding": forwarding_prefill(person, lot),
         "skip": False,
@@ -1204,6 +1216,8 @@ def _tell(
     """Tell each leaving owner as the board chose; returns (rows, the
     mailing's id, the print-and-mail service's outcome for the finish page).
     A row: {"person_id", "hows": [outcome, ...], "how": the first}."""
+    from comms import mailhold
+
     paper = []
     choices = choices or {}
     if not tell or not leaving:
@@ -1222,8 +1236,14 @@ def _tell(
             try:
                 if not addresses:
                     raise ValueError("no email")
+                last = mailhold.last_held()
                 _send_notice(person, lot, on, addresses, facts=facts)
-                hows.append("email")
+                # Kept back by the pre-launch message hold: said so, never
+                # "By email" (S5). It goes out when mail opens.
+                held, _kept = mailhold.held_about(f"{NOTICE_ABOUT}:{lot.pk}", last)
+                if held is None and mailhold.held_since(last):
+                    held = _held_now(addresses[0]) or None
+                hows.append("email_held" if held is not None else "email")
             except Exception as exc:  # mail trouble never undoes the sale
                 logger.warning("transfer.notice_failed", extra={"exc_type": type(exc).__name__})
                 hows.append("email_failed")
@@ -1323,13 +1343,16 @@ def _long(day: datetime.date) -> str:
     return f"{day:%B} {day.day}, {day.year}"
 
 
+NOTICE_ABOUT = "transfer_notice"  # comms.mailhold_release.FORMER_OWNER_AREAS
+
+
 def _send_notice(person, lot, on, addresses: list[str], *, facts: dict) -> None:
     """The previous owners' notice is an official notice (D44): sent inside
     ``mail_kind(NOTICE)``, one message per address, so a bounce of it shows
     as a bounced notice for that person (D74), like a meeting notice."""
     from django.core.mail import EmailMessage
 
-    from core.email import NOTICE, mail_kind
+    from core.email import NOTICE, mail_about, mail_kind
 
     pdf_data = facts["pdf"]
     paras = _paras(lot, on, facts, has_login=bool(person.user_id))
@@ -1342,7 +1365,9 @@ def _send_notice(person, lot, on, addresses: list[str], *, facts: dict) -> None:
         )
         if pdf_data is not None:
             message.attach("settlement-statement.pdf", pdf_data, "application/pdf")
-        with mail_kind(NOTICE):
+        # Named, so that one the pre-launch hold keeps is still sent to them
+        # when mail opens, though they are no owner any more (S5).
+        with mail_kind(NOTICE), mail_about(NOTICE_ABOUT, lot.pk):
             message.send()
     record_event(
         "transfer_flow.notice_emailed",
@@ -1355,6 +1380,7 @@ def _board_copy(lot, paras: list[str], rows: list[dict], *, statement: bool = Tr
     """A copy to the board as board mail ("[Board] ", digest-aware, D64)."""
     from comms.notify import mail_board
 
+    held = sum(1 for r in rows if "email_held" in r["hows"])
     told = {
         "email": sum(1 for r in rows if "email" in r["hows"]),
         "paper": sum(1 for r in rows if "paper" in r["hows"]),
@@ -1362,11 +1388,18 @@ def _board_copy(lot, paras: list[str], rows: list[dict], *, statement: bool = Tr
             1 for r in rows if set(r["hows"]) & {"service", "service_queued", "service_test"}
         ),
     }
+    sent = told["email"] + told["paper"] + told["service"]
     post = f"{told['paper']} by mail from Paper mail"
     if told["service"]:
         post += f", {told['service']} by mail through the print-and-mail service"
+    if held:
+        post += (
+            f"; {held} more by email is not sent yet: the pre-launch message hold keeps it "
+            "until a board member opens mail to the community and sends the held messages"
+        )
     head = (
-        f"Here is a copy of the notice we sent to the previous owners of {lot.street_address} "
+        f"Here is a copy of the notice {'for' if held and not sent else 'we sent to'} the previous "
+        f"owners of {lot.street_address} "
         f"({told['email']} by email, {post}). "
         + (
             "Their settlement statement went with the notice; it is not attached to this copy. "
@@ -1598,7 +1631,7 @@ def summary(result: dict, *, actor) -> dict:
         if result.get("balance_unknown")
         else _refundable(actor, result.get("seller_account_id")),
         "told": any(
-            set(r.get("hows") or [r["how"]]) & {"email", "paper", *SERVICE_OUTCOMES}
+            set(r.get("hows") or [r["how"]]) & {"email", "email_held", "paper", *SERVICE_OUTCOMES}
             for r in result["sellers"]
         ),
         "post_service": result.get("post_service") or {},
@@ -1692,6 +1725,53 @@ def service_items(user) -> list:
     return out
 
 
+def notice_not_emailed(lot_id: int, person_id: int | None = None) -> bool:
+    """A previous owner's notice that the pre-launch message hold kept and
+    that will never be emailed (skipped or not chosen when mail opened, or
+    kept too long): the board is asked on My items, with the home, to mail it
+    (the forwarding-address page), unless a letter went to them as well. One
+    whose person is not known asks for everyone whose email was held (S5)."""
+    from audit.models import AuditEvent
+
+    with system_access("transfer: a held notice that was never emailed"):
+        lot = Lot.objects.filter(pk=lot_id).first()
+        told = AuditEvent.objects.filter(
+            action="transfer_flow.sellers_told", metadata__lot_id=lot_id
+        ).order_by("-occurred_at", "-id")
+        metas = list(told.values_list("metadata", flat=True)[:20])
+    if lot is None:
+        return False
+
+    def ids(meta, *keys):
+        return {int(p) for k in keys for p in (meta.get(k) or "").split(",") if p.isdigit()}
+
+    asked = {p for m in metas for p in ids(m, "email_lost")}
+    for meta in metas:
+        held = ids(meta, "email_held")
+        if not held:
+            continue
+        who = {person_id} if person_id in held else held
+        who -= ids(meta, "paper", "service", "service_queued") | asked
+        if not who:
+            return False
+        lost = ",".join(str(p) for p in sorted(who))
+        audit_step(
+            "sellers_told",
+            actor=None,
+            lot=lot,
+            request=None,
+            metadata={
+                "email_lost": lost,
+                "no_address": lost,
+                "transfer_date": meta.get("transfer_date"),
+                "seller_account_id": meta.get("seller_account_id"),
+                "continuing": bool(meta.get("continuing")),
+            },
+        )
+        return True
+    return False
+
+
 def waiting_forwarding(lot_id: int | None = None) -> dict[tuple[int, int], dict]:
     """{(lot id, person id): the sellers_told metadata} for previous owners
     whose notice waits for a forwarding address (BUG-001), not yet sent or
@@ -1734,12 +1814,18 @@ def forwarding_items(user) -> list:
         lot = lots.get(lot_id)
         if lot is None or conflicts.own_matter(user, lot):
             continue
+        lost = str(pid) in (wanted[(lot_id, pid)].get("email_lost") or "").split(",")
         out.append(
             Item(
                 "People",
-                f"Add a forwarding address for {lot.street_address}'s previous owner to send "
-                "their notice",
-                "The notice of the transfer is never mailed to the home they sold.",
+                f"Mail the notice of the transfer to {lot.street_address}'s previous owner"
+                if lost
+                else f"Add a forwarding address for {lot.street_address}'s previous owner to "
+                "send their notice",
+                "Their email was kept by the pre-launch message hold and was never sent. Add "
+                "where they get mail now and the letter is prepared, or tell them another way."
+                if lost
+                else "The notice of the transfer is never mailed to the home they sold.",
                 reverse("lot_transfer_forward", args=[lot_id, pid]),
                 "warning",
             )
