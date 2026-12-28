@@ -681,6 +681,7 @@ def add_mailed(
 
     with transaction.atomic():
         ballot = _hold_ballot(ballot.pk)
+        _require_teller(actor, ballot)
         if amendments.certified(ballot):
             raise PaperBallotError("The count is already certified.")
         lock(HOME_LOCK, ref.lot_id)
@@ -864,6 +865,36 @@ def _sent_it(actor, scan: AmendmentPaperScan) -> bool:
     return bool(person and sender and sender in inbox.known_addresses(person))
 
 
+def waits_for_another(ballot: AmendmentBallot, person) -> bool:
+    """Whether a paper ballot waits that this person can't check as the teller: their own
+    home's, one they emailed (``_checkable``), or any while they have no portal login."""
+    from comms import inbox
+    from community.models import Ownership
+
+    with system_access("amendment paper: the teller's own home"):
+        homes = set(
+            Ownership.objects.filter(person=person).active().values_list("lot_id", flat=True)
+        )
+        waiting = list(
+            AmendmentPaperScan.objects.filter(ballot=ballot)
+            .exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
+            .select_related("email")
+        )
+        if waiting and not (person.user is not None and person.user.is_active):
+            return True
+        return any(
+            scan.lot_id in homes
+            or person.pk in {p.pk for p in owners_at(scan)}
+            or (
+                scan.source == PaperSource.EMAIL
+                and scan.email is not None
+                and (sender := inbox.normalize_address(scan.email.sender_address))
+                and sender in inbox.known_addresses(person)
+            )
+            for scan in waiting
+        )
+
+
 def _checkable(scan: AmendmentPaperScan, actor, request=None) -> AmendmentBallot:
     from core.policy import roles_for
 
@@ -924,11 +955,14 @@ def _lock_unchecked(scan: AmendmentPaperScan) -> None:
         )
 
 
-def _still_open(scan: AmendmentPaperScan) -> None:
-    """Under the ballot's lock: refuse once the count is certified."""
+def _still_open(scan: AmendmentPaperScan, actor) -> None:
+    """Under the ballot's lock: refuse once the count is certified, or once the board has
+    named another teller."""
     from governance import amendments
 
-    if amendments.certified(_hold_ballot(scan.ballot_id)):
+    ballot = _hold_ballot(scan.ballot_id)
+    _require_teller(actor, ballot)
+    if amendments.certified(ballot):
         raise PaperBallotError("The count is already certified.")
 
 
@@ -973,7 +1007,7 @@ def check(
     from core.locks import lock
 
     with transaction.atomic():
-        _still_open(scan)
+        _still_open(scan, actor)
         lock(HOME_LOCK, scan.lot_id)
         _lock_unchecked(scan)
         if not late:
@@ -1052,7 +1086,7 @@ def reject(scan: AmendmentPaperScan, *, actor, note: str, request=None) -> Amend
     if not note:
         raise PaperBallotError("Say why the ballot is not valid.")
     with transaction.atomic():
-        _still_open(scan)
+        _still_open(scan, actor)
         _lock_unchecked(scan)
         with system_access("amendment paper check"):
             row = AmendmentPaperCheck.objects.create(
@@ -1082,6 +1116,7 @@ def return_to_inbox(
     if not note:
         raise PaperBallotError("Say why it goes back to the Inbox.")
     with transaction.atomic():
+        _still_open(scan, actor)
         _lock_unchecked(scan)
         with system_access("amendment paper check"):
             row = AmendmentPaperCheck.objects.create(

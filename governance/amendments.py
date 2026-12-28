@@ -595,18 +595,86 @@ def teller_choices() -> list[dict]:
 
 def name_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> AmendmentBallot:
     """The independent teller for the whole ballot (owner's choice
-    2026-12-18): a current owner, never a board member or the manager."""
+    2026-12-18): a current owner, never a board member or the manager. Once
+    the ballot is open another is named only when the present one can't finish
+    the count (``teller_problem``, D-AMEND-TELLER)."""
+    require(actor, "vote.manage")
+    if ballot.status != AmendmentBallotStatus.DRAFT:
+        return _replace_teller(ballot, person=person, actor=actor, request=request)
+    if why := _teller_refused(person):
+        raise AmendmentError(why)
+    drafts = AmendmentBallot.objects.filter(pk=ballot.pk, status=AmendmentBallotStatus.DRAFT)
+    if not drafts.update(teller=person):  # opened a moment ago
+        return _replace_teller(ballot, person=person, actor=actor, request=request)
+    record_event("amendment.teller_named", actor=actor, request=request, target=ballot)
+    ballot.refresh_from_db()
+    return ballot
+
+
+def _teller_refused(person) -> str:
+    """Why this person can't be a ballot's teller, or ""."""
     from governance import statute_rules
 
-    require(actor, "vote.manage")
-    _draft(ballot)
-    why = statute_rules._not_independent(person)
-    if why:
-        raise AmendmentError(why.replace("reviewer", "teller"))
+    if why := statute_rules._not_independent(person):
+        return why.replace("reviewer", "teller")
     if person.pk not in {r["pk"] for r in teller_choices()}:
-        raise AmendmentError("Choose a current owner who is neither on the board nor the manager.")
-    AmendmentBallot.objects.filter(pk=ballot.pk).update(teller=person)
-    record_event("amendment.teller_named", actor=actor, request=request, target=ballot)
+        return "Choose a current owner who is neither on the board nor the manager."
+    return ""
+
+
+def teller_problem(ballot: AmendmentBallot) -> str:
+    """Why the teller of an open ballot can't finish its count, or "". Then, and only
+    then, the board may name another: never because it would like a different count."""
+    from community.models import Person
+    from governance import amendment_paper
+
+    if ballot.status != AmendmentBallotStatus.OPEN or certified(ballot):
+        return ""
+    with system_access("amendment teller"):
+        teller = Person.objects.filter(pk=ballot.teller_id).first()
+    if teller is None:
+        return "The ballot has no teller."
+    if _teller_refused(teller):
+        return (
+            f"{teller.display_name} can no longer be the teller: a teller is a current owner "
+            "who is neither on the board nor the manager."
+        )
+    if amendment_paper.waits_for_another(ballot, teller):
+        return (
+            f"A paper ballot waits that {teller.display_name} can't check: it is from their own "
+            "home, they sent it in, or they have no portal login."
+        )
+    return ""
+
+
+def _replace_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> AmendmentBallot:
+    from governance import amendment_paper
+
+    with transaction.atomic():
+        # Nothing is checked or certified while the teller changes.
+        ballot = amendment_paper._hold_ballot(ballot.pk)
+        if ballot.status != AmendmentBallotStatus.OPEN or certified(ballot):
+            raise AmendmentError("The count is already certified: the teller stays.")
+        if not teller_problem(ballot):
+            raise AmendmentError(
+                "The ballot is open and its teller can finish the count, so the teller stays."
+            )
+        if why := _teller_refused(person):
+            raise AmendmentError(why)
+        if person.pk == ballot.teller_id or amendment_paper.waits_for_another(ballot, person):
+            raise AmendmentError(
+                "A paper ballot waits that this person can't check: it is from their own home, "
+                "they sent it in, or they have no portal login. Choose another owner."
+            )
+        was = ballot.teller_id
+        AmendmentBallot.objects.filter(pk=ballot.pk).update(teller=person)
+        record_event(
+            "amendment.teller_replaced",
+            actor=actor,
+            request=request,
+            target=ballot,
+            metadata={"old_person_id": was, "person_id": person.pk},
+        )
     ballot.refresh_from_db()
     return ballot
 

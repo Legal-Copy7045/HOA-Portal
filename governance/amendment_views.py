@@ -273,13 +273,23 @@ def amendment_ballot(request, pk):
         if manage and record["to_record"]:
             context["signed_form"] = SignedForm()
             context["recorded_form"] = RecordedForm()
+    if manage and state in ("open", "counting"):
+        # The teller can't finish the count: the board names another.
+        context["teller_problem"] = amendments.teller_problem(ballot)
+        if context["teller_problem"]:
+            context["teller_choices"] = amendments.teller_choices()
     if state == "counting":
+        from governance import statute_rules
+
+        context["meeting_problem"] = statute_rules.meeting_problem(ballot.meeting)
         teller_login = None
         if ballot.teller_id:
             with system_access("teller login"):
                 teller = Person.objects.select_related("user").get(pk=ballot.teller_id)
             teller_login = teller.user is not None and teller.user.is_active
-        context["certify"] = is_teller or (manage and teller_login is False)
+        context["certify"] = not context["meeting_problem"] and (
+            is_teller or (manage and teller_login is False)
+        )
         context["certify_on_paper"] = not is_teller
     return render(request, "governance/amendment_ballot.html", context)
 

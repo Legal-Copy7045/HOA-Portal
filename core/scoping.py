@@ -199,6 +199,23 @@ def _since_q(field: str, since, at, late: bool = True) -> models.Q:
     return models.Q(**{f"{field}__date__gte": since, f"{field}__gte": at})
 
 
+def _with_spans(roles, condition, *, lot_path: str, field: str, lots=None) -> models.Q:
+    """``condition`` corrected for a home whose sale was moved or called off
+    (``Lot.record_spans``, D-SALE-CHANGED-ERA): what was made while others were
+    the owners on record is never this person's, and what was made while they
+    were stays theirs, whatever the dates say now. ``lots``: only add for these."""
+
+    def made(lot_id, first, until):
+        return models.Q(**{f"{lot_path}_id": lot_id, f"{field}__gte": first, f"{field}__lt": until})
+
+    for span in roles.barred_spans:
+        condition &= ~made(*span)
+    for span in roles.kept_spans:
+        if lots is None or span[0] in lots:
+            condition |= made(*span)
+    return condition
+
+
 def owner_era_q(
     roles, *, lot_path: str = "lot", created_field: str = "created_at", late: bool = True
 ) -> models.Q:
@@ -223,9 +240,8 @@ def owner_era_q(
         condition |= models.Q(**lot) & _since_q(
             created_field, since, moments.get((lot_id, since)), late
         )
-    return condition | former_era_q(
-        roles, lot_path=lot_path, created_field=created_field, late=late
-    )
+    condition |= former_era_q(roles, lot_path=lot_path, created_field=created_field, late=late)
+    return _with_spans(roles, condition, lot_path=lot_path, field=created_field)
 
 
 def former_era_q(
@@ -256,7 +272,8 @@ def former_era_q(
             if not late and timezone.localdate(at) > end:
                 until = {f"{created_field}__date__lt": end + datetime.timedelta(days=1)}
             condition |= models.Q(**lot, **{f"{created_field}__date__gte": end}, **until) & since_q
-    return condition
+    lots = {lot_id for lot_id, _start, _end in roles.former_periods}
+    return _with_spans(roles, condition, lot_path=lot_path, field=created_field, lots=lots)
 
 
 def owned_since_q(
@@ -267,7 +284,17 @@ def owned_since_q(
     ``owner_era_q`` does (EXP-002; Aikido #6 and #27): what was made before
     the transfer was recorded stays the seller's."""
     at = {(lot_, day): at for lot_, day, at in roles.era_moments}.get((lot_id, since))
-    return models.Q(**{f"{lot_path}_id": lot_id}) & _since_q(field, since, at)
+    condition = models.Q(**{f"{lot_path}_id": lot_id}) & _since_q(field, since, at)
+    return _with_spans(roles, condition, lot_path=lot_path, field=field, lots={lot_id})
+
+
+def on_record_then(roles, lot_id: int, moment) -> bool | None:
+    """On a home whose sale was changed later: whether this person (True) or somebody
+    else (False) was the owner on record at ``moment``; None where the dates tell."""
+    for spans, theirs in ((roles.kept_spans, True), (roles.barred_spans, False)):
+        if any(lot == lot_id and first <= moment < until for lot, first, until in spans):
+            return theirs
+    return None
 
 
 def owned_at(roles, lot_id: int, moment) -> bool:
@@ -278,6 +305,9 @@ def owned_at(roles, lot_id: int, moment) -> bool:
     since = dict(roles.owned_since).get(lot_id)
     if since is None or moment is None:
         return False
+    theirs = on_record_then(roles, lot_id, moment)
+    if theirs is not None:
+        return theirs
     if timezone.localdate(moment) < since:
         return False
     at = {(lot_, d): at for lot_, d, at in roles.era_moments}.get((lot_id, since))

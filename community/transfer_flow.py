@@ -37,6 +37,7 @@ import logging
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1738,9 +1739,17 @@ def notice_not_emailed(lot_id: int, person_id: int | None = None) -> bool:
     with system_access("transfer: a held notice that was never emailed"):
         lot = Lot.objects.filter(pk=lot_id).first()
         told = AuditEvent.objects.filter(
-            action="transfer_flow.sellers_told", metadata__lot_id=lot_id
+            action__in=("transfer_flow.sellers_told", "ownership.sale_changed"),
+            metadata__lot_id=lot_id,
         ).order_by("-occurred_at", "-id")
-        metas = list(told.values_list("metadata", flat=True)[:20])
+        metas, moved = [], {}
+        for action, meta in told.values_list("action", "metadata")[:20]:
+            if action == "ownership.sale_changed":
+                if not meta.get("new_date"):
+                    break  # called off since: there is no transfer to write about
+                moved = moved or {"transfer_date": meta["new_date"]}
+            else:
+                metas.append({**meta, **moved})
     if lot is None:
         return False
 
@@ -1774,21 +1783,39 @@ def notice_not_emailed(lot_id: int, person_id: int | None = None) -> bool:
     return False
 
 
-def waiting_forwarding(lot_id: int | None = None) -> dict[tuple[int, int], dict]:
+def told_events(lot_id: int | None = None) -> list[tuple[str, dict]]:
+    """(action, metadata), oldest first: who was told of a sale in the last ``ITEMS_DAYS``
+    days, and of a sale's change at any time. One read for both lists of My items
+    (``waiting_forwarding``, ``sale_change.untold``)."""
+    from audit.models import AuditEvent
+
+    since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
+    told = AuditEvent.objects.filter(
+        Q(
+            action__in=("transfer_flow.sellers_told", "ownership.sale_changed"),
+            occurred_at__gte=since,
+        )
+        # Until a member says they told them, however long that takes.
+        | Q(action__in=("ownership.sale_change_not_told", "ownership.sale_change_told"))
+    )
+    if lot_id is not None:
+        told = told.filter(metadata__lot_id=lot_id)
+    return list(told.order_by("occurred_at", "id").values_list("action", "metadata"))
+
+
+def waiting_forwarding(
+    lot_id: int | None = None, *, events: list | None = None
+) -> dict[tuple[int, int], dict]:
     """{(lot id, person id): the sellers_told metadata} for previous owners
     whose notice waits for a forwarding address (BUG-001), not yet sent or
     dismissed, from the last ``ITEMS_DAYS`` days."""
     from audit.models import AuditEvent
 
     since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
-    told = AuditEvent.objects.filter(
-        action__in=("transfer_flow.sellers_told", "ownership.sale_changed"),
-        occurred_at__gte=since,
-    )
-    if lot_id is not None:
-        told = told.filter(metadata__lot_id=lot_id)
     wanted: dict[tuple[int, int], dict] = {}
-    for action, meta in told.order_by("occurred_at", "id").values_list("action", "metadata"):
+    for action, meta in told_events(lot_id) if events is None else events:
+        if action not in ("transfer_flow.sellers_told", "ownership.sale_changed"):
+            continue
         if action == "ownership.sale_changed":  # D-SALE-MOVED: another day, or no notice at all
             for key in [k for k in wanted if k[0] == int(meta.get("lot_id") or 0)]:
                 if meta.get("new_date"):
@@ -1816,12 +1843,33 @@ def forwarding_items(user) -> list:
 
     if not (can(user, "ownership.manage") and can(user, "mail.print")):
         return []
-    wanted = waiting_forwarding()
-    if not wanted:
-        return []
+    from community import sale_change
+
     with system_access("transfer: notices waiting for an address"):
-        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={k[0] for k in wanted})}
+        events = told_events()
+        wanted = waiting_forwarding(events=events)
+        untold = sale_change.untold(events=events)
+        if not wanted and not untold:
+            return []
+        lots = {
+            lot.pk: lot for lot in Lot.objects.filter(pk__in={k[0] for k in {**wanted, **untold}})
+        }
+        names = {p.pk: p.display_name for p in Person.objects.filter(pk__in={k[1] for k in untold})}
     out = []
+    for (lot_id, pid), day in sorted(untold.items()):
+        lot = lots.get(lot_id)
+        if lot is None or conflicts.own_matter(user, lot):
+            continue
+        news = f"is now dated {_long(day)}" if day else "is called off"
+        out.append(
+            Item(
+                "People",
+                f"Tell {names.get(pid, 'an owner')} that the sale of {lot.street_address} {news}",
+                "Their email was kept by the pre-launch message hold and was never sent.",
+                reverse("lot_transfer_forward", args=[lot_id, pid]),
+                "warning",
+            )
+        )
     for lot_id, pid in sorted(wanted):
         lot = lots.get(lot_id)
         if lot is None or conflicts.own_matter(user, lot):

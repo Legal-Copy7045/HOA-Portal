@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load portal %}{# The email about a changed sale was kept by the message hold and never went (community/sale_change.py). #}
+{% block title %}Tell {{ person.display_name }} · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'lot_list' %}">Homes and owners</a> / <a href="{% url 'lot_detail' lot.pk %}">{{ lot.label }}</a> / Changed sale</nav>
+  <div class="page-head"><div><h1>Tell {{ person.display_name }} about the changed sale</h1>
+    <p class="subtitle">{{ lot.street_address }}</p></div></div>
+  <section class="card" data-testid="sale-change-tell">
+    <p>{% if day %}The sale is now recorded for {{ day|date:"F j, Y" }}.{% else %}The sale was called off.{% endif %} The email that says so was kept by the pre-launch message hold and was never sent, so {{ person.display_name }} may still go by the earlier news.</p>
+    <p>Call or write to them, then press the button.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="news" value="{{ news }}">
+      <div class="form-actions"><button type="submit">I told them</button></div>
+    </form>
+  </section>
+{% endblock %}

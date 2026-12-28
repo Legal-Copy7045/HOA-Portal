@@ -223,16 +223,8 @@ class LotBook:
         entry = e if isinstance(e, _Entry) else _Entry.of(e)
         self.entries[entry.id] = entry
         out: list = []
-        original = self.entries.get(entry.reverses_id) if entry.reverses_id else None
-        if original is not None:
-            for (s, c), net in list(self.pairs.items()):
-                if net and original.id in (s, c):
-                    self._apply(s, c, -net, kind or UNWIND, out)
-            cents = min(abs(original.amount), abs(entry.amount))
-            if original.amount > 0:
-                self._apply(entry.id, original.id, cents, kind or REVERSAL, out)
-            else:
-                self._apply(original.id, entry.id, cents, kind or REVERSAL, out)
+        if entry.reverses_id in self.entries:
+            self.take_back(entry, kind, out)
         elif directed and entry.amount < 0:
             self._law_first(entry, directed, kind or AUTO, out)
             for charge_id in directed:
@@ -246,6 +238,19 @@ class LotBook:
             self._pay_refund(entry, kind or AUTO, out)
         self.settle(kind or AUTO, out)
         return out
+
+    def take_back(self, entry: _Entry, kind: str | None, out: list) -> None:
+        """What a reversal undoes: the money of the entry it reverses comes free, and
+        the two cancel out. Nothing is applied anew."""
+        original = self.entries[entry.reverses_id]
+        for (s, c), net in list(self.pairs.items()):
+            if net and original.id in (s, c):
+                self._apply(s, c, -net, kind or UNWIND, out)
+        cents = min(abs(original.amount), abs(entry.amount))
+        if original.amount > 0:
+            self._apply(entry.id, original.id, cents, kind or REVERSAL, out)
+        else:
+            self._apply(original.id, entry.id, cents, kind or REVERSAL, out)
 
     def _pay_refund(self, entry: _Entry, kind: str, out: list) -> None:
         """The credit kept for a refund pays it, before any older charge."""
@@ -659,11 +664,13 @@ def after_post(entry, directed: list[int] | None = None) -> list:
 
 
 @internal("allocation")
-def post_moved(lot_id: int, items: list) -> list:
+def post_moved(lot_id: int, items: list, reversals: list = ()) -> list:
     """Number and apply the copies ``move_entries`` posted (with
     ``_defer_allocation``), all at once: each payment copy first pays the
     copies of the charges its original paid (``items``: (copy, charge copy
-    ids)), then everything left follows the rule (fixres BUG-002).
+    ids)), then everything left follows the rule (fixres BUG-002). ``reversals``:
+    those of the originals, posted deferred too, when a payment that stays must
+    go to the copy before any other charge can take it.
 
     Like ``after_post``, nothing is applied while allocation is suspended:
     otherwise a move made then would leave the lot with only the move's rows,
@@ -678,6 +685,14 @@ def post_moved(lot_id: int, items: list) -> list:
         for copy, _directed in items:
             _number(copy)
         book = load_book(lot_id, holding=True)
+        dates = {e.id: e.posted_on for e in book.entries.values()}
+        undone: list = []  # each on its reversal's day: a closed month stays as it was
+        for reversal in reversals:
+            rows: list = []
+            book.take_back(book.entries[reversal.pk], None, rows)
+            undone += [(row, reversal.posted_on) for row in rows]
+        # What came free by then can pay nothing on an earlier day.
+        free_on = max((r.posted_on for r in reversals), default=datetime.date.min)
         out: list = []
         for copy, directed in items:
             if copy.amount_cents >= 0:
@@ -690,7 +705,7 @@ def post_moved(lot_id: int, items: list) -> list:
                 if cents > 0:
                     book._apply(copy.pk, charge_id, cents, DIRECTED, out)
         book.settle(AUTO, out)
-        dates = {e.id: e.posted_on for e in book.entries.values()}
+        dated = undone + [((s, c, *rest), max(dates[s], dates[c], free_on)) for s, c, *rest in out]
         PaymentApplication.objects.bulk_create(
             [
                 PaymentApplication(
@@ -699,12 +714,12 @@ def post_moved(lot_id: int, items: list) -> list:
                     charge_id=c,
                     amount_cents=cents,
                     kind=kind,
-                    effective_on=max(dates[s], dates[c]),
+                    effective_on=on,
                 )
-                for s, c, cents, kind in out
+                for (s, c, cents, kind), on in dated
             ]
         )
-    return out
+    return [row for row, _on in dated]
 
 
 def on_entry_saved(sender, instance, created, raw=False, **kwargs) -> None:

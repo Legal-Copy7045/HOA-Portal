@@ -8,6 +8,13 @@
     {% if rows %}<div class="page-actions"><a class="btn secondary" href="{% url 'amendment_booklet' ballot.pk %}" data-testid="booklet-download">{% icon "download" %} Download the booklet (PDF)</a></div>{% endif %}
   </div>
 
+  {% if teller_problem %}
+    <section class="card" id="teller"><h2>Name another teller</h2>
+      <p data-testid="teller-problem">{{ teller_problem }} Name another owner, who then checks the paper ballots still waiting and certifies the count.</p>
+      <form method="post" action="{% url 'amendment_teller' ballot.pk %}" class="form-grid">{% csrf_token %}<p><label for="teller-person">New teller</label><select id="teller-person" name="person" required><option value="">Choose an owner</option>{% for c in teller_choices %}<option value="{{ c.pk }}">{{ c.label }}</option>{% endfor %}</select></p><div class="form-actions"><button type="submit">Name the teller</button></div></form>
+    </section>
+  {% endif %}
+
   {% if copies or copies_missing %}<section class="card" id="copies" data-testid="ballot-copies"><h2>Your signed copies</h2>
     {% for lot in copies_missing %}<form method="post" action="{% url 'amendment_copy_make' ballot.pk %}" class="row" data-testid="copy-missing">{% csrf_token %}<input type="hidden" name="lot" value="{{ lot.pk }}"><span class="grow">The copy of {{ lot.label }}'s latest online ballot hasn't been made yet.</span><button type="submit" class="btn">Make my copy</button></form>{% endfor %}
     {% if copies %}<ul class="list">{% for c in copies %}<li data-testid="ballot-copy">{% icon "file" %}<span class="grow">{{ c.copy.lot.label }}, copy {{ c.copy.number }}, {{ c.copy.made_at|date:"M j, Y g:i A" }}{% if c.copy.sealed %} <span class="small muted">sealed</span>{% else %} <span class="small muted">not sealed</span>{% endif %}</span>{% if c.file %}<a href="{% url 'amendment_copy_file' ballot.pk c.copy.pk %}">Download</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
@@ -38,7 +45,7 @@
         <div class="form-actions"><button type="submit" class="secondary">Add the paper ballot</button></div></form></details>{% endif %}
   </section>{% endif %}
 
-  {% if state == "counting" %}<div class="alert info" data-testid="counting">{% icon "clock" %}<span>Voting has closed. The results are shown once the independent teller certifies the count.</span></div>
+  {% if state == "counting" %}<div class="alert info" data-testid="counting">{% icon "clock" %}<span>Voting has closed. The results are shown once the independent teller certifies the count.{% if meeting_problem %} {{ meeting_problem }}{% endif %}</span></div>
     {% if certify %}<section class="card" id="certify"><h2>Certify the count</h2>
       {% if is_teller %}<p>You are the independent teller. Check each amendment's count below, then certify. The results are then shown to every owner.</p>{% else %}<p>The teller has no portal login: record their signed certificate of the count.</p>{% endif %}
       <form method="post" action="{% url 'amendment_certify' ballot.pk %}" data-confirm="Certify the count of every amendment? This can't be undone.">{% csrf_token %}<div class="form-actions"><button type="submit">Certify the count</button></div></form>
