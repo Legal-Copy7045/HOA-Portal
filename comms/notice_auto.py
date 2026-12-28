@@ -29,6 +29,7 @@ from django.utils import timezone
 from audit.services import record_event
 from comms import auto_mail, owner_comms, print_mail, service_send
 from comms.models import CommunicationKind, NoticeAutoRun
+from core import request_cache
 from core.dates import short_date
 from core.locks import lock
 from core.money import format_cents
@@ -132,9 +133,12 @@ def called_by_board(meeting) -> bool:
     the board since; any other meeting's notice is a person's."""
     from community.models import BoardSeat
 
-    with system_access("automatic notices: who called the meeting"):
-        seats = BoardSeat.objects.active(timezone.localdate(meeting.created_at))
-        return seats.filter(person__user_id=meeting.created_by_id).exists()
+    def read() -> bool:
+        with system_access("automatic notices: who called the meeting"):
+            seats = BoardSeat.objects.active(timezone.localdate(meeting.created_at))
+            return seats.filter(person__user_id=meeting.created_by_id).exists()
+
+    return request_cache.remember(f"notice_auto.called_by_board:{meeting.pk}", read)
 
 
 def _problem(kind: str, source) -> str:

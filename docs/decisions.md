@@ -6003,3 +6003,22 @@ The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from
 - *Not chosen*: tying it to the pre-launch message hold (opening mail, or switching the hold on later, would have changed what is charged), or refusing to switch automatic posting on (the order of two settings should not matter). *Trade-off*: a live community that has never posted a charge records one date more.
 - *Two owners, one inbox* (D-SHARED-INBOX): a login belongs to one person and one address, so the second owner needs an address of their own. The page behind the emailed link says so. Only whoever reads that inbox sees it, so it tells no stranger who has an account. A printed letter lets the owner type another address, so the board is offered one: D151's rule for letters (no login, and no email or a bouncing one) now also covers an email that signs in to another account. Its other limits are unchanged.
 - *The reminder to finish the setup is account mail while sign-ups are open*, like the invitation before it (D-GOLIVE-SIGNUP).
+
+## D-SPEED-SHARED. Pages with every automation on read each thing once (coordinator, for the owner, 2026-12-27)
+
+**Asked**: make the most-used pages quicker without changing what they show. With every community-wide automation on, the treasurer's front page took 715 database reads and My items 621, on every page a board member opens, because the menu counts My items.
+
+**Before**: D-SPEED-NAV brought My items down by sharing the budget and the books. Since then each new part of the page read for itself what another part had read: the journal once per card, the automations' approvals once per automation, the homes recused from an ARC request once per request, a vendor or a name once per row.
+
+**Decision**: while a page is only read, what two parts of it both need is read once (`core.request_cache`), and rows of a list are read together where each asked for itself:
+
+- The journal is read once per basis, from the start of the books to the end of the year, and each card takes the lines of its days (`ledger.books.journal`).
+- The approvals of the automations, names, vendors and their papers, statement clearing, home balances, the official basis, the votes a home has cast and the accounting setup are each read once.
+- The files and bill readings of the invoices waiting for approval, and the recused homes of the open ARC requests, are read together.
+- Which feature an address belongs to is worked out once per process: only the fixed list of addresses decides it. Whether the feature is on is still read on every page.
+
+Nothing is kept between pages or shared between people. A form that is sent and the worker still read everything afresh, and a record saved or deleted on the way drops what the page has read (except the note of a dashboard visit, which nothing shared is made from; a bulk update sends no signal, so a page read that makes one calls `forget_all()`), so no permission, approval or limit is ever decided on an older value.
+
+**Checked**: the same My items for all 20 people of the demo before and after. `core/tests/test_page_reads.py` holds the reads per role with every automation on, and compares what is shared with what is read afresh.
+
+**Not done**: about half of the reads that are left return nothing, because each kind of waiting work is asked for by itself. One question for all of them would save more, but every kind would then have its rule in two places.

@@ -397,11 +397,16 @@ def reports_for(review: VendorReview, user, *, open_only=True):
 
 def is_new_business(review: VendorReview) -> bool:
     """The first review waiting for a business no one has reviewed yet."""
-    return not (
-        VendorReview.objects.unscoped("new business check")
-        .filter(vendor=review.vendor, state=State.APPROVED)
-        .exists()
-    )
+    from core import request_cache
+
+    def reviewed() -> bool:
+        return (
+            VendorReview.objects.unscoped("new business check")
+            .filter(vendor_id=review.vendor_id, state=State.APPROVED)
+            .exists()
+        )
+
+    return not request_cache.remember(f"vendor_reviews.reviewed:{review.vendor_id}", reviewed)
 
 
 # --- Writing ---
