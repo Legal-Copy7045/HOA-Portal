@@ -439,3 +439,27 @@ def test_months_paid_ahead_are_spared_although_a_later_charge_took_some(late_fee
             BankConnection.objects.update(last_synced_at=timezone.now())
             auto.run()
     assert not LedgerEntry.objects.unscoped("t").filter(lot=lot, kind="late_fee").exists()
+
+
+def test_dues_paid_well_ahead_beside_an_old_balance_bring_no_late_fee(late_fees):
+    """The law puts each $40.00 on the old $300.00; the owner still paid every month in time."""
+    lot = owned_lot()
+    _charge(lot, 300_00, (1, 20))
+    for month in range(2, 7):
+        with on_day(2027, month, 1):
+            services.post_monthly_assessments(year=2027, month=month, actor=SYSTEM)
+            BankConnection.objects.update(last_synced_at=timezone.now())
+        if month < 5:  # for the next month, more than ten days before it; then they stop
+            with on_day(2027, month, 15):
+                services.record_payment(
+                    lot=lot,
+                    amount_cents=DUES * (2 if month == 2 else 1),
+                    received_on=D(2027, month, 15),
+                    reference=f"5{month}",
+                    actor=late_fees,
+                )
+        with on_day(2027, month, 20):
+            BankConnection.objects.update(last_synced_at=timezone.now())
+            auto.run()
+    rows = LedgerEntry.objects.unscoped("t").filter(lot=lot, kind="late_fee")
+    assert list(rows.values_list("period", flat=True)) == ["2027-06"]

@@ -29441,3 +29441,4 @@ UNIT-65050: "ledger/tests/test_sold_midway.py::test_a_home_handed_to_the_attorne
 UNIT-65051: "ledger/tests/test_sold_midway.py::test_a_bank_payment_on_its_way_is_named_on_paper_and_not_asked_for"
 UNIT-65052: "community/tests/test_reimport_stage.py::test_a_corrected_citation_is_kept_too"
 UNIT-65053: "ledger/tests/test_plan_kept.py::test_a_cost_added_never_leaves_an_early_payers_last_installment_short"
+UNIT-65054: "ledger/tests/test_plan_kept.py::test_dues_paid_well_ahead_beside_an_old_balance_bring_no_late_fee"

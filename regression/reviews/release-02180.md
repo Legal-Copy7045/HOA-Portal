@@ -6,7 +6,7 @@ Two more reviewers read the finished release, joined with 0.216.0, on the same d
 
 Two independent read-only reviewers (design and line by line) read the first version on 2026-12-27, and a third read the reworked payment plan part.
 
-**Counts:** critical 0, high 0, medium 12, low 16, info 0 (several found by two reviewers; all fixed but SIR-902 and SIR-903, which are rare and in the leftovers issue).
+**Counts:** critical 0, high 0, medium 13, low 17, info 0 (several found by two reviewers; all fixed but SIR-902 and SIR-903, which are rare and in the leftovers issue).
 
 ## Fixed in 0.218.0
 
@@ -26,7 +26,10 @@ Two independent read-only reviewers (design and line by line) read the first ver
 - **SIR-806, SIR-807, SIR-808 (low):** a former owner's paper statement and notices took no account of a bank payment on its way, and asked for a check when nothing was due.
 - **SIR-901 (low):** a cost added during a plan could leave the last installment of an owner who pays early short by that cost.
 
+- **BUG-001 (medium):** an owner with an old balance who pays the dues more than ten days early would have got a late fee. The amount now says that it was for the months.
+
 ## Left for later
 
+- **SEC-001 (low, older):** inviting a co-owner whose email already has a login tells the inviting owner so.
 - **SIR-902 (low):** a seller whom the previous manager had handed to the attorney can't be taken off "with counsel" while that balance is open.
 - **SIR-903 (low):** a collection stage corrected before the books began can be reported as kept when it no longer applies.
