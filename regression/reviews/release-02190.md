@@ -36,6 +36,8 @@ The release was built and reviewed in three parts. Two independent read-only rev
 - **SIR-601 (low):** an election's page counted a home that got its first owner after Open voting in the quorum but not in its turnout.
 - **SIR-602 to SIR-604, SIR-701 (info):** a version in the decisions, a blank line in the release notes, a test without its feature in the catalogue.
 
+The last three reviewers (bugs, security claims, new code and deployment) read the whole release once more at its final code and found nothing. Bandit, pip-audit and gitleaks: clean. Of the 53 security claims, 22 were checked closely and 31 by sampling; code this release doesn't change was only sampled.
+
 ## Left on purpose
 
 - **SIR-502 (low):** a second day-before reminder when an event is moved and moved back while email is down.
