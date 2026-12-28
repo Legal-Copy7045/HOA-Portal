@@ -601,18 +601,16 @@ def test_their_own_contact_method_is_not_someone_else(client, board):
     assert _email(pat) == "pat@example.com"
 
 
-def test_once_signed_up_the_email_is_theirs(client, board):
+def test_once_signed_up_the_register_never_changes_it(client, board):
+    """The page offers the sign-in email change instead (D-SIGNIN-EMAIL,
+    community/tests/test_signin_email_by_board.py)."""
     lot = LotFactory()
     member = make_member(lots=[lot], email="member.own@example.com")
     with system_access("t"):
         person = Person.objects.get(user=member)
     page = client.get(reverse("person_detail", args=[person.pk]))
-    assert b'data-testid="person-email-locked"' in page.content
-    assert services.SIGNED_UP_EMAIL.encode() in page.content
     assert b'data-testid="person-email-save"' not in page.content
-    _post_email(client, person, "redirected@example.com")
-    with system_access("t"):
-        assert Person.objects.get(pk=person.pk).email == person.email
+    assert b'data-testid="person-signin-email-save"' in page.content
     with pytest.raises(services.CommunityError, match="signed up"):
         services.set_email_by_board(person, "redirected@example.com", actor=board)
 

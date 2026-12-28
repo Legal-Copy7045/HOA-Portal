@@ -5,11 +5,18 @@ The person does it themselves from My profile: a fresh check that it's them
 code emailed to the new address. The code only proves the mailbox works and is
 theirs to read; it is never a second factor. Every address on file hears of it,
 the earlier one included. The passkey, app or phone codes stay as they are.
+The change waits in the person's own session until the code is typed.
 
-The change waits in the person's own session until the code is typed."""
+Someone who lost both the mailbox and their way in asks the board: a board
+member changes it on the person's page (``community.services.
+set_signin_email_by_board``). For ``BOARD_DAYS`` after that the emailed account
+recovery is off for that login, and that board member can't be the one who
+resets its passkey or app: one person never both redirects a sign-in and opens
+it."""
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import hmac
 import logging
@@ -30,6 +37,8 @@ logger = logging.getLogger(__name__)
 
 SESSION_KEY = "signin_email_change"
 MINUTES, TRIES, SENDS = 15, 5, 3  # as the printed letter's emailed code
+BOARD_DAYS = 7
+BY_BOARD = "signin_email.changed_by_board"
 
 
 class SigninEmailError(Exception):
@@ -166,7 +175,28 @@ def confirm(request, typed: str) -> str:
     return new
 
 
-def _write(user_id: int, new: str, *, actor, request) -> set[str]:
+def write_by_board(user_id: int, new: str, *, actor, request, person_id: int) -> set[str]:
+    """The board's change; ``community.services.set_signin_email_by_board`` has
+    checked who may make it and tells everyone."""
+    return _write(user_id, new, actor=actor, request=request, person_id=person_id)
+
+
+def changed_by_board_lately(user, by=None) -> bool:
+    """Whether a board member (``by``: this one) changed this login's sign-in
+    email in the last ``BOARD_DAYS`` days. From the audit trail (ids only)."""
+    from audit.models import AuditEvent
+
+    since = timezone.now() - datetime.timedelta(days=BOARD_DAYS)
+    with system_access("sign-in email: changed by the board lately"):
+        rows = AuditEvent.objects.filter(
+            action=BY_BOARD, metadata__user_id=user.pk, occurred_at__gte=since
+        )
+        if by is not None:
+            rows = rows.filter(actor_id=by.pk)
+        return rows.exists()
+
+
+def _write(user_id: int, new: str, *, actor, request, person_id: int | None = None) -> set[str]:
     """The login, allauth's own address and the person's record, together.
     Returns the addresses that were on them before."""
     from community.services import EMAIL_TAKEN, CommunityError, record_signin_email
@@ -183,7 +213,16 @@ def _write(user_id: int, new: str, *, actor, request) -> set[str]:
             RecoveryLink.objects.filter(subject=user, used_at__isnull=True).update(
                 used_at=timezone.now()
             )
-            record_event("signin_email.changed", actor=actor, request=request, target=user)
+            if person_id is None:
+                record_event("signin_email.changed", actor=actor, request=request, target=user)
+            else:
+                record_event(
+                    BY_BOARD,
+                    actor=actor,
+                    request=request,
+                    target=user,
+                    metadata={"person_id": person_id, "user_id": user.pk},
+                )
     except CommunityError as exc:
         raise SigninEmailError(str(exc)) from exc
     except IntegrityError as exc:  # two people took it at the same moment

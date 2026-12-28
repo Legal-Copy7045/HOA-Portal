@@ -238,7 +238,7 @@ page: people
 words: wrong email address fix typo person record change name email on record
 1. Open [[People]] (under Association) and open the person.
 2. For someone who hasn't signed up, change it under [[Email on record]] and send a new invitation.
-Someone who has signed up changes their own details on My profile.
+Someone who has signed up changes their own details on My profile. If they lost the mailbox they sign in with, choose [[They lost this mailbox]] under [[Email on record]].
 
 ### Record an owner's request for email or paper
 for: person.manage
