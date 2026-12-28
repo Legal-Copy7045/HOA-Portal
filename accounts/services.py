@@ -176,6 +176,7 @@ def enqueue_reminder(invitation: Invitation) -> None:
     _enqueue_send(invitation, reminder=True)
 
 
+MERGED_AWAY = "This record was merged into another one. Open the kept record and invite it there."
 PENDING_KEPT = "An invitation is already waiting for you. Use it, or ask the board for a new one."
 
 
@@ -202,6 +203,9 @@ def create_invitation(
     from core.demo_mode import refuse_real_target
 
     refuse_real_target(person_id=person.pk, error=InvitationError)
+    if person.merged_into_id:
+        # Full review 1228 A1: a login on a merged-away record would own nothing.
+        raise InvitationError(MERGED_AWAY)
     # Always the address on the person's record: an invitation can never be
     # pointed at someone else's mailbox (security review 2026-11, finding A1).
     # A printed letter (roll-out, feature paper_invitations) goes to the
@@ -360,6 +364,96 @@ def revoke_for_new_address(person: Person, *, actor, request=None) -> int:
     return count
 
 
+def move_or_close_for_merge(dup: Person, keeper: Person, *, actor, request=None) -> list[dict]:
+    """Two records of one person were merged (full review 1228 A1): no open invitation
+    stays on the record merged away, where a sign-up would make a login that owns
+    nothing and block the kept record's address. Every channel (emailed, a home's
+    letter code, a co-owner's). The newest one follows the kept record when that
+    record has no login and no open invitation of its own and the invitation is good
+    for it (an emailed one: the same address, on no login); every other one is closed.
+    Called by ``community.merges`` inside its transaction, after the contact details
+    were copied. Returns the moved ones for the merge's list (``kind`` "invitation")."""
+    now = timezone.now()
+    moved: list[dict] = []
+    with transaction.atomic(), system_access("invitations: two records merged"):
+        keeper = Person.objects.get(pk=keeper.pk)
+        on_file = normalize_email_address(keeper.email or "")
+        free = (
+            keeper.user_id is None
+            and not Invitation.objects.filter(person=keeper).pending().exists()
+        )
+        open_ = Invitation.objects.select_for_update().filter(person=dup).pending()
+        for invitation in open_.order_by("-created_at", "-pk"):
+            if invitation.channel == InvitationChannel.PAPER:
+                good = invitation.letter_lot_id is None or _owns(
+                    keeper.pk, invitation.letter_lot_id
+                )
+            elif invitation.channel == InvitationChannel.COOWNER:
+                good = on_file in ("", invitation.email)
+            else:
+                good = on_file == invitation.email
+            if invitation.channel != InvitationChannel.PAPER and good:
+                good = not User.objects.filter(email=invitation.email).exists()
+            if free and good:
+                invitation.person = keeper
+                invitation.save(update_fields=["person"])
+                record_event(
+                    "invite.moved",
+                    actor=_actor_user(actor),
+                    request=request,
+                    target=invitation,
+                    metadata={"person_id": keeper.pk, "from_person_id": dup.pk},
+                )
+                moved.append({"kind": "invitation", "from": invitation.pk, "to": invitation.pk})
+                free = False
+                continue
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            fields = ["revoked_at", "revoked_by"]
+            if invitation.channel != InvitationChannel.PAPER:
+                # A letter's hash stays: it ties one mailed letter's owners together.
+                invitation.set_token_hash("")
+                fields += ["token_hash", "past_hashes"]
+            invitation.save(update_fields=fields)
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": dup.pk, "reason": "merged"},
+            )
+    return moved
+
+
+def close_moved_for_unmerge(invitation_id: int, keeper: Person, *, actor, request=None) -> bool:
+    """The merge that moved this invitation to the kept record is undone: if it is
+    still open there it is closed (the board invites again from the right record)."""
+    with transaction.atomic(), system_access("invitations: a merge undone"):
+        invitation = (
+            Invitation.objects.select_for_update()
+            .filter(pk=invitation_id, person=keeper)
+            .pending()
+            .first()
+        )
+        if invitation is None:
+            return False
+        invitation.revoked_at = timezone.now()
+        invitation.revoked_by = _actor_user(actor)
+        fields = ["revoked_at", "revoked_by"]
+        if invitation.channel != InvitationChannel.PAPER:
+            invitation.set_token_hash("")
+            fields += ["token_hash", "past_hashes"]
+        invitation.save(update_fields=fields)
+        record_event(
+            "invite.revoked",
+            actor=_actor_user(actor),
+            request=request,
+            target=invitation,
+            metadata={"person_id": keeper.pk, "reason": "merge_undone"},
+        )
+    return True
+
+
 def close_letters_of_ended_owner(person_id: int, lot_id: int, *, actor, request=None) -> int:
     """The person is off the deed of ``lot_id`` (issue #676 1b): the printed letters
     made for that home stop working for them. Called by ``community.services
@@ -484,8 +578,13 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
 
 def _matches_record(invitation: Invitation) -> bool:
     with system_access("invitation address check"):
-        person = Person.objects.filter(pk=invitation.person_id).only("email", "user_id").first()
-    if person is None:
+        person = (
+            Person.objects.filter(pk=invitation.person_id)
+            .only("email", "user_id", "merged_into_id")
+            .first()
+        )
+    # A record merged into another never signs up (full review 1228 A1).
+    if person is None or person.merged_into_id:
         return False
     if invitation.channel == InvitationChannel.PAPER:
         # A printed letter went to the postal address on the record; it is

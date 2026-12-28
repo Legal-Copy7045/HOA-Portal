@@ -248,6 +248,12 @@ _SPECS = [
     _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
     _spec("invite.revoked", "Invitation revoked", "person_id", "reason"),
+    _spec(
+        "invite.moved",
+        "Open invitation moved to the record kept by a merge",
+        "person_id",
+        "from_person_id",
+    ),
     # D-OWNER-SETUP (owner 2026-12-19): one letter per home, co-owner invitations,
     # "This wasn't me". Ids and flags only.
     _spec(

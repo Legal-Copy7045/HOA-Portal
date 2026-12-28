@@ -33,6 +33,11 @@
   <p>Ask the board to add your own email and send you a new invitation{% if contact %}: {{ contact }}{% endif %}. Without one, you keep getting official notices by mail.</p>
   <p>Is the other account yours? Then just sign in.</p>
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in</a></div>
+  {% elif why == "merged" %}
+  <h1>This invitation was closed</h1>
+  <p>The board found your name in its records twice and combined the two. This {% if letter %}code{% else %}link{% endif %} belonged to the one that was closed.</p>
+  <p>Ask the board to send you a new invitation{% if contact %}: {{ contact }}{% endif %}. Already activated your account? Just sign in.</p>
+  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
   {% elif why == "expired" %}
   <h1>This invitation expired</h1>
   <p>This {% if letter %}code{% else %}link{% endif %} expired on {{ expired_on|date:"F j, Y" }}. {% if setup %}Your account is there: you only need a new link to choose how you sign in.</p>

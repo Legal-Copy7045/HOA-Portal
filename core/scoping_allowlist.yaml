@@ -155,12 +155,14 @@
   "_tell_board_first_email_signup": {uses: 1, reason: "invitation: which board member recorded a first email, for the board's notice"}
   "accept_invitation": {uses: 1, reason: "accept_invitation"}
   "close_letters_of_ended_owner": {uses: 1, reason: "printed invitations: the ended owner's own open ones, to cancel them"}
+  "close_moved_for_unmerge": {uses: 1, reason: "a merge undone closes the invitation it moved; called inside the merge service after its permission check"}
   "create_invitation": {uses: 1, reason: "create_invitation"}
   "email_on_a_login": {uses: 1, reason: "email on a login"}
   "email_taken": {uses: 1, reason: "invitation: whether its address already signs in to an account (yes or no only)"}
   "find_open_invitation": {uses: 1, reason: "find_open_invitation"}
   "issue_invitation_link": {uses: 1, reason: "issue_invitation_link"}
   "mark_opened": {uses: 1, reason: "invitation opened"}
+  "move_or_close_for_merge": {uses: 1, reason: "a merge moves or closes the duplicate's open invitations; called inside the merge service after its permission check"}
   "onboarding_rows": {uses: 1, reason: "onboarding status"}
   "resend_invitation": {uses: 1, reason: "resend_invitation"}
   "revoke_for_new_address": {uses: 1, reason: "invitations: email on record changed"}
