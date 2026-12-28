@@ -11,6 +11,25 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.217.0 — 2026-12-27
+
+The weekly full check of the portal can finish and report again, and a page it found squeezed on a phone is fixed.
+
+### Fixed
+
+- On a phone, Scheduled jobs and restarts and each job's page show how long a job takes on a line of its own. Many were squeezed into a column one letter wide.
+- On a phone, the status of an email service that is chosen but not set up fits its box on Keys and connections.
+- The email limits keep each label above its box, and the yearly limit of an automation has a row of its own.
+
+### Maintenance
+
+- The weekly full check no longer repeats the tests and the page checks that the other weekly run does the same day, so the simulated 18 months and the page walkthrough have the time they need.
+- The report of the full check names the parts that ran elsewhere and where to read their results.
+- The page walkthrough reads pages in a font as wide as the one readers see, so it no longer reports overflowing text that nobody has.
+- In the simulated 18 months, jobs that run all day run at most 8 times a simulated day.
+- The simulated 18 months send the emails about home change requests to reviewers and the board meeting notices the portal drafts, which they skipped before.
+- The secret scan of the full history recognizes five made-up test values in old commits.
+
 ## 0.216.1 — 2026-12-27
 
 The project's GitHub account has a new name, and every install and recovery address uses it. No page changes.

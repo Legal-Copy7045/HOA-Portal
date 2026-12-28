@@ -4,7 +4,7 @@
 - feature: "Simulation stage: its own database, Fresh start or Blank seeded on the first simulated day, the clock moved by time-machine, every periodic task on its cron, deferred jobs drained; never a default stage, never in run.py check or pull-request CI; the manual workflow only by hand"
   since: "0.47"
   docs: docs/decisions.md
-  match: ["^simulation:simulation ran", "^unit:regression/tests/test_simulation\\.py::test_cron_fields_and_days", "^unit:regression/tests/test_simulation\\.py::test_every_periodic_task_has_a_cron", "^unit:regression/tests/test_simulation\\.py::test_simulation_is_never_a_default_stage", "^unit:regression/tests/test_simulation\\.py::test_the_workflow_is_manual_only"]
+  match: ["^simulation:simulation ran", "^unit:regression/tests/test_simulation\\.py::test_cron_fields_and_days", "^unit:regression/tests/test_simulation\\.py::test_every_periodic_task_has_a_cron", "^unit:regression/tests/test_simulation\\.py::test_jobs_that_fire_all_day_are_thinned", "^unit:regression/tests/test_simulation\\.py::test_a_deferred_job_that_asks_for_its_context_runs", "^unit:regression/tests/test_simulation\\.py::test_simulation_is_never_a_default_stage", "^unit:regression/tests/test_simulation\\.py::test_the_workflow_is_manual_only"]
 - feature: "Simulation invariants every simulated day: trial balance and owner journal, balance sheet, home and ownership accounts, Stripe against the ledger, funds not negative without a record, append-only rows unchanged, automatic month close (and an injected problem reported until fixed), year-end package verified, statement emails"
   since: "0.47"
   docs: docs/decisions.md
