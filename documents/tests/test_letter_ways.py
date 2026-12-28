@@ -14,10 +14,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
-from comms import mailhold, sends
+from comms import bounces, mailhold, sends
+from comms.models import EmailBounce
 from comms.tests.test_sends import fake  # noqa: F401
 from community import services as community
-from community.models import ContactProfile, Ownership, Role
+from community.models import ContactProfile, Ownership, Person, Role
 from community.tests.factories import LotFactory, make_member
 from core import send_confirm
 from core.my_items import items_for
@@ -380,6 +381,74 @@ def test_the_writer_never_agrees_a_letter_to_their_own_home_alone(home):
     assert bl.to_the_writer(bl.state(letter).version)
 
 
+def test_a_board_member_never_handles_a_letter_to_themself(client, board, board2, home):  # noqa: F811
+    """Own matters (D65): agreed, sent and put aside by another board member."""
+    third = make_member(board=True, lots=[home])
+    chose(third, True)
+    fields = {**PLAIN, "signers": [f"person:{person_of(board2).pk}"], "owner": key(third, home)}
+    letter = bl.create(actor=board, **fields)  # another name typed: still theirs
+    with pytest.raises(bl.LetterError, match="another board member"):
+        bl.agree(letter, actor=third, version_number=1)
+    assert not any(letter.ref in i.title for i in bl.my_items(third))
+    bl.agree(letter, actor=board2, version_number=1)
+    sign_all(client, bl.send_for_signing(letter, actor=board), [board2])
+    for step in (
+        lambda: bl.email_to_owner(letter, actor=third),
+        lambda: bl.emailed_by_hand(letter, actor=third, sent_on=None),
+        lambda: bl.mailed_by_hand(letter, actor=third, mailed_on=None, mail_class=bl.FIRST_CLASS),
+        lambda: bl.set_aside(letter, actor=third, reason="No"),
+    ):
+        with pytest.raises(bl.LetterError, match="another board member"):
+            step()
+    assert bl.state(letter).status == bl.SIGNED and mail.outbox == []
+    assert not any(letter.ref in i.title for i in bl.my_items(third))
+    assert any(letter.ref in i.title for i in bl.my_items(board))
+    refused = AuditEvent.objects.filter(metadata__area=bl.ABOUT)
+    assert refused.count() == 4
+    page = page_of(client, third, letter)
+    assert 'data-testid="letter-not-yours"' in page
+    assert 'data-testid="email-owner"' not in page and 'value="set_aside"' not in page
+
+
+def test_the_writers_household_at_another_home_counts_as_their_own(home):
+    writer = make_member(board=True, lots=[home])
+    other = LotFactory(street_address="9 Example Court")
+    partner = make_member(lots=[home, other])
+    letter = bl.create(
+        actor=writer,
+        **{**PLAIN, "owner": key(partner, other), "recipient_name": "The residents"},
+        signers=[f"person:{person_of(writer).pk}"],
+    )
+    assert bl.to_the_writer(bl.state(letter).version)
+
+
+def test_the_page_warns_when_the_letter_names_somebody_else(client, board, owner, home):  # noqa: F811
+    signers = [f"person:{person_of(board).pk}"]
+    other = bl.create(actor=board, **PLAIN, signers=signers, owner=key(owner, home))
+    assert 'data-testid="letter-other-name"' in page_of(client, board, other)
+    names = {"recipient_name": "", "recipient_address": ""}
+    same = bl.create(actor=board, **{**PLAIN, **names}, signers=signers, owner=key(owner, home))
+    assert 'data-testid="letter-other-name"' not in page_of(client, board, same)
+
+
+def test_choosing_an_owner_later_keeps_what_was_typed(board, owner, home):  # noqa: F811
+    signers = [f"person:{person_of(board).pk}"]
+    letter = bl.create(actor=board, **PLAIN, signers=signers)
+    version = bl.revise(letter, actor=board, **PLAIN, signers=signers, owner=key(owner, home))
+    assert version.recipient_name == PLAIN["recipient_name"]
+
+
+def test_a_letter_to_an_owner_whose_records_were_merged(client, board, to_owner, owner, home):  # noqa: F811
+    """The letter names the record that was merged; the one kept gets it (D-MERGE)."""
+    kept = make_member(lots=[home])
+    chose(kept, True)
+    Person.objects.unscoped("test").filter(pk=person_of(owner).pk).update(
+        merged_into=person_of(kept)
+    )
+    way = bl.owner_way(bl.state(to_owner).version)
+    assert way is not None and way.emails == [kept.email]
+
+
 # --- Mail after email -------------------------------------------------------------------------
 
 
@@ -404,6 +473,33 @@ def test_an_email_that_did_not_arrive_asks_for_mail(client, board, fake, to_owne
     monkeypatch.setattr(sends, "for_about", lambda about: [row])
     page = page_of(client, board, to_owner)
     assert 'data-testid="letter-email-problem"' in page and "Mail the letter instead" in page
+
+
+def test_a_letters_email_that_came_back_is_asked_for_once(client, board, to_owner, owner, home):  # noqa: F811
+    """By the bounce mailbox: on the letter's page and in My items until it is mailed,
+    never as a paper copy of an owners' notice too."""
+    event, _failed = bl.email_to_owner(to_owner, actor=board)
+    assert not any(to_owner.ref in i.title for i in bl.my_items(board))
+
+    def bounce(sent_at, dedupe):
+        EmailBounce.objects.create(
+            person=person_of(owner),
+            address_hash=bounces.address_hash(owner.email),
+            kind="hard",
+            mail_kind="notice",
+            sent_at=sent_at,
+            dedupe=dedupe,
+        )
+
+    bounce(event.at - datetime.timedelta(seconds=3), "letter")
+    assert bl.email_problem(bl.state(to_owner))
+    assert 'data-testid="letter-email-problem"' in page_of(client, board, to_owner)
+    assert any("did not arrive" in i.title for i in bl.my_items(board))
+    assert bounces.paper_copies_needed() == []
+    bounce(event.at - datetime.timedelta(days=1), "another notice")
+    assert [c.lot.pk for c in bounces.paper_copies_needed()] == [home.pk]
+    bl.mailed_by_hand(to_owner, actor=board, mailed_on=None, mail_class=bl.FIRST_CLASS)
+    assert not any(to_owner.ref in i.title for i in bl.my_items(board))
 
 
 def test_an_unsettled_postgrid_send_is_settled_first(board, to_owner):  # noqa: F811

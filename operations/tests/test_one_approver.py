@@ -457,7 +457,7 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
     class Version:
         recipient_name = "Brightwater Paving"
         recipient_address = "9 Elsewhere Rd\nLakeview, PA 19000"
-        owner_lot_id = None
+        owner_person_id = owner_lot_id = None
 
     v = Version()
     assert one_approver.letter(v, w.board)
@@ -480,7 +480,7 @@ def test_a_letter_to_oneself_or_ones_home_needs_another_member(homes):
     ],
 )
 def test_names_written_a_little_differently(to, name, same):
-    assert one_approver._names(to, name) is same
+    assert one_approver.same_name(to, name) is same
 
 
 def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, monkeypatch):
@@ -494,7 +494,7 @@ def test_a_letter_to_ones_own_written_differently_needs_another_member(homes, mo
     class Version:
         recipient_name = "Someone Else"
         recipient_address = "12 Hillcrest Ln., Lakeview, PA 19000"
-        owner_lot_id = None
+        owner_person_id = owner_lot_id = None
 
     v = Version()
     assert one_approver.letter(v, w.board)

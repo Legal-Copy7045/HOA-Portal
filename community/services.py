@@ -5187,6 +5187,13 @@ def letter_owners() -> list[tuple[int, int, str, str]]:
     return sorted(out, key=lambda r: (r[2].casefold(), r[3]))
 
 
+def kept_person_id(person_id: int) -> int:
+    """The record kept when ``person_id`` was merged into another (D-MERGE), else itself."""
+    with system_access("the record kept after a merge"):
+        kept = Person.objects.filter(pk=person_id).values_list("merged_into_id", flat=True).first()
+    return kept or person_id
+
+
 def letter_way(person_id: int, lot_id: int) -> LetterWay | None:
     """The way an owner chose, by the rule of ``owner_notice_plan``: email with
     their consent and an address that accepts mail, else paper. None when they
@@ -5197,7 +5204,7 @@ def letter_way(person_id: int, lot_id: int) -> LetterWay | None:
     with system_access("board letter: the owner's own choice"):
         own = (
             Ownership.objects.active()
-            .filter(person_id=person_id, lot_id=lot_id)
+            .filter(person_id=kept_person_id(person_id), lot_id=lot_id)
             .select_related("person__user", "lot")
             .first()
         )
@@ -5214,6 +5221,8 @@ def letter_way(person_id: int, lot_id: int) -> LetterWay | None:
             why = f"{name} chose email."
         elif address:
             why = f"{name} chose email, but their address does not accept mail."
+        elif person.user_id and not person.user.is_active:
+            why = f"{name} chose email, but their login is switched off."
         else:
             why = f"{name} chose email, but has no email address on file."
     elif delivery_choice(profile) == POST:

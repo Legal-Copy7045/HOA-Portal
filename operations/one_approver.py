@@ -118,14 +118,14 @@ def letter(version, actor) -> bool:
     """Whether the writer may agree this wording alone: never a letter to themself, to their
     household or a home of theirs, or to a vendor they disclosed an interest in, as far as
     the name and address say so, also written a little differently."""
-    return on(ONE_LETTER) is not None and not _to_own(version, actor)
+    return on(ONE_LETTER) is not None and not to_own(version, actor)
 
 
 def _plain(text: str) -> str:
     return " ".join("".join(c if c.isalnum() else " " for c in text.casefold()).split())
 
 
-def _to_own(version, actor) -> bool:
+def to_own(version, actor) -> bool:
     from community.models import Lot, Person
     from core import conflicts
     from core.people import display_name
@@ -134,26 +134,29 @@ def _to_own(version, actor) -> bool:
 
     name = version.recipient_name
     where = " ".join(bills._address_key(version.recipient_address))
-    if _names(name, display_name(actor)):
+    if same_name(name, display_name(actor)):
         return True
     if version.owner_lot_id and conflicts.party_to_lots(actor, {version.owner_lot_id}):
         return True  # the owner chosen on the form, whatever name was typed (D-LETTER-WAYS)
     with system_access("one approver: a letter to one's own home"):
+        chosen = Person.objects.filter(pk=version.owner_person_id).first()
+        if chosen is not None and conflicts.shares_a_home(actor, chosen, override=False):
+            return True
         for lot in Lot.objects.all():
             street = " ".join(bills._address_key(lot.street_address))
             if street and street in where and conflicts.party_to_lots(actor, {lot.pk}):
                 return True
         for person in Person.objects.all():
-            theirs = _names(name, person.display_name) or _names(name, person.legal_name)
+            theirs = same_name(name, person.display_name) or same_name(name, person.legal_name)
             if theirs and conflicts.shares_a_home(actor, person, override=False):
                 return True
     return any(
-        any(_names(name, n) for n in bills._vendor_names(v)) and conflicts.is_own(actor, v)
+        any(same_name(name, n) for n in bills._vendor_names(v)) and conflicts.is_own(actor, v)
         for v in Vendor.objects.all()
     )
 
 
-def _names(to: str, name: str) -> bool:
+def same_name(to: str, name: str) -> bool:
     """Whether ``to`` may mean ``name``: one holds the other, or its words."""
     from operations import bills
 

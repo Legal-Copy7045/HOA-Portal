@@ -259,6 +259,7 @@ def board_letter(request, pk):
     envelope = st.envelope if mailable else None
     recipient = bl.recipient_lines(st.version)
     way = bl.owner_way(st.version) if not st.end else None
+    own = st.status not in (bl.MAILED, bl.SET_ASIDE) and bl.own_letter(st.version, request.user)
     return render(
         request,
         "documents/letters/detail.html",
@@ -278,9 +279,14 @@ def board_letter(request, pk):
             "own_page": envelope is not None and letter_sheet.laid_out(envelope),
             "warnings": warnings,
             "can_write": policy.can(request.user, "letters.write"),
-            "can_agree": policy.can(request.user, "letters.agree"),
-            "can_send": policy.can(request.user, "esign.send"),
-            "can_mail": policy.can(request.user, "mail.print"),
+            "can_agree": policy.can(request.user, "letters.agree") and not own,
+            "can_send": policy.can(request.user, "esign.send") and not own,
+            "can_mail": policy.can(request.user, "mail.print") and not own,
+            "own_letter": own,
+            "own_words": bl.OWN_LETTER,
+            "can_set_aside": not own
+            or (st.status == bl.DRAFT and st.version.created_by_id == request.user.pk),
+            "other_name": way is not None and bl.other_name(st.version, way),
             "owner_way": way,
             "owner_email_held": way is not None and bl.owner_email_held(way),
             "email_problem": bl.email_problem(st),
@@ -394,7 +400,12 @@ def board_letter_action(request, pk):
                 seen=_int(request.POST.get("seen", "")),
                 request=request,
             )
-            messages.success(request, "Recorded. The letter can be sent again or put aside.")
+            messages.success(
+                request,
+                "Recorded. The letter can be mailed again."
+                if bl.state(letter).status == bl.EMAILED
+                else "Recorded. The letter can be sent again or put aside.",
+            )
         elif action == "mailed_hand":
             bl.mailed_by_hand(
                 letter,

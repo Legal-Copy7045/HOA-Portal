@@ -1037,6 +1037,9 @@ class PaperCopy:
     first: datetime.datetime
 
 
+LETTER_SENDING = datetime.timedelta(minutes=2)  # sending a board letter takes less
+
+
 def paper_copies_needed(now=None) -> list[PaperCopy]:
     """Homes whose owner's official notice bounced (hard) in the last
     NOTICE_DAYS, with no paper mailing for that home prepared since and no
@@ -1056,6 +1059,18 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
                 received_at__gte=since,
             ).order_by("received_at")
         )
+        if rows:  # a board letter's own page asks for its mailing (D-LETTER-WAYS)
+            from documents.board_letters import emailed_to
+
+            emailed = emailed_to(since - LETTER_SENDING)
+            rows = [
+                r
+                for r in rows
+                if not any(
+                    who == r.person_id and r.sent_at and at - LETTER_SENDING <= r.sent_at <= at
+                    for who, at in emailed
+                )
+            ]
         if not rows:
             return []
         done = set(BounceFollowUp.objects.values_list("bounce_id", "lot_id"))
@@ -1084,6 +1099,25 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
     out = [PaperCopy(lots[k], v, v[0].received_at) for k, v in by_lot.items() if k in lots]
     out.sort(key=lambda c: c.first)
     return out
+
+
+def came_back(person_id: int, at: datetime.datetime) -> int:
+    """How many addresses of this person bounced (hard) on the official email sent to
+    them just before ``at`` (a board letter's, recorded once it was sent)."""
+    from comms.models import EmailBounce
+
+    with system_access("bounced board letter"):
+        return (
+            EmailBounce.objects.filter(
+                kind__in=BLOCKING_BOUNCES,
+                mail_kind="notice",
+                person_id=person_id,
+                sent_at__range=(at - LETTER_SENDING, at + datetime.timedelta(seconds=1)),
+            )
+            .values("address_hash")
+            .distinct()
+            .count()
+        )
 
 
 def homes_done(person_id: int, about: str) -> set[int]:

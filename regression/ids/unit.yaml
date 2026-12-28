@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65835
+# highest issued: UNIT-65841
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30015,3 +30015,9 @@ UNIT-65832: "documents/tests/test_letter_ways.py::test_an_email_that_did_not_arr
 UNIT-65833: "documents/tests/test_letter_ways.py::test_an_unsettled_postgrid_send_is_settled_first"
 UNIT-65834: "documents/tests/test_letter_ways.py::test_owners_and_the_manager_send_no_board_letter"
 UNIT-65835: "documents/tests/test_letter_ways.py::test_the_list_of_sent_email_keeps_the_letter_from_the_auditor"
+UNIT-65836: "documents/tests/test_letter_ways.py::test_a_board_member_never_handles_a_letter_to_themself"
+UNIT-65837: "documents/tests/test_letter_ways.py::test_the_writers_household_at_another_home_counts_as_their_own"
+UNIT-65838: "documents/tests/test_letter_ways.py::test_the_page_warns_when_the_letter_names_somebody_else"
+UNIT-65839: "documents/tests/test_letter_ways.py::test_choosing_an_owner_later_keeps_what_was_typed"
+UNIT-65840: "documents/tests/test_letter_ways.py::test_a_letter_to_an_owner_whose_records_were_merged"
+UNIT-65841: "documents/tests/test_letter_ways.py::test_a_letters_email_that_came_back_is_asked_for_once"

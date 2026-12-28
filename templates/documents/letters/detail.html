@@ -7,6 +7,8 @@
     <div class="meta"><span>Letter {{ letter.ref }}</span><span>To {{ st.version.recipient_name }}</span><span>Version {{ st.version.number }}</span><span class="status" data-testid="letter-status">{{ st.words }}</span></div></div>
     <div class="actions"><a class="btn secondary" href="{% url 'board_letter_preview' letter.pk %}" target="_blank" rel="noopener" data-testid="letter-preview">{% icon "file" %} See it as printed</a>{% if st.signed %}<a class="btn" href="{% url 'board_letter_signed' letter.pk %}" data-testid="letter-signed">{% icon "download" %} Signed copy (PDF)</a>{% endif %}{% if can_write and st.editable %}<a class="btn secondary" href="{% url 'board_letter_edit' letter.pk %}">{% icon "pencil" %} Change the wording</a>{% endif %}</div></div>
 
+  {% if own_letter and not to_writer or own_letter and st.status != "draft" %}<div class="alert info" role="note" data-testid="letter-not-yours">{% icon "alert" %}<span>{{ own_words }}</span></div>{% endif %}
+  {% if other_name %}<div class="alert warning" role="note" data-testid="letter-other-name">{% icon "alert" %}<span>The owner chosen is {{ owner_way.name }}, but the letter is addressed to {{ st.version.recipient_name }}. If the portal emails it, it goes to {{ owner_way.name }}.</span></div>{% endif %}
   {# The next step first (owner 2026-12-18: actions at the top). #}
   {% if st.status == "draft" %}
   <section class="card" data-testid="letter-agree"><h2>Agree the wording</h2>
@@ -56,7 +58,7 @@
   {% endif %}
 
   <section class="card" data-testid="letter-text"><h2>The letter (version {{ st.version.number }})</h2>
-    <p class="small muted">Written by {{ st.version.created_by.person.display_name|default:"a board member" }} on {{ st.version.created_at|date:"M j, Y g:i A" }}{% if st.version.certified_note %} · marked CERTIFIED AND REGULAR MAIL{% elif st.version.mail_only %} · has to go by mail{% endif %}</p>
+    <p class="small muted">Written by {{ st.version.created_by.person.display_name|default:"a board member" }} on {{ st.version.created_at|date:"M j, Y g:i A" }}{% if st.version.certified_note %} · marked CERTIFIED AND REGULAR MAIL{% elif st.version.mail_only %} · has to go by mail{% endif %}{% if owner_way %} · to {{ owner_way.name }} as an owner{% endif %}</p>
     <div class="prose"><p>{{ st.version.recipient_name }}<br>{{ st.version.recipient_address|linebreaksbr }}</p><p><strong>{{ st.version.subject }}</strong></p>{% if st.version.salutation %}<p>{{ st.version.salutation }}</p>{% endif %}{{ st.version.body|linebreaks }}<p>{{ st.version.closing }}</p>
       <p data-testid="letter-signers">{% if signed_by %}{% for name, office in signed_by %}{{ name }}{% if office %}, {{ office }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}{% for s in signers %}{{ s.person.display_name }}{% if not forloop.last %} · {% endif %}{% endfor %}{% endif %}</p></div>
   </section>
@@ -68,5 +70,5 @@
 
   {% if versions|length > 1 %}<details class="panel"><summary>Earlier versions ({{ versions|length|add:"-1" }})</summary><div class="panel-body"><ul class="list">{% for v in versions %}{% if not forloop.first %}<li><div class="grow">Version {{ v.number }}: {{ v.subject }}<div class="small muted">{{ v.created_at|date:"M j, Y g:i A" }}</div></div></li>{% endif %}{% endfor %}</ul></div></details>{% endif %}
 
-  {% if can_write and not st.end and st.status != "signing" %}<details class="panel"><summary>Put this letter aside</summary><div class="panel-body"><form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}<label for="id_reason">Why it is not being sent</label><input id="id_reason" name="reason" maxlength="500" required><button type="submit" name="action" value="set_aside" class="secondary">Put aside</button></form></div></details>{% endif %}
+  {% if can_write and can_set_aside and not st.end and st.status != "signing" %}<details class="panel"><summary>Put this letter aside</summary><div class="panel-body"><form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}<label for="id_reason">Why it is not being sent</label><input id="id_reason" name="reason" maxlength="500" required><button type="submit" name="action" value="set_aside" class="secondary">Put aside</button></form></div></details>{% endif %}
 {% endblock %}
