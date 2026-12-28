@@ -4,7 +4,7 @@ Small faults left in payments, late fees, statements and the books (D-SWEEP-MONE
 
 The release was built and reviewed in three parts. Two independent read-only reviewers (design and line by line) read the first version of each part on 2026-12-28 (UTC); after the join with 0.216.0 to 0.218.0, two fresh reviewers read each part again; and fresh reviewers read the three parts as one release.
 
-**Counts:** critical 0, high 0, medium 4, low 41, info 19 (two low ones and one info left on purpose, the others fixed). The numbers below start again in each part.
+**Counts:** critical 0, high 0, medium 4, low 41, info 20 (two low ones and two infos left on purpose, the others fixed). The numbers below start again in each part.
 
 ## Fixed: payments and the books
 
@@ -38,8 +38,11 @@ The release was built and reviewed in three parts. Two independent read-only rev
 
 The last three reviewers (bugs, security claims, new code and deployment) read the whole release once more at its final code and found nothing. Bandit, pip-audit and gitleaks: clean. Of the 53 security claims, 22 were checked closely and 31 by sampling; code this release doesn't change was only sampled.
 
+After the join with 0.218.0's last fixes, two reviewers read the final commit: one info (SIR-801).
+
 ## Left on purpose
 
 - **SIR-502 (low):** a second day-before reminder when an event is moved and moved back while email is down.
 - **SIR-503 (low):** a co-owner on the board gets no approval reminder while another owner's copy waits in the hold before go-live.
 - **SIR-702 (info):** an election page's count line and its no-quorum notice can differ by one home (only the display, #765).
+- **SIR-801 (info):** a home on a payment plan can get a friendly reminder while one bank payment for the plan and for a later month is on its way (#825).
