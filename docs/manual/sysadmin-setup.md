@@ -73,10 +73,10 @@ This is the only step that needs the server's console. Everything afterwards is 
 On the server's console (for a Proxmox VM: the VM → Console → **xterm.js**, which supports paste), logged in as the admin user:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
+curl -fsSL https://updates.oakcreekhoa.com/raw/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
 ```
 
-Replace `v<VERSION>` with the newest release tag on GitHub (always a `v` tag, never `main`; for example `v0.53.0`). To read the script first: download it with `curl -fsSLO <the same address>`, read it with `less install.sh`, then run `sudo bash install.sh`.
+Replace `v<VERSION>` with the newest release tag on GitHub (always a `v` tag, never `main`; for example `v0.53.0`). To read the script first: download it with `curl -fsSLO <the same address>`, read it with `less install.sh`, then run `sudo bash install.sh`. The address passes the request on to the project on GitHub. If the domain doesn't answer, use `https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/v<VERSION>/infra/poc/install.sh` instead.
 
 It asks for:
 

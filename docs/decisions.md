@@ -6022,3 +6022,14 @@ Nothing is kept between pages or shared between people. A form that is sent and 
 **Checked**: the same My items for all 20 people of the demo before and after. `core/tests/test_page_reads.py` holds the reads per role with every automation on, and compares what is shared with what is read afresh.
 
 **Not done**: about half of the reads that are left return nothing, because each kind of waiting work is asked for by itself. One question for all of them would save more, but every kind would then have its rule in two places.
+
+## D-UPDATES-ADDRESS. Updates come from the association's own address (owner, 2026-12-27)
+
+The owner renamed the GitHub account and asked for updates to come from `updates.oakcreekhoa.com`.
+
+1. **What it is.** Two redirect rules on the association's Cloudflare zone: `/HOA-Portal(.git)` goes to the repository, `/raw/HOA-Portal/` to its raw files. The code stays on GitHub; if the account changes again, only the rules change, never a server. Both servers' git remote was moved to it by hand on 2026-12-27.
+2. **What uses it.** The update check and download (the git remote), a fresh install (`install.sh`, `provision-vm.sh`), the install command on the emergency sheet and in the guides, and the link to all release notes.
+3. **Unchanged.** Which release is picked, the refusal of a tag that moved and the check of the commit are as before.
+4. **If the domain is down.** A fresh install (`install.sh`) falls back to GitHub for its first download, then sets the git remote to the default address; `provision-vm.sh` on its own takes `REPO_URL`. The emergency sheet and the guides print the GitHub address too.
+
+**Trade-off**: whoever controls the association's Cloudflare zone could now point installs and updates at other code (before, only whoever controls the GitHub account). An installed server still refuses a changed tag or a history that doesn't follow its own, but not a new release made up on top of it. The same goes for whoever gets the domain itself. That code runs as root, so this is more than control of the portal's address. They could also hide a new release. The domain and its Cloudflare zone are in one account of the association: keep its holders few.
