@@ -196,7 +196,10 @@ def test_the_printed_install_commands_match_the_installer(admin):
     # The same file on GitHub, for a day the association's domain is down (D-UPDATES-ADDRESS).
     front = " ".join(_text(data)[0].split())
     first, second = emergency_sheet.INSTALLER_SWAP
-    assert f"if {first} fails, type {second} instead" in front
+    hint = f"if {first} fails, type {second} instead"
+    assert hint in front
+    assert front.index(hint) < front.index("curl")  # it counts for the repair command too
+    assert "When asked, paste the token" in front
     assert emergency_sheet.INSTALLER.replace(first, second).format(tag="v<VERSION>") in guide
     host = settings.PORTAL_BASE_URL.split("://", 1)[1]
     asked = fresh.split("bash -s -- ", 1)[1].split()

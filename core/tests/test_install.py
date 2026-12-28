@@ -622,14 +622,24 @@ def test_no_install_or_recovery_address_names_the_old_github_account():
 
 
 @pytest.mark.skipif(GIT is None, reason="git not installed")
-@pytest.mark.parametrize("mirror", [True, False], ids=["mirror", "own_address"])
-def test_a_first_download_falls_back_to_github_only_from_the_default_address(tmp_path, mirror):
+@pytest.mark.parametrize(
+    ("mirror", "cloned"),
+    [(True, False), (False, False), (True, True)],
+    ids=["mirror", "own_address", "stopped_after_the_download"],
+)
+def test_a_first_download_falls_back_to_github_only_from_the_default_address(
+    tmp_path, mirror, cloned
+):
     """D-UPDATES-ADDRESS: the domain may be what is down on the day a server is rebuilt. An address
     given by hand is never swapped for another."""
     origin = _origin(tmp_path)
     box = Box(tmp_path / "box")
     target = tmp_path / "opt" / "hoa-portal"
     gone = tmp_path / "gone"
+    if cloned:  # an earlier run stopped between the download and the checkout
+        target.parent.mkdir()
+        _git("clone", "--quiet", "--no-checkout", str(origin), str(target), cwd=tmp_path)
+        _git("remote", "set-url", "origin", str(gone), cwd=target)
     script = (POC / "install.sh").read_text()
     for address, local in (
         ("https://updates.oakcreekhoa.com/HOA-Portal.git", gone),

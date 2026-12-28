@@ -370,8 +370,16 @@ bootstrap() {
     # Nothing checked out yet: the newest release's lib.sh does the checkout.
     # Only a release tag on main counts (D90, D94; review EXP-005, 0.44.0), as
     # in lib.sh's checkout_release: a v-tag on another branch is never run.
-    run_logged release_as "$user" git -C "$APP_DIR" fetch --quiet --tags origin main </dev/null \
-      || fail "Could not fetch the code from $REPO_URL." "Check the server's internet access, then run this again."
+    if ! run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git -C "$APP_DIR" fetch --quiet --tags origin main </dev/null; then
+      # A run that stopped right after its download, and the default address is down now.
+      [ -n "$MIRROR_URL" ] \
+        && [ "$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" remote get-url origin)" = "$REPO_URL" ] \
+        || fail "Could not fetch the code from $REPO_URL." "Check the server's internet access, then run this again."
+      warn "Could not download from $REPO_URL; fetching from $MIRROR_URL instead."
+      release_as "$user" git -C "$APP_DIR" remote set-url origin "$MIRROR_URL"
+      run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git -C "$APP_DIR" fetch --quiet --tags origin main </dev/null \
+        || fail "Could not fetch the code from $MIRROR_URL." "Check the server's internet access, then run this again."
+    fi
     newest="$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" tag --merged origin/main --list 'v*' \
       | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)" || newest=""
     [ -n "$newest" ] || fail "GitHub has no release of the portal yet." "Wait for the first release (a v<VERSION> tag), then run this again."

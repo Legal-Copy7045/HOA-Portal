@@ -320,14 +320,15 @@ def _steps(address: str, email: str, tag: str) -> list:
             f"Look from another connection at {address}, and at cloudflarestatus.com: if "
             "Cloudflare is down, wait. If the server is there, restart it from its provider's "
             "page. Still down after 15 minutes: type this on its console. It repairs and loses "
-            "nothing."
+            f"nothing. Here and below, if {INSTALLER_SWAP[0]} fails, type {INSTALLER_SWAP[1]} "
+            "instead."
         ),
         *typed(install_command(tag, repair=True)),
         step(
             "**If the server is lost**, get a new one (Ubuntu 24.04 LTS, 2 CPUs, 4 GB memory, "
             "40 GB disk) and a tunnel token (Cloudflare, Zero Trust, Networks, Tunnels, the "
-            "portal's tunnel). On its console type this and answer with your name and email "
-            f"(if {INSTALLER_SWAP[0]} fails, type {INSTALLER_SWAP[1]} instead):"
+            "portal's tunnel). On its console type this. When asked, paste the token and give "
+            "your name and email:"
         ),
         *typed(install_command(tag, address=address)),
         step(
