@@ -1390,6 +1390,7 @@
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
   "serving_people": {uses: 1, reason: "agenda: serving board members"}
   "sign": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
+  "signers_without_login": {uses: 1, reason: "Board members an open written consent still waits for, read to tell which cannot sign in yet; shown on the agenda item to those who may open it (agenda item access is checked first) (review G4)"}
   "tally": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
   "unreachable_signers": {uses: 1, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}

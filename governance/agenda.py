@@ -1079,8 +1079,14 @@ def _subject(item):
 
 def _is_own(person, item) -> bool:
     subject = _subject(item)
-    if subject is None or person.user_id is None:
+    if subject is None:
         return False
+    if person.user_id is None:
+        # A board member with no portal login is left out of their own matter like any
+        # other (D65 goes by the person, review G4): read from the record, which needs
+        # no login. The sole-board fallback (D177) needs a login, so it never applies.
+        lots, people, _users, _on = conflicts.parties(subject)
+        return person.pk in people or bool(conflicts.person_ties(person)[0] & lots)
     return conflicts.own_matter(person.user, subject)
 
 
@@ -2396,6 +2402,23 @@ def unreachable_signers(decision) -> list:
         .order_by("pk")
         if p.pk not in serving or _is_own(p, item)
     ]
+
+
+def signers_without_login(decision) -> list:
+    """The board members an open written consent still waits for who cannot sign in (no
+    login, or no passkey or authenticator app yet): the item's page says so at the top, so
+    the board invites them or takes the item to a meeting instead of waiting for the
+    deadline (review G4). Those who can never sign are ``unreachable_signers``."""
+    if decision is None or decision.path != DecisionPath.CONSENT:
+        return []
+    signed = _signed(decision)
+    gone = {p.pk for p in unreachable_signers(decision)}
+    waiting = [pk for pk in asked(decision) if pk not in signed and pk not in gone]
+    if not waiting:
+        return []
+    with system_access("agenda: consent signers with no login"):
+        people = list(Person.objects.filter(pk__in=waiting).select_related("user").order_by("pk"))
+    return [p for p in people if not has_login(p)]
 
 
 def consent_unreachable(decision) -> bool:
