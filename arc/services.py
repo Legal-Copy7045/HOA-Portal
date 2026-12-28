@@ -1595,6 +1595,9 @@ OUTCOME_ACTIONS = {
     SEND_BACK: "send_back",
 }
 APPEAL_OUTCOMES = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED)
+# How a board decision made without a meeting reads where the meeting's minutes
+# reference goes (0.222.0, review G3): the board agenda's ARC source writes it.
+WRITTEN_CONSENT = "Written consent of the board,"
 
 
 class Pending:
@@ -3501,7 +3504,9 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     # Owner 2026-12-12 (replacing 2026-12-01): the letter never names who
     # decided; it is signed by the committee (or the board on appeal). Who
     # voted stays on the request's page and in the votes.
-    if decision.at_board_meeting:
+    if decision.at_board_meeting.startswith(WRITTEN_CONSENT):
+        body += [("para", f"Board decision: {decision.at_board_meeting}")]
+    elif decision.at_board_meeting:
         body += [("para", f"At the board meeting: {decision.at_board_meeting}")]
     if decision.citation:  # an approval may have none (owner 2026-12-09)
         body += [("para", f"Governing provision: {decision.citation}")]

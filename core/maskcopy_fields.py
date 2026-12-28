@@ -1646,6 +1646,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "eligible": JSON_TEXT,
         "excluded": JSON_TEXT,
         "path": K,
+        "record_outcome": K,
         "rule": K,
         "rule_citation": K,
         "text": TEXT,

@@ -605,6 +605,14 @@ def agenda_item(request, pk):
             "form": form,
             "typed": typed,
             "motions": motions,
+            # 0.222.0 (review G3): an ARC request referred to the board is decided by
+            # whichever way the board decides, so each way says what is decided.
+            "record_choices": agenda.outcome_asked(item) if item.state in OPEN_STATES else [],
+            "typed_outcome": typed.get("record_outcome", "") if typed else "",
+            "consent_outcome": agenda.outcome_label(item, open_consent.record_outcome)
+            if open_consent is not None
+            else "",
+            "outcome_missing": agenda.outcome_missing(item),
             "typed_words": [
                 typed[k]
                 for k in ("title", "description", "motion_text", "private_reason")
@@ -709,6 +717,7 @@ def _item_action(request, item):
                 path=path,
                 motion_text=post.get("motion_text", ""),
                 meeting=meeting,
+                record_outcome=post.get("record_outcome", ""),
                 actor=user,
                 request=request,
             ),
@@ -767,7 +776,13 @@ def _item_action(request, item):
             "Reply agreed and sent to the owner.",
         )
     elif action == "apply":
-        _ok(request, lambda: agenda.apply_again(item, actor=user, request=request), "Applied.")
+        _ok(
+            request,
+            lambda: agenda.apply_again(
+                item, record_outcome=post.get("record_outcome", ""), actor=user, request=request
+            ),
+            "Applied.",
+        )
     elif action == "outcome":
         _ok(
             request,
@@ -788,6 +803,7 @@ def _item_action(request, item):
                 item,
                 votes=votes,
                 motion_text=post.get("motion_text", ""),
+                record_outcome=post.get("record_outcome", ""),
                 actor=user,
                 request=request,
             ),

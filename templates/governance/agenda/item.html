@@ -35,7 +35,7 @@
   <div class="split split-flow">
     <section class="card prose">
       {% if item.description %}{{ item.description|figures }}{% else %}<p class="muted">No description.</p>{% endif %}
-      {% if open_consent %}<h3>Motion</h3><div data-testid="consent-motion">{{ open_consent.text|linebreaks }}</div>{% elif item.motion_text and item.needs_decision %}<h3>Motion</h3>{{ item.motion_text|linebreaks }}{% endif %}
+      {% if open_consent %}<h3>Motion</h3><div data-testid="consent-motion">{{ open_consent.text|linebreaks }}</div>{% if consent_outcome %}<p data-testid="consent-outcome"><strong>If approved, the request is decided: {{ consent_outcome }}.</strong> The owner then gets the decision letter.</p>{% endif %}{% elif item.motion_text and item.needs_decision %}<h3>Motion</h3>{{ item.motion_text|linebreaks }}{% endif %}
       {% if source_url %}<p><a href="{{ source_url }}">{% icon "arrow-right" %} Open the {{ source_label|lower }}</a></p>{% endif %}
       {% if source_status %}<p class="small" data-testid="item-source-status">{{ source_status }}</p>{% endif %}
       {% if documents %}<h3>Documents</h3><ul class="list">{% for d in documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}
@@ -56,6 +56,8 @@
         {% if can_send and sendable and not blocked %}
           <form method="post" class="stack" id="send" data-testid="send-for-approval">{% csrf_token %}<input type="hidden" name="action" value="send">
             <h4>Send for board approval</h4>
+            {% if record_choices %}<label for="send-outcome">What the board decides on the request</label><select id="send-outcome" name="record_outcome" data-testid="send-outcome"><option value="">(choose)</option>{% for value, label in record_choices %}<option value="{{ value }}"{% if value == typed_outcome %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+              <p class="help">Needed for a written consent: when the board approves the motion, the request is decided this way and the owner gets the decision letter. At a meeting it is chosen when the vote is taken.</p>{% endif %}
             <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ motions.send|default:"" }}</textarea>{% include "governance/_draft_motion.html" with target="motion" %}
             <fieldset><legend class="field-label">How the board decides</legend>
               {% if consent_offered %}<label class="choice"><input type="radio" name="path" value="consent"{% if typed.path != "meeting" %} checked{% endif %}> Decide by written consent (no meeting): open {{ consent_days }} days ({% if consent_rule.0 == "majority" %}a majority of the serving board members{% else %}unanimous{% endif %})</label>{% endif %}
@@ -70,11 +72,13 @@
         {% endif %}
         {% if vote_now and can_decide %}<form method="post" class="stack" id="record-votes" data-testid="record-votes" data-confirm="Record these votes? They are kept permanently.">{% csrf_token %}<input type="hidden" name="action" value="record_votes">
           <h4>Record the vote at the meeting</h4>
+          {% if record_choices %}<label for="votes-outcome">What the motion decides on the request</label><select id="votes-outcome" name="record_outcome" data-testid="votes-outcome"><option value="">(choose)</option>{% for value, label in record_choices %}<option value="{{ value }}"{% if value == typed_outcome %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            <p class="help">If the motion passes, the request is decided this way and the owner gets the decision letter.</p>{% endif %}
           <label for="motion-meeting">Motion as voted</label><textarea id="motion-meeting" name="motion_text" rows="4">{{ motions.record_votes|default:"" }}</textarea>
           {% for p in eligible %}<input type="hidden" name="people" value="{{ p.pk }}"><label for="vote-{{ p.pk }}" class="small">{{ p.display_name }}</label><select id="vote-{{ p.pk }}" name="vote_{{ p.pk }}"><option value="">(choose)</option>{% for value, label in choices %}<option value="{{ value }}"{% if value == p.typed_vote %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endfor %}
           {% for p in excluded %}<p class="small muted">{{ p.display_name }}: abstains (own matter), not counted.</p>{% endfor %}
           <div><button type="submit">{% for_board "Record the votes" %}</button></div></form>{% endif %}
-        {% if item.state == "adopted" and can_decide %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply"><button type="submit" class="secondary">Apply it to its source again</button></form>{% endif %}
+        {% if item.state == "adopted" and can_decide %}<form method="post"{% if outcome_missing %} class="stack"{% endif %} data-testid="apply-again">{% csrf_token %}<input type="hidden" name="action" value="apply">{% if outcome_missing and record_choices %}<label for="apply-outcome">What the board decided on the request</label><select id="apply-outcome" name="record_outcome"><option value="">(choose)</option>{% for value, label in record_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>{% endif %}<button type="submit" class="secondary">Apply it to its source again</button></form>{% endif %}
         {% if item.offline %}<div class="stack" id="offline" data-testid="offline"><h4>Discussed offline until {{ item.offline_until|short_date }}</h4>
           <ul class="list small">{% for c in comments %}<li><div class="grow"><strong>{{ c.author|person_name }}</strong> <span class="muted">{{ c.created_at|date:"M j g:i A" }}</span><div>{{ c.body|linebreaksbr }}</div></div></li>{% empty %}<li class="muted">No comments yet.</li>{% endfor %}</ul>
           {% if can_decide %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="comment"><label for="comment" class="small">Your comment (board only)</label><textarea id="comment" name="body" rows="3"></textarea><div><button type="submit" class="secondary small">Add comment</button></div></form>

@@ -555,10 +555,13 @@ def _arc_item(req):
     )
 
 
-def _arc_adopted(req, resolution, actor, request) -> str:
+def _arc_adopted(req, resolution, actor, request, outcome: str = "") -> str:
     """The board adopted a motion on an ARC request referred to it: the ARC
-    outcome the chair set on the item, voted For by each board member who
-    voted For the motion (arc.services.record_board_meeting_votes)."""
+    outcome the motion carries, voted For by each board member who voted For
+    the motion (arc.services.record_board_meeting_votes). The outcome is the
+    one sent with a written consent or typed in with a meeting's votes
+    (0.222.0, review G3: every way the board decides carries over), else the
+    one the chair set at the live meeting, else ``outcome`` (Apply again)."""
     from django.utils import timezone
 
     from arc import services as arc
@@ -570,12 +573,18 @@ def _arc_adopted(req, resolution, actor, request) -> str:
         if item is not None
         else None
     )
-    if work is None or not work.record_outcome:
-        raise ValueError("Choose the ARC outcome the board decided, then apply it again.")
     from governance.agenda import latest_decision
     from governance.live_meeting import held_at
+    from governance.models import DecisionPath
 
-    decision = latest_decision(item)
+    decision = latest_decision(item) if item is not None else None
+    chosen = (
+        (decision.record_outcome if decision is not None else "")
+        or (work.record_outcome if work is not None else "")
+        or outcome
+    )
+    if decision is None or not chosen:
+        raise ValueError("Choose the ARC outcome the board decided, then apply it again.")
     with_users = (
         BoardVote.objects.unscoped("arc adopted: board votes")
         .filter(decision=decision, choice=VoteChoice.APPROVE)
@@ -589,13 +598,20 @@ def _arc_adopted(req, resolution, actor, request) -> str:
         )
     except Exception:
         number = ""
-    at = "Board meeting" + (f" {when:%B} {when.day}, {when.year}" if when else "")
+    if decision.path == DecisionPath.CONSENT:
+        try:
+            signed = timezone.localtime(decision.result.decided_at)
+        except Exception:
+            signed = timezone.localtime()
+        at = f"{arc.WRITTEN_CONSENT} {signed:%B} {signed.day}, {signed.year}"
+    else:
+        at = "Board meeting" + (f" {when:%B} {when.day}, {when.year}" if when else "")
     at += f", {number}" if number else ""
     result = arc.record_board_meeting_votes(
         req,
-        outcome=work.record_outcome,
+        outcome=chosen,
         reasons=decision.text,
-        conditions=decision.text if "conditions" in work.record_outcome else "",
+        conditions=decision.text if "conditions" in chosen else "",
         at_meeting=at,
         voter_ids=list(with_users),
         actor=actor,
