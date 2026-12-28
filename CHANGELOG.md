@@ -11,6 +11,25 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.216.1 — 2026-12-27
+
+The project's GitHub account has a new name, and every install and recovery address uses it. No page changes.
+
+- Action needed: print the emergency sheet again. The command on an older print names the old account.
+
+### Changed
+
+- A board member's front page reads their passkey from the database once instead of once for each waiting item. Forms still read it every time.
+
+### Security
+
+- The install command, the emergency sheet and the setup guide fetch the portal from the account's new name, so they don't depend on GitHub passing the old name on.
+- The example install commands name this release: older ones still fetch the portal from the old name.
+
+### Maintenance
+
+- The build, the nightly walk and the weekly scan use the new name, and a test keeps the old one out of the install addresses.
+
 ## 0.216.0 — 2026-12-27
 
 Pages open faster, above all for the board and the manager. Nothing on them has changed.
