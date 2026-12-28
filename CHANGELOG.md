@@ -11,6 +11,29 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.221.0 — 2026-12-28
+
+Small faults left in announcements, reminders, invitations, letters and sign-in, most of them rare. Nothing needs to be done after installing.
+
+### Changed
+
+- Invitations offers no printed letter to an owner whose code would be refused (the home has other owners, and this owner also has a role, a seat or another home). It asks for their own email instead.
+- While the portal is in setup mode, "Approve and send" on an owner notice asks for the passkey or app check first, instead of recording one of two approvals and sending nothing.
+- When a review ends with a permit already uploaded, the committee's email says the review time ran out, not that the homeowner sent the permit.
+- A passkey made in Safari on a Mac or an iPad is named "Mac or iPad", because an iPad says it is a Mac.
+
+### Fixed
+
+- Announcements: people recorded as not emailed because an announcement was taken down are not emailed later without the page saying so. A correction can't be put back beside another one posted in its place.
+- Reminders: a phone alert already waiting is not sent once its event is canceled. An event changed and changed back before anyone was told is announced to nobody. A hearing that was moved is not announced twice after a failed email. While outgoing mail is held, only one reminder of an approval waits.
+- Invitations: no reminder goes to an address another account uses by now, reminders sent again count toward the daily limit, and a failed invitation tried again no longer replaces the link the board has sent since.
+- Printed letters: a letter that was never printed marks no other owner as mailed, and a mailing address with a unit number is recognized as the home it belongs to.
+- Drafts: Delete keeps a draft that was saved again since the page was opened. A reply too long to keep, a correction's changed title and an urgent text that can't be kept are given back.
+- Sign-in: a new sign-in phone is not saved when "This wasn't me" is used at the same moment, and the refusal is on record. Texts stopped in another tab are not turned on again without a new code.
+- My account shows no empty "How to pay" heading before the first charge. The opening statement says when the first charge is paid automatically. Two bank payments on their way are said as two.
+- The words about disposing of records, sign-in resets and approving a vendor follow today's Approval rules instead of always naming two board members. The helper understands "log out".
+- Sending permits asks its question once, and the check of a scheduled job's time says when it could not be made.
+
 ## 0.218.0 — 2026-12-27
 
 What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly.
