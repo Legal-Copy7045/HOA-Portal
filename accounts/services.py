@@ -60,6 +60,13 @@ def setup_again_refusal(person: Person) -> str | None:
             return "This login is switched off."
         if has_strong_authenticator(user):
             return "This person already has a passkey or authenticator app."
+        from accounts.signin_email import BOARD_DAYS, changed_by_board_lately
+
+        if changed_by_board_lately(user):  # D-SIGNIN-EMAIL: one person never does both
+            return (
+                f"The board changed this login's sign-in email in the last {BOARD_DAYS} days. "
+                "Start a sign-in reset instead; another board member approves it."
+            )
         from accounts.models import PhoneSignIn
 
         if PhoneSignIn.objects.unscoped("setup link check").filter(user=user).exists():
