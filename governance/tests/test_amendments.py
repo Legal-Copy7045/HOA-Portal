@@ -371,7 +371,8 @@ def test_owners_vote_on_each_amendment_separately(w):
 
 
 def _after_close(w):
-    """Travel past the meeting's start, where absentee voting closed."""
+    """Travel past the meeting's start, where absentee voting closed; the meeting was held."""
+    Meeting.objects.filter(pk=w["meeting"].pk).update(status="held")
     return time_machine.travel(w["meeting"].starts_at + DAY, tick=False)
 
 

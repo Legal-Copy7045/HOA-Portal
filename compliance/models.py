@@ -105,6 +105,10 @@ class Violation(ScopedModel):
             lot_id__in=roles.account_lot_ids,
             state__in=[ViolationState.NOTICED, ViolationState.RESPONDED, ViolationState.HEARING],
         )
+        # Sent to others while a sale changed since had them on record: theirs
+        # (D-SALE-CHANGED-ERA); the daily pass sets it aside (``home_sold``).
+        for lot_id, first, until in roles.barred_spans:
+            unresolved &= ~models.Q(lot_id=lot_id, noticed_at__gte=first, noticed_at__lt=until)
         # Only violations a notice was actually sent for (one dismissed
         # before notice stays internal).
         # The era is the notice's, not the report's (CodeRabbit sweep): a

@@ -1,0 +1,110 @@
+# ruff: noqa: F811
+"""A sale moved or called off while the pre-launch message hold is on.
+Fictional data only."""
+
+import datetime
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from comms import mailhold, mailhold_release
+from comms.models import HeldMessage
+from comms.tests.test_mailhold_release import production  # noqa: F401
+from community import sale_change, transfer_flow
+from community.models import Lot
+from community.tests.factories import LotFactory, make_member
+from community.tests.test_fr_sale_hold import _open_mail
+from community.tests.test_sale_change_records import EXEMPT
+from community.tests.test_transfer_flow import _fresh_client
+
+pytestmark = pytest.mark.django_db
+DAY = datetime.timedelta(days=1)
+
+
+@pytest.fixture
+def done(production, django_capture_on_commit_callbacks):
+    from community import services
+
+    today = timezone.localdate()
+    board = make_member(board=True, mfa=True)
+    board2 = make_member(board=True, mfa=True)
+    lot = LotFactory(street_address="12 Juniper Court")
+    seller = make_member(lots=[lot], mfa=True, since=today - 400 * DAY)
+    buyer = make_member(mfa=True)
+    services.transfer_lot(
+        lot,
+        new_owners=[buyer.person],
+        transfer_date=today + 9 * DAY,
+        actor=board,
+        contribution=EXEMPT,
+    )
+    assert mailhold.active()
+    mail.outbox = []
+    with django_capture_on_commit_callbacks(execute=True):
+        out = sale_change.change(lot, to=None, expected=today + 9 * DAY, actor=board)
+    return {"board": board, "board2": board2, "seller": seller, "buyer": buyer, "out": out}
+
+
+def _sent():
+    return [m for m in mail.outbox if "called off" in m.subject]
+
+
+def test_the_board_is_not_told_that_a_held_notice_was_emailed(done):
+    assert not _sent()
+    assert HeldMessage.objects.filter(channel="email").exists()
+    assert done["out"]["told"] == []
+    names = {done[k].person.display_name for k in ("seller", "buyer")}
+    assert set(done["out"]["held"]) == names
+
+
+def test_the_page_says_the_emails_are_not_sent_yet(production, client):
+    from community import services
+
+    today = timezone.localdate()
+    board = make_member(board=True, mfa=True)
+    lot = LotFactory(street_address="14 Juniper Court")
+    make_member(lots=[lot], mfa=True, since=today - 400 * DAY)
+    services.transfer_lot(
+        lot,
+        new_owners=[make_member(mfa=True).person],
+        transfer_date=today + 9 * DAY,
+        actor=board,
+        contribution=EXEMPT,
+    )
+    _fresh_client(client, board)
+    data = {
+        "action": "call_off",
+        "tell": "1",
+        "expected": (today + 9 * DAY).isoformat(),
+        "account": sale_change.latest(lot).account.pk,
+    }
+    page = client.post(reverse("lot_sale_change", args=[lot.pk]), data, follow=True)
+    words = page.content.decode()
+    assert "Not sent yet: the email to" in words and "Emailed:" not in words
+
+
+def test_a_held_notice_not_sent_is_asked_of_the_board(done, client):
+    _open_mail(done, "none")
+    assert not _sent()
+    items = transfer_flow.forwarding_items(done["board"])
+    assert len(items) == 2 and all("is called off" in i.title for i in items)
+    # The board tells them another way and says so; the line goes.
+    lot = Lot.objects.unscoped("t").get(street_address="12 Juniper Court")
+    _fresh_client(client, done["board"])
+    for who in ("seller", "buyer"):
+        url = reverse("lot_transfer_forward", args=[lot.pk, done[who].person.pk])
+        assert "called off" in client.get(url).content.decode()
+        assert client.post(url).status_code == 302
+    assert not transfer_flow.forwarding_items(done["board"])
+    # An owner never reaches that page.
+    _fresh_client(client, done["seller"])
+    assert client.get(url).status_code in (403, 404)
+
+
+def test_a_held_notice_chosen_is_sent_to_both(done, django_capture_on_commit_callbacks):
+    release = _open_mail(done, "all")
+    with django_capture_on_commit_callbacks(execute=True):
+        mailhold_release.run(release.pk)
+    assert {m.to[0] for m in _sent()} == {done["seller"].email, done["buyer"].email}

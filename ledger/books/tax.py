@@ -930,12 +930,9 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
 
 
 def _before_the_portal(year: int) -> list[dict]:
-    """In the portal's first year, what the previous manager paid (or still
-    pays) that year counts toward the same 1099s and is not recorded here."""
-    from ledger.books import funds
-
-    start = funds.books_start()
-    if start is None or start.year != year:
+    """In the portal's first year, and any year before it, what the previous
+    manager paid counts toward the same 1099s and is not recorded here."""
+    if not _paid_elsewhere(year):
         return []
     return [
         {
@@ -946,6 +943,15 @@ def _before_the_portal(year: int) -> list[dict]:
             "together before deciding who needs a form",
         }
     ]
+
+
+def _paid_elsewhere(year: int) -> bool:
+    """Whether some or all of the year's vendor payments were made before the
+    portal kept the books (no start of the books yet: all of them so far)."""
+    from ledger.books import funds
+
+    start = funds.books_start()
+    return start is None or year <= start.year
 
 
 def my_items(user, today: datetime.date | None = None) -> list:
@@ -969,6 +975,11 @@ def my_items(user, today: datetime.date | None = None) -> list:
     rows = vendor_1099s(year)
     missing = sum(1 for r in rows if not r["w9"])
     detail = f"{len(rows)} vendor{'s' if len(rows) != 1 else ''} on the list"
+    if not rows and _paid_elsewhere(year):
+        detail = (
+            f"The portal has no vendor payments for {year}: ask the previous manager who files "
+            "these forms, and for each vendor's total and W-9"
+        )
     if missing:
         detail += f" · {missing} without a W-9"
     detail += f" · {len(open_steps)} step{'s' if len(open_steps) != 1 else ''} open"

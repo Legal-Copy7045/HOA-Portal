@@ -2061,6 +2061,42 @@ def _keeps_the_limit(said: str, rule: str, source: str) -> bool:
     return not same_words and bool(figures & _content(rule))
 
 
+# The standing of the asker's own request, said as a fact: "your plans are approved", "the
+# committee denied your request" (D-ACORN-OWN-STANDING). A document never knows it, and
+# words lifted from a rule about approvals pass the support check. A condition ("until your
+# plans are approved", "your plans must be approved") says nothing about where they stand.
+_DECIDED = r"(?:pre-?)?(?:approved|denied|granted|rejected|declined|disapproved|accepted)"
+_OWN_STANDING = re.compile(
+    r"\b(?:you|your)\b(?:(?!\b(?:must|should|shall|needs?|to be)\b)[^.;:!?]){0,80}?"
+    r"\b(?:is|are|was|were|has|have|had|got|gets?|been|being|['\u2019](?:s|re|ve))\s+"
+    r"(?:(?!not\b)\w+\s+){0,3}?" + _DECIDED + r"\b"
+    r"|\b" + _DECIDED + r"\s+(?:of\s+)?(?:you|your)\b",
+    re.I,
+)
+# A condition before the words ("once your plans are approved") or after them ("is approved
+# only if ...") makes it a rule, not a statement.
+_STANDING_IF = re.compile(
+    r"\b(?:if|until|unless|once|when|whenever|after|before|whether|without|must|needs?|"
+    r"required?)\b",
+    re.I,
+)
+_STANDING_ONLY_IF = re.compile(r"\b(?:if|unless|until|once|only when|only after)\b", re.I)
+
+
+def _states_own_standing(summary: str) -> bool:
+    """Whether a sentence of the summary states that the asker's own matter was approved or
+    turned down."""
+    for sentence in re.split(r"(?<=[.;!?])\s+|\n", summary or ""):
+        said = _OWN_STANDING.search(sentence)
+        if (
+            said is not None
+            and not _STANDING_IF.search(sentence[: said.end()])
+            and not _STANDING_ONLY_IF.search(sentence[said.end() :])
+        ):
+            return True
+    return False
+
+
 def _allows_what_is_forbidden(summary: str, passages: list) -> bool:
     """Whether a sentence of the summary says something is allowed, without a limit or a
     condition, while the sentence of the passages closest to it has a "not" (#711)."""
@@ -2483,12 +2519,13 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             # Checked against the passages as written, shown in American spelling (Aikido PR 240);
             # a repeat of a note is looked for in both spellings (catch-up #551).
             summary = _sentences(str(result.get("summary") or ""))
-            quote_alone = bool(cited) and _allows_what_is_forbidden(summary, cited)
+            standing = _states_own_standing(summary)
+            quote_alone = bool(cited) and (standing or _allows_what_is_forbidden(summary, cited))
             if (
                 result.get("found") is True
                 and (cited or used)
                 and summary
-                and (quote_alone or supported(summary, [*cited, *used], clean))
+                and (quote_alone or (not standing and supported(summary, [*cited, *used], clean)))
                 # Every note sent, also one the AI didn't list (0.172.0 review BUG-002).
                 and not _repeats_a_note(summary, list(by_note.values()), cited)
                 and not (notes and _loosens(summary, cited, clean))

@@ -557,13 +557,45 @@ def check_rejection_window(vote: Vote, closes_at: datetime.datetime | None) -> N
 
 
 def reviewer(vote: Vote) -> AmendmentReviewer | None:
+    """Who certifies this vote's count. The record names the one chosen before voting
+    opened and is never changed; on an amendment ballot whose teller was replaced since
+    (``amendments.name_teller``), ``person`` is the teller now."""
+    from governance.models_amendments import Amendment
+
     with system_access("amendment reviewer"):
-        return (
+        row = (
             AmendmentReviewer.objects.unscoped("reviewer: amendment reviewers")
             .filter(vote=vote)
             .select_related("person")
             .first()
         )
+        if row is None:
+            return None
+        on_ballot = Amendment.objects.filter(vote=vote).select_related("ballot__teller").first()
+    if on_ballot is not None and on_ballot.ballot.teller_id not in (None, row.person_id):
+        row.person = on_ballot.ballot.teller
+    return row
+
+
+def meeting_problem(meeting: Meeting | None) -> str:
+    """Why a vote taken only at this owners' meeting has no result to certify ("" when it
+    has): the count stands only if the meeting takes place (D-AMEND-MEETING-HELD)."""
+    from governance.models_live import LiveMeeting
+
+    if meeting is None or meeting.status == MeetingStatus.HELD:
+        return ""
+    if meeting.status == MeetingStatus.CANCELLED:
+        return (
+            "The owners' meeting for this vote was canceled, so the vote has no result. "
+            "Put it on the ballot of a new meeting."
+        )
+    with system_access("amendment vote: the meeting is running"):
+        if LiveMeeting.objects.filter(meeting=meeting, ended_at__isnull=True).exists():
+            return ""
+    return (
+        "The count is certified once the owners' meeting has started. Ask the board to start "
+        "it on its live page, or to mark it held if it has taken place."
+    )
 
 
 def certificate(vote: Vote) -> AmendmentReviewCertificate | None:
@@ -642,6 +674,8 @@ def certify_absentee(
             )
     if vote.closes_at is None or vote.closes_at > timezone.now():
         raise StatuteError("The absentee count is certified after online voting closes.")
+    if problem := meeting_problem(vote.meeting):
+        raise StatuteError(problem)
     if absentee_ballots < 0:
         raise StatuteError("Enter the number of absentee ballots.")
     try:

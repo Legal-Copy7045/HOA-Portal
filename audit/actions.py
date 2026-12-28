@@ -61,6 +61,18 @@ _SPECS = [
         "seller_account_id",
     ),
     _spec(
+        "ownership.sale_change_not_told",
+        "Email about a changed sale never sent: the board asked to tell them",
+        "lot_id",
+        "person_id",
+    ),
+    _spec(
+        "ownership.sale_change_told",
+        "Board member told someone about a changed sale",
+        "lot_id",
+        "person_id",
+    ),
+    _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
     ),
     _spec(
@@ -2281,6 +2293,12 @@ _SPECS = [
     ),
     _spec("amendment.removed", "Amendment taken off a ballot", "amendment_id"),
     _spec("amendment.teller_named", "Independent teller named for an amendment ballot"),
+    _spec(
+        "amendment.teller_replaced",
+        "Teller of an open amendment ballot replaced",
+        "old_person_id",
+        "person_id",
+    ),
     _spec("amendment.ballot_opened", "Amendment ballot opened", "amendments"),
     _spec("amendment.ballot_cast", "Amendment ballot cast for a home", "lot_id", "questions"),
     # Signed copies of online ballots (2026-12-19): ids and numbers, never a choice.

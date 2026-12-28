@@ -2007,18 +2007,53 @@ def payments_stay_on(holder: list):
 def _without_closing_payments(lot_id: int, plan: list) -> list:
     """The payment recorded from a seller's payoff page stays on the seller's
     account when the sale is recorded for the same day or an earlier one
-    (D-PAYOFF). Every other payment moves as before."""
+    (D-PAYOFF). While a recorded sale is changed, so does a payment that was
+    the buyers' from the start, with the fee for its check or for its return
+    (``payments_stay_on``). Every other payment moves as before."""
     from ledger import payoff as payoffs
 
-    if not any(e.kind == EntryKind.PAYMENT for e, _t in plan):
+    if not plan:
         return plan
     closing = payoffs.closing_payment_ids(lot_id)
-    stay = set(_payments_stay.get())
-    return [
-        (e, target)
-        for e, target in plan
-        if e.pk not in closing and not (e.kind == EntryKind.PAYMENT and e.account_id in stay)
-    ]
+    theirs = _theirs_from_the_start(lot_id, set(_payments_stay.get()))
+    return [(e, target) for e, target in plan if e.pk not in closing and e.pk not in theirs]
+
+
+def _theirs_from_the_start(lot_id: int, account_ids: set) -> set[int]:
+    """The payments first recorded on one of these accounts and still there,
+    and the fees charged for them. A payment an earlier change of dates moved
+    there (the sellers' own check, when the sale was first recorded with too
+    early a day) is not: it goes by its date like everything else."""
+    from ledger.models import CheckFee, ReturnedCheck
+
+    if not account_ids:
+        return set()
+    rows = {
+        pk: (kind, account_id, moved_from)
+        for pk, kind, account_id, moved_from in LedgerEntry.objects.filter(
+            lot_id=lot_id
+        ).values_list("pk", "kind", "account_id", "moved_from_id")
+    }
+
+    def first(pk: int) -> int:
+        while rows[pk][2] in rows:
+            pk = rows[pk][2]
+        return pk
+
+    def stays(pk: int) -> bool:
+        account_id = rows[pk][1]
+        return account_id in account_ids and rows[first(pk)][1] == account_id
+
+    paid = {pk for pk, row in rows.items() if row[0] == EntryKind.PAYMENT and stays(pk)}
+    fees = {
+        fee
+        for model in (CheckFee, ReturnedCheck)
+        for fee, payment in model.objects.filter(
+            payment__lot_id=lot_id, fee__isnull=False
+        ).values_list("fee_id", "payment_id")
+        if payment in paid
+    }
+    return paid | {pk for pk in rows if first(pk) in fees and rows[pk][1] in account_ids}
 
 
 @internal("ledger service")
@@ -3813,6 +3848,7 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
     # D76: no late fee while the home keeps a payment plan (rule
     # payment_plan.suspend_late_fees, fixed on each plan).
     from ledger import collection_holds, go_live, prepaid_gap
+    from ledger.late_fee_auto import posted_late
     from ledger.payment_plans import late_fee_suspended
     from payments.bank_status import paid_but_for_fees, paid_in_time
 
@@ -3834,6 +3870,9 @@ def late_fee_candidates(*, year: int, month: int, on=None, on_the_way=None) -> l
             late_from = entry.posted_on + datetime.timedelta(days=int(grace) + 1)
             if (
                 on < late_from
+                # Moved here when a sale's day changed: these owners have the grace
+                # days from when it reached their account (D-SALE-MOVED-MONEY).
+                or (entry.moved_from_id and on < late_from + posted_late(entry))
                 or entry.lot_id in already
                 or entry.lot_id not in owned
                 or (entry.lot_id in on_hold and _held_account(entry, on_hold[entry.lot_id]))

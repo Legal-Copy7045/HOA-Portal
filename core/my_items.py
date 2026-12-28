@@ -1740,6 +1740,19 @@ def items_for(user) -> list[Item]:
                 # Paper ballots waiting for this person as the ballot's
                 # independent teller (2026-12-18): counts only, never a mark.
                 _teller_item(out, ballot, user)
+            if policy.can(user, "vote.manage") and amendments.teller_problem(ballot):
+                out.append(
+                    Item(
+                        "Voting",
+                        f"Name another teller: {ballot.title}",
+                        "The teller can't finish the count of this ballot",
+                        reverse("amendment_ballot", args=[ballot.pk]) + "#teller",
+                        "warning",
+                        None,
+                        nav="voting",
+                        icon="vote",
+                    )
+                )
             if amendments.state(ballot) != "open":
                 continue
             if amendments.ballot_page(ballot, user)["can_vote"]:

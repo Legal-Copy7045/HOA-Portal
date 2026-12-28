@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from community import forms, transfer_flow
+from community import forms, sale_change, transfer_flow
 from community.models import Lot
 from community.services import CommunityError
 from core import features, policy
@@ -446,6 +446,9 @@ def lot_transfer_forward(request, pk, person_id):
         return refused
     meta = transfer_flow.waiting_forwarding(lot.pk).get((lot.pk, int(person_id)))
     person = Person.objects.for_user(request.user).filter(pk=person_id).first()
+    changed = sale_change.untold(lot.pk)
+    if person is not None and (lot.pk, person.pk) in changed:
+        return _tell_of_change(request, lot, person, changed[(lot.pk, person.pk)])
     if meta is None or person is None:
         raise Http404
     address = transfer_flow.forwarding_prefill(person, lot)
@@ -482,14 +485,24 @@ def lot_transfer_forward(request, pk, person_id):
     )
 
 
+def _tell_of_change(request, lot, person, day):
+    """Someone whose email about a changed sale was kept by the message hold and
+    never went: the board tells them another way and says so."""
+    if request.method == "POST":
+        sale_change.told_by_hand(lot, person, actor=request.user, request=request)
+        messages.success(request, f"Noted: {person.display_name} has been told.")
+        return redirect("lot_detail", pk=lot.pk)
+    return render(
+        request, "community/sale_change_tell.html", {"lot": lot, "person": person, "day": day}
+    )
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
 def lot_sale_change(request, pk):
     """A recorded sale moves to another day or is called off (D-SALE-MOVED)."""
     import datetime
-
-    from community import sale_change
 
     policy.require(request.user, "ownership.manage")
     lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
@@ -540,8 +553,6 @@ def lot_sale_change(request, pk):
 def _say_changed(request, done: dict) -> None:
     from django.utils.formats import date_format
 
-    from community import sale_change
-
     sale, to = done["sale"], done["to"]
     if to is None:
         words = "The sale is called off."
@@ -552,6 +563,13 @@ def _say_changed(request, done: dict) -> None:
     if done["told"]:
         words += f" Emailed: {', '.join(done['told'])}."
     messages.success(request, words)
+    if done["held"]:
+        messages.warning(
+            request,
+            f"Not sent yet: the email to {', '.join(done['held'])}. The pre-launch message hold "
+            "keeps it until a board member opens mail to the community and sends the held "
+            "messages.",
+        )
     if done["not_told"]:
         messages.warning(
             request, f"Not emailed: {', '.join(done['not_told'])}. Tell them another way."

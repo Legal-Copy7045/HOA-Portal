@@ -805,7 +805,7 @@ def _current(person) -> bool:
 
 # Mail written on purpose to people who have left a home: never dropped
 # because they are "no longer an owner" (review 2026-12-28, S5).
-FORMER_OWNER_AREAS = frozenset({"transfer_notice"})
+FORMER_OWNER_AREAS = frozenset({"transfer_notice", "sale_change"})
 
 
 def _left_since(person, about: str = "", left: bool = False) -> bool:
@@ -927,10 +927,13 @@ def _never_emailed(payloads, *, paper: bool = False) -> None:
         if area not in FORMER_OWNER_AREAS or not pk.isdigit():
             continue
         try:
-            from community import transfer_flow
+            from community import sale_change, transfer_flow
 
             with transaction.atomic():
-                transfer_flow.notice_not_emailed(int(pk), payload.person_id)
+                if area == sale_change.CHANGE_ABOUT:
+                    sale_change.not_emailed(int(pk), payload.person_id)
+                else:
+                    transfer_flow.notice_not_emailed(int(pk), payload.person_id)
         except Exception as exc:
             logger.error("mailhold.board_not_asked", extra={"exc_type": type(exc).__name__})
 

@@ -864,6 +864,34 @@ def _sent_it(actor, scan: AmendmentPaperScan) -> bool:
     return bool(person and sender and sender in inbox.known_addresses(person))
 
 
+def waits_for_another(ballot: AmendmentBallot, person) -> bool:
+    """Whether a paper ballot waits that this person may not check as the teller: their
+    own home's, or one they emailed (``_checkable``)."""
+    from comms import inbox
+    from community.models import Ownership
+
+    with system_access("amendment paper: the teller's own home"):
+        homes = set(
+            Ownership.objects.filter(person=person).active().values_list("lot_id", flat=True)
+        )
+        waiting = list(
+            AmendmentPaperScan.objects.filter(ballot=ballot)
+            .exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
+            .select_related("email")
+        )
+        return any(
+            scan.lot_id in homes
+            or person.pk in {p.pk for p in owners_at(scan)}
+            or (
+                scan.source == PaperSource.EMAIL
+                and scan.email is not None
+                and (sender := inbox.normalize_address(scan.email.sender_address))
+                and sender in inbox.known_addresses(person)
+            )
+            for scan in waiting
+        )
+
+
 def _checkable(scan: AmendmentPaperScan, actor, request=None) -> AmendmentBallot:
     from core.policy import roles_for
 
