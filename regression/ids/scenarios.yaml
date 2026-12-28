@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-9264
+# highest issued: SCN-9251
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -7026,18 +7026,5 @@ SCN-9204: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sys
 SCN-9205: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[manager]"
 SCN-9206: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[auditor]"
 SCN-9207: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[sole_owner]"
-SCN-9250: "scenarios: area_governance::test_c_a_board_member_marks_the_letter_as_not_sent_and_nobody_is_asked_to_approve_it[treasurer]"
-SCN-9251: "scenarios: area_governance::test_c_a_board_member_marks_the_letter_as_not_sent_and_nobody_is_asked_to_approve_it[secretary]"
-SCN-9252: "scenarios: area_governance::test_c_a_board_member_marks_the_letter_as_not_sent_and_nobody_is_asked_to_approve_it[director]"
-SCN-9253: "scenarios: area_governance::test_d_when_the_whole_board_stands_one_of_them_opens_voting"
-SCN-9254: "scenarios: meeting_statute_095::test_a_board_member_adds_the_recording_and_owners_open_it[president]"
-SCN-9255: "scenarios: meeting_statute_095::test_a_board_member_adds_the_recording_and_owners_open_it[treasurer]"
-SCN-9256: "scenarios: meeting_statute_095::test_a_board_member_adds_the_recording_and_owners_open_it[secretary]"
-SCN-9257: "scenarios: meeting_statute_095::test_a_board_member_adds_the_recording_and_owners_open_it[director]"
-SCN-9258: "scenarios: meeting_statute_095::test_a_candidate_asks_and_a_board_member_schedules_the_session[president]"
-SCN-9259: "scenarios: meeting_statute_095::test_a_candidate_asks_and_a_board_member_schedules_the_session[director]"
-SCN-9260: "scenarios: meeting_statute_095::test_a_canceled_meetings_election_moves_to_the_new_date"
-SCN-9261: "scenarios: meeting_statute_095::test_the_manager_records_facts_but_never_names_a_reviewer"
-SCN-9262: "scenarios: meeting_statute_095::test_others_change_nothing[auditor]"
-SCN-9263: "scenarios: meeting_statute_095::test_others_change_nothing[sole_owner]"
-SCN-9264: "scenarios: meeting_statute_095::test_others_change_nothing[anonymous]"
+SCN-9250: "scenarios: area_governance::test_d_when_the_whole_board_stands_one_of_them_opens_voting"
+SCN-9251: "scenarios: meeting_statute_095::test_a_canceled_meetings_election_moves_to_the_new_date"

@@ -506,6 +506,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "golive_rehearsal_1227.yaml",
             "launch_review_1227.yaml",
             "full_review_1228.yaml",
+            "full_review_1228_2.yaml",
         ),
         ("sole_owner", "paper_owner", "buyer", "manager", "sysadmin", "president"),
     ),
