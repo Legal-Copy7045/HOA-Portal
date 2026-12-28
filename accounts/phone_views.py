@@ -360,6 +360,51 @@ def phone_remove(request):
     return redirect("mfa_index")
 
 
+@login_required
+@never_cache
+@sensitive_post_parameters("code")
+def signin_email(request):
+    """D-SIGNIN-EMAIL: the person changes the address they sign in with: a
+    fresh check first, then a code emailed to the new address."""
+    from accounts import signin_email as change
+
+    if not phone_signin.fresh(request):
+        return _ask_fresh(request, "signin_email")
+    error, typed = "", ""
+    if request.method == "POST":
+        step = request.POST.get("step", "")
+        try:
+            if step == "email":
+                typed = request.POST.get("email", "")[:254]
+                change.send_code(request, typed)
+                return redirect("signin_email")
+            if step == "code":
+                new = change.confirm(request, request.POST.get("code", ""))
+                messages.success(
+                    request,
+                    f"Saved. You sign in with {new} from now on. Your earlier address gets a "
+                    "note about it.",
+                )
+                return redirect(f"{reverse('my_profile')}#contact")
+            if step == "again":
+                change.forget(request)
+                return redirect("signin_email")
+        except change.FreshNeeded:
+            return _ask_fresh(request, "signin_email")
+        except change.SigninEmailError as exc:
+            error = str(exc)
+    return render(
+        request,
+        "accounts/signin_email.html",
+        {
+            "error": error,
+            "waiting_for": change.waiting_for(request),
+            "typed": typed,
+            "minutes": change.MINUTES,
+        },
+    )
+
+
 # --- New passkeys and apps from a phone-code session (BUG-001, BUG-002) -------------------
 
 

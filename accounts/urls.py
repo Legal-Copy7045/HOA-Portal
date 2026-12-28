@@ -81,6 +81,8 @@ urlpatterns = [
     path("account/phone/remove/", phone_views.phone_remove, name="mfa_phone_remove"),
     # EXP-003: a new code to the current number before sign-in details change.
     path("account/phone/check/", phone_views.phone_reconfirm, name="mfa_phone_reconfirm"),
+    # D-SIGNIN-EMAIL: the person's own sign-in email, from My profile (no id in the URL).
+    path("account/sign-in-email/", phone_views.signin_email, name="signin_email"),
     # BUG-001/002: a passkey or app added from a phone-code session (board and staff wait).
     path("account/new-sign-in-method/", phone_views.new_method, name="mfa_new_method"),
     # D-SIMPLER: "This wasn't me" from the email about one (a signed link).

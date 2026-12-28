@@ -274,7 +274,7 @@ words: contact details change phone number email address moved mailing address u
 1. Open [[My profile]] at the bottom of the menu.
 2. Under [[Contact details]], choose [[Edit contact details]].
 3. Change your emails, phones or mailing address and save.
-To change the email you sign in with, ask the board.
+To change the email you sign in with, choose [[Change my sign-in email]] under Email. We email a code to the new address first.
 
 ### Turn text messages on or off
 for: sms.opt_in

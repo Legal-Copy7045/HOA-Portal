@@ -156,6 +156,8 @@ OWN_ACCOUNT = {
     "mfa_phone_confirm",
     "mfa_phone_remove",
     "sign_out_others",
+    # D-SIGNIN-EMAIL: the signed-in login's own sign-in email (no id in the URL).
+    "signin_email",
     # 0.57.0 review: a new code to the current number (EXP-003) and the
     # person's own waiting passkeys and apps (BUG-001/002), no id in the URL.
     "mfa_phone_reconfirm",

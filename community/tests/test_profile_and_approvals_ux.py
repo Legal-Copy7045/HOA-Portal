@@ -38,7 +38,7 @@ def test_profile_explains_consent_email_and_export(client):
     client.force_login(make_member(lots=[LotFactory()]))
     page = client.get(reverse("my_profile")).content.decode()
     assert "instead of mailing paper copies" in page and "change your choice at any time" in page
-    assert "To change your sign-in email, ask the board." in page
+    assert "Change my sign-in email" in page
     assert "JSON" not in page
     assert "for your records" in page
 
