@@ -11,14 +11,17 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.218.0 — 2026-12-27
+## 0.218.0 — 2026-12-28
 
-What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly.
+What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly. New servers download the portal from the association's own address.
+
+Action needed: print the emergency sheet again from System administration, put it in the envelope and shred the old one. Its install address and some of its steps changed.
 
 ### Changed
 
 - When a meeting is canceled, its notice emails not sent yet are stopped, the board is no longer reminded to mail the letters, and My items asks to stop the letters still waiting. The same holds for the letters of an announcement taken down.
 - The Invitations page says that a printed letter's code works only once owner sign-ups are open.
+- New servers download the portal from updates.oakcreekhoa.com, and from GitHub if that address doesn't answer. The emergency sheet and the setup guide print both addresses.
 
 ### Fixed
 
@@ -32,6 +35,7 @@ What a review of the security and money code before launch found. Nothing seriou
 - A former owner whose case is with the attorney gets no more statements or notices from the portal.
 - When the previous owners' case is still with the attorney and the new owners fall behind, Collections says to close that case first. It said that the new owners were with the attorney.
 - A duplicate record can't be merged away while it stands in an election or waits for a board seat. The seat would have gone to the hidden record.
+- The update page links to all release notes again.
 
 ### Security
 

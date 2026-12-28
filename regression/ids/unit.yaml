@@ -29447,3 +29447,6 @@ UNIT-65051: "ledger/tests/test_sold_midway.py::test_a_bank_payment_on_its_way_is
 UNIT-65052: "community/tests/test_reimport_stage.py::test_a_corrected_citation_is_kept_too"
 UNIT-65053: "ledger/tests/test_plan_kept.py::test_a_cost_added_never_leaves_an_early_payers_last_installment_short"
 UNIT-65054: "ledger/tests/test_plan_kept.py::test_dues_paid_well_ahead_beside_an_old_balance_bring_no_late_fee"
+UNIT-65060: "core/tests/test_install.py::test_a_first_download_falls_back_to_github_only_from_the_default_address[mirror]"
+UNIT-65061: "core/tests/test_install.py::test_a_first_download_falls_back_to_github_only_from_the_default_address[own_address]"
+UNIT-65062: "core/tests/test_install.py::test_a_first_download_falls_back_to_github_only_from_the_default_address[stopped_after_the_download]"
