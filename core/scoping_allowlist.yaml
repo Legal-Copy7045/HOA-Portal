@@ -178,6 +178,9 @@
   "record_request": {uses: 1, reason: "setup link request"}
 "accounts/signals.py":
   "connect_optional_signals._locked": {uses: 1, reason: "lockout record: the account the locked-out email names (its id only, for Sign-in insights)"}
+"accounts/signin_email.py":
+  "_tell": {uses: 1, reason: "the login's own sign-in phone, to text it that its email changed"}
+  "_write": {uses: 1, reason: "the login whose own sign-in email changes, and its own open recovery links"}
 "accounts/stronger_signin.py":
   "_phone_only.read": {uses: 1, reason: "own sign-in methods"}
 "accounts/suspension.py":
@@ -1096,6 +1099,7 @@
   "record_office": {uses: 2, reason: "record_office: seat check; record_office"}
   "record_ownership": {uses: 1, reason: "record_ownership"}
   "record_person": {uses: 1, reason: "record_person"}
+  "record_signin_email": {uses: 1, reason: "the login changing its own sign-in email (accounts.signin_email checked it): its own person only"}
   "recovery_contacts": {uses: 1, reason: "account recovery contacts"}
   "refresh_account_closings": {uses: 2, reason: "after a person merge or its undo, the closing dates of the accounts it touched; ids only"}
   "remove_contact_method": {uses: 1, reason: "remove contact method"}

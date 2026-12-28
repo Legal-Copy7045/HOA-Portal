@@ -1,0 +1,26 @@
+{# D-SIGNIN-EMAIL: change the address you sign in with. The code to the new address only checks the mailbox. #}
+{% extends "allauth/layouts/manage.html" %}
+{% load portal %}
+{% block head_title %}Change my sign-in email{% endblock head_title %}
+{% block content %}
+  <h1>Change my sign-in email</h1>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  {% if waiting_for %}
+  <p>We emailed a 6-digit code to <strong class="wrap-anywhere">{{ waiting_for }}</strong>. It works for {{ minutes }} minutes. Nothing changes until you type it here.</p>
+  <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="code">
+    <div class="field"><label for="id_code">Code from the email<span class="required-mark" aria-hidden="true">*</span></label>
+      <input type="text" name="code" id="id_code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></div>
+    <div class="form-actions"><button type="submit">Change my sign-in email</button></div>
+  </form>
+  <form method="post">{% csrf_token %}<input type="hidden" name="step" value="again"><button type="submit" class="secondary">Use a different address or send a new code</button></form>
+  {% else %}
+  <p>You sign in with <strong class="wrap-anywhere">{{ user.email }}</strong> now. We'll email a code to the new address to check it works.</p>
+  <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="email">
+    <div class="field"><label for="id_new_email">New email address<span class="required-mark" aria-hidden="true">*</span></label>
+      <input type="email" name="email" id="id_new_email" value="{{ typed }}" autocomplete="email" maxlength="254" required></div>
+    <div class="form-actions"><button type="submit">{% icon "email" %} Send me a code</button></div>
+  </form>
+  <p class="small muted">Email you chose to get goes to the new address too. Your passkey, app or phone codes stay the same.</p>
+  {% endif %}
+  <p><a href="{% url 'my_profile' %}#contact">Back to My profile</a></p>
+{% endblock content %}

@@ -99,6 +99,8 @@ _SPECS = [
         "emails",
         "text",
     ),
+    _spec("signin_email.code_sent", "Code emailed to a new sign-in address (never the address)"),
+    _spec("signin_email.changed", "Sign-in email changed by the person (never the address)"),
     _spec("auth.logout", "Signed out"),
     _spec("auth.login_failed", "Failed sign-in", "country"),
     _spec("auth.lockout", "Sign-in locked out after repeated failures", "country"),

@@ -2753,7 +2753,11 @@ def set_email_from_signup(person: Person, email: str, *, request: HttpRequest | 
 # --- The email on record, set by the board (D54 addendum, owner 2026-12-07) ---
 
 
-SIGNED_UP_EMAIL = "This owner has signed up; their email is theirs to change."
+SIGNED_UP_EMAIL = (
+    "This owner has signed up; their email is theirs to change, on My profile under "
+    "Contact details."
+)
+EMAIL_TAKEN = "That email belongs to someone else in the portal."
 
 
 def email_in_use(email: str, *, person_id: int | None = None) -> bool:
@@ -2872,6 +2876,44 @@ def set_email_by_board(
             # change, whatever the choice, so nobody is moved quietly.
             _tell_old_address_email_changed(old_email, choice_reset=choice_reset)
     return {"changed": True, "invitations_cancelled": cancelled, "email_choice_reset": choice_reset}
+
+
+def person_id_of(user) -> int | None:
+    """The person this login belongs to. For other apps."""
+    return _person_of(user)
+
+
+def refuse_read_only(actor) -> None:
+    """A former owner's login changes nothing (PermissionDenied). For other apps."""
+    _refuse_read_only(actor)
+
+
+def record_signin_email(user, email: str) -> set[str]:
+    """D-SIGNIN-EMAIL: the address a login signs in with changed, so the email
+    on the person's record is the same one again. Called by
+    ``accounts.signin_email`` inside its transaction, which audits it, tells the
+    person and refuses everyone else. Refuses an address someone else in the
+    portal has. The same address among their other emails goes, so nothing is
+    sent twice. Returns the email that was on record."""
+    from core.locks import lock
+
+    email = clean_email(email)
+    with system_access("sign-in email: the login's own person"):
+        person_id = Person.objects.filter(user=user).values_list("pk", flat=True).first()
+        if email_in_use(email, person_id=person_id):
+            raise CommunityError(EMAIL_TAKEN)
+        if person_id is None:
+            return set()
+        lock(Person, person_id)
+        person = Person.objects.select_for_update().get(pk=person_id)
+        earlier = {(person.email or "").strip().lower()} - {""}
+        person.email = email
+        person.save(update_fields=["email"])
+        for row in ContactMethod.objects.filter(
+            person=person, kind=ContactMethodKind.EMAIL, value__iexact=email
+        ):
+            row.delete()  # through the model, so the change history keeps a copy
+    return earlier
 
 
 def _reset_email_choice_on_new_address(person: Person) -> bool:
