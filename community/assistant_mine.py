@@ -292,6 +292,7 @@ def _arc_line(r, request) -> Line:
 def _balance(user, request) -> Mine | None:
     from community.models import Lot
     from ledger import accounts, services
+    from payments import opening_hold
 
     if not policy.can(user, "ledger.view_own"):
         return None
@@ -312,7 +313,11 @@ def _balance(user, request) -> Mine | None:
         elif balance < 0:
             words = f"{where}you're {_money(-balance)} in credit"
         else:
-            words = f"{where}nothing is owed"
+            words = f"{where}nothing is owed" + (
+                " through the portal; older balances aren't loaded yet"
+                if opening_hold.balance_unknown(lot.pk)
+                else ""
+            )
         out.lines.append(Line(words + "."))
         coming = list(services.upcoming_within(balance, lot_id=lot.pk, days=60))
         if coming:

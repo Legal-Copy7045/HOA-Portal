@@ -17,6 +17,7 @@ from community.terms import charge_term
 from community.tests.factories import make_member
 from community.tests.test_transfer_flow import BUYER_EMAIL, _consent, _walk
 from community.tests.test_transfer_flow import w as sale  # noqa: F401
+from core import pdf_check
 from core.models import DelayedAction, DelayedActionEvent
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -229,6 +230,8 @@ def test_every_statement_says_that_old_balances_are_missing(sale, cents):  # noq
     assert all("aren't loaded yet" in x for x in (email, by_hand, pdf))
     for text in (email, letter, pdf):
         assert "Nothing to pay through the portal." in text and "Nothing to pay." not in text
+    # The check of a finished statement looks for one of these on its first page.
+    assert any(words in "Nothing to pay through the portal." for words in pdf_check.AMOUNT_WORDS)
 
 
 @pytest.mark.parametrize("cents", [-4_500, 4_500])

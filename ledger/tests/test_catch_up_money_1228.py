@@ -121,13 +121,14 @@ def test_a_failed_payment_is_judged_by_the_day_it_was_sent(f):  # noqa: F811
 
 
 @pytest.mark.usefixtures("july")
-def test_a_payment_that_cleared_late_still_counts_beside_a_refused_one(f):  # noqa: F811
+@pytest.mark.parametrize("posted_on", [D(2027, 7, 19), D(2027, 7, 15)])  # the 15th: entered later
+def test_a_payment_that_cleared_late_still_counts_beside_a_refused_one(f, posted_on):  # noqa: F811
     """Release review SIR-001: two payments held the fee, one cleared after the last day in
     time, the other failed; the fee was lost because the first counted nowhere."""
     cleared = bank_payment(f["late"], 20_00, D(2027, 7, 14))
     refused = bank_payment(f["late"], 25_00, D(2027, 7, 14))
     entry = services.record_payment(
-        lot=f["late"], amount_cents=20_00, received_on=D(2027, 7, 19), actor=f["board"]
+        lot=f["late"], amount_cents=20_00, received_on=posted_on, actor=f["board"]
     )
     StripePayment.objects.create(
         checkout=cleared,
@@ -268,7 +269,7 @@ def test_the_paper_statement_says_what_a_fee_took_waits_for_the_plans_end(h, mon
     plan = _plan(h)
     today = timezone.localdate()
     monkeypatch.setattr(payment_plans, "not_due_yet", lambda *a, **k: (15_00, None))
-    monkeypatch.setattr(payment_plans, "paid_cents", lambda *a: plan.total_cents - 15_00)
+    monkeypatch.setattr(payment_plans, "toward_plan", lambda *a: plan.total_cents)
     with system_access("t"):
         later, words = payment_plans.statement_words(h["lot"].pk, h["account"].pk, today)
     assert later == 15_00
@@ -307,7 +308,7 @@ def test_pay_by_is_said_only_for_an_installment_nobody_asked_for_yet(h, last):
     ):
         paras, _due = letters.statement_paragraphs(h["lot"])
         said = " ".join(str(p) for p in paras)
-        assert "$15.00 of this is in your payment plan and not due yet" in said or not last
+        assert ("$15.00 of this is due when your payment plan ends." in said) is last
         assert ("Please pay it now." in said) is last
         assert ("Pay by:" in said) is not last
 

@@ -32,7 +32,7 @@ MIN_LAST_LINES = 4  # fewer lines of its own on the last page look like a mistak
 MIN_MIDDLE_LINES = 8  # ... on a page between: only the slip stands there
 _NEAR = 1.5  # points two texts may touch
 RETURN_BOTTOM = 1.4 * 72  # the return address is above this, from the page's top
-AMOUNT_WORDS = ("Amount due:", "You have a credit of", "Nothing to pay.")
+AMOUNT_WORDS = ("Amount due:", "You have a credit of", "Nothing to pay.", "Nothing to pay through")
 PAY_WORDS = "How to pay"
 
 

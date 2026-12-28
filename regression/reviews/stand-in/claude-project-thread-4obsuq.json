@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-4obsuq",
- "reviewed_commit": "fe201852c2576a12c0707bd8cbec7330f0b00f9d",
- "reviewed_at": "2026-12-27 23:53 UTC",
+ "reviewed_commit": "6d42ec0fc4f72e84f999f6261e672a94697a9ec2",
+ "reviewed_at": "2026-12-28 01:56 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -237,6 +237,44 @@
    "title": "A former owner's statement says nothing is due yet, then 'Please pay it'",
    "file": "ledger/former_owners.py",
    "line": 447,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "A fee during the plan leaves the last installment short for an owner who pays before each month",
+   "file": "ledger/plan_money.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "in this release"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "A seller handed to the attorney by the previous manager can't be taken off 'with counsel' while that balance is open",
+   "file": "ledger/former_owners.py",
+   "line": 267,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "A hand-corrected stage that no longer applies after the books' start moved is reported as kept",
+   "file": "community/register_import.py",
+   "line": 139,
+   "outcome": "catch-up",
+   "note": "rare; low",
+   "issue": "#825"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "An owner with an old balance who pays each month's dues more than 10 days early now gets a late fee",
+   "file": "ledger/allocation.py",
+   "line": 488,
    "outcome": "fixed",
    "note": "in this release"
   }
