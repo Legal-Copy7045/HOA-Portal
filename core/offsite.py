@@ -226,6 +226,15 @@ def _make_client(read_only: bool):
     )
 
 
+def one_part_at_a_time():
+    """How every file goes to and from the bucket: one 8 MB part at a time, so one or two
+    are in memory. boto3's own way holds ten or more parts of a stream, enough to take the
+    worker past its memory limit, and an upload killed there prints nothing."""
+    from boto3.s3.transfer import TransferConfig
+
+    return TransferConfig(use_threads=False)
+
+
 def _reader(read_only: bool = False):
     """Reads (listing, downloads) use the least access there is: the
     read-only key when it is saved; ``read_only`` insists on it."""
@@ -250,7 +259,7 @@ def push(name: str, stream) -> int:
     key = _check_name(name)
     client = _client()
     try:
-        client.upload_fileobj(stream, bucket(), key)
+        client.upload_fileobj(stream, bucket(), key, Config=one_part_at_a_time())
         return client.head_object(Bucket=bucket(), Key=key)["ContentLength"]
     except Exception as exc:
         raise OffsiteError(f"Off-site upload failed: {_code(exc)}") from exc
@@ -365,7 +374,7 @@ def fetch(name: str, out, read_only: bool = False) -> None:
     key = _check_name(name)
     client = _reader(read_only)
     try:
-        client.download_fileobj(bucket(), key, out)
+        client.download_fileobj(bucket(), key, out, Config=one_part_at_a_time())
     except Exception as exc:
         raise OffsiteError(f"Off-site download failed: {_code(exc)}") from exc
 

@@ -374,9 +374,16 @@ def copy_name(stamp: str) -> str:
 def push_copy(stamp: str, stream) -> None:
     """Upload a sealed copy under test-copies/, then keep only the newest
     COPIES_KEPT (a copy holds nothing readable without the test box's key)."""
+    from core import offsite
+
     client = _client()
     try:
-        client.upload_fileobj(stream, _bucket(), BUCKET_PREFIX + copy_name(stamp))
+        client.upload_fileobj(
+            stream,
+            _bucket(),
+            BUCKET_PREFIX + copy_name(stamp),
+            Config=offsite.one_part_at_a_time(),
+        )
     except Exception as exc:
         raise CopyError(f"Upload failed: {_code(exc)}") from exc
     for old in list_copies()[:-COPIES_KEPT]:
@@ -404,10 +411,14 @@ def list_copies() -> list[str]:
 
 
 def fetch_copy(name: str, out) -> None:
+    from core import offsite
+
     if not COPY_NAME_RE.fullmatch(name):
         raise CopyError("Bad copy name.")
     try:
-        _client().download_fileobj(_bucket(), BUCKET_PREFIX + name, out)
+        _client().download_fileobj(
+            _bucket(), BUCKET_PREFIX + name, out, Config=offsite.one_part_at_a_time()
+        )
     except Exception as exc:
         raise CopyError(f"Download failed: {_code(exc)}") from exc
 

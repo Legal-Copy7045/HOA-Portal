@@ -18,7 +18,7 @@ FILES = ("db.dump.enc", "files.tar.enc", "SHA256SUMS", "HMAC-SHA256")
 SAFETY, NIGHTLY = 1, 0
 
 
-def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key="1"):
+def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key="1", ends="1"):
     """Run the off-site part; (exit code, what it printed, the docker calls)."""
     bash = shutil.which("bash")
     if bash is None:
@@ -36,7 +36,7 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key
         '  *offsite_configured*) exit "$NO_BUCKET" ;;\n'
         '  *"--kind offsite"*) [ "$FAILS" != heartbeat ] || exit 1 ;;\n'
         "  *push_backup*) cat >/dev/null\n"
-        '    [ -z "$FAILS" ] || [[ "$*" != *"$FAILS"* ]] || exit 1 ;;\n'
+        '    [ -z "$FAILS" ] || [[ "$*" != *"$FAILS"* ]] || exit "$ENDS" ;;\n'
         "esac\n"
     )
     fake.chmod(0o755)
@@ -57,6 +57,7 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key
             "PATH": "/usr/bin:/bin",
             "CALLS": str(calls),
             "FAILS": fails,
+            "ENDS": ends,
             "NO_BUCKET": "0" if bucket else "1",
             "NO_WRITE_KEY": "0" if bucket and write_key else no_write_key,
         },
@@ -78,6 +79,15 @@ def test_a_nightly_backup_still_fails_when_the_bucket_does(tmp_path):
     assert code == 1 and "WENT-ON" not in out
     assert "ERROR: the off-site copy failed; the copy on this server is complete." in out
     assert "files.tar.enc" not in calls and "--kind offsite" not in calls
+
+
+@pytest.mark.parametrize(("ends", "why"), [("137", True), ("1", False)])
+def test_a_failed_copy_names_the_file_and_an_upload_cut_off_from_outside(tmp_path, ends, why):
+    # Killed at the memory limit (12-28): the upload itself printed nothing.
+    code, out, _calls = _copy(tmp_path, keep=NIGHTLY, fails="files.tar.enc", ends=ends)
+    line = next(x for x in out.splitlines() if x.startswith("ERROR"))
+    assert code == 1 and "Not sent: files.tar.enc" in line
+    assert ("memory ran out" in line) == why
 
 
 @pytest.mark.parametrize("keep", [SAFETY, NIGHTLY])
