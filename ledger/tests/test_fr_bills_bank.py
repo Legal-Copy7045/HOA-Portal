@@ -108,6 +108,24 @@ def test_b3_signed_amounts_are_left_alone_beside_a_debit_credit_column():
     assert [x.amount_cents for x in lines] == [45_000, -12_000]
 
 
+def test_b3_a_total_row_without_a_date_does_not_switch_the_column_off():
+    rows = csvfile._rows(PNC + ',1582.00,"Total","","",""\n')
+    lines, skipped, _reading = imports.parse_rows(
+        rows, {"date": 0, "description": 2, "amount": 1}, "csv"
+    )
+    assert [x.amount_cents for x in lines] == [45_000, -12_000, -1_200]
+    assert skipped == 1
+
+
+def test_b9_the_masked_copy_replaces_the_text_of_skipped_rows():
+    from core import maskcopy, maskcopy_fields
+
+    assert maskcopy_fields.FIELDS["ledger.StatementImport"]["mapping"] == maskcopy_fields.JSON_TEXT
+    out = maskcopy._json_scrub({"amount": 1, "skipped_rows": [[4, "Pending | CASEY HILLCREST"]]})
+    assert out["amount"] == 1 and out["skipped_rows"][0][0] == 4
+    assert "CASEY" not in str(out)
+
+
 # --- B7: the books can be started after bank lines are in -----------------------------------
 
 

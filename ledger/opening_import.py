@@ -434,6 +434,14 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
     return action
 
 
+def _the_two_are_the_board(sender, agreer) -> bool:
+    """The sender and the member who agreed are the board's only two members today."""
+    from core import capacity, sole_board
+
+    two = {getattr(capacity.person_of(u), "pk", None) for u in (sender, agreer)}
+    return None not in two and len(two) == 2 and sole_board._board_people() == two
+
+
 def _apply(action) -> str:
     """A different board member agreed: post every line as the system."""
     from community.models import Lot
@@ -452,10 +460,9 @@ def _apply(action) -> str:
     # With two board members nobody else could ever agree to the home of the
     # one who agrees (the sender's own are left out already), and it would
     # wait for good with its automatic payments (D-OPENING-TWO): the other
-    # member checked and sent that amount, so it is posted.
-    from core import sole_board
-
-    if agreed_by and len(sole_board._board_people()) > 2:
+    # member checked and sent that amount, so it is posted. Only while those
+    # two are the whole board: with a third member, that one agrees.
+    if agreed_by and not _the_two_are_the_board(action.proposed_by, agreed_by[-1]):
         mine = own_lot_ids(agreed_by[-1], [x[0] for x in lines], as_of)
         lines = [x for x in lines if x[0] not in mine]
         if not lines:

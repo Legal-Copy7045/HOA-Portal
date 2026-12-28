@@ -2986,7 +2986,8 @@ def apply_again(item, *, record_outcome: str = "", actor, request=None):
     if item.state != AgendaState.ADOPTED:
         raise AgendaError("Only an adopted item waiting to be applied can be applied.")
     _refuse_own(actor, item, "apply", request)
-    chosen = (record_outcome or "").strip()
+    # Asked only where the board's decision names no outcome; otherwise that one stands.
+    chosen = (record_outcome or "").strip() if outcome_missing(item) else ""
     if chosen and chosen not in {k for k, _label in outcome_asked(item)}:
         raise AgendaError("Choose what the board decided on the request.")
     _apply(item, item.resolution, actor, request, outcome=chosen)

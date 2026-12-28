@@ -407,7 +407,9 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
     out: list[Parsed] = []
     seen: dict = {}
     skipped = 0
-    way = _way_column(body, mapping) if "amount" in mapping else None
+    # Only the lines that will be read decide: a total without a date doesn't count.
+    dated = [r for r in body if _read_date(reading.fmt, " ".join(r[mapping["date"]].split())[:30])]
+    way = _way_column(dated, mapping) if "amount" in mapping else None
     for n, cells in enumerate(body, start=2):
         posted = _read_date(reading.fmt, " ".join(cells[mapping["date"]].split())[:30])
         try:

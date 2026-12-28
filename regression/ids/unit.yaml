@@ -29771,6 +29771,8 @@ UNIT-65475: "ledger/tests/test_fr_bills_bank.py::test_b9_the_preview_lists_the_r
 UNIT-65476: "ledger/tests/test_opening_two_board.py::test_two_board_members_can_never_load_their_own_homes"
 UNIT-65477: "payments/tests/test_payer_left_told.py::test_the_owner_who_stays_is_told_when_the_payers_autopay_ends"
 UNIT-65478: "payments/tests/test_sale_ahead_autopay.py::test_the_notice_of_a_sale_dated_ahead_does_not_say_autopay_has_stopped"
+UNIT-65479: "ledger/tests/test_fr_bills_bank.py::test_b3_a_total_row_without_a_date_does_not_switch_the_column_off"
+UNIT-65480: "ledger/tests/test_fr_bills_bank.py::test_b9_the_masked_copy_replaces_the_text_of_skipped_rows"
 UNIT-65800: "community/tests/test_assistant_sources.py::test_an_answer_shows_its_source_and_not_the_documents_text"
 UNIT-65801: "community/tests/test_assistant_sources.py::test_the_boards_exact_answer_shows_in_full"
 UNIT-65802: "community/tests/test_assistant_sources.py::test_about_the_helper_says_where_the_words_are"
