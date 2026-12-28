@@ -213,14 +213,13 @@ def _meeting_notice(sc):
         if "meeting" not in sc.notes:
             return SKIP
         mtg = _get("governance.Meeting", sc.notes["meeting"])
-        # The portal drafts a new meeting's notice itself the night before (prepare_meetings);
-        # the board then approves that draft, as it would on the page.
+        # The portal drafts a new meeting's notice itself early that morning (prepare_meetings); the
+        # board then approves that draft, as it would on the page, and the worker's job emails it.
         drafted = owner_comms.latest(gov.NOTICE_KIND, mtg.pk)
-        if drafted is None:
+        if drafted is None or owner_comms.status(drafted).state != owner_comms.WAITING:
             gov.send_notice(mtg, actor=sc.world.board[-1], approver=list(sc.world.board))
             return "drafted and sent by the board"
         owner_comms.approve_with(drafted, list(sc.world.board))
-        owner_comms.deliver_now(drafted)
         return "the portal's draft approved"
 
     return run
