@@ -218,7 +218,7 @@ def moved_months(before: datetime.date, this: datetime.date) -> set[datetime.dat
         moved = LedgerEntry.objects.filter(
             kind=EntryKind.ASSESSMENT,
             moved_from__isnull=False,
-            posted_on__lt=before,
+            period__lt=f"{before:%Y-%m}",  # a copy from a closed month is posted today
             created_at__date__gte=this - grace,
         )
         periods = set(moved.values_list("period", flat=True))

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-cori7i",
- "reviewed_commit": "aa854a481bbe4690b0a8d1fe88586c9488b53886",
- "reviewed_at": "2026-12-28 17:06 UTC",
+ "reviewed_commit": "c417cd4e8e4cd5e1745d2a6d8ef76bed28b02b5b",
+ "reviewed_at": "2026-12-28 21:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -168,6 +168,61 @@
    "line": 5871,
    "outcome": "fixed",
    "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-101",
+   "severity": "medium",
+   "title": "Moving a banked capital contribution out of a closed month rewrites that month's past state: the undo rows take the original day, not the reversal's",
+   "file": "ledger/allocation.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "Undo rows dated by their reversal; tested with a closed month"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "medium",
+   "title": "A month moved by a changed sale out of a closed month is still never looked at for its late fee, while the payoff page counts that fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "moved_months filters on the dues' month; tested with a closed month"
+  },
+  {
+   "id": "SIR-103",
+   "severity": "low",
+   "title": "The payoff page still judges a moved month by its first due day too, so it can leave out a late fee the daily job will charge",
+   "file": "ledger/payoff.py",
+   "line": 265,
+   "outcome": "fixed",
+   "note": "Moved dues judged by the moved day only; tested"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Dues moved out of a closed month by a changed sale never reach the late list or the automatic late fee, while the payoff page charges the fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "Same as SIR-102"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Moving a capital contribution out of a closed month changes what that month's aging says was open",
+   "file": "ledger/allocation.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "Same as SIR-101"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The line to tell someone of a changed sale takes its day from the home's latest changed sale, also when that is another sale",
+   "file": "community/sale_change.py",
+   "line": 568,
+   "outcome": "catch-up",
+   "note": "Needs two sales of one home within the time a reminder waits",
+   "issue": "#830"
   }
  ]
 }

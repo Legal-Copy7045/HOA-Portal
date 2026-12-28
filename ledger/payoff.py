@@ -256,6 +256,8 @@ def _late_fees(lot_id, account, today, through, coming) -> list:
         fell_due = late_from = posted_on + datetime.timedelta(days=int(grace) + 1)
         if entry.pk > 0:  # posted after its due day: the grace days count from then
             late_from += late_fee_auto.posted_late(entry)
+            if entry.moved_from_id:
+                fell_due = late_from  # these owners had no earlier day (late_fee_candidates)
         else:  # due already but not posted: not before today
             late_from += max(today - posted_on, datetime.timedelta())
         if period in charged or late_from > through:

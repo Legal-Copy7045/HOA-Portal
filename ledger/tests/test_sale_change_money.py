@@ -51,6 +51,18 @@ def pay(w, cents, day, ref, **kw):
     )
 
 
+def close(w, month):
+    from ledger.books.models import PeriodClose
+
+    PeriodClose.objects.create(
+        kind="month",
+        period=f"2027-{month:02}",
+        starts_on=D(2027, month, 1),
+        ends_on=D(2027, month + 1, 1) - datetime.timedelta(days=1),
+        how="manual",
+    )
+
+
 def months(*ms):
     for m in ms:
         with on_day(2027, m, 1):
@@ -189,8 +201,14 @@ def test_a_payment_sent_in_the_moved_grace_days_is_never_late(w):
     assert seen == [D(2027, 6, 7)]  # May 1 + 16 days, + the 21 days it came late
 
 
-def test_a_banked_contribution_pays_the_moved_charge_before_an_open_month(w):
+@pytest.mark.parametrize("closed", [False, True])
+def test_a_banked_contribution_pays_the_moved_charge_before_an_open_month(w, closed):
     from ledger import accounting, allocation
+
+    def april():
+        with system_access("t"):
+            left = allocation.state_as_of(w["lot"].pk, D(2027, 4, 30)).open
+        return {pk: cents for pk, cents in left.items() if cents}
 
     rule("resale.capital_contribution_cents", 500_00)
     with on_day(2027, 4, 20):
@@ -205,6 +223,9 @@ def test_a_banked_contribution_pays_the_moved_charge_before_an_open_month(w):
     with on_day(2027, 5, 4):
         paid = LedgerEntry.objects.unscoped("t").get(kind=EntryKind.PAYMENT, amount_cents=-500_00)
         accounting.create_deposit(entry_ids=[paid.pk], deposited_on=D(2027, 5, 4), actor=w["board"])
+    if closed:
+        close(w, 4)
+    before = april()
     with on_day(2027, 5, 10):
         sale_change.change(w["lot"], to=D(2027, 4, 25), expected=D(2027, 4, 20), actor=w["board"])
         with system_access("t"):
@@ -214,10 +235,12 @@ def test_a_banked_contribution_pays_the_moved_charge_before_an_open_month(w):
                 for pk, cents in left.items()
                 if cents > 0
             }
+    assert april() == before == {}  # what April's aging says stays
     assert open_ == {EntryKind.ASSESSMENT: 45_00}
 
 
-def test_a_month_moved_long_after_it_was_due_still_reaches_the_boards_list(w):
+@pytest.mark.parametrize("closed", [False, True])
+def test_a_month_moved_long_after_it_was_due_still_reaches_the_boards_list(w, closed):
     """The later late day may fall months on; every other month keeps its own window."""
     from ledger import late_fee_auto
 
@@ -232,7 +255,39 @@ def test_a_month_moved_long_after_it_was_due_still_reaches_the_boards_list(w):
     months(5)
     with on_day(2027, 5, 10):
         sell(w, D(2027, 5, 1))
+    if closed:  # the moved charge is then posted on the day of the move
+        close(w, 5)
     with on_day(2027, 6, 20):
         sale_change.change(w["lot"], to=D(2027, 5, 25), expected=D(2027, 5, 1), actor=w["board"])
     assert ("2027-05", True) not in listed(D(2027, 7, 5))
     assert listed(D(2027, 7, 6)) == [("2027-05", True)]
+
+
+def test_the_payoff_page_counts_a_moved_months_fee_as_the_daily_job_does(w, settings, monkeypatch):
+    """On hold on May 17, when the month fell late for the owners before them."""
+    from ledger import collection_holds, late_fee_auto, payoff
+    from operations.standing_specs import LATE_FEES
+    from operations.tests.standing_helpers import turn_on
+
+    settings.LEDGER_LATE_FEES_ENABLED = True
+    months(5)
+    with on_day(2027, 5, 10):
+        sell(w, D(2027, 5, 1))
+        turn_on(
+            LATE_FEES,
+            by=w["board"],
+            second=make_member(board=True),
+            limits={"fee_cents": 25_00, "homes": 5, "bank_days": 3},
+        )
+    with on_day(2027, 6, 20):
+        sale_change.change(w["lot"], to=D(2027, 5, 25), expected=D(2027, 5, 1), actor=w["board"])
+    monkeypatch.setattr(
+        collection_holds.PastHolds, "cover", lambda _s, _l, _a, day: day == D(2027, 5, 17)
+    )
+    lot = w["lot"].pk
+    with on_day(2027, 7, 1), system_access("t"):
+        seller = Account.objects.filter(lot_id=lot).order_by("id").first().pk
+        listed = payoff._late_fees(lot, seller, D(2027, 7, 1), D(2027, 7, 10), [])
+    assert listed == [("Late fee", D(2027, 7, 6), 25_00)]
+    with on_day(2027, 7, 6):
+        assert [r["entry"].period for r in late_fee_auto.rows(D(2027, 7, 6))] == ["2027-05"]

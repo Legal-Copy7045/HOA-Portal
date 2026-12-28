@@ -489,14 +489,17 @@ def _tell_of_change(request, lot, person, day):
     """Someone whose email about a changed sale was kept by the message hold and
     never went: the board tells them another way and says so."""
     if request.method == "POST":
-        if request.POST.get("day", "") != (day.isoformat() if day else ""):
+        if not sale_change.told_by_hand(
+            lot, person, news=request.POST.get("news", ""), actor=request.user, request=request
+        ):
             messages.warning(request, "The sale was changed again since: tell them this instead.")
             return redirect("lot_transfer_forward", lot.pk, person.pk)
-        sale_change.told_by_hand(lot, person, actor=request.user, request=request)
         messages.success(request, f"Noted: {person.display_name} has been told.")
         return redirect("lot_detail", pk=lot.pk)
     return render(
-        request, "community/sale_change_tell.html", {"lot": lot, "person": person, "day": day}
+        request,
+        "community/sale_change_tell.html",
+        {"lot": lot, "person": person, "day": day, "news": sale_change.news_mark(day)},
     )
 
 
