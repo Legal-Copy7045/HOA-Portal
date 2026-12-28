@@ -268,6 +268,8 @@ def vendor_statement(vendor, *, since: datetime.date | None = None) -> dict:
                 if obj.amount_cents > 0
                 else f"{what} reversed ({obj.get_method_display()})"
             )
+            if obj.method == "less":
+                text = "Rest not paid" if obj.amount_cents > 0 else "Rest owed again"
             line = StatementLine(
                 on,
                 kind,

@@ -631,6 +631,19 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
         Lot.objects.select_for_update().get(pk=lot.pk)
         current = list(Ownership.objects.select_for_update().filter(lot=lot).active(transfer_date))
         continuing = {o.person_id for o in current} & {p.pk for p in new_owners}
+        if (
+            continuing
+            and all(o.end_date is None for o in current)
+            and {(o.person_id, o.ownership_type) for o in current}
+            == {(p.pk, ownership_type) for p in new_owners}
+        ):
+            # A sale recorded ahead reads so on a later day: nothing would change
+            # (D-SALE-MOVED). One whose end is planned may be kept on this way.
+            raise CommunityError(
+                f"These people already own the home on {_long_date(transfer_date)}, so nothing "
+                "would change. To move a sale to another day, use Change this sale on the "
+                "home's page."
+            )
         old_account = Account.objects.get(pk=current[0].account_id) if current else None
         if old_account is not None and continuing:
             _refuse_before_sale(old_account)
@@ -925,6 +938,14 @@ def refresh_account_closings(account_ids, *, actor, request=None) -> None:
 def _reopen_account(account_id: int | None) -> None:
     if account_id is not None:
         Account.objects.filter(pk=account_id).update(closed_on=None, closed_recorded_at=None)
+
+
+@internal("community accounts")
+def _close_account(account_id: int, on: datetime.date) -> None:
+    """A sale that fell through: its account ends the day it began (never held)."""
+    Account.objects.filter(pk=account_id).update(
+        opened_on=on, closed_on=on, closed_recorded_at=timezone.now()
+    )
 
 
 def set_account_number(account: Account, number: str, *, actor, request=None) -> Account:
@@ -1337,6 +1358,7 @@ def _refuse_after_own_reset(actor, person, request) -> None:
 STAFF_CHANGE_WORDS = {
     (ContactMethodKind.EMAIL, "added"): "an email address was added to your record",
     (ContactMethodKind.EMAIL, "removed"): "an email address was removed from your record",
+    (ContactMethodKind.EMAIL, "signin"): "the email address you sign in with was changed",
     (ContactMethodKind.PHONE, "added"): "a phone number was added to your record",
     (ContactMethodKind.PHONE, "removed"): "a phone number was removed from your record",
     ("name", "changed"): "your name on the association's records was changed",
@@ -1345,7 +1367,7 @@ STAFF_CHANGE_WORDS = {
 
 
 def _staff_change_notice(
-    person: Person, kind: str, change: str, *, old: str = "", actor, request, extra=None
+    person: Person, kind: str, change: str, *, old: str = "", also=(), actor, request, extra=None
 ) -> int:
     """0.59.0: someone other than the person changed their email addresses
     or phones. Every email on file (the new one included) and a removed
@@ -1370,6 +1392,7 @@ def _staff_change_notice(
             text_number, signin_number = "", ""
     if kind == ContactMethodKind.EMAIL and old and "@" in old:
         emails = sorted(set(emails) | {old.strip().lower()})
+    emails = sorted(set(emails) | set(also))
     words = STAFF_CHANGE_WORDS.get((kind, change), "your contact details were changed")
     by = _person_name(actor)
     when = timezone.localtime().strftime("%B %-d, %Y at %-I:%M %p")
@@ -2736,7 +2759,11 @@ def set_email_from_signup(person: Person, email: str, *, request: HttpRequest | 
 # --- The email on record, set by the board (D54 addendum, owner 2026-12-07) ---
 
 
-SIGNED_UP_EMAIL = "This owner has signed up; their email is theirs to change."
+SIGNED_UP_EMAIL = (
+    "This owner has signed up; their email is theirs to change, on My profile under "
+    "Contact details."
+)
+EMAIL_TAKEN = "That email belongs to someone else in the portal."
 
 
 def email_in_use(email: str, *, person_id: int | None = None) -> bool:
@@ -2780,7 +2807,7 @@ def set_email_by_board(
     """The person page's "Email on record" (owner 2026-12-07): the board
     sets or changes the email of someone who has not signed up, so they can
     be invited. Board only (``person.manage``). Once someone has a login the
-    email is theirs to change (the board can never redirect a sign-in).
+    email is theirs to change; ``set_signin_email_by_board`` is for a lost mailbox.
     Never one's own record or a household member's (D65: My profile is for
     one's own; another board member does a household member's). Refuses an
     email someone else in the portal has. Any open emailed invitation stops
@@ -2855,6 +2882,144 @@ def set_email_by_board(
             # change, whatever the choice, so nobody is moved quietly.
             _tell_old_address_email_changed(old_email, choice_reset=choice_reset)
     return {"changed": True, "invitations_cancelled": cancelled, "email_choice_reset": choice_reset}
+
+
+STAFF_OWN_EMAIL = (
+    "Board members, officers and staff change their own sign-in email, on My profile under "
+    "Contact details."
+)
+
+
+def signin_email_refusal(actor, person: Person) -> str:
+    """Why the board may not change this person's sign-in email, "" if it may
+    (D-SIGNIN-EMAIL): never one's own or a household member's (D65), never a
+    login with a board seat, office or staff role now or in the last 30 days,
+    never one that is switched off."""
+    from accounts.phone_signin import elevated
+    from core import conflicts
+
+    if conflicts.own_matter(actor, person):
+        return "Change your own email on My profile."
+    if conflicts.shares_a_home(actor, person):
+        return "This person shares a home with you: another board member changes their email."
+    if person.user_id is None:
+        return "This person has no login."
+    with system_access("sign-in email: the person's login"):
+        user = person.user
+    if not user.is_active:
+        return "This login is switched off."
+    if elevated(user):
+        return STAFF_OWN_EMAIL
+    return ""
+
+
+def set_signin_email_by_board(
+    person: Person, email: str, *, actor, request: HttpRequest | None = None
+) -> dict:
+    """D-SIGNIN-EMAIL: an owner who lost their mailbox can't get the code that
+    changes it themselves, so a board member does (``person.manage``, a fresh
+    passkey or app check). It lets nobody in by itself: signing in still takes
+    the person's own passkey, app or phone code, and
+    ``accounts.signin_email.changed_by_board_lately`` keeps recovery by email
+    and a reset by the same board member off for a week. The person, at every
+    address and the earlier one, and the whole board are told. Returns
+    {"changed"}."""
+    from accounts import signin_email
+    from core import conflicts
+
+    _authorize(actor, "person.manage")
+    _refuse_real_login(person.pk)
+    why = signin_email_refusal(actor, person)
+    if why:
+        if conflicts.own_matter(actor, person) or conflicts.shares_a_home(actor, person):
+            conflicts.audit_refusal(
+                actor, person, area="person", action="signin_email", request=request
+            )
+        raise CommunityError(why)
+    email = clean_email(email)
+    _refuse_staff_change_without_fresh(actor, person.pk, request)
+    _refuse_after_own_reset(actor, person, request)
+    with system_access("sign-in email: the person's login"):
+        current = person.user.email
+    if current == email:
+        return {"changed": False}
+    try:
+        with transaction.atomic(), system_access("board changes a sign-in email"):
+            earlier = signin_email.write_by_board(
+                person.user_id, email, actor=actor, request=request, person_id=person.pk
+            )
+            _revoke_codes_sent_to(person, actor, request)
+            _staff_change_notice(
+                person,
+                ContactMethodKind.EMAIL,
+                "signin",
+                also=earlier,
+                actor=actor,
+                request=request,
+            )
+            _tell_board_signin_email(person, actor)
+    except signin_email.SigninEmailError as exc:
+        raise CommunityError(str(exc)) from exc
+    return {"changed": True}
+
+
+def _tell_board_signin_email(person: Person, actor) -> None:
+    from django.urls import reverse
+
+    from comms.notify import send_now
+
+    link = settings.PORTAL_BASE_URL + reverse("person_detail", args=[person.pk])
+    send_now(
+        board_emails(),
+        subject="An owner's sign-in email was changed",
+        body=(
+            f"{_person_name(actor)} changed the email address {person.display_name} signs in "
+            "with. They were told at every address on file.\n\n"
+            "If you didn't expect this, ask them about it, by phone or in person.\n\n"
+            f"{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+        board=True,
+        urgent=True,
+        area="People and roles",
+    )
+
+
+def person_id_of(user) -> int | None:
+    """The person this login belongs to. For other apps."""
+    return _person_of(user)
+
+
+def refuse_read_only(actor) -> None:
+    """A former owner's login changes nothing (PermissionDenied). For other apps."""
+    _refuse_read_only(actor)
+
+
+def record_signin_email(user, email: str) -> set[str]:
+    """D-SIGNIN-EMAIL: the address a login signs in with changed, so the email
+    on the person's record is the same one again. Called by
+    ``accounts.signin_email`` inside its transaction, which audits it, tells the
+    person and refuses everyone else. Refuses an address someone else in the
+    portal has. The same address among their other emails goes, so nothing is
+    sent twice. Returns the email that was on record."""
+    from core.locks import lock
+
+    email = clean_email(email)
+    with system_access("sign-in email: the login's own person"):
+        person_id = Person.objects.filter(user=user).values_list("pk", flat=True).first()
+        if email_in_use(email, person_id=person_id):
+            raise CommunityError(EMAIL_TAKEN)
+        if person_id is None:
+            return set()
+        lock(Person, person_id)
+        person = Person.objects.select_for_update().get(pk=person_id)
+        earlier = {(person.email or "").strip().lower()} - {""}
+        person.email = email
+        person.save(update_fields=["email"])
+        for row in ContactMethod.objects.filter(
+            person=person, kind=ContactMethodKind.EMAIL, value__iexact=email
+        ):
+            row.delete()  # through the model, so the change history keeps a copy
+    return earlier
 
 
 def _reset_email_choice_on_new_address(person: Person) -> bool:
@@ -4853,7 +5018,8 @@ def propose_board_seat(
     _authorize(actor, "seat.manage")
     if not elected:  # an owners' election is its own authority
         _require_fresh(actor, request, SEAT_RULE)
-    if not seat_needs_second_approval(actor, elected=elected):
+    own = elected and actor is not SYSTEM and person.user_id == _user(actor).pk
+    if not own and not seat_needs_second_approval(actor, elected=elected):
         return "recorded", record_board_seat(
             _elected=elected,
             person=person,
@@ -4868,7 +5034,10 @@ def propose_board_seat(
         raise CommunityError("Unknown seat type.")
     if term_end is not None and term_end < term_start:
         raise CommunityError("A term cannot end before it starts.")
-    _refuse_self_grant(actor, person, "a board seat")
+    if not elected:  # an elected certifier's own seat: another member approves it below
+        _refuse_self_grant(actor, person, "a board seat")
+    elif actor is not SYSTEM:
+        _refuse_real_login(person.pk)
     with transaction.atomic(), system_access("propose board seat"):
         if BoardSeatNomination.objects.filter(person=person, outcome="").exists():
             raise CommunityError("There is already a proposed seat for this person.")

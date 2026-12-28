@@ -154,6 +154,7 @@
   "_owns": {uses: 1, reason: "invitation: whether its person still owns the home it was made for"}
   "_tell_board_first_email_signup": {uses: 1, reason: "invitation: which board member recorded a first email, for the board's notice"}
   "accept_invitation": {uses: 1, reason: "accept_invitation"}
+  "close_invitations_of_called_off_sale": {uses: 1, reason: "the buyers of a sale the board just called off (ownership.manage checked): their own open invitations, to cancel them"}
   "close_letters_of_ended_owner": {uses: 1, reason: "printed invitations: the ended owner's own open ones, to cancel them"}
   "close_moved_for_unmerge": {uses: 1, reason: "a merge undone closes the invitation it moved; called inside the merge service after its permission check"}
   "create_invitation": {uses: 1, reason: "create_invitation"}
@@ -177,6 +178,10 @@
   "record_request": {uses: 1, reason: "setup link request"}
 "accounts/signals.py":
   "connect_optional_signals._locked": {uses: 1, reason: "lockout record: the account the locked-out email names (its id only, for Sign-in insights)"}
+"accounts/signin_email.py":
+  "_tell": {uses: 1, reason: "the login's own sign-in phone, to text it that its email changed"}
+  "_write": {uses: 1, reason: "the login whose own sign-in email changes, and its own open recovery links"}
+  "changed_by_board_lately": {uses: 1, reason: "the audit trail, ids only: whether the board changed this login's sign-in email in the last week; returns yes or no"}
 "accounts/stronger_signin.py":
   "_phone_only.read": {uses: 1, reason: "own sign-in methods"}
 "accounts/suspension.py":
@@ -1004,6 +1009,9 @@
   "clear_staff_cells": {uses: 2, reason: "the nightly task (retention.manage checked): locks the former managers and board members due, then clears their cell number for texts (D-STAFF-CELL)"}
   "run": {uses: 2, reason: "the retention run, daily or by a board member's Run now (retention.manage checked): locks the former owners due, then clears their contact details"}
   "staff_cells": {uses: 1, reason: "who once had a staff role or seat, never a home, and holds nothing since 90 days (D-STAFF-CELL); returns ids to the nightly task only"}
+"community/sale_change.py":
+  "change": {uses: 1, reason: "one home's sale, moved or called off by a board member the service checked (ownership.manage, own matters refused)"}
+  "latest": {uses: 1, reason: "the home's own last sale, for the board's Change this sale page; its callers check ownership.manage"}
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
@@ -1011,6 +1019,7 @@
   "_account_for": {uses: 1, reason: "community accounts"}
   "_address_change_notice": {uses: 1, reason: "address change letter"}
   "_board_directory_details": {uses: 1, reason: "board page: directory-shared fields only"}
+  "_close_account": {uses: 1, reason: "closes the sellers' account of the home whose sale is being recorded or called off"}
   "_close_sellers_requests": {uses: 2, reason: "a recorded sale ends the sellers' open requests, whoever recorded it; nothing is shown"}
   "_end_office": {uses: 1, reason: "end_office"}
   "_left_home": {uses: 1, reason: "postal address: former owner"}
@@ -1091,6 +1100,7 @@
   "record_office": {uses: 2, reason: "record_office: seat check; record_office"}
   "record_ownership": {uses: 1, reason: "record_ownership"}
   "record_person": {uses: 1, reason: "record_person"}
+  "record_signin_email": {uses: 1, reason: "the login changing its own sign-in email (accounts.signin_email checked it): its own person only"}
   "recovery_contacts": {uses: 1, reason: "account recovery contacts"}
   "refresh_account_closings": {uses: 2, reason: "after a person merge or its undo, the closing dates of the accounts it touched; ids only"}
   "remove_contact_method": {uses: 1, reason: "remove contact method"}
@@ -1102,8 +1112,10 @@
   "set_lot_address": {uses: 1, reason: "set lot address"}
   "set_method_notices": {uses: 1, reason: "set method notices"}
   "set_ownership_type": {uses: 1, reason: "set ownership type"}
+  "set_signin_email_by_board": {uses: 2, reason: "the board member's change of one owner's sign-in email (person.manage, fresh check, own matters refused)"}
   "set_sms_number": {uses: 1, reason: "set sms number"}
   "set_text_choices": {uses: 1, reason: "the signed-in person's own contact profile (checked against sms.opt_in)"}
+  "signin_email_refusal": {uses: 1, reason: "whether the login of the person on the board's page may be changed; returns words only"}
   "sms_recipients": {uses: 1, reason: "urgent text recipients"}
   "sms_settings": {uses: 1, reason: "own sms settings"}
   "staff_people": {uses: 1, reason: "staff people"}
@@ -1509,6 +1521,7 @@
   "meeting_extras": {uses: 2, reason: "board names; my lots"}
   "proxy_grant": {uses: 4, reason: "own lot checked by service; board member by id; holder must be on the board; proxy holder by home"}
 "governance/elections.py":
+  "_carry_proxies": {uses: 1, reason: "a meeting's proxies in force copied to the meeting that takes its place, after the caller checked the board member"}
   "_email_new_close": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; live nominees"}
   "_email_nominee": {uses: 1, reason: "nominee"}
   "_is_owner": {uses: 1, reason: "is owner"}
@@ -1531,13 +1544,16 @@
   "nominate": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "open_nominations_for": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my open nominations"}
   "propose_consent": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
+  "proxies_carried_from": {uses: 1, reason: "which earlier meeting's proxies count at this one: only its title and date leave"}
   "remind_nominee": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; nominee"}
   "revoke_proxy": {uses: 1, reason: "revoke proxy"}
   "sign_consent": {uses: 6, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
   "tally": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; turnout"}
   "unaccepted_count": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; unaccepted nominees"}
+  "whole_board_stands": {uses: 2, reason: "whether every serving board member stands in the election: only yes or no leaves"}
   "withdraw_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "withdraw_consent": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "without_candidate_sessions": {uses: 1, reason: "which meetings are meet-the-candidates sessions (ids), left out of a list of owners' meetings"}
 "governance/govcal.py":
   "_board_terms": {uses: 1, reason: "governance calendar: board terms"}
   "_open_coi_envelope": {uses: 1, reason: "governance calendar: conflict of interest"}
@@ -1900,11 +1916,18 @@
   "homes": {uses: 1, reason: "budget homes"}
   "income_actuals": {uses: 1, reason: "budget preparation income"}
 "ledger/capital_contribution.py":
+  "_buyers_account": {uses: 1, reason: "the account of one contribution's own sale, for its day and whether the sale was called off"}
+  "_lock_home": {uses: 1, reason: "locks the contribution's home while its exemption is decided; returns nothing"}
   "_refuse_own": {uses: 1, reason: "capital contribution: seller account"}
   "board_items": {uses: 1, reason: "capital contribution items"}
+  "entry_ids": {uses: 2, reason: "entry ids of the home's contributions, so they stay on their own sale's account; returns ids only"}
   "for_lot": {uses: 1, reason: "capital contributions of a home"}
   "fund_of_entries": {uses: 1, reason: "accounting export: capital contribution funds"}
   "record_on_transfer": {uses: 1, reason: "ledger service"}
+  "recorded_amount": {uses: 1, reason: "the amount of the sale's own contribution, for the board's Change this sale page"}
+  "sale_moved": {uses: 1, reason: "the contribution of the sale the board just moved, redated with it"}
+  "take_back_unheld": {uses: 1, reason: "the contribution of the sale the board just called off, reversed with it"}
+  "was_exempt": {uses: 1, reason: "whether one sale's contribution was exempted, for the board's Change this sale page; returns yes or no"}
 "ledger/carried_stage.py":
   "applying": {uses: 1, reason: "carried collection stage"}
   "history": {uses: 1, reason: "carried collection stage history"}

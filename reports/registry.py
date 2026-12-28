@@ -461,7 +461,7 @@ def paid_by_vendor(start, end):
     from operations.models import InvoicePayment
 
     totals = (
-        InvoicePayment.objects.filter(paid_on__gte=start, paid_on__lte=end)
+        InvoicePayment.made.filter(paid_on__gte=start, paid_on__lte=end)
         .values(
             "invoice__vendor__name",
             "invoice__vendor__contact_name",

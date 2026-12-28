@@ -20,7 +20,6 @@ from __future__ import annotations
 import datetime
 
 from django.db import transaction
-from django.db.models import Sum
 from django.urls import reverse
 from django.utils import timezone
 
@@ -86,6 +85,7 @@ def year_spent(vendor_id: int, day: datetime.date, *, but=None) -> int:
     """All the vendor's approved and paid invoices dated in the fiscal year of
     ``day``, whatever their expense line."""
     from ledger.services import fiscal_months
+    from operations.spending import invoices_cost
 
     first_year, first_month = fiscal_months(day.year)[0]
     start = datetime.date(first_year, first_month, 1)
@@ -99,7 +99,7 @@ def year_spent(vendor_id: int, day: datetime.date, *, but=None) -> int:
     )
     if but is not None:
         rows = rows.exclude(pk=but.pk)
-    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+    return invoices_cost(rows)
 
 
 def problem(invoice, st: standing.State) -> str:

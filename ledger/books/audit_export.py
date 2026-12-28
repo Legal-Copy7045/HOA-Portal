@@ -47,6 +47,11 @@ from ledger.models import AuditExport, AuditExportResult
 
 FORMAT = "hoa-audit-export-v1"
 MAX_DAYS = 3 * 366
+# Payment methods that moved no money, taken back.
+NO_CASH_UNDONE = {
+    "credit": "Credit undone (no cash)",
+    "less": "Rest of a bill owed again (no cash)",
+}
 FINANCIAL_PREFIXES = (
     "ledger.",
     "books.",
@@ -501,7 +506,7 @@ def _adjustments(start, end, who) -> bytes:
                 p.paid_on.isoformat(),
                 "Vendor payment",
                 f"P{p.pk}",
-                "Credit undone (no cash)" if p.method == "credit" else "Payment voided",
+                NO_CASH_UNDONE.get(p.method, "Payment voided"),
                 _c(-p.amount_cents),
                 f"Invoice {p.invoice.number}",
                 "",

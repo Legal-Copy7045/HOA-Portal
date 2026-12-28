@@ -26,6 +26,11 @@ fund accounting.
   that the reserve has no room for goes back to operating under the board's
   sweep resolution and is credited to owners with the rest.
 
+The other way round (D-RESERVE-REPAID): bills are paid from the operating
+account, so a reserve bill leaves the reserve owing operating (2970 / 1970 on
+the accrual basis). A transfer from the reserve account to operating pays that
+back first (**repaid**); only the rest of it moves between the funds' balances.
+
 When the operating account's own money (less prepayments owed to owners)
 is less than what it owes the reserve, operating is using the reserve's
 money: the Reserve page and the month close say so, to be repaid by the
@@ -50,11 +55,12 @@ from ledger.books.funds import DUE_FROM_OPERATING_ACCOUNT as DUE_FROM_ACCOUNT
 from ledger.books.funds import DUE_TO_RESERVE_ACCOUNT as DUE_TO_ACCOUNT
 
 JOURNAL = "Reserve due"
+REPAID_JOURNAL = "Reserve repaid"
 
 audit_actions.register(
     audit_actions.ActionSpec(
         "reserve_due.recorded",
-        "Reserve contribution due to the reserve recorded",
+        "Amount due between the reserve and operating funds recorded",
         frozenset({"due_id", "kind", "fiscal_year", "month", "amount_cents", "gl_entry_id"}),
     )
 )
@@ -149,13 +155,13 @@ def accrue(today: datetime.date | None = None) -> int:
 
 
 def _settlements_reversed() -> dict[int, datetime.date]:
-    """{gl entry id: the date its coding was undone} for settled rows."""
+    """{gl entry id: the date its coding was undone} for settled and repaid rows."""
     from ledger.books.models import GLEntry
     from ledger.models import ReserveDue, ReserveDueKind
 
-    ids = ReserveDue.objects.filter(kind=ReserveDueKind.SETTLED).values_list(
-        "gl_entry_id", flat=True
-    )
+    ids = ReserveDue.objects.filter(
+        kind__in=[ReserveDueKind.SETTLED, ReserveDueKind.REPAID]
+    ).values_list("gl_entry_id", flat=True)
     return dict(
         GLEntry.objects.filter(reverses_id__in=list(ids)).values_list("reverses_id", "posted_on")
     )
@@ -168,7 +174,7 @@ def owed(on: datetime.date | None = None) -> int:
     from ledger.models import ReserveDue, ReserveDueKind
 
     on = on or timezone.localdate()
-    rows = ReserveDue.objects.filter(posted_on__lte=on)
+    rows = ReserveDue.objects.filter(posted_on__lte=on).exclude(kind=ReserveDueKind.REPAID)
     undone = {k: d for k, d in _settlements_reversed().items() if d <= on}
     total = 0
     for kind, amount, entry_id in rows.values_list("kind", "amount_cents", "gl_entry_id"):
@@ -228,6 +234,7 @@ def owed_in_all(on: datetime.date | None = None) -> int:
     return max(0, owes - owed_back)
 
 
+AHEAD_DAYS = 45  # a transfer to operating may come this long before the bill it is for
 PAIR_DAYS = 5  # the operating side of a transfer may post a few days apart
 
 
@@ -290,12 +297,12 @@ def _pair(key: int, sides: dict[int, list[int]], taken: dict[int, int], tried: s
     return False
 
 
-def _paid_with(entry_ids) -> dict[int, int]:
+def _paid_with(entry_ids, kind: str = "settled") -> dict[int, int]:
     """{transfer: how much of it has already paid what was owed}."""
-    from ledger.models import ReserveDue, ReserveDueKind
+    from ledger.models import ReserveDue
 
     return dict(
-        ReserveDue.objects.filter(kind=ReserveDueKind.SETTLED, gl_entry_id__in=list(entry_ids))
+        ReserveDue.objects.filter(kind=kind, gl_entry_id__in=list(entry_ids))
         .order_by()
         .values_list("gl_entry_id")
         .annotate(cents=Sum("amount_cents"))
@@ -452,6 +459,136 @@ def settle(today: datetime.date | None = None) -> int:
     return made
 
 
+def _paid_at_bank(today: datetime.date) -> set[int]:
+    """The invoice payments the bank shows: matched, reconciled, or a check marked
+    cleared, and not taken back since."""
+    from ledger.bankfeeds import matching, settle
+    from ledger.models import ReconciledItem
+    from operations import vendor_checks
+
+    matched = matching.active_matches().filter(kind="payment").values_list("object_id", flat=True)
+    reconciled = ReconciledItem.objects.filter(kind="payment").values_list("object_id", flat=True)
+    seen = set(matched) | set(reconciled) | vendor_checks.cleared_by_hand(today)
+    return seen - settle.undone_payment_ids()
+
+
+def _reserve_owes(since: datetime.date, today: datetime.date) -> dict[datetime.date, int]:
+    """{day: what the reserve owes operating at its end} for ``since``, ``today`` and
+    every day between on which it changed: bills of the reserve that operating paid, as
+    the bank shows (one typed by mistake and undone, or not at the bank yet, owes
+    nothing), less what was paid back. The contribution operating owes the reserve is
+    settled on its own."""
+    from ledger.books import funds, journal
+
+    paid = {f"P{pk}" for pk in _paid_at_bank(today)}
+    accounts = (funds.DUE_TO_OPERATING_ACCOUNT, DUE_FROM_ACCOUNT)
+    first = funds.books_start() + datetime.timedelta(days=1)
+    changes = {since: 0, today: 0}
+    total = 0
+    for x in journal.with_interfund(journal.journal(first, today, "accrual")):
+        if x.fund != funds.Fund.RESERVE or x.account not in accounts:
+            continue
+        if x.journal == REPAID_JOURNAL or (x.journal == "Vendor payments" and x.ref in paid):
+            day = max(x.date, since)
+            changes[day] = changes.get(day, 0) + x.credit - x.debit
+    out = {}
+    for day in sorted(changes):
+        total += changes[day]
+        out[day] = total
+    return out
+
+
+def _to_operating(g) -> list[int]:
+    """The operating sides the reserve side ``g`` of a transfer may have arrived as."""
+    from ledger.books.models import CategoryKind, Fund, GLEntry
+
+    near = datetime.timedelta(days=PAIR_DAYS)
+    return list(
+        GLEntry.objects.filter(
+            category__kind=CategoryKind.TRANSFER,
+            cash_fund=Fund.OPERATING,
+            amount_cents=-g.amount_cents,
+            posted_on__range=(g.posted_on - near, g.posted_on + near),
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        )
+        .order_by("posted_on", "id")
+        .values_list("pk", flat=True)
+    )
+
+
+def repay(today: datetime.date | None = None) -> int:
+    """Each transfer from the reserve account to operating pays back what the reserve
+    owes operating for its bills, up to that amount (oldest first). One made shortly
+    before operating paid the bill (``AHEAD_DAYS``) counts once the bill is paid."""
+    from ledger.books import close, funds, periods
+    from ledger.books.models import CategoryKind, Fund, GLEntry
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    today = today or timezone.localdate()
+    start = funds.books_start()
+    if start is None or not close.books_in_use():
+        return 0
+    since = max(
+        periods.year_bounds(periods.fiscal_year_of(today) - 1)[0],
+        start + datetime.timedelta(days=1),
+    )
+    made = []
+    with transaction.atomic():
+        _lock()
+        transfers = list(
+            GLEntry.objects.filter(
+                category__kind=CategoryKind.TRANSFER,
+                cash_fund=Fund.RESERVE,
+                fund=Fund.RESERVE,
+                amount_cents__lt=0,
+                posted_on__range=(since, today),
+                reverses__isnull=True,
+                reversed_by__isnull=True,
+            ).order_by("posted_on", "id")
+        )
+        paid = _paid_with([g.pk for g in transfers], ReserveDueKind.REPAID)
+        if all(paid.get(g.pk, 0) >= -g.amount_cents for g in transfers):
+            return 0
+        owes = _reserve_owes(since, today)
+        sides: dict[int, list[int]] = {}
+        taken: dict[int, int] = {}
+        # The transfers that paid already keep an operating side of their own.
+        for g in sorted(transfers, key=lambda g: (g.pk not in paid, g.posted_on, g.pk)):
+            sides[g.pk] = _to_operating(g)
+            _pair(g.pk, sides, taken, set())
+        paired = set(taken.values())
+        for g in transfers:
+            left = -g.amount_cents - paid.get(g.pk, 0)
+            if left <= 0 or g.pk not in paired:
+                continue  # a move between two reserve accounts pays nothing back
+            until = g.posted_on + datetime.timedelta(days=AHEAD_DAYS)
+            for day in sorted({g.posted_on} | {d for d in owes if g.posted_on < d <= until}):
+                on = periods.open_date(day)
+                # Never more than is owed that day or, with what was paid since, later.
+                then = [d for d in owes if d <= on]
+                cents = min([left, owes[max(then)]] + [c for d, c in owes.items() if d > on])
+                if cents <= 0:
+                    continue
+                made.append(
+                    ReserveDue.objects.create(
+                        kind=ReserveDueKind.REPAID,
+                        fiscal_year=periods.fiscal_year_of(on),
+                        posted_on=on,
+                        amount_cents=cents,
+                        gl_entry=g,
+                    )
+                )
+                left -= cents
+                owes[on] = owes[max(then)]
+                owes = {d: c - cents if d >= on else c for d, c in owes.items()}
+                if not left:
+                    break
+        for row in made:
+            _record(row)
+    return len(made)
+
+
 def release(proposal, cents: int, *, on: datetime.date | None = None, actor=None, request=None):
     """At the sweep: the part of what is owed that the reserve target has no
     room for goes back to operating under the board's resolution."""
@@ -480,7 +617,7 @@ def sync(today: datetime.date | None = None) -> dict:
     """Daily, with the year-end run: accruals for ended months, then
     settlements for transfers coded since."""
     with system_access("reserve due: daily"):
-        return {"accrued": accrue(today), "settled": settle(today)}
+        return {"accrued": accrue(today), "settled": settle(today), "repaid": repay(today)}
 
 
 def year_to_date(fiscal_year: int, on: datetime.date | None = None) -> dict:
@@ -534,13 +671,19 @@ def operating_short(on: datetime.date | None = None) -> tuple[int, int]:
     return due, max(0, due_net - max(0, available - held))
 
 
-def journal_items(start: datetime.date, end: datetime.date):
+def journal_items(start: datetime.date, end: datetime.date, basis: str = "modified_cash"):
     """Balanced pairs for the journal (``ledger.accounting.journal_lines``):
     (day, journal, ref, debit, credit, cents, memo, dfund, cfund, dkind,
     ckind). Accrued: operating owes, reserve is owed, each fund's side a
     transfer between the funds. Settled and released take it back; an
-    uncoded settling transfer puts it back on the day it was uncoded."""
-    from ledger.books.funds import TRANSFER_ACCOUNT
+    uncoded settling transfer puts it back on the day it was uncoded. Repaid
+    only on the accrual basis: on the cash basis a reserve bill operating paid
+    is operating's expense and nothing is owed, so the transfer moves the balance."""
+    from ledger.books.funds import (
+        DUE_FROM_RESERVE_ACCOUNT,
+        DUE_TO_OPERATING_ACCOUNT,
+        TRANSFER_ACCOUNT,
+    )
     from ledger.models import ReserveDue, ReserveDueKind
 
     OP, RES = "operating", "reserve"
@@ -579,9 +722,27 @@ def journal_items(start: datetime.date, end: datetime.date):
             )
         )
 
+    def repaid(day, ref, cents, memo):
+        due, owed_back = DUE_TO_OPERATING_ACCOUNT, DUE_FROM_RESERVE_ACCOUNT
+        line = (day, REPAID_JOURNAL, ref)
+        out.append((*line, due, TRANSFER_ACCOUNT, cents, memo, RES, RES, "liability", "transfer"))
+        out.append((*line, TRANSFER_ACCOUNT, owed_back, cents, memo, OP, OP, "transfer", "asset"))
+
     rows = ReserveDue.objects.filter(posted_on__lte=end).order_by("posted_on", "id")
     for r in rows:
         ref = f"RD{r.pk}"
+        if r.kind == ReserveDueKind.REPAID:
+            if basis != "accrual":
+                continue
+            if r.posted_on >= start:
+                repaid(r.posted_on, ref, r.amount_cents, "Reserve bills paid back to operating")
+            back = undone.get(r.gl_entry_id)
+            back = max(back, r.posted_on) if back else None
+            if back is not None and start <= back <= end:
+                repaid(
+                    back, ref + "R", -r.amount_cents, "Transfer to operating uncoded: owed again"
+                )
+            continue
         if r.kind == ReserveDueKind.ACCRUED:
             if r.posted_on >= start:
                 accrual(

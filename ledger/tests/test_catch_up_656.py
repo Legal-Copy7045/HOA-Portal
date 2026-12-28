@@ -86,7 +86,7 @@ def test_a_transfer_across_two_months_pays_both(move):
     assert _settled() == [("2027-10-15", 180_000), ("2027-10-31", 10_000)]
     assert _due_to(datetime.date(2027, 1, 1), datetime.date(2027, 11, 1)) == 10_000
     # The next day finds nothing more to count.
-    assert _on(datetime.date(2027, 11, 2)) == {"accrued": 0, "settled": 0}
+    assert _on(datetime.date(2027, 11, 2)) == {"accrued": 0, "settled": 0, "repaid": 0}
 
 
 def test_a_transfer_bigger_than_two_months_is_never_counted_past_what_it_moved(move):
@@ -162,7 +162,7 @@ def test_what_a_sweep_moves_beyond_what_is_owed_pays_nothing_later(w, books, con
     with time_machine.travel(NOV + datetime.timedelta(days=3), tick=False):
         assert year_end.run()["settled"] == 1
     out = _on(datetime.date(2027, 12, 1))
-    assert out == {"accrued": 1, "settled": 0}
+    assert out == {"accrued": 1, "settled": 0, "repaid": 0}
     assert reserve_due.owed(datetime.date(2027, 12, 1)) == 20_000
 
 
@@ -188,7 +188,7 @@ def test_a_sweep_with_nothing_owed_pays_no_later_month(w, books, move):
     with time_machine.travel(NOV + datetime.timedelta(days=3), tick=False):
         out = year_end.run()
         assert out["matched"] == 2 and out["settled"] == 0
-    assert _on(datetime.date(2027, 12, 1)) == {"accrued": 1, "settled": 0}
+    assert _on(datetime.date(2027, 12, 1)) == {"accrued": 1, "settled": 0, "repaid": 0}
     assert reserve_due.owed(datetime.date(2027, 12, 1)) == 20_000
 
 

@@ -4,7 +4,7 @@ Elections: owners nominate owners; nominees accept; the board opens voting;
 one ballot per lot (by an owner, or by the holder of that lot's proxy for the
 meeting), choosing up to the number of open seats; ballots are stored like
 secret votes (who voted apart from the unlinked choices). A board member who
-is not a candidate certifies the count; the elected are proposed for board
+is not a candidate (any, when all stand) certifies the count; the elected are proposed for board
 seats (with the second approval where it applies). A tie for the last seat is
 reported for the board to resolve as the Bylaws say.
 
@@ -80,32 +80,77 @@ NOMINEES_REFUSAL = (
     "other nominees' answers or remind them."
 )
 
+ADJOURN_REFUSAL = (
+    "You're a candidate in this meeting's election, which moves with the meeting, so another "
+    "board member needs to record this."
+)
+WITHDRAW_OTHER_REFUSAL = (
+    "You're a candidate in this election, so you can't take another nominee off the ballot. "
+    "They can withdraw themselves, or decline the seat after the count."
+)
+
 
 def is_candidate(actor, election: Election) -> bool:
     """Whether ``actor`` stands in ``election``: a live nomination, accepted
     or not yet answered. A nominee who declined or withdrew no longer stands
-    (owner, 2026-12-02, D87 addendum)."""
+    (owner, 2026-12-02, D87 addendum), nor one who never answered once voting
+    has opened: they are not on the ballot and can no longer decline."""
     if actor is policy.SYSTEM or actor is None:
         return False
     me = _person(actor)
     if me is None:
         return False
     with system_access("candidate check"):
-        return (
-            Candidate.objects.unscoped("is candidate: candidates")
-            .filter(election_id=election.pk, person=me, withdrawn=False)
-            .exists()
+        rows = Candidate.objects.unscoped("is candidate: candidates").filter(
+            election_id=election.pk, person=me, withdrawn=False
         )
+        if election.state != ElectionState.NOMINATIONS:
+            rows = rows.filter(accepted=True)
+        return rows.exists()
+
+
+def whole_board_stands(election: Election) -> bool:
+    """Whether every serving board member with a working login has accepted a
+    nomination in ``election`` (a small board all standing again), so nobody
+    could take its steps (D-ALL-STAND). One who was only named by someone else
+    counts as free: they can decline, then take the step."""
+    with system_access("whole board stands: board and candidates"):
+        serving = list(
+            Person.objects.filter(
+                pk__in=BoardSeat.objects.active().values_list("person_id", flat=True),
+                user__is_active=True,
+            ).select_related("user")
+        )
+        standing = set(
+            Candidate.objects.unscoped("whole board stands: candidates")
+            .filter(election_id=election.pk, accepted=True, withdrawn=False)
+            .values_list("person_id", flat=True)
+        )
+    able = [p.pk for p in serving if can(p.user, "vote.manage")]
+    return bool(able) and standing.issuperset(able)
+
+
+def must_stand_aside(actor, election: Election) -> bool:
+    """A candidate leaves the election's steps to another board member, while
+    there is one who doesn't stand (D87, D-ALL-STAND)."""
+    return is_candidate(actor, election) and not whole_board_stands(election)
 
 
 def refuse_candidate(
     actor, election: Election, *, action: str, request=None, error=None, message: str = ""
-):
+) -> dict:
     """A candidate does not open, extend, close or certify their own election
-    (D87), nor act for the other nominees: another board member does.
-    Audited, before any transaction."""
+    (D87), nor act for the other nominees: another board member does. When
+    every board member stands, any of them may: the window rules hold and the
+    portal counts (D-ALL-STAND); only withdrawing someone else stays refused.
+    Refusals are audited, before any transaction. Returns what the step's own
+    audit record adds."""
     if not is_candidate(actor, election):
-        return
+        return {}
+    if whole_board_stands(election):
+        if action != "withdraw":
+            return {"all_candidates": True}
+        message = WITHDRAW_OTHER_REFUSAL
     from core import conflicts
 
     conflicts.audit_refusal(actor, election, area="election", action=action, request=request)
@@ -156,6 +201,198 @@ def create_election(
     return election
 
 
+# --- The meeting moves to another date (D-ELECTION-MOVES) ------------------------------------
+
+
+def called_off(election: Election) -> bool:
+    """Its owners' meeting was canceled and the election waits for the new one.
+    One whose count already has its quorum needs no meeting to be certified."""
+    if election.state == ElectionState.CERTIFIED or not election.meeting_id:
+        return False
+    if election.meeting.status != MeetingStatus.CANCELLED:
+        return False
+    return election.state != ElectionState.CLOSED or not election_quorum(election)["met"]
+
+
+def voting_or_called_off() -> list[Election]:
+    """Elections open for voting, and those not certified whose owners' meeting
+    was canceled: one read for My items, which every page counts."""
+    from django.db.models import Q
+
+    return list(
+        Election.objects.filter(
+            Q(state=ElectionState.VOTING)
+            | Q(
+                state__in=[ElectionState.NOMINATIONS, ElectionState.CLOSED],
+                meeting__status=MeetingStatus.CANCELLED,
+            )
+        ).select_related("meeting")
+    )
+
+
+def new_meeting_choices(election: Election) -> list[Meeting]:
+    """The coming owners' meetings the election can move to, soonest first;
+    never a meet-the-candidates session."""
+    rows = without_candidate_sessions(
+        Meeting.objects.filter(
+            kind__in=OWNER_MEETING_KINDS,
+            status=MeetingStatus.SCHEDULED,
+            starts_at__gt=timezone.now(),
+        )
+    )
+    if election.state == ElectionState.NOMINATIONS and election.nominations_close_at:
+        rows = rows.filter(starts_at__gt=election.nominations_close_at)
+    return list(rows.order_by("starts_at", "pk")[:20])
+
+
+def without_candidate_sessions(meetings):
+    """Leaves out the meet-the-candidates sessions: no business is done there."""
+    from governance.models import CandidateSession
+
+    with system_access("candidate sessions"):
+        return meetings.exclude(
+            pk__in=list(CandidateSession.objects.values_list("meeting_id", flat=True))
+        )
+
+
+def move_to_meeting(election: Election, meeting: Meeting, *, actor, request=None) -> Election:
+    """The board holds the election at the new owners' meeting when its own was
+    canceled. Nominations, ballots cast and the voting window stay as they
+    are; the proxies still in force come along."""
+    require(actor, "vote.manage")
+    basis = refuse_candidate(
+        actor,
+        election,
+        action="move",
+        request=request,
+        message="You're a candidate in this election, so another board member needs to move it "
+        "to the new meeting.",
+    )
+    with transaction.atomic():
+        locked = Election.objects.select_for_update().get(pk=election.pk)
+        # Held, so the new meeting can't be canceled while the election moves to it.
+        target = Meeting.objects.select_for_update().get(pk=meeting.pk)
+        if locked.state == ElectionState.CERTIFIED:
+            raise ElectionError("This election is certified: it stays with its meeting.")
+        if not locked.meeting_id or locked.meeting.status != MeetingStatus.CANCELLED:
+            raise ElectionError("An election moves only when its own meeting was canceled.")
+        if target.pk not in {m.pk for m in new_meeting_choices(locked)}:
+            raise ElectionError(
+                "Choose a coming owners' meeting (annual or special) that starts after "
+                "nominations close."
+            )
+        _move(locked, target, actor=actor, request=request, basis=basis)
+    election.refresh_from_db()
+    return election
+
+
+def elections_adjourned(meeting: Meeting) -> list[Election]:
+    """The elections a meeting adjourned for lack of a quorum takes to the next
+    one: not certified yet, and without their own quorum (homes that voted
+    online count for an election, so it can have one when the meeting has not)."""
+    rows = Election.objects.filter(meeting=meeting).exclude(state=ElectionState.CERTIFIED)
+    return [e for e in rows.order_by("pk") if not election_quorum(e)["met"]]
+
+
+def follow_adjournment(meeting: Meeting, to_meeting: Meeting, *, actor, basis, request=None):
+    """The adjourned meeting goes on at the next one, with its elections and its
+    proxies. Inside the adjournment's transaction."""
+    # Held in the order of move_to_meeting.
+    list(Election.objects.select_for_update().filter(meeting=meeting).order_by("pk"))
+    Meeting.objects.select_for_update().get(pk=to_meeting.pk)
+    for election in elections_adjourned(meeting):
+        _move(election, to_meeting, actor=actor, request=request, basis=basis.get(election.pk, {}))
+    _carry_proxies(meeting, to_meeting)
+
+
+def _move(election: Election, target: Meeting, *, actor, request, basis: dict) -> None:
+    old = election.meeting
+    Election.objects.filter(pk=election.pk).update(meeting=target)
+    record_event(
+        "election.moved",
+        actor=actor,
+        request=request,
+        target=election,
+        metadata={
+            "from_meeting_id": old.pk,
+            "to_meeting_id": target.pk,
+            "proxies": _carry_proxies(old, target),
+            **basis,
+        },
+    )
+
+
+def _carry_proxies(old: Meeting, target: Meeting) -> int:
+    """The proxies in force at ``old`` count at ``target`` too, with the day they
+    were given; a home that gave (or took back) one for ``target`` keeps that."""
+    with system_access("proxies follow the meeting"):
+        held = list(Proxy.objects.select_for_update().filter(meeting=old).order_by("pk"))
+        taken = set(Proxy.objects.filter(meeting=target).values_list("lot_id", flat=True))
+        live = live_proxies(Proxy.objects.filter(pk__in=[p.pk for p in held]))
+        rows = [
+            Proxy(
+                meeting=target,
+                lot_id=p.lot_id,
+                grantor_id=p.grantor_id,
+                holder_id=p.holder_id,
+                created_at=p.created_at,
+            )
+            for p in live
+            if p.lot_id not in taken
+        ]
+        Proxy.objects.bulk_create(rows, ignore_conflicts=True)
+    return len(rows)
+
+
+def _same_proxy(proxy: Proxy):
+    """The same proxy at every meeting it was carried to."""
+    return Proxy.objects.filter(
+        lot_id=proxy.lot_id,
+        grantor_id=proxy.grantor_id,
+        holder_id=proxy.holder_id,
+        created_at=proxy.created_at,
+    )
+
+
+def proxies_carried_from(meeting: Meeting) -> Meeting | None:
+    """The earlier meeting whose proxies count at ``meeting`` too, if any."""
+    from django.db.models import Exists, OuterRef
+
+    with system_access("proxies carried from"):
+        source = (
+            Proxy.objects.filter(
+                Exists(
+                    Proxy.objects.filter(
+                        meeting=meeting,
+                        revoked_at__isnull=True,
+                        lot_id=OuterRef("lot_id"),
+                        grantor_id=OuterRef("grantor_id"),
+                        holder_id=OuterRef("holder_id"),
+                        created_at=OuterRef("created_at"),
+                        pk__gt=OuterRef("pk"),  # the copy is the later record
+                    )
+                )
+            )
+            .select_related("meeting")
+            .order_by("-pk")
+            .first()
+        )
+    return source.meeting if source is not None else None
+
+
+def proxies_sentence(meeting: Meeting) -> str:
+    """For the notice of a meeting that takes over an earlier one's proxies."""
+    old = proxies_carried_from(meeting)
+    if old is None:
+        return ""
+    day = timezone.localdate(old.starts_at)
+    return (
+        f"A proxy given for the {old.title} of {day:%B} {day.day}, {day.year} counts at this "
+        "meeting too. An owner can revoke it on this meeting's page in the portal until it is "
+        "used."
+    )
+
+
 # --- When nominations close (0.60.0) -------------------------------------------------------
 
 
@@ -182,7 +419,7 @@ def extend_nominations(election: Election, *, closes_at, actor, request=None) ->
     opens; nominees with a live nomination are emailed the new time. A board
     member who stands in the election does not (D87)."""
     require(actor, "vote.manage")
-    refuse_candidate(
+    basis = refuse_candidate(
         actor,
         election,
         action="extend_nominations",
@@ -197,7 +434,7 @@ def extend_nominations(election: Election, *, closes_at, actor, request=None) ->
         old = locked.nominations_close_at
         if old is not None and closes_at <= old:
             raise ElectionError("Nominations can only close later than now set, never earlier.")
-        _check_nominations_close(closes_at, meeting=locked.meeting)
+        _check_nominations_close(closes_at, meeting=None if called_off(locked) else locked.meeting)
         Election.objects.filter(pk=locked.pk).update(
             nominations_close_at=closes_at, nominations_extended_at=timezone.now()
         )
@@ -208,7 +445,7 @@ def extend_nominations(election: Election, *, closes_at, actor, request=None) ->
         actor=actor,
         request=request,
         target=election,
-        metadata={"nominees_told": told},
+        metadata={"nominees_told": told, **basis},
     )
     return election
 
@@ -270,8 +507,9 @@ def _acts_for_nominee(actor, candidate: Candidate) -> bool:
 def accept_nomination(candidate: Candidate, *, actor, statement: str | None = None, request=None):
     """The nominee accepts (or the board records a written acceptance), only
     while nominations are open: the ballot is fixed when voting opens."""
+    basis = {}
     if not _acts_for_nominee(actor, candidate):
-        refuse_candidate(
+        basis = refuse_candidate(
             actor, candidate.election, action="accept", request=request, message=NOMINEES_REFUSAL
         )
     fields = {"accepted": True}
@@ -297,7 +535,7 @@ def accept_nomination(candidate: Candidate, *, actor, statement: str | None = No
         actor=actor,
         request=request,
         target=candidate.election,
-        metadata={"candidate_id": candidate.pk},
+        metadata={"candidate_id": candidate.pk, **basis},
     )
     candidate.refresh_from_db()
     if not was_accepted:
@@ -396,7 +634,7 @@ def _nomination_facts(election: Election) -> str:
             else "when the board opens voting"
         ),
     ]
-    if election.meeting_id:
+    if election.meeting_id and election.meeting.status != MeetingStatus.CANCELLED:
         when = timezone.localtime(election.meeting.starts_at).strftime("%B %-d, %Y")
         lines.append(f"- Meeting: {election.meeting.title}, {when}")
     return "\n".join(lines)
@@ -542,7 +780,7 @@ def remind_nominee(candidate: Candidate, *, actor, request=None) -> None:
     most once a day per nominee; audited by ids). A board member who stands
     in the election does not (D87)."""
     require(actor, "vote.manage")
-    refuse_candidate(
+    basis = refuse_candidate(
         actor, candidate.election, action="remind", request=request, message=NOMINEES_REFUSAL
     )
     me = _person(actor)
@@ -577,7 +815,7 @@ def remind_nominee(candidate: Candidate, *, actor, request=None) -> None:
         actor=actor,
         request=request,
         target=candidate.election,
-        metadata={"candidate_id": candidate.pk},
+        metadata={"candidate_id": candidate.pk, **basis},
     )
 
 
@@ -626,7 +864,7 @@ def open_voting(
     from governance import window
 
     require(actor, "vote.manage")
-    refuse_candidate(actor, election, action="open", request=request)
+    basis = refuse_candidate(actor, election, action="open", request=request)
     if election.state != ElectionState.NOMINATIONS:
         raise ElectionError("Voting can only be opened once, after nominations.")
     if election.nominations_close_at is not None and nominations_open(election):
@@ -672,7 +910,7 @@ def open_voting(
             actor=actor,
             request=request,
             target=election,
-            metadata={"open_days": (closes_at - start).days},
+            metadata={"open_days": (closes_at - start).days, **basis},
         )
         election.refresh_from_db()
         try:
@@ -694,9 +932,10 @@ def close_voting(
     ``vote.allow_early_close`` is on, with a reason."""
     from governance import window
 
+    basis = {}
     if actor is not policy.SYSTEM:
         require(actor, "vote.manage")
-        refuse_candidate(actor, election, action="close", request=request)
+        basis = refuse_candidate(actor, election, action="close", request=request)
         at_deadline = False
     with transaction.atomic():
         locked = Election.objects.select_for_update().get(pk=election.pk)
@@ -728,7 +967,7 @@ def close_voting(
         actor=None if actor is policy.SYSTEM else actor,
         request=request,
         target=election,
-        metadata={"how": how},
+        metadata={"how": how, **basis},
     )
     election.refresh_from_db()
     return election
@@ -950,7 +1189,8 @@ def election_quorum(election: Election) -> dict:
     homes counted and the quorum fixed when voting opened. After two meetings
     without a quorum, those who attend are one for electing directors
     (15 Pa.C.S. § 5756(b)(1), by 68 Pa.C.S. § 5309(a)(2)). ``waiting``: its
-    meeting is not marked held or canceled, so more homes may still count."""
+    meeting is not marked held, so more homes may still count: at the new
+    meeting when it was canceled (D-ELECTION-MOVES)."""
     if election.quorum_met is not None:  # certified: as it was then
         return {"met": election.quorum_met, "waiting": False}
     meeting = election.meeting
@@ -977,7 +1217,7 @@ def election_quorum(election: Election) -> dict:
         "needed": needed,
         "eligible": eligible,
         "percent": percent,
-        "waiting": not met and meeting is not None and meeting.status == MeetingStatus.SCHEDULED,
+        "waiting": not met and meeting is not None and not held,
     }
 
 
@@ -989,17 +1229,25 @@ def _add_years(day: datetime.date, years: int) -> datetime.date:
 
 
 def certify(election: Election, *, actor, request=None) -> dict:
-    """A board member who is not a candidate certifies the count; results are
+    """A board member who is not a candidate certifies the count (any of them
+    when the whole board stands, D-ALL-STAND); results are
     recorded permanently and the elected are proposed for board seats.
     Without a quorum nobody is elected, and it waits for the election's
     meeting, where more homes may be represented."""
     require(actor, "vote.manage")
-    refuse_candidate(actor, election, action="certify", request=request, message=CERTIFY_REFUSAL)
+    basis = refuse_candidate(
+        actor, election, action="certify", request=request, message=CERTIFY_REFUSAL
+    )
     with transaction.atomic():
         locked = Election.objects.select_for_update().get(pk=election.pk)
         if locked.state != ElectionState.CLOSED:
             raise ElectionError("Close voting before certifying.")
         result = tally(locked)
+        if result["quorum"]["waiting"] and called_off(locked):
+            raise ElectionError(
+                "There is no quorum yet, and the meeting was canceled. Move the election to the "
+                "new owners' meeting first: homes represented there count toward it."
+            )
         if result["quorum"]["waiting"]:
             raise ElectionError(
                 "There is no quorum yet. Homes represented at the meeting count toward it: "
@@ -1025,12 +1273,18 @@ def certify(election: Election, *, actor, request=None) -> dict:
             "ballots": result["ballots"],
             "tie": result["tie_for_last"],
             "quorum": result["quorum"]["met"],
+            **basis,
         },
     )
     from community.services import CommunityError, propose_board_seat
 
     today = timezone.localdate()
-    for r in result["rows"]:
+    me = _person(actor)
+    # The certifier's own seat last: it always waits for another board member,
+    # who may be one of the others just seated.
+    for r in sorted(
+        result["rows"], key=lambda r: me is not None and r["candidate"].person_id == me.pk
+    ):
         if r["elected"]:
             person = r["candidate"].person
             with system_access("election: the elected person's record"):
@@ -1082,6 +1336,8 @@ def grant_proxy(meeting: Meeting, *, lot: Lot, holder: Person, actor, request=No
     if grantor is None or holder.pk == grantor.pk:
         raise ElectionError("Choose someone else to hold your proxy.")
     with transaction.atomic(), system_access("grant proxy"):
+        # One at a time with an election and its proxies moving to this meeting.
+        Meeting.objects.select_for_update().get(pk=meeting.pk)
         Proxy.objects.filter(meeting=meeting, lot=lot, revoked_at__isnull=True).update(
             revoked_at=timezone.now()
         )
@@ -1129,8 +1385,10 @@ def revoke_proxy(proxy: Proxy, *, actor, request=None) -> None:
     if proxy.lot_id not in policy.roles_for(actor).owned_lot_ids:
         raise PermissionDenied("proxy")
     _refuse_if_locked(actor, "proxy")
-    with system_access("revoke proxy"):
-        Proxy.objects.filter(pk=proxy.pk, revoked_at__isnull=True).update(revoked_at=timezone.now())
+    with transaction.atomic(), system_access("revoke proxy"):
+        # Held first: a move copying this home's proxy at this moment is waited for.
+        Proxy.objects.select_for_update().get(pk=proxy.pk)
+        _same_proxy(proxy).filter(revoked_at__isnull=True).update(revoked_at=timezone.now())
     record_event(
         "meeting.proxy_revoked",
         actor=actor,

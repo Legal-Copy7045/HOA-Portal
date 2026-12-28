@@ -9,6 +9,10 @@ answering" handling cannot swallow it quietly) and is recorded in
 "no outbound network call" check report. Host names here are configuration
 values (fictional relays, the fake scanner), never personal data.
 
+A proxy named in the environment is left out while the guard is on: one on this
+machine is loopback, so every outside call would go through it unseen (2026-12-28:
+79 calls for Amazon's bill, reported only on GitHub's runner, which has none).
+
 The database itself is reached through libpq; psycopg resolves its host name
 in Python first, which is why the database host is allowed.
 """
@@ -17,6 +21,7 @@ from __future__ import annotations
 
 import collections
 import ipaddress
+import os
 import socket
 
 
@@ -33,11 +38,15 @@ def _loopback(host) -> bool:
         return False
 
 
+PROXIES = ("http_proxy", "https_proxy", "all_proxy")
+
+
 class Guard:
     def __init__(self, allowed_hosts=()):
         self.allowed = {str(h).lower() for h in allowed_hosts if h}
         self.blocked: collections.Counter = collections.Counter()
         self._saved = None
+        self._proxies: dict[str, str] = {}
 
     def allows(self, host) -> bool:
         if isinstance(host, bytes):
@@ -55,6 +64,9 @@ class Guard:
         if self._saved is not None:
             return
         guard = self
+        self._proxies = {k: v for k, v in os.environ.items() if k.lower() in PROXIES}
+        for name in self._proxies:
+            del os.environ[name]
         real_getaddrinfo = socket.getaddrinfo
         real_create_connection = socket.create_connection
         real_connect = socket.socket.connect
@@ -103,6 +115,7 @@ class Guard:
             socket.socket.connect_ex,
         ) = self._saved
         self._saved = None
+        os.environ.update(self._proxies)
 
 
 def database_hosts() -> set[str]:

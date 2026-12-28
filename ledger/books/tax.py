@@ -682,7 +682,7 @@ def vendor_1099s(year: int) -> list[dict]:
 
     def paid(vendor, codes) -> int:
         return (
-            InvoicePayment.objects.filter(
+            InvoicePayment.made.filter(
                 paid_on__year=year,
                 invoice__vendor=vendor,
                 invoice__category__code__in=list(codes),

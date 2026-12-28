@@ -11,6 +11,35 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.221.0 — 2026-12-28
+
+The second part of what the review of the whole portal found: a recorded sale can be moved or called off, a sign-in email can be changed, an election can be run when the whole board stands and can follow its meeting to a new date, and an invoice payment typed by mistake can be undone. Nothing needs to be done after installing.
+
+### Added
+
+- Change this sale, on a home's page for 180 days after the sale's day, moves a recorded sale to another day or calls it off. Owners, accounts, monthly charges and the capital contribution follow, and both sides are emailed. Automatic payments and requests the sale ended don't come back; the email says so.
+- Change my sign-in email on My profile: after a fresh check, a code goes to the new address, and every address on record is told.
+- On an owner's page, a board member can change the sign-in email of an owner who lost the mailbox. The owner and the board are told, and for seven days emailed recovery and new setup links are off for that login.
+- A payment recorded on the wrong invoice, or by mistake, has an Undo beside it on the invoice. The invoice waits for its payment again, a bank line matched to the payment is free for the right bill, and the board is told by email.
+- When a vendor takes less than the invoice, a board member presses Close the rest on the part-paid invoice and says why. The rest is no longer owed and doesn't count as spent; Undo makes it owed again.
+- If an owners' meeting is canceled, its election can be moved to the new meeting with one button. Nominations, ballots already cast and proxies come along, and the board is reminded until it is done.
+
+### Changed
+
+- When every board member is running for re-election, any of them can open, extend, close and certify the election. The election page says so, and the portal still does the counting.
+- The seat of the board member who certifies an election is proposed for another board member to approve instead of being left out.
+- When the reserve's bills are paid from the operating account and the reserve pays that back by a bank transfer, the books clear the debt between the funds, overnight and before a month closes.
+
+### Fixed
+
+- A closed election on a canceled meeting without a quorum waits to be moved instead of being certified with nobody elected.
+- While the pre-launch message hold is on, the daily mail check no longer reports a mail fault or adds a held message every hour; it waits until mail to the community is opened.
+- Large files go to and from the off-site backups one part at a time, so a long upload no longer uses up the server's memory. When a copy fails, the message names the file that was not sent.
+
+### Maintenance
+
+- The simulated 18 months answer the portal's question for Amazon's bill, and the page check knows the printed letters are a PDF, so the weekly full check no longer reports either.
+
 ## 0.220.0 — 2026-12-28
 
 Faults found by a review of the whole portal, the ones that matter for setting a new portal up first: the Setup guide, the books' start, bank files, opening balances, automatic payments, home sales, the message hold and architectural decisions. The help assistant's answers now link their sources instead of printing them.

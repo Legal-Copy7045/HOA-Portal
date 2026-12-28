@@ -212,6 +212,7 @@ def lot_detail(request, pk):
         account_context(request.user, lot) if policy.can(request.user, "account.manage") else {}
     )
     current = [o for o in ownerships if o.is_active()]
+    from community import sale_change
     from documents.home_documents import for_home
 
     return render(
@@ -228,6 +229,9 @@ def lot_detail(request, pk):
             "history": [o for o in ownerships if not o.is_active()] if can_manage else [],
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
+            "sale": sale_change.for_page(request.user, lot)
+            if can_manage and not own["own_matter"]
+            else None,
             "uncharged": _uncharged(request.user, lot),
             **_sale_money(request.user, lot),
         },
@@ -623,12 +627,19 @@ def _tester_card(user, person) -> dict | None:
 
 def _email_card(user, person) -> dict:
     """The "Email on record" box (D54 addendum, owner 2026-12-07): a form for
-    someone with no login; read-only once they have signed up (their email
-    is theirs to change), and for one's own household (D65)."""
+    someone with no login, or for an owner who signed up and lost their mailbox
+    (D-SIGNIN-EMAIL); read-only for board and staff, and for one's own household
+    (D65)."""
     from core import conflicts
 
     if person.user_id:
-        return {"locked": services.SIGNED_UP_EMAIL}
+        why = services.signin_email_refusal(user, person)
+        if why:
+            return {"locked": why}
+        return {
+            "form": forms.PersonEmailForm(initial={"email": person.user.email}),
+            "signin": True,
+        }
     if conflicts.own_matter(user, person) or conflicts.shares_a_home(user, person):
         return {
             "locked": "This person shares a home with you: another board member records "
@@ -663,10 +674,9 @@ def person_email(request, pk):
     if not form.is_valid():
         messages.error(request, "Enter a valid email address.")
         return redirect(back)
+    change = services.set_signin_email_by_board if person.user_id else services.set_email_by_board
     try:
-        done = services.set_email_by_board(
-            person, form.cleaned_data["email"], actor=request.user, request=request
-        )
+        done = change(person, form.cleaned_data["email"], actor=request.user, request=request)
     except services.StaffFreshCheckNeeded as exc:
         messages.info(request, str(exc))
         return redirect(fresh_mfa.prompt_url(request, back))
@@ -675,6 +685,13 @@ def person_email(request, pk):
         return redirect(back)
     if not done["changed"]:
         messages.info(request, "No change: that email is already on record.")
+    elif person.user_id:
+        messages.success(
+            request,
+            "Sign-in email changed. They and the board were told. They sign in with the new "
+            "address and their own passkey, app or phone code. If they lost that too, another "
+            "board member resets it.",
+        )
     elif done.get("email_choice_reset"):
         messages.warning(
             request,

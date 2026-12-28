@@ -68,7 +68,8 @@ def meeting_no_quorum(request, pk):
         lambda: statute_rules.record_no_quorum(
             meeting, to_meeting=to_meeting, actor=request.user, request=request
         ),
-        "Recorded: no quorum, adjourned.",
+        "Recorded: no quorum, adjourned. An election without its own quorum and the proxies go "
+        "on at the next meeting.",
     )
     return redirect("meeting_detail", pk=meeting.pk)
 

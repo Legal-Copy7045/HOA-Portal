@@ -495,6 +495,17 @@ class OwnerRemoveRequestForm(forms.Form):
         return value
 
 
+class SaleChangeForm(forms.Form):
+    """The new day of a recorded sale (``community.sale_change``)."""
+
+    new_date = forms.DateField(
+        label="New transfer date",
+        widget=DateInput,
+        error_messages={"required": "Enter the new transfer date."},
+        help_text="The previous owners own the home until the start of this day.",
+    )
+
+
 # --- Transfer to new owner (one guided flow, owner 2026-12-01) ----------------------
 
 

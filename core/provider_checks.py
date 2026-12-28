@@ -220,6 +220,12 @@ def _canary() -> Outcome | None:
     now = timezone.now()
     if beat and now - beat.at < datetime.timedelta(hours=CANARY_EVERY_HOURS):
         return ok("Canary email sent in the last day.")
+    # The pre-launch hold would keep it back on purpose: that is no mail fault, and
+    # nothing is sent to pile up among the held messages (D-CANARY-HOLD).
+    from comms import mailhold
+
+    if mailhold.active() and not mailhold.address_allowed(address):
+        return ok("The canary email waits until mail to the community is opened.")
     try:
         with email_backup.chosen_only():
             sent = send_mail(

@@ -246,7 +246,11 @@ class PaymentForm(forms.Form):
     paid_on = _date(initial=timezone.localdate)
     method = forms.ChoiceField(  # none picked: one press never marks a bill paid (#696)
         choices=[("", "Choose how it was paid")]
-        + [c for c in PaymentMethod.choices if c[0] != PaymentMethod.CREDIT]
+        + [
+            c
+            for c in PaymentMethod.choices
+            if c[0] not in (PaymentMethod.CREDIT, PaymentMethod.LESS)
+        ]
     )
     amount_cents = MoneyField(label="Amount ($)")
     reference = forms.CharField(
@@ -804,6 +808,9 @@ def invoice_detail(request, pk):
             "authorized": authorize.shown(inv),  # D-SEND-AUTHORIZES
             "charged": use_charges.outcome(inv),  # D-USE-CHARGES
             "paid": services.paid_cents(inv),
+            "closed_less": sum(
+                p.amount_cents for p in inv.payments.all() if p.method == PaymentMethod.LESS
+            ),
             "needed": services.approvals_required(inv),
             "files": attachments.attachments_for(inv),
             "actions": [
@@ -849,6 +856,11 @@ def invoice_detail(request, pk):
                 and policy.can(user, "invoice.record_payment")
                 and claim is None  # an expense reimbursement is paid from its claim (BUG-001)
             ),
+            # D-BILL-LESS: what is left of a part-paid invoice the vendor won't be paid.
+            "rest": inv.amount_cents - services.paid_cents(inv)
+            if policy.can(user, "invoice.approve", second=False)
+            and not services.why_not_closed(inv, user)
+            else 0,
             "claim": claim,
             # D-EXPENSE-LINE: the approver may put it on another line first.
             "lines": expense_lines.choices()
@@ -897,6 +909,24 @@ def invoice_action(request, pk, action):
             services.record_payment(inv, actor=request.user, request=request, **form.cleaned_data)
             paid = format_cents(form.cleaned_data["amount_cents"])
             messages.success(request, f"Payment of {paid} recorded.")
+        elif action == "undo_payment":
+            policy.require(request.user, "invoice.record_payment")
+            payment = inv.payments.filter(pk=_int_or_none(request.POST.get("payment"))).first()
+            if payment is None:
+                raise Http404
+            services.undo_payment(payment, actor=request.user, request=request)
+            messages.success(request, "Undone. The invoice waits for its payment again.")
+        elif action == "close_rest":
+            closed = services.close_rest(
+                inv,
+                rest_cents=_int_or_none(request.POST.get("rest")),
+                note=note,
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request, f"Closed. {format_cents(closed.amount_cents)} is no longer owed."
+            )
         elif action == "attach":
             policy.require(request.user, "invoice.enter")
             attachments.attach(inv, request.FILES["file"], actor=request.user, request=request)
@@ -958,8 +988,22 @@ def _int_or_none(raw) -> int | None:
 
 
 def _payments(inv, user) -> list[dict]:
-    """The invoice's payments; one a bank line recorded can be taken back here."""
+    """The invoice's payments, each with its Undo: one a bank line recorded goes back
+    with its match, one typed here by its reversal (D-PAYMENT-UNDO)."""
     settled = settle.settled_payments(inv)
+    rows = list(inv.payments.select_related("taken_back"))
+    typed = policy.can(user, "invoice.record_payment") and not services.own_interest(user, inv)
+    may_owe = policy.can(user, "invoice.approve", second=False)
+    gone = settle.undone_payment_ids() if rows else set()
+    stays = {
+        p.pk: services.why_payment_stays(p, undone=gone)
+        for p in rows
+        if typed
+        and p.pk not in settled
+        and p.pk not in gone
+        and p.amount_cents > 0
+        and (may_owe or p.method != PaymentMethod.LESS)
+    }
     may = (
         bool(settled)
         and features.enabled("bank_feeds")  # its address is part of that feature
@@ -967,8 +1011,15 @@ def _payments(inv, user) -> list[dict]:
         and not conflicts.bars_decision(user, inv)
     )
     return [
-        {"payment": p, "from_bank": p.pk in settled, "undo": settled.get(p.pk) if may else None}
-        for p in inv.payments.all()
+        {
+            "payment": p,
+            "from_bank": p.pk in settled,
+            "undo": settled.get(p.pk) if may else None,
+            "undo_typed": stays.get(p.pk) == "",
+            "stays": stays.get(p.pk, ""),
+            "undone": p.pk in gone,
+        }
+        for p in rows
     ]
 
 

@@ -186,7 +186,7 @@ def projects(y: Years) -> list[dict]:
             )
             done.append(f"{project.title} ({', '.join(vendors)})" if vendors else project.title)
     spent = (
-        InvoicePayment.objects.filter(
+        InvoicePayment.made.filter(
             invoice_id__in=invoice_ids, paid_on__gte=y.start, paid_on__lte=y.end
         ).aggregate(s=Sum("amount_cents"))["s"]
         or 0

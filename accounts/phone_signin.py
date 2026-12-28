@@ -1076,7 +1076,7 @@ def notify_change(
                 ),
             )
         for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
-            texted = _text_old_number(number, words) or texted
+            texted = text_notice(number, words) or texted
     record_event(
         "phone_signin.change_notice",
         actor=None,
@@ -1086,7 +1086,7 @@ def notify_change(
     return bool(emails) or texted
 
 
-def _text_old_number(number: str, words: str) -> bool:
+def text_notice(number: str, words: str) -> bool:
     from comms import mailhold, sms
 
     if not sms.available() or not sms.can_send():

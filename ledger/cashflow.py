@@ -371,6 +371,7 @@ def unpaid_invoices(
     the fund that pays and the month due (overdue ones: the first month). A
     payment dated after ``today`` is not in the opening cash yet: it goes out in
     the month it is dated (0.170.0 review SIR-951)."""
+    from ledger.bankfeeds.settle import undone_payment_ids
     from operations.models import Invoice, InvoicePayment
 
     out = {"operating": [0] * len(months), "reserve": [0] * len(months)}
@@ -383,9 +384,11 @@ def unpaid_invoices(
             out["reserve" if fund == "reserve" else "operating"][i] += cents
 
     states = ["approved", "pending_approval", "paid"]
-    for fund, on, cents in InvoicePayment.cash.filter(
-        invoice__state__in=states, paid_on__gt=today
-    ).values_list("invoice__fund", "paid_on", "amount_cents"):
+    for fund, on, cents in (
+        InvoicePayment.cash.filter(invoice__state__in=states, paid_on__gt=today)
+        .exclude(pk__in=undone_payment_ids())
+        .values_list("invoice__fund", "paid_on", "amount_cents")
+    ):
         add(fund, on, cents)
     # A paid invoice owes nothing but the payments dated ahead.
     for inv in Invoice.objects.filter(state__in=states[:2]).annotate(

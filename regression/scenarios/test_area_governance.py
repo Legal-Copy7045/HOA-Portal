@@ -6635,6 +6635,30 @@ def test_d_a_board_member_who_stands_cannot_open_voting_and_another_can(world, a
         assert Election.objects.get(pk=e.pk).state == "voting"
 
 
+@pytest.mark.scenario("election.nominations", persona="president")
+def test_d_when_the_whole_board_stands_one_of_them_opens_voting(world, as_, effects):
+    """D-ALL-STAND: nobody else could, so a candidate may."""
+    from governance import elections
+    from governance.models import Election
+
+    e = elections.create_election(  # set-up
+        title="Whole board election (persona)", seats=3, actor=world.user("president")
+    )
+    for who in P.BOARD:
+        _d_nominated(world, e, who, who)
+    assert elections.whole_board_stands(e)
+    window = {
+        "opens_at": _d_when(timezone.now() + datetime.timedelta(minutes=1)),
+        "closes_at": _d_when(timezone.now() + datetime.timedelta(days=8)),
+    }
+    effects.mark()
+    assert _d_post(as_, "president", e, "open", window).status_code == 302
+    with _d_sys():
+        assert Election.objects.get(pk=e.pk).state == "voting"
+    [opened] = effects.audit("election.voting_opened")
+    assert opened.metadata["all_candidates"] is True
+
+
 @pytest.mark.scenario("election.nominations", persona="treasurer")
 def test_d_voting_cannot_open_before_the_nominations_close_date(world, as_, effects, d_election):
     """Local variant (a field of the election, not a setting): a nominations

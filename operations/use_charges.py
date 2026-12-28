@@ -40,7 +40,13 @@ from core.tolerance import Tolerance
 from ledger.bankfeeds import settle
 from ledger.bankfeeds.settle import Bill, SettleError, Waiting
 from operations import standing
-from operations.models import Invoice, InvoicePayment, VendorCharge, VendorChargeBill
+from operations.models import (
+    Invoice,
+    InvoicePayment,
+    PaymentMethod,
+    VendorCharge,
+    VendorChargeBill,
+)
 
 KIND = "use_charges"
 RECENT = 5
@@ -690,6 +696,11 @@ def now_owed(invoices) -> dict[int, int | None]:
         .values_list("invoice_id", "estimated_cents", "charged_cents")
     ):
         out[pk] = entered[pk] + cents - expected  # part of it may have been paid before
+    for pk, cents in InvoicePayment.objects.filter(
+        invoice_id__in=list(out), method=PaymentMethod.LESS
+    ).values_list("invoice_id", "amount_cents"):
+        if out[pk] is not None:
+            out[pk] -= cents  # closed without paying (D-BILL-LESS)
     return out
 
 

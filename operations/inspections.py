@@ -1368,12 +1368,20 @@ SPENT_STATES = ("approved", "paid")
 
 
 def _spent(rows) -> dict:
+    from operations.spending import closed_unpaid
+
     out = {"operating": 0, "reserve": 0, "total": 0, "invoices": []}
     for inv in rows.select_related("vendor", "work_order").order_by("-invoice_date", "-pk"):
         fund = "reserve" if inv.fund == "reserve" else "operating"
         out[fund] += inv.amount_cents
         out["total"] += inv.amount_cents
         out["invoices"].append(inv)
+    for fund, less in (
+        ("reserve", closed_unpaid(rows.filter(fund="reserve"))),
+        ("operating", closed_unpaid(rows.exclude(fund="reserve"))),
+    ):
+        out[fund] -= less
+        out["total"] -= less
     return out
 
 

@@ -1,0 +1,25 @@
+# What the review of the whole portal changed, second part (D-FULL-REVIEW-1228-2).
+- feature: "Change this sale moves a recorded sale to another day or calls it off, by a board member who is not a party"
+  since: "0.221.0"
+  match: ["^unit:community/tests/test_sale_change.py::"]
+- feature: "An owner changes their own sign-in email; one board member changes it for an owner who lost the mailbox, never for their own household"
+  since: "0.221.0"
+  match: ["^unit:accounts/tests/test_signin_email.py::", "^unit:community/tests/test_signin_email_by_board.py::"]
+- feature: "When the whole board stands for election any of them runs it, and another member approves the certifier's seat"
+  since: "0.221.0"
+  match: ["^unit:governance/tests/test_election_whole_board.py::"]
+- feature: "An election and its proxies move to the new owners' meeting when theirs is canceled"
+  since: "0.221.0"
+  match: ["^unit:governance/tests/test_election_moves.py::"]
+- feature: "An invoice payment typed by mistake is undone, and the rest of an invoice settled for less is closed, never on one's own bill"
+  since: "0.221.0"
+  match: ["^unit:ledger/tests/test_bill_bookkeeping.py::"]
+- feature: "A transfer from the reserve pays operating back for the reserve's bills"
+  since: "0.221.0"
+  match: ["^unit:ledger/tests/test_reserve_repaid.py::"]
+- feature: "The daily mail check waits, and sends nothing, while the pre-launch message hold is on"
+  since: "0.221.0"
+  match: ["^unit:core/tests/test_canary_hold.py::"]
+- feature: "Large files go to and from the off-site backups one part at a time, and a failed copy names its file"
+  since: "0.221.0"
+  match: ["^unit:core/tests/test_offsite_large_files.py::", "^unit:core/tests/test_safety_backup_offsite.py::"]

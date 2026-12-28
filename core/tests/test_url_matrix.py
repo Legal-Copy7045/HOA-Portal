@@ -156,6 +156,8 @@ OWN_ACCOUNT = {
     "mfa_phone_confirm",
     "mfa_phone_remove",
     "sign_out_others",
+    # D-SIGNIN-EMAIL: the signed-in login's own sign-in email (no id in the URL).
+    "signin_email",
     # 0.57.0 review: a new code to the current number (EXP-003) and the
     # person's own waiting passkeys and apps (BUG-001/002), no id in the URL.
     "mfa_phone_reconfirm",
@@ -424,6 +426,8 @@ PROTECTED = {
     "lot_transfer_owners": ("POST", "lot"),
     "lot_transfer_review": ("POST", "lot"),
     "lot_transfer_done": ("GET", "lot"),
+    # D-SALE-MOVED: a recorded sale moves to another day or is called off.
+    "lot_sale_change": ("GET", "lot"),
     "lot_transfer_statement": ("GET", "lot"),
     # BUG-001 (0.58.0 review): a previous owner's notice waiting for an address.
     "lot_transfer_forward": ("GET", "lot"),

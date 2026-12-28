@@ -732,7 +732,7 @@ def _invoices_paid(line):
         Q(state="approved", amount_cents=cents, payments__isnull=True)
         | Q(
             payments__in=InvoicePayment.cash.filter(
-                amount_cents=cents, paid_on__range=(since, until)
+                amount_cents=cents, paid_on__range=(since, until), taken_back__isnull=True
             ).exclude(pk__in=used)
         )
     )

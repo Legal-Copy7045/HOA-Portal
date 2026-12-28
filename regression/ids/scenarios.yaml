@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-9207
+# highest issued: SCN-9251
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -7026,3 +7026,5 @@ SCN-9204: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sys
 SCN-9205: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[manager]"
 SCN-9206: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[auditor]"
 SCN-9207: "scenarios: area_ops_vendors::test_autoschedule_moves_jobs_for_the_sysadmin_only[sole_owner]"
+SCN-9250: "scenarios: area_governance::test_d_when_the_whole_board_stands_one_of_them_opens_voting"
+SCN-9251: "scenarios: meeting_statute_095::test_a_canceled_meetings_election_moves_to_the_new_date"

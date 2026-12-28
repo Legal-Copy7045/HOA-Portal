@@ -163,8 +163,9 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
 
     if candidate.election_id != election.pk:
         raise StatuteError("That candidate is not in this election.")
+    basis = {}
     if not elections._acts_for_nominee(actor, candidate):
-        elections.refuse_candidate(
+        basis = elections.refuse_candidate(
             actor,
             election,
             action="sessionask",
@@ -194,7 +195,7 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
         actor=actor,
         request=request,
         target=election,
-        metadata={"candidate_id": candidate.pk, "contested": contested(election)},
+        metadata={"candidate_id": candidate.pk, "contested": contested(election), **basis},
     )
     return row
 
@@ -210,7 +211,7 @@ def schedule_session(
 
     require(actor, "vote.manage")
     require(actor, "meeting.manage")
-    elections.refuse_candidate(actor, election, action="sessionset", request=request)
+    basis = elections.refuse_candidate(actor, election, action="sessionset", request=request)
     if election.state != ElectionState.NOMINATIONS:
         raise StatuteError("Voting has opened: the session had to come first.")
     if not requests(election):
@@ -246,7 +247,7 @@ def schedule_session(
         actor=actor,
         request=request,
         target=election,
-        metadata={"meeting_id": meeting.pk},
+        metadata={"meeting_id": meeting.pk, **basis},
     )
     return row
 
@@ -798,7 +799,7 @@ def check_cancel(meeting: Meeting, *, actor) -> None:
         )
     if session is not None:
         election = session.election
-        if elections.is_candidate(actor, election):
+        if elections.must_stand_aside(actor, election):
             raise StatuteError(
                 "A candidate in the election does not cancel the meet-the-candidates session."
             )
@@ -832,7 +833,7 @@ def record_no_quorum(
     says those who attend are a quorum (§ 5756(b)(2)), provided its notice
     has not gone out and the gap since the first failure is at least 15
     days."""
-    from governance.elections import quorum_status
+    from governance import elections
 
     require(actor, "meeting.manage")
     # The board records it (D-STATUTE-0.95): it can turn on the quorum
@@ -849,9 +850,25 @@ def record_no_quorum(
         raise StatuteError("Adjourn to a later meeting.")
     if to_meeting.status != MeetingStatus.SCHEDULED:
         raise StatuteError("The adjourned meeting must be scheduled.")
-    status = quorum_status(meeting)
+    if not elections.without_candidate_sessions(Meeting.objects.filter(pk=to_meeting.pk)).exists():
+        raise StatuteError(
+            "That is a meet-the-candidates session. Adjourn to an annual or special meeting."
+        )
+    status = elections.quorum_status(meeting)
     if status["met"]:
         raise StatuteError("This meeting has a quorum by the check-in count.")
+    # Its elections move with it, which a candidate leaves to another member (D87).
+    basis = {
+        e.pk: elections.refuse_candidate(
+            actor,
+            e,
+            action="move",
+            request=request,
+            error=StatuteError,
+            message=elections.ADJOURN_REFUSAL,
+        )
+        for e in elections.elections_adjourned(meeting)
+    }
     chain = _chain(meeting)
     first = chain[-1].from_meeting if chain else meeting
     states = (
@@ -873,6 +890,9 @@ def record_no_quorum(
             )
             if QuorumAdjournment.objects.filter(to_meeting=to_meeting).count() > 1:
                 raise StatuteError("Another meeting was already adjourned to that meeting.")
+            elections.follow_adjournment(
+                meeting, to_meeting, actor=actor, basis=basis, request=request
+            )
     except IntegrityError as exc:
         raise StatuteError("This meeting is already recorded as adjourned.") from exc
     record_event(
@@ -908,5 +928,5 @@ def board_may_schedule(user, election: Election) -> bool:
         election.state == ElectionState.NOMINATIONS
         and can(user, "vote.manage")
         and can(user, "meeting.manage")
-        and not elections.is_candidate(user, election)
+        and not elections.must_stand_aside(user, election)
     )

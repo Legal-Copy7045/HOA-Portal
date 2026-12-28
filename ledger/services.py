@@ -1975,12 +1975,33 @@ def account_periods_change(lot_id: int, *, actor, request=None):
             yield
             move_entries(lot_id, before, actor=actor, request=request)
             detach_before_ownership(lot_id, actor=actor, request=request)
+            from ledger import capital_contribution
+
+            capital_contribution.take_back_unheld(lot_id, actor=actor)  # D-SALE-MOVED
             # Automatic payments end with the ownership account (D46).
             from payments.services import ownership_changed
 
             ownership_changed(lot_id)
     finally:
         _period_change.reset(token)
+
+
+# The account whose payments stay where they are while a recorded sale is moved or
+# called off: the buyers' own money stays theirs (D-SALE-MOVED).
+_payments_stay: contextvars.ContextVar[frozenset] = contextvars.ContextVar(
+    "payments_stay", default=frozenset()
+)
+
+
+@contextlib.contextmanager
+def payments_stay_on(holder: list):
+    """While open, payments on the accounts named in ``holder`` (filled in by the
+    caller once it knows them) are not moved by a change of account periods."""
+    token = _payments_stay.set(holder)
+    try:
+        yield
+    finally:
+        _payments_stay.reset(token)
 
 
 def _without_closing_payments(lot_id: int, plan: list) -> list:
@@ -1992,7 +2013,12 @@ def _without_closing_payments(lot_id: int, plan: list) -> list:
     if not any(e.kind == EntryKind.PAYMENT for e, _t in plan):
         return plan
     closing = payoffs.closing_payment_ids(lot_id)
-    return [(e, target) for e, target in plan if e.pk not in closing]
+    stay = set(_payments_stay.get())
+    return [
+        (e, target)
+        for e, target in plan
+        if e.pk not in closing and not (e.kind == EntryKind.PAYMENT and e.account_id in stay)
+    ]
 
 
 @internal("ledger service")
@@ -2935,6 +2961,7 @@ def income_entries(source: str, present) -> Q:
 @internal("ledger service")
 def _actual_for(line: BudgetLine, months) -> list[int]:
     from operations.models import Invoice
+    from operations.spending import invoices_cost
 
     present = {x.income_source for x in line.budget.lines.all() if x.kind == LineKind.INCOME}
     out = []
@@ -2944,15 +2971,14 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
         return _reserve_transfers(months)
     for year, month in months:
         if line.kind == LineKind.EXPENSE:
-            total = (
+            total = invoices_cost(
                 Invoice.objects.filter(
                     category=line.category,
                     fund="operating",
                     state__in=["approved", "paid"],
                     invoice_date__year=year,
                     invoice_date__month=month,
-                ).aggregate(s=Sum("amount_cents"))["s"]
-                or 0
+                )
             )
         else:
             total = (
@@ -3040,6 +3066,7 @@ def budget_position(
     approval, and each used to work out the whole income statement again
     (about 50 reads an invoice, D-SPEED-NAV)."""
     from operations.models import Invoice
+    from operations.spending import closed_unpaid, invoices_cost
 
     if not category_id:
         return None
@@ -3094,10 +3121,10 @@ def budget_position(
                 and inv.state in ("approved", "paid")
                 and start <= inv.invoice_date <= end
             )
-            return inv.amount_cents if counts else 0
-        return (
-            spent_query().filter(pk=exclude_invoice_id).aggregate(s=Sum("amount_cents"))["s"] or 0
-        )
+            if not counts:
+                return 0
+            return inv.amount_cents - closed_unpaid(Invoice.objects.filter(pk=inv.pk))
+        return invoices_cost(spent_query().filter(pk=exclude_invoice_id))
 
     from ledger.books import close
 
@@ -3123,7 +3150,7 @@ def budget_position(
     else:
         total = kept(
             ("spent", category_id, start, end),
-            lambda: spent_query().aggregate(s=Sum("amount_cents"))["s"] or 0,
+            lambda: invoices_cost(spent_query()),
         )
         spent_cents = total - excluded_cents()
     return {
@@ -4436,6 +4463,20 @@ def record_capital_contribution(**kwargs):
         return capital_contribution.record_on_transfer(**kwargs)
     except capital_contribution.ContributionError as exc:
         raise LedgerError(str(exc)) from exc
+
+
+def move_capital_contribution(account_id: int, to, *, actor) -> None:
+    """The sale moved to another day (``community.sale_change``)."""
+    from ledger import capital_contribution
+
+    capital_contribution.sale_moved(account_id, to, actor=actor)
+
+
+def payment_banked(entry: LedgerEntry) -> bool:
+    """Whether this owner payment went to the bank (it is in a deposit)."""
+    from ledger.accounting import _deposited_ids
+
+    return entry.pk in _deposited_ids()
 
 
 def capital_contribution_terms(on=None):

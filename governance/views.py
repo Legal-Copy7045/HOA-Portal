@@ -12,7 +12,7 @@ from core import conflicts, policy
 from core.dashboard import proxy_meetings
 from core.workflow import WorkflowError
 from documents.models import Document
-from governance import meeting_workspace, routine_answers, services
+from governance import elections, meeting_workspace, routine_answers, services
 from governance.election_views import meeting_extras
 from governance.models import (
     AttendMode,
@@ -596,6 +596,14 @@ def meeting_action(request, pk, action):
             if action == "cancelled" and meeting.calendar_event_id
             else "Updated.",
         )
+        if action == "cancelled" and any(
+            elections.called_off(e) for e in meeting.elections.select_related("meeting")
+        ):
+            messages.info(
+                request,
+                "The election set for this meeting goes on. Once the new owners' meeting is "
+                "scheduled, move the election to it from the election's page.",
+            )
     elif action == "minutes" and request.POST.get("how") == "upload":
         form = MinutesUploadForm(request.POST, request.FILES)
         if form.is_valid() and _saved(

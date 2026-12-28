@@ -543,7 +543,9 @@ def _recorded(rows: list[Waiting]) -> dict[int, str]:
     numbers = {r.line.pk: _number(r.line) for r in rows}
     wanted = {n for n in numbers.values() if n}
     checks = check_numbers.taken(wanted) if wanted else set()
-    used = InvoicePayment.objects.filter(method="check", amount_cents__gt=0, reference__in=wanted)
+    used = InvoicePayment.objects.filter(
+        method="check", amount_cents__gt=0, reference__in=wanted, taken_back__isnull=True
+    )
     checks |= set(used.values_list("reference", flat=True)) if wanted else set()
     out = {}
     for r in rows:
@@ -871,10 +873,18 @@ def pays_bills(line) -> bool:
 def undone_payment_ids() -> set[int]:
     """Payments taken back and their reversals: together nothing, so neither
     waits for the bank or can be matched."""
+    from operations.models import InvoicePayment
+
     items = BankSettlementItem.objects.all()
-    return set(
-        items.filter(settlement__undone_by__isnull=False).values_list("payment_id", flat=True)
-    ) | set(items.filter(settlement__undoes__isnull=False).values_list("payment_id", flat=True))
+    # One typed by mistake and undone on its invoice (D-PAYMENT-UNDO).
+    typed = InvoicePayment.objects.filter(takes_back__isnull=False).values_list(
+        "pk", "takes_back_id"
+    )
+    return (
+        set(items.filter(settlement__undone_by__isnull=False).values_list("payment_id", flat=True))
+        | set(items.filter(settlement__undoes__isnull=False).values_list("payment_id", flat=True))
+        | {pk for pair in typed for pk in pair}
+    )
 
 
 def undo(done: BankSettlement, *, actor, request=None) -> BankSettlement:

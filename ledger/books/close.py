@@ -1487,6 +1487,10 @@ def run(today: datetime.date | None = None) -> dict:
     learned_rules.learn()  # once the board turned it on (D-LEARN-RULES)
     coded = coding.apply_rules()
     matched = coding.auto_match()
+    if features.enabled("reserves"):
+        from ledger import reserve_due
+
+        reserve_due.repay(today)  # in the month it was, before that month closes
     closed, waiting = [], []
     for key in due_months(today):
         ev = evaluate_month(key)

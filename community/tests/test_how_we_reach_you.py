@@ -52,7 +52,7 @@ def test_card_has_four_sections_with_notices_first(client, owner):
         page.index("<h3>Mailing address</h3>"),
     ]
     assert order == sorted(order)
-    assert "You sign in with this" in page and "ask the board" in page
+    assert "You sign in with this" in page and "Change my sign-in email" in page
     assert 'type="email"' in page and 'type="tel"' in page
     assert '<option value="mobile">Cell</option>' in page
     assert "More ways to reach you" not in page and 'name="kind"' not in page

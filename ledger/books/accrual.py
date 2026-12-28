@@ -235,6 +235,16 @@ def payables_of_invoices() -> dict[int, tuple[str, str]]:
     return {r.invoice_id: (r.fund, payable_of(r)) for r in _in_books(_rows(), funds.books_start())}
 
 
+def _closed_for_less() -> dict[int, list]:
+    """Invoice id -> what closed the rest of it unpaid, and took that back (D-BILL-LESS)."""
+    from operations.models import InvoicePayment, PaymentMethod
+
+    out: dict[int, list] = {}
+    for p in InvoicePayment.objects.filter(method=PaymentMethod.LESS).order_by("paid_on", "id"):
+        out.setdefault(p.invoice_id, []).append(p)
+    return out
+
+
 def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
     """(date, journal, ref, debit, credit, cents, memo, fund, debit kind,
     credit kind) for the accrual lines dated ``start`` to ``end``."""
@@ -245,6 +255,7 @@ def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
         if cents and start <= day <= end:
             out.append((day, journal, ref, debit, credit, cents, memo, fund, dkind, ckind))
 
+    closed = _closed_for_less()
     for a in _in_books(_rows(), funds.books_start()):
         memo = f"{a.invoice.vendor.name} invoice {a.invoice.number}"[:120]
         rev = getattr(a, "reversed_by", None)
@@ -331,6 +342,39 @@ def journal_items(start: datetime.date, end: datetime.date) -> list[tuple]:
                     memo,
                     fund,
                     "liability",
+                    "expense",
+                )
+        for p in closed.get(a.invoice_id, ()):
+            # The rest of a bill closed for less (D-BILL-LESS): owed no longer, and that
+            # much less of the cost; of a prepaid bill, less of each of its months.
+            less = f"{memo} closed for less"[:120]
+            shares = spread(abs(p.amount_cents), a.covers_months) if a.covers_months else []
+            if p.amount_cents < 0:  # taken back: the same shares, to the cent
+                shares = [-cents for cents in shares]
+            add(
+                p.paid_on,
+                "Vendor invoices",
+                f"P{p.pk}",
+                payable,
+                prepaid if shares else expense,
+                p.amount_cents,
+                less,
+                fund,
+                "liability",
+                "asset" if shares else "expense",
+            )
+            months = [day for day, _cents in schedule(a)]
+            for i, (day, cents) in enumerate(zip(months, shares, strict=True), start=1):
+                add(
+                    max(day, p.paid_on),
+                    "Prepaid expenses",
+                    f"P{p.pk}M{i}",
+                    prepaid,
+                    expense,
+                    cents,
+                    less,
+                    fund,
+                    "asset",
                     "expense",
                 )
     return out

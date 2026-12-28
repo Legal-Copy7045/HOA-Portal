@@ -174,11 +174,16 @@ def eligible(user: User | None) -> bool:
     """May this login recover itself? Ordinary roles only (D58)."""
     from accounts.auth import has_strong_authenticator
     from accounts.phone_signin import method_of
+    from accounts.signin_email import changed_by_board_lately
     from core import policy
 
     if user is None or not user.is_active or user.is_staff or user.is_superuser:
         return False
     if _staff_recently(user):
+        return False
+    # D-SIGNIN-EMAIL: just after the board changed where its emails go, a link
+    # alone must not open it; another board member resets the sign-in instead.
+    if changed_by_board_lately(user):
         return False
     groups = policy.roles_for(user).groups
     if not groups or not groups <= policy.SELF_SERVICE | {policy.COMMITTEE_MEMBER}:

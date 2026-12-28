@@ -385,6 +385,8 @@ def _board_next(row: dict, target) -> str:
             return "Waiting for owners to vote"
         return ""
     if row["type"] == "elections":
+        if election_services.called_off(target):
+            return "Next for the board: move it to the new meeting"
         return {
             ElectionState.NOMINATIONS: "Waiting for nominations",
             ElectionState.VOTING: "Waiting for owners to vote",
@@ -532,7 +534,7 @@ def _rows(request, shown: dict[str, bool], manage: bool = True) -> list[dict]:
         for b in ballots[:100]:
             add(_amendment_row(b, user), b)
     if shown["elections"]:
-        for e in Election.objects.all()[:100]:
+        for e in Election.objects.select_related("meeting")[:100]:
             add(_election_row(e, user), e)
     if shown["surveys"]:
         for s in surveys.visible_surveys(user)[:200]:

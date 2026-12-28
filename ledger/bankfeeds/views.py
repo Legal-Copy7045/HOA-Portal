@@ -669,7 +669,10 @@ def _pay_bills(request):
             part=bool(request.POST.get("part")),
             request=request,
         )
-        messages.success(request, "Payment recorded and matched to the bank line.")
+        done = "Payment recorded and matched to the bank line."
+        if request.POST.get("part"):
+            done += " If the rest won't be paid, close it on the invoice."
+        messages.success(request, done)
     except settle.SettleError as exc:
         messages.error(request, str(exc))
     return redirect(reverse("invoices") + "#bank-payments")
