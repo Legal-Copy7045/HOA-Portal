@@ -70,10 +70,11 @@ def find(user, kind: str, named, key: str = "") -> SavedDraft | None:
     return mine(user, kind, key).filter(pk=int(pk)).first()
 
 
-def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
+def save(user, kind: str, post, *, key: str = "", own_file=None) -> SavedDraft:
     """Keep what is in the form now, in the draft it was filled from (``post["draft"]``).
     One saved again since from another page is never written over: these words become a
-    draft of their own, or go below the newer ones where there is one draft each."""
+    draft of their own, or go below the newer ones where there is one draft each.
+    ``own_file``: the attachment of what is being corrected, which every page starts with."""
     named = post.get("draft") or ""
     data = {name: post.get(name, "").replace("\0", "") for name in KINDS[kind] if post.get(name)}
     if any(len(value) > MAX_CHARS for value in data.values()):
@@ -83,7 +84,10 @@ def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
         )
     if not any(data.get(name, "").strip() for name in WRITTEN):
         raise DraftError("Write something first, then save it as a draft.")
-    below = False
+    below = two_files = False
+    # Chosen, or taken off, by the person: not only what the page started with.
+    file = data.get("attachment_id", "")
+    chose_file = bool(post.get("attachment_changed")) or file not in ("", str(own_file or ""))
     with transaction.atomic():
         # One save at a time for each person: the limits hold for a double press too.
         User.objects.select_for_update().filter(pk=user.pk).first()
@@ -93,17 +97,18 @@ def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
         if draft is None and kind in ONE_EACH:
             draft = mine(user, kind, key).first()
             if draft is not None:
-                data, below = _below(draft.data, data), True
+                two_files = chose_file and draft.data.get("attachment_id", "") != file
+                data, below = _below(draft.data, data, chose_file=chose_file), True
         if draft is None and mine(user, kind, key).count() >= MOST:
             raise DraftError(f"You have {MOST} drafts here. Delete one first.")
         draft = draft or SavedDraft(user=user, kind=kind, key=key)
         draft.data, draft.saved_at = data, timezone.now()
         draft.save()
-    draft.below = below  # for the page's words
+    draft.below, draft.two_files = below, two_files  # for the page's words
     return draft
 
 
-def _below(kept: dict, new: dict) -> dict:
+def _below(kept: dict, new: dict, *, chose_file: bool = False) -> dict:
     """``new`` below what is ``kept``. An internal note among them keeps it all internal."""
     was, now = kept.get("body", ""), new.get("body", "").strip()
     title, other = kept.get("title", ""), new.get("title", "").strip()
@@ -119,8 +124,8 @@ def _below(kept: dict, new: dict) -> dict:
     if len(was) > MAX_CHARS:
         raise DraftError("You saved a longer draft here on another page. Nothing was changed.")
     out = {**new, **kept, "body": was}
-    if new.get("attachment_id"):  # there can only be one: the last one chosen
-        out["attachment_id"] = new["attachment_id"]
+    if chose_file:  # there can only be one: the last choice, also none
+        out["attachment_id"] = new.get("attachment_id", "")
     return out
 
 

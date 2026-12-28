@@ -12,6 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.urls import reverse
 from django.utils.html import format_html
+from django.utils.http import content_disposition_header
 
 from audit.services import record_event
 from documents import mail_attachments
@@ -24,6 +25,7 @@ def received(request):
     """(the form's data, what was wrong with the file): an upload is stored and named in
     ``attachment_id``. Only after the view checked that the person may write here."""
     data, problem = request.POST.copy(), ""
+    data.pop("attachment_changed", None)  # for a draft saved from two pages
     upload = request.FILES.get("attachment")
     if upload:
         try:
@@ -31,9 +33,9 @@ def received(request):
         except mail_attachments.AttachmentError as exc:
             problem = str(exc)
         else:
-            data["attachment_id"] = str(made.pk)
+            data["attachment_id"], data["attachment_changed"] = str(made.pk), "1"
     elif data.get("attachment_remove"):
-        data["attachment_id"] = ""
+        data["attachment_id"], data["attachment_changed"] = "", "1"
     data.pop("attachment_remove", None)
     return data, problem
 
@@ -108,9 +110,6 @@ def mail_attachment(request, pk):
         metadata={"attachment_id": found.pk},
     )
     response = pdf_response(data, "attachment.pdf")
-    ascii_name = name.encode("ascii", "ignore").decode().strip()
-    if ascii_name.startswith("."):
-        ascii_name = "attachment.pdf"
-    response["Content-Disposition"] = f'attachment; filename="{ascii_name}"'
+    response["Content-Disposition"] = content_disposition_header(True, name)
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response

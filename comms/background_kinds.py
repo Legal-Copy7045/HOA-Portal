@@ -21,6 +21,7 @@ def owner_communication(run, progress):
     from comms import owner_comms
     from comms.models import OwnerCommunication
     from core.scoping import system_access
+    from documents.mail_attachments import AttachmentError
 
     with system_access("owner communication run"):
         comm = OwnerCommunication.objects.filter(pk=run.params.get("communication_id")).first()
@@ -41,16 +42,25 @@ def owner_communication(run, progress):
         passed.append(person_id)
         _keep(run, dealt_with=True, passed=passed)
 
+    why = "The email service did not take the email to"
     if not stopped:
-        owner_comms.deliver_emails(
-            comm,
-            progress=progress,
-            skip=run.done,
-            only=left,
-            failed=note,
-            passed=pass_over,
-            stopped=stopped.extend,
-        )
+        done = run.done
+        try:
+            owner_comms.deliver_emails(
+                comm,
+                progress=progress,
+                skip=done,
+                only=left,
+                failed=note,
+                passed=pass_over,
+                stopped=stopped.extend,
+            )
+        except AttachmentError:  # read before the first email: nobody in this run got one
+            why = "The attachment could not be read, so no email went to"
+            people = owner_comms.email_people(comm)
+            if left is not None:
+                people = [p for p in people if p in set(left)]
+            failed += people[done:]
     if stopped or (failed and owner_comms.withdrawn(comm)):
         unsent = set(stopped) | set(failed)
         _keep(run, stopped=sorted(unsent))  # the notice's page says who did not get it
@@ -66,8 +76,7 @@ def owner_communication(run, progress):
             # With ``done`` at once: a restart here starts on the ones left.
             _keep(run, start_again=True, left=failed, failed=[], waited=waited + 1)
             raise background.TryLater(
-                f"The email service did not take the email to {len(failed)} owner(s): the "
-                "portal tries them again later.",
+                f"{why} {len(failed)} owner(s): the portal tries them again later.",
                 minutes=owner_comms.EMAIL_RETRY_MINUTES[waited],
             )
         owner_comms.paper_instead(comm, failed)
@@ -75,7 +84,7 @@ def owner_communication(run, progress):
     others = set(failed) | set(passed)
     words = f"Emailed {len(set(owner_comms.email_people(comm)) - others)} owner(s)."
     if failed:
-        words += f" The email service did not take the email to {len(set(failed))} owner(s)."
+        words += f" {why} {len(set(failed))} owner(s)."
     if others:
         by_paper, by_nothing = owner_comms.reached_by_paper(comm, others)
         if by_paper:

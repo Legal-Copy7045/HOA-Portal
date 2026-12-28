@@ -362,10 +362,49 @@ def test_a_file_that_cannot_be_read_holds_the_email_back(client, w):  # noqa: F8
     assert not mail.outbox
 
 
-def test_a_correction_saved_again_from_another_page_keeps_the_file_chosen_last():
-    old = {"body": "June 1.", "attachment_id": "1"}
-    assert drafts._below(old, {"body": "June 2.", "attachment_id": "2"})["attachment_id"] == "2"
-    assert drafts._below(old, {"body": "June 2."})["attachment_id"] == "1"
+def test_a_correction_saved_again_from_another_page_keeps_the_file_chosen_last(board):  # noqa: F811
+    def saved(body, **post):
+        post = {"body": body, "attachment_id": "4", **post}
+        draft = drafts.save(board, drafts.CORRECTION, post, key="1", own_file=4)
+        return draft.data.get("attachment_id"), draft.two_files
+
+    assert saved("June 1.") == ("4", False)
+    chosen = {"attachment_id": "9", "attachment_changed": "1"}
+    assert saved("June 2.", **chosen) == ("9", True)
+    assert saved("June 3.") == ("9", False)  # that page only had what it started with
+    assert saved("June 4.", attachment_id="", attachment_changed="1") == ("", True)
+    assert saved("June 5.") == ("", False)
+
+
+def test_a_notices_emails_wait_for_a_file_that_cannot_be_read(client, w):  # noqa: F811
+    from comms.background_kinds import owner_communication
+    from core.background import TryLater
+    from core.models import BackgroundRun
+
+    client.force_login(w["manager"])
+    announce(client, also_mail="on", attachment=upload())
+    with system_access("t"):
+        comm = OwnerCommunication.objects.get()
+    owner_comms.approve_with(comm, [w["board"], make_member(board=True)])
+    run = BackgroundRun.objects.get(params__communication_id=comm.pk)
+    people = owner_comms.email_people(comm)
+    for file in Attachment.objects.all():
+        file.file.storage.delete(file.file.name)
+    mail.outbox.clear()
+    for _wait in owner_comms.EMAIL_RETRY_MINUTES:
+        with pytest.raises(TryLater, match="attachment could not be read"):
+            owner_communication(run, lambda *a: None)
+        run.refresh_from_db()
+        assert run.params["left"] == people and not run.params["failed"]
+    words, _url = owner_communication(run, lambda *a: None)  # then on paper
+    assert "A paper copy for" in words and not mail.outbox
+
+
+def test_an_accent_in_the_name_stays_in_the_download(client, board):  # noqa: F811
+    made = mail_attachments.add(upload("Caf\u00e9 menu.pdf"), actor=board)
+    fresh(client, board)
+    got = client.get(reverse("mail_attachment", args=[made.pk]))["Content-Disposition"]
+    assert got == "attachment; filename*=utf-8''Caf%C3%A9%20menu.pdf"
 
 
 def test_a_draft_keeps_it_and_taking_it_off_works(client, w):  # noqa: F811

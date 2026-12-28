@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65981
+# highest issued: UNIT-65983
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30129,3 +30129,5 @@ UNIT-65978: "documents/tests/test_mail_attachments.py::test_changing_the_attachm
 UNIT-65979: "documents/tests/test_mail_attachments.py::test_the_same_file_under_a_better_name_is_a_new_wording"
 UNIT-65980: "documents/tests/test_mail_attachments.py::test_an_agreed_letter_opens_when_its_file_cannot_be_read"
 UNIT-65981: "core/tests/test_maskcopy.py::test_attachments_of_one_person_with_names_of_one_length_are_masked"
+UNIT-65982: "documents/tests/test_mail_attachments.py::test_a_notices_emails_wait_for_a_file_that_cannot_be_read"
+UNIT-65983: "documents/tests/test_mail_attachments.py::test_an_accent_in_the_name_stays_in_the_download"

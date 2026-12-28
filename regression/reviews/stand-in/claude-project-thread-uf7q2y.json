@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-uf7q2y",
- "reviewed_commit": "cd2449f2b74ee79038dcdc042e5386b320421349",
- "reviewed_at": "2026-12-28 18:08 UTC",
+ "reviewed_commit": "c2f512ef751ce997ba261cf74ab8a401fbc06576",
+ "reviewed_at": "2026-12-28 22:54 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -95,6 +95,38 @@
    "line": 53,
    "outcome": "fixed",
    "note": "73e03e5"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A correction draft saved from a second page swaps the replacement file back to the announcement's original attachment",
+   "file": "comms/drafts.py",
+   "line": 122,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "A mailed announcement's emails are never sent when its attachment can't be read at that moment",
+   "file": "comms/owner_comms.py",
+   "line": 1346,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A correction draft saved from a second page can bring back the earlier attachment, or one that was taken off",
+   "file": "comms/drafts.py",
+   "line": 122,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "An attachment with an accent in its name downloads with letters missing",
+   "file": "documents/mail_attachment_forms.py",
+   "line": 111,
+   "outcome": "open"
   }
  ]
 }

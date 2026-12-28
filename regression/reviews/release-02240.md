@@ -14,6 +14,14 @@ Two fresh read-only reviewers (security claims and exposure; logic line by line)
 - **SIR-004, SIR-504 (low):** a correction draft saved from a second page kept the earlier attachment.
 - **SIR-506 (low):** a file name the PDF fonts can't print becomes "Attachment".
 
+## Second round
+
+After 0.223.0 was joined, two fresh readers checked the fixes and the joined code: medium 1, low 2, all fixed.
+
+- **SIR-507 (medium):** the emails of an announcement that is also mailed stopped for good when the attachment could not be read at that moment. They are now tried again on the usual schedule, then go on paper.
+- **SIR-508 (low):** a correction draft saved from a second page where nobody chose a file could put the first attachment back. Only a choice made on that page counts now, and the page says which attachment the draft has.
+- **SIR-509 (low):** an accent in the attachment's name was dropped from the downloaded file's name.
+
 ## Checked
 
 Uploads are scanned, laid out again without links, scripts, form fields or files inside, kept private and streamed after a check of who may read what they go with; others get 404. Audit events carry ids and page counts only. Not tried with the real print service (MAN-1783).

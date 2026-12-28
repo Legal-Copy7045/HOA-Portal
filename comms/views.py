@@ -296,16 +296,18 @@ def announcements(request):
     return _announcements_page(request, form, draft)
 
 
-def _save_draft(request, kind, page, *args, key="", post=None):
+def _save_draft(request, kind, page, *args, key="", post=None, own_file=None):
     """Keep the form as a draft and go back to its page; None when there is nothing to keep."""
     try:
-        draft = drafts.save(request.user, kind, post or request.POST, key=key)
+        draft = drafts.save(request.user, kind, post or request.POST, key=key, own_file=own_file)
     except drafts.DraftError as exc:
         messages.error(request, str(exc))
         return None
     words = "Saved as a draft. Nothing was sent; only you see it."
     if draft.below:
         words += " You had saved another one here since, so these words are below it."
+    if draft.two_files:
+        words += " It has the attachment you chose just now, not the earlier one."
     messages.success(request, words)
     return redirect(page, *args)
 
@@ -530,7 +532,13 @@ def announcement_correct(request, pk):
             messages.error(request, problem)
         # Corrected meanwhile: kept all the same, and shown with the announcement to copy from.
         return _save_draft(
-            request, drafts.CORRECTION, "announcement_detail", announcement.pk, key=key, post=posted
+            request,
+            drafts.CORRECTION,
+            "announcement_detail",
+            announcement.pk,
+            key=key,
+            post=posted,
+            own_file=announcement.attachment_id,
         ) or _announcement_page(request, announcement, form, unsaved=True)
     if form.is_valid():
         try:
