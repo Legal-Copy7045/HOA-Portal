@@ -12,11 +12,11 @@ const fs = require('fs');
 const [base, sessionsFile, outFile] = process.argv.slice(2);
 const sessions = JSON.parse(fs.readFileSync(sessionsFile, 'utf8'));
 // Downloads (PDF, CSV, spreadsheets, calendar files, packet zips) are not pages,
-// with or without a query string (test.pdf?kind=letter).
+// with or without a query string (test.pdf?kind=letter). Invitations' ?letters=1 is a PDF too.
 // /help/ask/ is the "Ask the board" shortcut: it forwards to a new owner request by design (D73).
 // Getting started (0.54.0): the steps index opens the first step, and each step's
 // "go" link forwards to the real page with ?next= back to the flow, by design.
-const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\/help\/getting-started\/steps\/[a-z_-]+\/go\//, /\.(pdf|ics|csv|xlsx|zip)(\?|$)/, /\/zip\/?$/, /format=(csv|pdf)/, /\/disbursements\/\d+\/register\//, /download/, /\/files?\//, /\/receipts\//, /\/letters?\//, /statement/,
+const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\/help\/getting-started\/steps\/[a-z_-]+\/go\//, /\.(pdf|ics|csv|xlsx|zip)(\?|$)/, /\/zip\/?$/, /format=(csv|pdf)/, /\/disbursements\/\d+\/register\//, /download/, /\/files?\//, /\/receipts\//, /\/letters?\//, /[?&]letters=1(&|$)/, /statement/,
   /export/, /\/static\//, /\/2fa\/.+/, /reauthenticate/, /\/password\//, /\/email\//, /#/];
 const MAX_PAGES = 120;
 // Redirects that are the page working, per role: a former owner's "My

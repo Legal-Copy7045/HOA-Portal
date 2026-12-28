@@ -14,10 +14,10 @@
   since: "0.47"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_review_fixes_047.py::test_(a_port_with_a_non_ascii|ascii_ports_still|keys_and_connections_answers|record_payments_ignores|an_urgent_notice_link)"]
-- feature: "The simulation makes no network call: the scanner health query and USPS are faked, unfaked services pinned off, and any outside lookup or connection refused, counted and failing the run and the stage check 'no outbound network call'"
+- feature: "The simulation makes no network call: the scanner health query and USPS are faked, Amazon's bill is answered, unfaked services pinned off, and any outside lookup or connection refused (a proxy never hides one), counted and failing the run and the stage check 'no outbound network call'"
   since: "0.47"
   docs: docs/decisions.md
-  match: ["^simulation:no outbound network call$", "^unit:regression/tests/test_simulation\\.py::test_(the_network_guard|the_fakes_answer_the_scanner|the_stage_fails_on_an_outside)"]
+  match: ["^simulation:no outbound network call$", "^unit:regression/tests/test_simulation\\.py::test_(the_network_guard|the_fakes_answer_the_scanner|the_fakes_answer_amazons_bill|the_stage_fails_on_an_outside)"]
 - feature: "Simulation months are 1 to 24 (sim.py, run.py, the workflow) and the seed at most 9 digits; sim.py drops only a database named hoa_...sim..., never hoa, postgres or the one in DATABASE_URL or HOA_DB_NAME"
   since: "0.47"
   docs: docs/decisions.md

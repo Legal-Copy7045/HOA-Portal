@@ -332,6 +332,32 @@ class FakeSes:
         self.queue = [m for m in self.queue if m["_at"] >= before]
 
 
+def fake_service_bills(method, url, body, headers) -> tuple[int, bytes]:
+    """What the outside services charge (core.service_bills): Amazon answers 42
+    cents for each month asked for. No other service has a key in the simulation."""
+    if not url.startswith("https://ce.us-east-1.amazonaws.com/"):
+        return 404, b"{}"
+    asked = json.loads(body)["TimePeriod"]
+    end = datetime.date.fromisoformat(asked["End"])
+    start = datetime.date.fromisoformat(asked["Start"])
+    months = []
+    while start < end:
+        following = (start.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+        cost = {"UnblendedCost": {"Amount": "0.42", "Unit": "USD"}}
+        months.append(
+            {
+                "TimePeriod": {
+                    "Start": start.isoformat(),
+                    "End": min(following, end).isoformat(),
+                },
+                "Estimated": following > end,
+                "Groups": [{"Keys": ["Amazon Simple Email Service"], "Metrics": cost}],
+            }
+        )
+        start = following
+    return 200, json.dumps({"ResultsByTime": months}).encode()
+
+
 # --- AI --------------------------------------------------------------------------------------
 
 
@@ -397,13 +423,14 @@ class Fakes:
 
     def install(self) -> None:
         from comms import ses, smtp2go
-        from core import ai
+        from core import ai, service_bills
         from ledger.bankfeeds import simplefin
         from payments import stripe_api
 
         self._patch(stripe_api, "transport", self.stripe)
         self._patch(smtp2go, "transport", self.smtp2go)
         self._patch(ses, "transport", self.ses)
+        self._patch(service_bills, "transport", fake_service_bills)
         self._patch(simplefin, "transport", self.bank)
         from documents import scanning
         from documents.models import ScanResult
