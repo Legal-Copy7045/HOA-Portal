@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-uf7q2y",
- "reviewed_commit": "c2f512ef751ce997ba261cf74ab8a401fbc06576",
- "reviewed_at": "2026-12-28 22:54 UTC",
+ "reviewed_commit": "f67eff2bc15a573bbad958a1abe4dc625b6c4f68",
+ "reviewed_at": "2026-12-28 22:57 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -102,7 +102,8 @@
    "title": "A correction draft saved from a second page swaps the replacement file back to the announcement's original attachment",
    "file": "comms/drafts.py",
    "line": 122,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "f67eff2"
   },
   {
    "id": "SIR-508",
@@ -110,15 +111,19 @@
    "title": "A mailed announcement's emails are never sent when its attachment can't be read at that moment",
    "file": "comms/owner_comms.py",
    "line": 1346,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "f67eff2"
   },
   {
    "id": "SIR-509",
    "severity": "low",
    "title": "A correction draft saved from a second page can bring back the earlier attachment, or one that was taken off",
    "file": "comms/drafts.py",
-   "line": 122,
-   "outcome": "open"
+   "line": 90,
+   "outcome": "open",
+   "history": [
+    "fixed: f67eff2"
+   ]
   },
   {
    "id": "SIR-510",
@@ -126,6 +131,47 @@
    "title": "An attachment with an accent in its name downloads with letters missing",
    "file": "documents/mail_attachment_forms.py",
    "line": 111,
+   "outcome": "fixed",
+   "note": "f67eff2"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "medium",
+   "title": "A mailed announcement's emails are never sent when its attachment can't be read at that moment",
+   "file": "documents/mail_attachments.py",
+   "line": 165,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A correction draft saved from a second page can bring back an attachment that was taken off",
+   "file": "comms/drafts.py",
+   "line": 126,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A second page opened from a saved draft counts the draft's file as one chosen just now",
+   "file": "comms/drafts.py",
+   "line": 90,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "After the attachment is taken off in a second page's draft, the message says the draft has the attachment chosen just now",
+   "file": "comms/views.py",
+   "line": 310,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A restart during the paper copies after an unreadable attachment can email owners who already got a letter",
+   "file": "comms/background_kinds.py",
+   "line": 63,
    "outcome": "open"
   }
  ]

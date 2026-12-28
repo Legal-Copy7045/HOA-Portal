@@ -70,11 +70,10 @@ def find(user, kind: str, named, key: str = "") -> SavedDraft | None:
     return mine(user, kind, key).filter(pk=int(pk)).first()
 
 
-def save(user, kind: str, post, *, key: str = "", own_file=None) -> SavedDraft:
+def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
     """Keep what is in the form now, in the draft it was filled from (``post["draft"]``).
     One saved again since from another page is never written over: these words become a
-    draft of their own, or go below the newer ones where there is one draft each.
-    ``own_file``: the attachment of what is being corrected, which every page starts with."""
+    draft of their own, or go below the newer ones where there is one draft each."""
     named = post.get("draft") or ""
     data = {name: post.get(name, "").replace("\0", "") for name in KINDS[kind] if post.get(name)}
     if any(len(value) > MAX_CHARS for value in data.values()):
@@ -87,7 +86,7 @@ def save(user, kind: str, post, *, key: str = "", own_file=None) -> SavedDraft:
     below = two_files = False
     # Chosen, or taken off, by the person: not only what the page started with.
     file = data.get("attachment_id", "")
-    chose_file = bool(post.get("attachment_changed")) or file not in ("", str(own_file or ""))
+    chose_file = file != (post.get("attachment_was") or "")
     with transaction.atomic():
         # One save at a time for each person: the limits hold for a double press too.
         User.objects.select_for_update().filter(pk=user.pk).first()
@@ -124,8 +123,10 @@ def _below(kept: dict, new: dict, *, chose_file: bool = False) -> dict:
     if len(was) > MAX_CHARS:
         raise DraftError("You saved a longer draft here on another page. Nothing was changed.")
     out = {**new, **kept, "body": was}
-    if chose_file:  # there can only be one: the last choice, also none
-        out["attachment_id"] = new.get("attachment_id", "")
+    # There can only be one attachment: the last choice, also none.
+    out.pop("attachment_id", None)
+    if file := (new if chose_file else kept).get("attachment_id"):
+        out["attachment_id"] = file
     return out
 
 

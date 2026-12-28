@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65983
+# highest issued: UNIT-65986
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30131,3 +30131,6 @@ UNIT-65980: "documents/tests/test_mail_attachments.py::test_an_agreed_letter_ope
 UNIT-65981: "core/tests/test_maskcopy.py::test_attachments_of_one_person_with_names_of_one_length_are_masked"
 UNIT-65982: "documents/tests/test_mail_attachments.py::test_a_notices_emails_wait_for_a_file_that_cannot_be_read"
 UNIT-65983: "documents/tests/test_mail_attachments.py::test_an_accent_in_the_name_stays_in_the_download"
+UNIT-65984: "documents/tests/test_mail_attachments.py::test_any_fault_of_the_file_store_is_an_attachment_that_cannot_be_read[error1]"
+UNIT-65985: "documents/tests/test_mail_attachments.py::test_the_page_carries_the_attachment_it_was_opened_with"
+UNIT-65986: "documents/tests/test_mail_attachments.py::test_any_fault_of_the_file_store_is_an_attachment_that_cannot_be_read[error0]"

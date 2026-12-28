@@ -2,7 +2,7 @@
 
 A PDF can go with a board letter, an announcement and a paper mailing (D-MAIL-ATTACH). Migrations documents 0030 (an append-only table, one column) and comms 0079 (one column). One new page, which opens an attachment. No dependency changed. No new approval.
 
-Two fresh read-only reviewers (security claims and exposure; logic line by line) read the release's changes on 2026-12-28 (UTC). **Counts:** critical 0, high 0, medium 2, low 5, info 0 (three of the low ones were found by both). All are fixed.
+Two fresh read-only reviewers (security claims and exposure; logic line by line) read the release's changes on 2026-12-28 (UTC). **Counts, first round:** critical 0, high 0, medium 2, low 5, info 0 (three of the low ones were found by both). All are fixed.
 
 ## Fixed
 
@@ -18,9 +18,16 @@ Two fresh read-only reviewers (security claims and exposure; logic line by line)
 
 After 0.223.0 was joined, two fresh readers checked the fixes and the joined code: medium 1, low 2, all fixed.
 
-- **SIR-507 (medium):** the emails of an announcement that is also mailed stopped for good when the attachment could not be read at that moment. They are now tried again on the usual schedule, then go on paper.
-- **SIR-508 (low):** a correction draft saved from a second page where nobody chose a file could put the first attachment back. Only a choice made on that page counts now, and the page says which attachment the draft has.
-- **SIR-509 (low):** an accent in the attachment's name was dropped from the downloaded file's name.
+- **Medium:** the emails of an announcement that is also mailed stopped for good when the attachment could not be read at that moment. They are now tried again on the usual schedule, then go on paper.
+- **Low:** a correction draft saved from a second page where nobody chose a file could put the first attachment back. Only a choice made on that page counts now, and the page says which attachment the draft has.
+- **Low:** an accent in the attachment's name was dropped from the downloaded file's name.
+
+## Third round
+
+Two fresh readers checked the second round's fixes: medium 1, low 4 (one found by both), all fixed.
+
+- **Medium:** only a missing file was taken as "can't be read"; a file store that is down raises errors of its own. Any fault now counts, so the emails are tried again.
+- **Low:** the page now carries the attachment it was opened with, so an untouched second page never undoes a choice, also when it was opened from a draft or the attachment was taken off; the message says when there is none; owners who get paper after the last try are recorded before their letters are made, so a restart never emails them too.
 
 ## Checked
 

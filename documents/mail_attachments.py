@@ -162,7 +162,7 @@ def email_file(attachment: MailAttachment) -> tuple[str, bytes, str]:
     try:
         with found.file.open("rb") as f:
             data = f.read()
-    except OSError as exc:
+    except Exception as exc:  # the file store's own errors are no OSError (S3: botocore's)
         raise AttachmentError("The attachment's file can't be read.") from exc
     return f"{attachment.title}.pdf", data, "application/pdf"
 

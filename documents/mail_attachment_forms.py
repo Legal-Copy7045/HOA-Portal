@@ -18,14 +18,13 @@ from audit.services import record_event
 from documents import mail_attachments
 from documents.attachments import pdf_response
 
-FIELDS = ("attachment", "attachment_id", "attachment_remove")
+FIELDS = ("attachment", "attachment_id", "attachment_was", "attachment_remove")
 
 
 def received(request):
     """(the form's data, what was wrong with the file): an upload is stored and named in
     ``attachment_id``. Only after the view checked that the person may write here."""
     data, problem = request.POST.copy(), ""
-    data.pop("attachment_changed", None)  # for a draft saved from two pages
     upload = request.FILES.get("attachment")
     if upload:
         try:
@@ -33,9 +32,9 @@ def received(request):
         except mail_attachments.AttachmentError as exc:
             problem = str(exc)
         else:
-            data["attachment_id"], data["attachment_changed"] = str(made.pk), "1"
+            data["attachment_id"] = str(made.pk)
     elif data.get("attachment_remove"):
-        data["attachment_id"], data["attachment_changed"] = "", "1"
+        data["attachment_id"] = ""
     data.pop("attachment_remove", None)
     return data, problem
 
@@ -51,6 +50,8 @@ class AttachmentFormMixin(forms.Form):
         help_text=mail_attachments.HELP,
     )
     attachment_id = forms.CharField(required=False, widget=forms.HiddenInput)
+    # The one the page was opened with: a draft saved from two pages keeps the last choice.
+    attachment_was = forms.CharField(required=False, widget=forms.HiddenInput)
     attachment_remove = forms.BooleanField(required=False, label="Take this attachment off")
 
     def __init__(self, *args, user=None, kept=None, problem: str = "", takes=True, **kwargs):
@@ -62,6 +63,7 @@ class AttachmentFormMixin(forms.Form):
                 del self.fields[name]
             return
         named = (self.data if self.is_bound else self.initial).get("attachment_id")
+        self.fields["attachment_was"].initial = self.initial.get("attachment_id", "")
         self.attached = mail_attachments.chosen(user, named, kept=kept) if user else None
         if self.attached is None:
             del self.fields["attachment_remove"]
@@ -84,6 +86,7 @@ class AttachmentFormMixin(forms.Form):
             return cleaned
         named = cleaned.pop("attachment_id", "")
         cleaned.pop("attachment_remove", None)
+        cleaned.pop("attachment_was", None)
         cleaned["attachment"] = self.attached
         if self._problem:
             self.add_error("attachment", self._problem)

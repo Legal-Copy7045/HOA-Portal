@@ -363,17 +363,44 @@ def test_a_file_that_cannot_be_read_holds_the_email_back(client, w):  # noqa: F8
 
 
 def test_a_correction_saved_again_from_another_page_keeps_the_file_chosen_last(board):  # noqa: F811
-    def saved(body, **post):
-        post = {"body": body, "attachment_id": "4", **post}
-        draft = drafts.save(board, drafts.CORRECTION, post, key="1", own_file=4)
-        return draft.data.get("attachment_id"), draft.two_files
+    def saved(was, now):
+        post = {"body": f"Was {was}, now {now}.", "attachment_was": was, "attachment_id": now}
+        draft = drafts.save(board, drafts.CORRECTION, post, key="1")
+        return draft.data.get("attachment_id", ""), draft.two_files
 
-    assert saved("June 1.") == ("4", False)
-    chosen = {"attachment_id": "9", "attachment_changed": "1"}
-    assert saved("June 2.", **chosen) == ("9", True)
-    assert saved("June 3.") == ("9", False)  # that page only had what it started with
-    assert saved("June 4.", attachment_id="", attachment_changed="1") == ("", True)
-    assert saved("June 5.") == ("", False)
+    assert saved("4", "") == ("", False)  # taken off on the first page
+    assert saved("4", "4") == ("", False)  # a second page only had what it started with
+    assert saved("4", "9") == ("9", True)
+    assert saved("4", "4") == ("9", False)
+    assert saved("9", "7") == ("7", True)
+    assert saved("9", "9") == ("7", False)  # opened from the draft before that
+    assert saved("4", "") == ("", True)
+
+
+def test_the_page_carries_the_attachment_it_was_opened_with(client, w):  # noqa: F811
+    client.force_login(w["board"])
+    with mock.patch("comms.tasks.email_announcement.defer"):
+        announce(client, attachment=upload())
+    news = Announcement.objects.get()
+    page = client.get(reverse("announcement_detail", args=[news.pk])).content.decode()
+    was = f'name="attachment_was" value="{news.attachment_id}"'
+    assert was in page
+    url = reverse("announcement_correct", args=[news.pk])
+    post = {"attachment_was": news.attachment_id, "attachment_id": news.attachment_id}
+    # A mistake elsewhere on the form: shown again, it still knows what it started with.
+    wrong = {**post, "title": "", "body": "", "attachment": upload("New.pdf", make_pdf("New"))}
+    page = client.post(url, wrong).content.decode()
+    assert was in page and "New (1 page)" in page
+
+
+@pytest.mark.parametrize("error", [OSError("gone"), RuntimeError("the file store is away")])
+def test_any_fault_of_the_file_store_is_an_attachment_that_cannot_be_read(board, error):  # noqa: F811
+    made = mail_attachments.add(upload(), actor=board)
+    with (
+        mock.patch("django.db.models.fields.files.FieldFile.open", side_effect=error),
+        pytest.raises(mail_attachments.AttachmentError, match="can't be read"),
+    ):
+        mail_attachments.email_file(made)
 
 
 def test_a_notices_emails_wait_for_a_file_that_cannot_be_read(client, w):  # noqa: F811
@@ -398,6 +425,8 @@ def test_a_notices_emails_wait_for_a_file_that_cannot_be_read(client, w):  # noq
         assert run.params["left"] == people and not run.params["failed"]
     words, _url = owner_communication(run, lambda *a: None)  # then on paper
     assert "A paper copy for" in words and not mail.outbox
+    run.refresh_from_db()  # a restart now emails none of those whose letter is made
+    assert run.params["failed"] == people and run.done == len(people)
 
 
 def test_an_accent_in_the_name_stays_in_the_download(client, board):  # noqa: F811

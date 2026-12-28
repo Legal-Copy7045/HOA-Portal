@@ -60,7 +60,8 @@ def owner_communication(run, progress):
             people = owner_comms.email_people(comm)
             if left is not None:
                 people = [p for p in people if p in set(left)]
-            failed += people[done:]
+            for person_id in people[done:]:
+                note(person_id)
     if stopped or (failed and owner_comms.withdrawn(comm)):
         unsent = set(stopped) | set(failed)
         _keep(run, stopped=sorted(unsent))  # the notice's page says who did not get it
