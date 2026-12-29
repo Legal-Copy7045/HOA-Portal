@@ -13,7 +13,7 @@
   "all_connections": {uses: 1, reason: "Claude connections page: every open connection for the sysadmin (system.connector_review): names, dates and counts only"}
   "authenticate": {uses: 1, reason: "Claude connector: the connection matching the bearer token's hash (the token is the credential; no session or actor yet)"}
   "client_for_authorize": {uses: 1, reason: "Claude connector: the client named in the request; the page then refuses it unless it is the signed-in member's own"}
-  "end_all": {uses: 1, reason: "Claude connector: the board switched it off, so every open connection ends"}
+  "end_all": {uses: 2, reason: "Claude connector: the board switched it off (or everyone is signed out), so every open connection and unused code ends"}
   "end_by_sysadmin": {uses: 1, reason: "Claude connections page: the one connection a sysadmin (system.connector_review, required first) ends"}
   "end_for_user": {uses: 2, reason: "Claude connector: the one login that changed its password or signed out everywhere: its open connections end and its unused codes are spent"}
   "exchange_code.locked": {uses: 1, reason: "Claude connector: the one-time code matching the presented code's hash, checked with its PKCE verifier (the code is the credential)"}

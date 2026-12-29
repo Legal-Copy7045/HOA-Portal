@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66708
+# highest issued: UNIT-66716
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30493,3 +30493,11 @@ UNIT-66705: "accounts/tests/test_connector.py::test_signing_out_the_other_device
 UNIT-66706: "accounts/tests/test_connector.py::test_removing_a_passkey_or_app_ends_its_connections"
 UNIT-66707: "accounts/tests/test_connector.py::test_one_that_had_run_out_keeps_that_reason_when_signed_out"
 UNIT-66708: "accounts/tests/test_connector.py::test_allow_after_the_check_ran_out_asks_again_with_everything_kept"
+UNIT-66709: "accounts/tests/test_connector_reads.py::test_a_number_at_the_cut_is_hidden_before_the_text_is_cut"
+UNIT-66710: "accounts/tests/test_connector_reads.py::test_the_calendar_hides_contact_details"
+UNIT-66711: "accounts/tests/test_connector_reads.py::test_a_recused_member_finds_only_the_number_of_an_arc_request"
+UNIT-66712: "accounts/tests/test_connector_reads.py::test_the_boards_follow_up_date_is_not_told_to_the_member_whose_home_it_is"
+UNIT-66713: "accounts/tests/test_connector_reads.py::test_the_setup_step_names_everything_claude_can_read"
+UNIT-66714: "accounts/tests/test_connector.py::test_signing_everyone_out_spends_the_unused_codes"
+UNIT-66715: "accounts/tests/test_connector.py::test_a_token_near_the_end_of_the_connection_says_its_real_time"
+UNIT-66716: "accounts/tests/test_connector.py::test_connecting_and_switching_off_take_turns"

@@ -841,3 +841,64 @@ def test_allow_after_the_check_ran_out_asks_again_with_everything_kept(client, b
     assert back.path == reverse("oauth_authorize") and not back.netloc
     assert {k: v[0] for k, v in parse_qs(back.query).items()} == params
     assert not ConnectorCode.objects.unscoped("t").exists()
+
+
+def test_signing_everyone_out_spends_the_unused_codes(client, board, on):
+    from django.core.management import call_command
+
+    client_id, code = _code(client, board)
+    call_command("end_all_sessions")
+    client.logout()
+    response = client.post(
+        reverse("oauth_token"),
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": client_id,
+            "redirect_uri": CALLBACK,
+            "code_verifier": VERIFIER,
+        },
+    )
+    assert response.status_code == 400
+    assert not ConnectorGrant.objects.unscoped("t").exists()
+
+
+def test_a_token_near_the_end_of_the_connection_says_its_real_time(client, board, on):
+    client_id, tokens = _tokens(client, board)
+    assert 0 < tokens["expires_in"] <= connector.ACCESS_SECONDS
+    ConnectorGrant.objects.unscoped("t").update(expires_at=timezone.now() + timedelta(minutes=5))
+    response = client.post(
+        reverse("oauth_token"),
+        {
+            "grant_type": "refresh_token",
+            "refresh_token": tokens["refresh_token"],
+            "client_id": client_id,
+        },
+    )
+    assert 0 < response.json()["expires_in"] <= 300
+
+
+def test_connecting_and_switching_off_take_turns(client, board, on, monkeypatch):
+    """The switch goes off after the request began: it is read again under the shared lock."""
+    from core import locks
+
+    client_id, code = _code(client, board)
+    real, taken = locks.lock, []
+
+    def lock(model, *keys, **kwargs):
+        real(model, *keys, **kwargs)
+        if keys == (connector.ALL_CONNECTIONS,) and not taken:
+            taken.append(1)
+            features.set_feature(connector.FEATURE, False, actor=SYSTEM)
+
+    monkeypatch.setattr(locks, "lock", lock)
+    with pytest.raises(connector.OAuthError):
+        connector.exchange_code(
+            {
+                "code": code,
+                "client_id": client_id,
+                "redirect_uri": CALLBACK,
+                "code_verifier": VERIFIER,
+            }
+        )
+    assert taken and not ConnectorGrant.objects.unscoped("t").exists()

@@ -43,8 +43,9 @@ def _ct():
 
 
 def _clean(value) -> str:
-    text = _ct()._text(value)
-    return _PHONE.sub("[phone]", _EMAIL.sub("[email]", text))
+    # Masked before it is cut, or a number at the cut end would leave only partly hidden.
+    text = "" if value is None else str(value)
+    return _ct()._text(_PHONE.sub("[phone]", _EMAIL.sub("[email]", text)))
 
 
 def _clean_snippet(text: str) -> str:
@@ -94,6 +95,20 @@ def _dollars(cents: int) -> str:
 # --- Search ---------------------------------------------------------------------------------
 
 
+def _recused_arc(user, results) -> set[str]:
+    """The addresses, among these architectural review results, of requests ``user`` is
+    recused from: number, home and status only, as in ``arc_queue`` (D65)."""
+    from arc import services
+    from arc.models import ArcRequest
+
+    urls = {}
+    for result in results:
+        if match := re.fullmatch(r"(/[^#?]*?/(\d+)/)(?:[#?].*)?", result.url):
+            urls.setdefault(int(match[2]), set()).add(result.url)
+    rows = ArcRequest.objects.for_user(user).filter(pk__in=urls)
+    return {url for r in rows if services.is_recused(user, r) for url in urls[r.pk]}
+
+
 def search(user, arguments: dict) -> dict:
     """The portal's search page: every area this person may search, as the
     page lists it, without the people and neighbor-directory areas."""
@@ -123,7 +138,18 @@ def search(user, arguments: dict) -> dict:
         rows: list[dict] = []
         found.append(rows)
         labels.append(group.area.label)
+        recused = _recused_arc(user, group.results) if group.area.key == "arc" else set()
         for result in group.results:
+            if result.url in recused:
+                rows.append(
+                    {
+                        "area": group.area.label,
+                        "title": result.title.split(" ", 1)[0],  # ARC-12
+                        "you_are_recused": True,
+                        "link": ct._link(result.url),
+                    }
+                )
+                continue
             rows.append(
                 {
                     "area": group.area.label,
@@ -232,6 +258,7 @@ def arc_request(user, arguments: dict) -> dict:
 
 def violations(user, arguments: dict) -> dict:
     from compliance.models import Violation, ViolationState
+    from core import conflicts
 
     ct = _ct()
     open_only = _bool(arguments, "open_only", True)
@@ -255,7 +282,8 @@ def violations(user, arguments: dict) -> dict:
             "status": v.get_state_display(),
             "observed": ct._when(v.observed_on),
             "cure_by": ct._when(v.cure_by),
-            "follow_up": ct._when(v.follow_up_on),
+            # The board's own date, never shown to the member whose home it is (D65).
+            "follow_up": None if conflicts.own_matter(user, v) else ct._when(v.follow_up_on),
             "description": _clean(v.description)[:500],
             "link": ct._link(reverse("violation_detail", args=[v.pk])),
         }

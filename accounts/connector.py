@@ -57,6 +57,7 @@ TOKEN_REQUESTS_PER_HOUR = 30
 TOKEN_REQUESTS_PER_IP_HOUR = 60
 CONSENTS_PER_HOUR = 5
 MAX_STATE = 500
+ALL_CONNECTIONS = "all"  # the lock that connecting and ending every connection share
 PKCE_VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
 PKCE_CHALLENGE = re.compile(r"[A-Za-z0-9\-_]{43}")
 CLIENT_ID = re.compile(r"hoa-[A-Za-z0-9_-]{20,60}")
@@ -335,7 +336,7 @@ def _token_response(grant, access: str, refresh: str) -> dict:
     return {
         "access_token": access,
         "token_type": "Bearer",  # nosec B105 - the OAuth token type name, not a secret
-        "expires_in": ACCESS_SECONDS,
+        "expires_in": max(int((grant.access_expires_at - timezone.now()).total_seconds()), 0),
         "refresh_token": refresh,
         "scope": grant.scope,
     }
@@ -362,14 +363,19 @@ def _limit_token_requests(client_id: str, request) -> None:
 
 def exchange_code(params, *, request=None) -> dict:
     """grant_type=authorization_code (RFC 6749 4.1.3 with PKCE)."""
-    from accounts.models import ConnectorCode, ConnectorGrant
+    from accounts.models import ConnectorClient, ConnectorCode, ConnectorGrant
     from audit.services import record_event
+    from core import locks, request_cache
 
     client_id = params.get("client_id", "")
     _limit_token_requests(client_id, request)
     code = params.get("code", "")
 
     def locked():
+        # Switching off (end_all) and connecting take turns, and the switch is read again
+        # here: no connection is made beside the one that ends them all.
+        locks.lock(ConnectorClient, ALL_CONNECTIONS)
+        request_cache.forget("features")
         row = (
             ConnectorCode.objects.unscoped("Claude connector: the code is the credential")
             .select_for_update()
@@ -706,9 +712,14 @@ def all_connections() -> list:
 
 def end_all(reason: str, *, actor=None, request=None) -> int:
     """Every open connection ends (the board switched the connector off)."""
-    from accounts.models import ConnectorGrant
+    from accounts.models import ConnectorClient, ConnectorCode, ConnectorGrant
+    from core import locks
 
     with transaction.atomic():
+        locks.lock(ConnectorClient, ALL_CONNECTIONS)
+        ConnectorCode.objects.unscoped("Claude connector: every unused code ends too").filter(
+            used_at__isnull=True
+        ).update(used_at=timezone.now())
         grants = list(
             ConnectorGrant.objects.unscoped("Claude connector: switched off, every connection ends")
             .select_for_update()

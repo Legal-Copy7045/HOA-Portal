@@ -452,3 +452,64 @@ def test_ending_a_connection_that_ended_meanwhile_says_so(client, board, on, mai
     grant.refresh_from_db()
     assert grant.ended_reason == ConnectorGrant.Ended.REVOKED
     assert client.post(reverse("connector_admin"), {"grant": 0}).status_code == 404
+
+
+# --- The review of the whole release (2026-12-29) ----------------------------------------------
+
+
+def test_a_number_at_the_cut_is_hidden_before_the_text_is_cut():
+    for contact in ("610-555-0142", "casey.morgan@example.test"):
+        for back in range(1, len(contact)):
+            text = "a " * ((connector_tools.MAX_TEXT - back) // 2) + contact
+            shown = connector_reads._clean(text)
+            assert contact[:7] not in shown and len(shown) <= connector_tools.MAX_TEXT
+
+
+def test_the_calendar_hides_contact_details(board):
+    _meeting(board, "Call 610-555-0142")
+    from governance.models import Meeting
+
+    Meeting.objects.update(location="Ask casey@example.test")
+    (row,) = connector_tools.calendar(board, {})["items"]
+    assert (row["title"], row["place"]) == ("Call [phone]", "Ask [email]")
+
+
+def test_a_recused_member_finds_only_the_number_of_an_arc_request(board):
+    from arc.models import ArcRequest
+
+    lot = LotFactory()
+    recused = make_member(lots=[lot], board=True)
+    req = ArcRequest.objects.create(
+        lot=lot,
+        applicant=recused.person,
+        title="Purple shed",
+        description="A purple shed behind the garage",
+        state="in_review",
+    )
+    (full,) = connector_reads.search(board, {"query": "purple"})["items"]
+    assert "Purple shed" in full["title"]
+    (row,) = connector_reads.search(recused, {"query": "purple"})["items"]
+    assert row == {
+        "area": "Architectural review",
+        "title": f"ARC-{req.pk}",
+        "you_are_recused": True,
+        "link": full["link"],
+    }
+
+
+def test_the_boards_follow_up_date_is_not_told_to_the_member_whose_home_it_is(board):
+    lot = LotFactory()
+    own = make_member(lots=[lot], board=True)
+    v = _violation(lot)
+    v.follow_up_on = timezone.localdate() + datetime.timedelta(days=4)
+    v.save()
+    assert connector_reads.violations(board, {})["items"][0]["follow_up"]
+    assert connector_reads.violations(own, {})["items"][0]["follow_up"] is None
+
+
+def test_the_setup_step_names_everything_claude_can_read():
+    from community import setup
+
+    step = next(s for s in setup.STEPS if s.key == "claude_connector")
+    for word in ("architectural", "violations", "owner requests", "past due", "vendor bills"):
+        assert word in str(step), word

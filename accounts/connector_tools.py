@@ -162,6 +162,7 @@ def board_needs(user, arguments: dict) -> dict:
 
 def calendar(user, arguments: dict) -> dict:
     """Coming meetings and events this person may see (the Calendar page)."""
+    from accounts.connector_reads import _clean  # it imports this module
     from comms import services as comms
     from governance import services as governance
 
@@ -182,10 +183,10 @@ def calendar(user, arguments: dict) -> dict:
             rows.append(
                 {
                     "kind": "event",
-                    "title": _text(e.title),
+                    "title": _clean(e.title),
                     "starts": _when(e.starts_at),
                     "ends": _when(e.ends_at),
-                    "place": _text(e.location),
+                    "place": _clean(e.location),
                     "online": bool(e.join_url),
                     "canceled": bool(e.cancelled),
                     "link": _link(reverse("event_detail", args=[e.pk])),
@@ -207,13 +208,15 @@ def calendar(user, arguments: dict) -> dict:
 
 
 def _meeting(meeting) -> dict:
+    from accounts.connector_reads import _clean
+
     return {
         "kind": "meeting",
-        "title": _text(meeting.title),
+        "title": _clean(meeting.title),
         "meeting_type": meeting.get_kind_display(),
         "starts": _when(meeting.starts_at),
         "ends": _when(meeting.ends_at),
-        "place": _text(meeting.location),
+        "place": _clean(meeting.location),
         "online": bool(meeting.join_url),
         "canceled": meeting.status == "cancelled",
         "held": meeting.status == "held",

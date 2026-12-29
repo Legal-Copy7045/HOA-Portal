@@ -723,10 +723,12 @@ STEPS: list[Step] = [
         "claude_connector",
         "Claude connector",
         "Whether board members may connect Claude (Anthropic's AI assistant) to the portal and "
-        "ask it what needs the board, their own items and the calendar (off until you switch "
-        "it on, and a second board member agrees). Claude reads only what that member's pages "
-        "show and can't change anything; owners' details it reads go to Anthropic. Each "
-        "member connects from their own Claude connector page.",
+        "ask it what needs the board, their own items, the calendar, architectural requests, "
+        "violations, owner requests, inspections, meetings, elections, homes past due and unpaid "
+        "vendor bills (off until you switch it on, and a second board member agrees). "
+        "Claude reads only what that member's pages show and can't change anything; owners' "
+        "details it reads go to Anthropic. Each member connects from their own Claude connector "
+        "page.",
         features=("claude_connector",),
         links=(("Your Claude connector", "connector_page", "connector.use"),),
         requires=("claude_connector",),
