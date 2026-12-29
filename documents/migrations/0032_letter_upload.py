@@ -21,6 +21,17 @@ class Migration(migrations.Migration):
                 to="documents.documentversion",
             ),
         ),
+        migrations.AddField(
+            model_name="signingdraft",
+            name="letter_version",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="+",
+                to="documents.boardletterversion",
+            ),
+        ),
         migrations.AlterField(
             model_name="boardletterevent",
             name="kind",

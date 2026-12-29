@@ -15,7 +15,7 @@
   <form method="post" enctype="multipart/form-data" class="card" data-testid="letter-form">{% csrf_token %}
     {% include "documents/letters/_fields.html" %}
     <fieldset class="field"><legend>Who signs</legend>
-      <p class="hint">By office (whoever holds it when it goes for signing), a board member by name, or all board members. Each signer gets a signature line, in this order.</p>
+      <p class="hint">By office (whoever holds it when it goes for signing), a board member by name, or all board members. {% if upload %}Once the board agreed the letter, you choose where their signatures go.{% else %}Each signer gets a signature line, in this order.{% endif %}</p>
       <div class="grid grid-2">{% for f in form.signer_fields %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}</div>
     </fieldset>
     <div class="form-actions"><button type="submit">{% if letter %}Save as a new version{% else %}Save the draft{% endif %}</button><a class="btn secondary" href="{% if letter %}{% url 'board_letter' letter.pk %}{% else %}{% url 'board_letters' %}{% endif %}">Cancel</a></div>

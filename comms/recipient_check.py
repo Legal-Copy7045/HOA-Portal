@@ -18,37 +18,60 @@ import difflib
 import io
 import re
 import unicodedata
+from dataclasses import dataclass
 
-NAME_SHOWN = 24  # a longer name or street may be cut on the page: its start is there
-BETWEEN = 80  # letters between a street and its town: the rest of a long street, an apartment
+NAME_SHOWN = 24  # a longer name or street may be cut on the page ("..."): its start is there
+BETWEEN = 120  # letters between a street and its town: a second line
 
-_ORDINALS = {
-    word: f"{n}{end}"
-    for n, (word, end) in enumerate(
-        (
-            ("first", "st"),
-            ("second", "nd"),
-            ("third", "rd"),
-            ("fourth", "th"),
-            ("fifth", "th"),
-            ("sixth", "th"),
-            ("seventh", "th"),
-            ("eighth", "th"),
-            ("ninth", "th"),
-            ("tenth", "th"),
-        ),
-        start=1,
-    )
+_ONES = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+_ORDINALS = (
+    *("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"),
+    *("tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth"),
+    *("seventeenth", "eighteenth", "nineteenth", "twentieth"),
+)
+_END = {1: "st", 2: "nd", 3: "rd"}
+# One form for each way USPS writes a word (Publication 28).
+_DIRECTIONS = {
+    **{"north": "n", "south": "s", "east": "e", "west": "w"},
+    **{"northeast": "ne", "northwest": "nw", "southeast": "se", "southwest": "sw"},
 }
-# Words USPS shortens, adds or drops: they never tell two homes apart by themselves.
-_MINOR = {
-    *("n", "s", "e", "w", "ne", "nw", "se", "sw", "north", "south", "east", "west"),
-    *("st", "street", "ave", "av", "avenue", "rd", "road", "dr", "drive", "ln", "lane"),
-    *("ct", "court", "cir", "circle", "way", "wy", "pl", "place", "blvd", "boulevard"),
-    *("ter", "terrace", "trl", "trail", "pkwy", "parkway", "hwy", "highway", "sq", "square"),
-    *("apt", "apartment", "unit", "ste", "suite", "fl", "floor", "bldg", "building"),
-    *("po", "p", "o", "box", "pmb", "rm", "room", "lot"),
+_SUFFIXES = {
+    word: short
+    for short, words in {
+        "aly": "alley ally", "ave": "avenue av aven avenu", "bnd": "bend",
+        "blvd": "boulevard boul", "br": "branch", "brg": "bridge", "brk": "brook",
+        "byp": "bypass", "cswy": "causeway", "ctr": "center centre", "cir": "circle circ",
+        "clf": "cliff", "cmn": "common", "cor": "corner", "ct": "court", "cv": "cove",
+        "crk": "creek", "cres": "crescent", "xing": "crossing", "xrd": "crossroad",
+        "dl": "dale", "dr": "drive drv", "est": "estate", "ests": "estates",
+        "expy": "expressway", "ext": "extension", "fls": "falls", "fld": "field",
+        "flds": "fields", "frst": "forest", "frk": "fork", "fwy": "freeway",
+        "gdn": "garden", "gdns": "gardens", "gtwy": "gateway", "gln": "glen", "grn": "green",
+        "grv": "grove", "hbr": "harbor", "hvn": "haven", "hts": "heights", "hwy": "highway",
+        "hl": "hill", "hls": "hills", "holw": "hollow", "jct": "junction", "knl": "knoll",
+        "knls": "knolls", "lk": "lake", "lks": "lakes", "lndg": "landing", "ln": "lane",
+        "mnr": "manor", "mdw": "meadow", "mdws": "meadows", "ml": "mill", "mls": "mills",
+        "mt": "mount", "mtn": "mountain", "orch": "orchard", "pkwy": "parkway pkway",
+        "pl": "place", "pln": "plain", "plns": "plains", "plz": "plaza", "pt": "point",
+        "pts": "points", "prt": "port", "pr": "prairie", "rnch": "ranch", "rdg": "ridge",
+        "rdgs": "ridges", "riv": "river", "rd": "road", "shr": "shore", "shrs": "shores",
+        "spg": "spring", "spgs": "springs", "sq": "square", "sta": "station", "strm": "stream",
+        "st": "street saint str", "smt": "summit", "ter": "terrace terr", "trce": "trace",
+        "trl": "trail", "tpke": "turnpike", "vly": "valley", "vw": "view", "vlg": "village",
+        "vis": "vista", "way": "wy",
+    }.items()
+    for word in (short, *words.split())
+}  # fmt: skip
+_SUFFIXES |= {word: word for word in ("loop", "path", "pass", "pike", "row", "run", "walk")}
+_UNITS = {
+    *("apt", "apartment", "unit", "ste", "suite", "bldg", "building", "rm", "room", "lot"),
+    *("fl", "floor", "spc", "space", "trlr", "trailer", "pmb"),
 }
+_UNIT_ON_PAGE = re.compile(rf"(?:\b(?:{'|'.join(sorted(_UNITS))})\b\.?|#)\s*#?\s*(\w+)")
+_ROUTE = re.compile(
+    r"\b(?:(?:u\s?s|state|pa|county)\s+)?(?:route|rte|rt|highway|hwy|road|rd)\s+(?=\d)"
+)
+_PO_BOX = re.compile(r"\b(?:post\s+office|p\s?o)\s*box\b")
 
 
 def squeezed(text) -> str:
@@ -66,38 +89,65 @@ def first_page_text(data: bytes) -> str:
     return PdfReader(io.BytesIO(data)).pages[0].extract_text() or ""
 
 
+def _spaced(wanted: str) -> str:
+    return r"[\W_]*".join(wanted)
+
+
 def _as_printed(part) -> str:
     """A pattern for ``part`` however it is spaced and punctuated on a page, and never
-    inside a longer word or number: "2 Beta Way" is not in "12 Beta Way"."""
+    inside a longer word or number: "2 Beta Way" is not in "12 Beta Way". A long one may
+    also be cut, when the page shows that it is ("...")."""
     full = squeezed(part)
-    wanted = full[:NAME_SHOWN]
-    whole = "" if len(full) > NAME_SHOWN else r"(?![^\W_])"
-    return r"(?<![^\W_])" + r"[\W_]*".join(wanted) + whole
+    pattern = _spaced(full) + r"(?![^\W_])"
+    if len(full) > NAME_SHOWN:
+        cut = _spaced(full[:NAME_SHOWN]) + r"[^\n]{0,80}?(?:\.\.\.|\u2026)"
+        pattern = f"(?:{pattern}|{cut})"
+    return r"(?<![^\W_])" + pattern
 
 
 def _page_words(text: str) -> str:
     from core import pdf
 
-    plain = unicodedata.normalize("NFKD", pdf.safe_text(str(text or "")))
+    # Line by line: a cut line ends in "...".
+    lines = (pdf.safe_text(line) for line in str(text or "").splitlines())
+    plain = unicodedata.normalize("NFD", "\n".join(lines))
     return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
 
 
 def text_names_place(text: str, to) -> bool:
     """Whether ``text`` gives the whole address of ``to`` (``postgrid.Address``): its
-    street with its own town right after it, and its second line (an apartment)."""
-    town = squeezed(f"{to.city}{to.state}{to.zip}")
+    street, its second line and its own town right after each other, and no apartment that
+    ``to`` doesn't have."""
+    town = squeezed(f"{to.city}{to.state}{to.zip[:5]}")
     if not squeezed(to.line1) or not town:
         return False
-    page = _page_words(text)
-    town_seen = r"(?<![^\W_])" + r"[\W_]*".join(town)
-    if not re.search(f"{_as_printed(to.line1)}.{{0,{BETWEEN}}}?{town_seen}", page, re.S):
-        return False
-    return not squeezed(to.line2) or bool(re.search(_as_printed(to.line2), page))
+    found = re.finditer(
+        f"{_as_printed(to.line1)}(?P<between>.{{0,{BETWEEN}}}?)(?<![^\\W_]){_spaced(town)}",
+        _page_words(text),
+        re.S,
+    )
+    second = squeezed(to.line2)
+    for match in found:
+        between = match["between"]
+        if second:
+            seen = re.search(_as_printed(to.line2), between)
+            if not seen:
+                continue
+            between = between[: seen.start()] + " " + between[seen.end() :]
+        if not _UNIT_ON_PAGE.search(between):
+            return True
+    return False
 
 
 def text_names(text: str, to) -> bool:
-    """Whether ``text`` names the person and the whole address of ``to``."""
-    if not squeezed(to.name) or not re.search(_as_printed(to.name), _page_words(text)):
+    """Whether ``text`` names the person and the whole address of ``to``. A name in an
+    alphabet the PDF fonts lack prints as "The Owner" (``pdf.readable_name``): there the
+    address has to do."""
+    from core import pdf
+
+    if pdf.readable_name(to.name) == to.name and not (
+        squeezed(to.name) and re.search(_as_printed(to.name), _page_words(text))
+    ):
         return False
     return text_names_place(text, to)
 
@@ -111,48 +161,101 @@ def printed_for(data: bytes, to) -> bool:
         return False
 
 
-def _words(text: str) -> list[str]:
-    plain = unicodedata.normalize("NFKD", str(text or "")).casefold()
-    found = re.findall(r"[a-z0-9]+", re.sub(r"[.'\u2019]", "", plain))
-    return [_ORDINALS.get(w, w) for w in found]
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if n > 3 else _END[n]}"
+
+
+_NUMBER_WORDS = {word: str(n) for n, word in enumerate(_ONES, start=1)} | {
+    word: _ordinal(n) for n, word in enumerate(_ORDINALS, start=1)
+}
+
+
+@dataclass(frozen=True)
+class Street:
+    """A street line taken apart, each word in one form."""
+
+    numbers: tuple[str, ...]
+    units: tuple[str, ...]
+    directions: frozenset[str]
+    suffix: str
+    name: str
+
+
+def street(*lines) -> Street:
+    text = " ".join(str(x or "") for x in lines).replace("#", " unit ")
+    plain = unicodedata.normalize("NFKD", text).casefold()
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    plain = re.sub(r"[.'\u2019]", "", plain)
+    plain = " ".join(re.findall(r"[a-z0-9]+", plain))
+    plain = _ROUTE.sub("hwy ", _PO_BOX.sub("pobox", plain))
+    # "123 A Main St" and "12-B" are "123a" and "12b"; "12 N Main St" has a direction.
+    plain = re.sub(r"\b(\d+) ([a-df-mo-rt-vx-z])\b", r"\1\2", plain)
+    numbers, units, directions, names = [], [], set(), []
+    words = [_NUMBER_WORDS.get(w, w) for w in plain.split()]
+    n = 0
+    while n < len(words):
+        word = words[n]
+        if word in _UNITS:
+            while n + 1 < len(words) and words[n + 1] in _UNITS:  # "Apt #4"
+                n += 1
+            if n + 1 < len(words):
+                n += 1
+                units.append(words[n])
+            elif numbers and re.fullmatch(r"\d+(?:st|nd|rd|th)", numbers[-1]):  # "2nd Floor"
+                units.append(numbers.pop()[:-2])
+        elif any(c.isdigit() for c in word):
+            numbers.append(word)
+        elif (way := _DIRECTIONS.get(word, word)) in _DIRECTIONS.values():
+            directions.add(way)
+        else:
+            names.append(_SUFFIXES.get(word, word))
+        n += 1
+    ends = [w for w in names if w in _SUFFIXES]
+    suffix = ends[-1] if ends else ""
+    if suffix:
+        at = len(names) - 1 - names[::-1].index(suffix)
+        names = names[:at] + names[at + 1 :]
+    return Street(
+        tuple(sorted(numbers)), tuple(sorted(units)), frozenset(directions), suffix, "".join(names)
+    )
+
+
+def same_street(one: Street, other: Street) -> bool:
+    """The same numbers and apartment, and the same name but for a corrected spelling. A
+    direction or "Street" may be missing on one side, never differ."""
+    if (one.numbers, one.units) != (other.numbers, other.units):
+        return False
+    for a, b in ((one.directions, other.directions), (one.suffix, other.suffix)):
+        if a and b and a != b:
+            return False
+    return _alike(one.name, other.name)
 
 
 def _alike(one: str, other: str) -> bool:
     return one == other or difflib.SequenceMatcher(None, one, other).ratio() >= 0.8
 
 
-def _street(*lines) -> tuple[list[str], str]:
-    """(the numbers in it, its name without "Street", "North", "Apt")."""
-    words = _words(" ".join(str(x or "") for x in lines))
-    numbers = sorted(w for w in words if any(c.isdigit() for c in w))
-    names = [w for w in words if not any(c.isdigit() for c in w) and w not in _MINOR]
-    return numbers, "".join(names)
-
-
 def recorded_for(contact: dict, to) -> bool:
     """Whether the recipient a service recorded (``contact``, as PostGrid's answers write
-    one) is ``to``: the same name, the same numbers in the street lines, the same street
-    name but for a corrected spelling, and the same town or ZIP code."""
+    one) is ``to``: the same names, the same street but for USPS's spelling, and the same
+    town or ZIP code."""
+    from comms import postgrid
 
-    def said(key) -> str:
-        value = contact.get(key)
+    def said(of: dict, key: str) -> str:
+        value = of.get(key)
         return value if isinstance(value, str) else ""
 
-    who = squeezed(" ".join(said(k) for k in ("firstName", "lastName", "companyName")))
-    if squeezed(to.name) not in who:
-        return False
-    # "C/O a name" is sent as a name, so it may be in either place.
-    lines = [said("addressLine1"), said("addressLine2")]
-    numbers, street = _street(*lines)
-    asked_numbers, asked_street = _street(to.line1, to.line2)
-    if numbers != asked_numbers:
-        return False
-    if not _alike(street, asked_street):
-        only = _street(to.line2)[1]
-        if not (only and _alike(street, only)):
+    asked = postgrid._contact_body(to)  # "C/O a name" is asked for as a name
+    who = _page_words(" ".join(said(contact, k) for k in ("firstName", "lastName", "companyName")))
+    for key in ("firstName", "companyName"):
+        name = squeezed(asked.get(key))
+        if name and not re.search(rf"(?<![^\W_]){_spaced(name)}(?![^\W_])", who):
             return False
-    same_zip = said("postalOrZip")[:5] == to.zip[:5]
-    same_town = _alike(squeezed(said("city")), squeezed(to.city)) and (
-        squeezed(said("provinceOrState")) in (squeezed(to.state), "")
+    lines = [street(*(said(of, f"addressLine{n}") for n in (1, 2))) for of in (contact, asked)]
+    if not same_street(*lines):
+        return False
+    same_zip = said(contact, "postalOrZip")[:5] == to.zip[:5]
+    same_town = _alike(squeezed(said(contact, "city")), squeezed(to.city)) and (
+        squeezed(said(contact, "provinceOrState")) in (squeezed(to.state), "")
     )
     return same_zip or same_town

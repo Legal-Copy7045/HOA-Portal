@@ -1938,7 +1938,7 @@ _UNREAD = object()
 
 
 def postal_address(
-    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None
+    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None, past=False
 ) -> tuple[str, str]:
     """(address, source) for paper notices and letters to this person.
 
@@ -1947,7 +1947,8 @@ def postal_address(
     home's address. ``source`` is "structured", "home", "old" or "none".
     A caller listing many people passes what it read for all of them at once
     (``profile``, ``old`` the address typed before D44, ``left`` whether they
-    left ``lot``), so the list costs no query per person (0.88.0)."""
+    left ``lot``), so the list costs no query per person (0.88.0). ``past``: a letter
+    already mailed, whose typed address stays as it was then."""
     from community.models import ContactProfile
 
     with system_access("postal address"):
@@ -1974,7 +1975,8 @@ def postal_address(
         from community.right_home import at_home
 
         return (
-            lot is not None
+            not past
+            and lot is not None
             and at_home(address, lot.street_address)
             and gone()
             and all(h.pk != lot.pk for h in current_homes(person))
@@ -5475,6 +5477,7 @@ def paper_mail_letters(groups: list[dict], *, at: datetime.datetime | None = Non
                 profile=profiles.get(first.pk),
                 old=olds.get(first.pk, ""),
                 left=pair in on_deed and pair not in on_deed_now,
+                past=at is not None,
             )
         left_home = ""
         if at is None:  # still to be mailed: never to a home they sold (D-RIGHT-HOME)

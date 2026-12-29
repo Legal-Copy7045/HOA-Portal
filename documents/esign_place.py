@@ -77,10 +77,12 @@ def start(
     due_on: datetime.date | None = None,
     message: str = "",
     share_with_owners: bool = False,
+    letter_version=None,
     request=None,
 ) -> SigningDraft:
     """Keep what the send form says and go on to the pages. An upload is
-    filed in the library now, board only, exactly as sending would."""
+    filed in the library now, board only, exactly as sending would. ``letter_version``:
+    the uploaded board letter this is the signing of (D-ONE-PATH)."""
     from documents import services
 
     policy.require(actor, "esign.send")
@@ -133,6 +135,7 @@ def start(
             message=(message or "").strip()[:2000],
             share_with_owners=bool(share_with_owners),
             lines=lines,
+            letter_version=letter_version,
             created_by=actor,
         )
         record_event(
@@ -407,6 +410,7 @@ def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
 
     policy.require(actor, "esign.send")
     chosen = read_places(places)
+    own = board_letters.before_placed(draft, actor=actor, request=request)
     with transaction.atomic():
         # Pressed twice, it is sent once.
         draft = (
@@ -451,7 +455,10 @@ def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
             request=request,
         )
         try:
-            board_letters.placed(envelope, actor=actor, request=request)  # D-ONE-PATH
+            if draft.letter_version is not None:  # D-ONE-PATH
+                board_letters.placed(
+                    draft.letter_version, envelope, own=own, actor=actor, request=request
+                )
         except board_letters.LetterError as exc:
             raise EsignError(str(exc)) from exc
         draft.delete()

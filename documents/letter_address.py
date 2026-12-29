@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import re
 from dataclasses import dataclass
 
 from comms import postgrid, recipient_check
@@ -52,33 +53,91 @@ def _ours() -> list[str]:
     return [x for x in (*lines, *pdf.stamped_return_lines()) if (x or "").strip()]
 
 
-def _blocks(text: str) -> list[list[str]]:
-    """The addresses standing in a text: each "City, ST 12345" line and the two above."""
+# Lines above "City, ST 12345" that can belong to the address: a name, "C/O" or "Attn",
+# a company, the street, an apartment.
+ABOVE = 5
+_STREET = re.compile(r"\d|\bbox\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class _Block:
+    place: tuple[str, ...]  # the street's lines, then the town's
+    above: tuple[str, ...]  # the lines over it, the nearest last
+
+    @property
+    def words(self) -> str:
+        return ", ".join((*self.above[-1:], *self.place))
+
+
+def _blocks(text: str) -> list[_Block]:
+    """The addresses standing in a text, in its order."""
+    from community.services import US_STATES
+
     lines = [" ".join(x.split()) for x in text.splitlines() if x.strip()]
     out = []
     for n, line in enumerate(lines):
-        if postgrid.is_city_line(line):
-            out.append(postgrid.split_one_line(line) or lines[max(0, n - 2) : n + 1])
+        if not postgrid.is_city_line(line) or postgrid.state_of(line) not in US_STATES:
+            continue
+        above = lines[max(0, n - ABOVE) : n]
+        whole = postgrid.split_one_line(line)
+        if whole and _STREET.search(whole[0]):  # "Pat Example, 1 Alpha Way, Anytown, PA 19380"
+            *names, road = (x.strip() for x in whole[0].split(","))
+            if names and not _STREET.search(road) and _STREET.search(names[-1]):
+                *names, first = names  # "1 Alpha Way, Apt B"
+                road = f"{first}, {road}"
+            out.append(_Block((road, whole[1]), (*above, *names)))
+        elif above and _STREET.search(above[-1]):
+            out.append(_Block((above[-1], line), tuple(above[:-1])))
+        elif len(above) > 1 and _STREET.search(above[-2]):  # its second line has no number
+            out.append(_Block((*above[-2:], line), tuple(above[:-2])))
     return out
 
 
+def _same_place(block: _Block, to: postgrid.Address) -> bool:
+    """The recipient's address, however it is typed ("Rd", a longer ZIP code)."""
+    town = postgrid.parse_address("x", ["1 A St", block.place[-1]])
+    if town is None or town.zip[:5] != to.zip[:5] or town.state != to.state:
+        return False
+    if recipient_check.squeezed(town.city) != recipient_check.squeezed(to.city):
+        return False
+    wanted = [x for x in (to.line1, to.line2) if x]
+    roads = [block.place[:-1]]
+    if block.above:
+        roads.append((block.above[-1], *block.place[:-1]))  # the street over its second line
+    care_of = postgrid.care_of_line(to)
+    asked = recipient_check.street(*(x for x in wanted if x != care_of))
+    if care_of and not any(
+        recipient_check.squeezed(care_of) == recipient_check.squeezed(x) for x in block.above
+    ):
+        return False
+    return any(recipient_check.street(*road) == asked for road in roads)
+
+
 def read(data: bytes, to: postgrid.Address) -> Found:
+    """The first address on the page that is not the association's own is who the letter
+    is to. The recipient's in its text ("Re: ...") says nothing."""
     try:
         text = recipient_check.first_page_text(data)
     except Exception as exc:
         logger.warning("letter.address_unreadable", extra={"exc_type": type(exc).__name__})
         return Found(UNREAD)
-    if recipient_check.text_names(text, to):
-        return Found(SAME)
-    if recipient_check.text_names_place(text, to):
-        # The right home under another name ("Pat and Chris" or "Chris"): a person looks.
-        return Found(UNREAD, "the same address, with another name")
     ours = recipient_check.squeezed("".join(_ours()))
-    for block in _blocks(text):
-        if all(recipient_check.squeezed(line) in ours for line in block[-2:]):
-            continue  # the association's own address
-        return Found(OTHER, ", ".join(block))
-    return Found(UNREAD)
+    blocks = [
+        b
+        for b in _blocks(text)
+        if not all(recipient_check.squeezed(line) in ours for line in b.place)
+    ]
+    if not blocks:
+        return Found(UNREAD)
+    first = blocks[0]
+    if _same_place(first, to):
+        name = recipient_check.squeezed(to.name)
+        if name and any(recipient_check.squeezed(x) == name for x in first.above):
+            return Found(SAME)
+        return Found(UNREAD, "the same address, with another name")
+    if any(_same_place(b, to) for b in blocks[1:]):
+        return Found(UNREAD, f"another address first: {first.words}")
+    return Found(OTHER, first.words)
 
 
 def mail_copy(data: bytes, to: postgrid.Address) -> MailCopy:

@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>Send as a letter</h1>
     <p class="subtitle">{{ envelope.title }} is signed, and nobody signs again. Say who it is to; the next page has the ways to send it. The name and address must be the ones on the letter.</p></div></div>
   {% include "partials/form_errors.html" %}
-  <form method="post" enctype="multipart/form-data" class="card" data-testid="from-signing">{% csrf_token %}
+  <form method="post" class="card" data-testid="from-signing">{% csrf_token %}
     {% include "documents/letters/_fields.html" %}
     <div class="form-actions"><button type="submit">Go on to sending it</button><a class="btn secondary" href="{% url 'signature_detail' envelope.pk %}">Cancel</a></div>
   </form>

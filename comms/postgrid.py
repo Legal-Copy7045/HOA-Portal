@@ -131,6 +131,10 @@ FAILURE_WORDS = {
         "the finished letter does not show the name and address it would be mailed to, so it "
         "was not sent: read the letter as it prints and check who it is to"
     ),
+    "unread_recipient": (
+        "PostGrid took the letter, but would not say who it recorded as the recipient, so the "
+        "letter was canceled; try again later"
+    ),
     "wrong_recipient": (
         "PostGrid recorded another name or address than the one this letter is for, so it was "
         "stopped: check the address, then send it again"
@@ -375,6 +379,12 @@ def is_city_line(value: str) -> bool:
     return bool(_CITY_LINE.match(_line(value)))
 
 
+def state_of(value: str) -> str:
+    """The two letters before the ZIP code of a "City, ST 12345" line, else ""."""
+    match = _CITY_LINE.match(_line(value))
+    return match["state"].upper() if match else ""
+
+
 def split_one_line(value: str) -> list[str] | None:
     """A whole address typed on one line ("3 Gamma Way, Anytown, PA 19380")
     as its street and "City, ST 12345" lines; None when it is not one
@@ -427,7 +437,7 @@ def _contact_body(address: Address) -> dict:
         body["addressLine2"] = address.line2
     who, care_of = ("companyName", "firstName") if address.company else ("firstName", "companyName")
     body[who] = address.name
-    if _care_of(address) and _STREET.match(address.line2):
+    if care_of_line(address):
         # "C/O a name" is no street: PostGrid looks the street line up.
         body[care_of] = address.line1
         body["addressLine1"] = address.line2
@@ -439,6 +449,11 @@ def _care_of(address: Address) -> str:
     """Whoever a first line starting with "C/O" names, else ""."""
     match = _CARE_OF.match(address.line1)
     return address.line1[match.end() :] if match else ""
+
+
+def care_of_line(address: Address) -> str:
+    """The first line when it is "C/O a name" over the street, else ""."""
+    return address.line1 if _care_of(address) and _STREET.match(address.line2) else ""
 
 
 def bare_care_of(address: Address) -> bool:
@@ -493,6 +508,7 @@ class Order:
     carrier_status: str
     # Another recipient on PostGrid's record than the one asked for (D-RIGHT-HOME).
     wrong_to: bool = False
+    unread_to: bool = False  # whom PostGrid recorded could not be read back
 
 
 def _order(answer: dict) -> Order:
@@ -599,19 +615,24 @@ def create_letter(
             exc.unconfirmed = True
         raise
     order = _order(answer)
-    return replace(order, wrong_to=not _recorded_right(answer, to, to_id))
+    right = _recorded_right(answer, to, to_id)
+    return replace(order, wrong_to=right is False, unread_to=right is None)
 
 
-def _recorded_right(answer: dict, to: Address, to_id: str) -> bool:
+def _recorded_right(answer: dict, to: Address, to_id: str) -> bool | None:
     """Whether the letter PostGrid took is for ``to``. An answer that only names the
     contact names the one just made for ``to``, or the contact is read back (a letter
-    asked for again is answered with its first order, whose address may be older)."""
+    asked for again is answered with its first order, whose address may be older): None
+    when that can't be read, asked twice."""
     recorded = answer.get("to")
     if isinstance(recorded, str) and recorded != to_id and CONTACT_ID_RE.match(recorded):
-        try:
-            recorded = request("GET", f"contacts/{recorded}", what="contact_check")
-        except PostGridError:
-            return False
+        for last in (False, True):
+            try:
+                recorded = request("GET", f"contacts/{recorded}", what="contact_check")
+                break
+            except PostGridError:
+                if last:
+                    return None
     if isinstance(recorded, dict) and recorded.get("addressLine1"):
         return recipient_check.recorded_for(recorded, to)
     if isinstance(recorded, dict):

@@ -9,8 +9,11 @@ from datetime import date
 
 import pytest
 
+from arc.tests.test_owner_feedback_088 import _neighbors_state
+from arc.tests.test_signoffs import w as nw  # noqa: F401
 from audit.models import AuditEvent
 from comms import combine, papermail, postgrid, print_mail, recipient_check
+from comms.tests.service_mail import through_postgrid
 from comms.tests.test_print_mail import w  # noqa: F401
 from community.tests.factories import LotFactory, make_member
 from core import pdf, pdf_check
@@ -229,3 +232,103 @@ def test_a_page_names_the_whole_address_and_no_other(page, names):
     to = postgrid.parse_address("Pat Sample", ["2 Beta Way", "Unit 2", "Anytown, PA 19380"])
     assert (to.line1, to.line2) == ("2 Beta Way", "Unit 2")
     assert recipient_check.text_names(page, to) is names
+
+
+@pytest.mark.parametrize(
+    ("asked", "recorded", "same"),
+    [
+        # The way USPS writes the same street.
+        ("12 Fox Crossing", "12 FOX XING", True),
+        ("12 Elm Point", "12 ELM PT", True),
+        ("12 Elm Turnpike", "12 ELM TPKE", True),
+        ("12 Main Street Northwest", "12 MAIN ST NW", True),
+        ("Post Office Box 12", "PO BOX 12", True),
+        ("P.O. Box 12", "PO BOX 12", True),
+        ("11 Eleventh Street", "11 11TH ST", True),
+        ("One Main Street", "1 MAIN ST", True),
+        ("123A Main St", "123 A MAIN ST", True),
+        ("12-B Main St", "12B MAIN ST", True),
+        ("12 Saint James Ct", "12 ST JAMES CT", True),
+        ("12 Route 52", "12 US HIGHWAY 52", True),
+        ("5 Oak Lane, Apt B", "5 OAK LN APT B", True),
+        ("5 Oak Lane, Apt 4", "5 OAK LN # 4", True),
+        ("5 Oak Lane, 2nd Floor", "5 OAK LN FL 2", True),
+        ("12 Main St", "12 N MAIN ST", True),  # USPS adds a direction that was missing
+        # Another home.
+        ("5 Oak Lane, Apt B", "5 OAK LN APT C", False),
+        ("5 Oak Lane, Apt B", "5 OAK LN", False),
+        ("12 N Main St", "12 S MAIN ST", False),
+        ("12 Oak Ct", "12 OAK LN", False),
+        ("PO Box 12", "PO BOX 21", False),
+        ("12 First Street", "12 2ND ST", False),
+    ],
+)
+def test_the_street_postgrid_records(asked, recorded, same):
+    to = postgrid.Address("Pat Example", asked, "", "Anytown", "PA", "19380")
+    contact = {**postgrid._contact_body(to), "addressLine1": recorded}
+    assert recipient_check.recorded_for(contact, to) is same
+
+
+@pytest.mark.parametrize("name", ["C/O First Example Realty", "C/O 1st Choice Realty"])
+def test_a_care_of_name_with_a_number_is_no_street(name):
+    to = postgrid.Address("Pat Example", name, "12 Main St", "Anytown", "PA", "19380")
+    contact = postgrid._contact_body(to)
+    assert recipient_check.recorded_for(contact, to)
+    assert not recipient_check.recorded_for({**contact, "companyName": "C/O Another"}, to)
+
+
+def test_a_name_inside_another_is_somebody_else():
+    ann = postgrid.Address("Ann Lee", "1 Alpha Way", "", "Anytown", "PA", "19380")
+    contact = {**postgrid._contact_body(ann), "firstName": "Joann Leeson"}
+    assert not recipient_check.recorded_for(contact, ann)
+
+
+def test_the_apartment_on_a_long_street_is_compared():
+    to = postgrid.Address(
+        "Pat Example", "1200 Martin Luther King Boulevard, Apt 4", "", "Anytown", "PA", "19380"
+    )
+    page = "Pat Example\n1200 Martin Luther King Boulevard, Apt {}\nAnytown, PA 19380"
+    assert recipient_check.text_names(page.format(4), to)
+    assert not recipient_check.text_names(page.format(7), to)
+    assert not recipient_check.text_names(page.format(41), to)
+    # Cut by the portal's own letter, and the page says so.
+    cut = "Pat Example\n1200 Martin Luther King Boule...\nAnytown, PA 19380"
+    assert recipient_check.text_names(cut, to)
+    assert not recipient_check.text_names(cut.replace("...", ""), to)
+    # The page has an apartment the recipient doesn't.
+    house = postgrid.Address("Pat Example", "1 Alpha Way", "", "Anytown", "PA", "19380")
+    page = "Pat Example\n1 Alpha Way\n{}Anytown, PA 19380"
+    assert recipient_check.text_names(page.format(""), house)
+    assert not recipient_check.text_names(page.format("Apt 3\n"), house)
+
+
+@pytest.mark.parametrize("layout", [pdf.STAMPED, pdf.PLAIN])
+def test_a_name_the_fonts_lack_goes_by_its_address(layout):
+    to = postgrid.Address("\u0418\u0432\u0430\u043d", "1 Alpha Way", "", "Anytown", "PA", "19380")
+
+    def letter(road):
+        lines = [pdf.readable_name(to.name), road, "Anytown, PA 19380"]
+        with pdf.layout(layout):
+            return pdf.render(pdf.letter_opening(recipient=lines, date="December 28, 2026"))
+
+    assert recipient_check.printed_for(letter("1 Alpha Way"), to)
+    assert not recipient_check.printed_for(letter("11 Alpha Way"), to)
+
+
+def test_an_unreadable_record_is_no_other_recipient(homes, monkeypatch):
+    """PostGrid does not say who it recorded: canceled, but nobody is told of a mix-up."""
+    mailing = everyone(homes)
+    monkeypatch.setattr(postgrid, "_recorded_right", lambda *a: None)
+    with pytest.raises(print_mail.PrintMailError, match="would not say who it recorded"):
+        print_mail.send(mailing, actor=homes["board"], category=homes["postage"])
+    assert [c for c in homes["fake"].calls if c["method"] == "DELETE"]
+    assert not AuditEvent.objects.filter(action="mailing.wrong_recipient").exists()
+
+
+# --- A document that prints no recipient goes behind a page that does --------------------------
+# The other one, a resale certificate: ledger/tests/test_resale_correct_0107.py.
+
+
+def test_the_neighbor_form_goes_through_the_service(nw, settings, monkeypatch):  # noqa: F811
+    req = _neighbors_state(nw)
+    through_postgrid(settings, monkeypatch, nw["board"], "arc_signoff_form", str(req.pk))

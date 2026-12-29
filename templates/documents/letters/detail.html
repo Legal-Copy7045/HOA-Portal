@@ -54,7 +54,7 @@
     {% if can_mail and not st.version.by_mail_only %}<h3>Emailed by you</h3>
     <form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}<p class="small muted">Download the signed copy, attach it to an email of your own, then mark the letter as sent.</p>
       <div class="field"><label for="id_sent_on">Emailed on</label><input type="date" id="id_sent_on" name="sent_on" value="{% now 'Y-m-d' %}"></div>
-      <div class="form-actions"><a class="btn secondary" href="{% url 'board_letter_signed' letter.pk %}">{% icon "download" %} Download to email</a><button type="submit" name="action" value="emailed_hand" class="secondary" data-testid="emailed-hand">Mark as sent by email</button></div></form>{% endif %}
+      <div class="form-actions"><a class="btn secondary" href="{% url 'board_letter_signed' letter.pk %}?send=1">{% icon "download" %} Download to email</a><button type="submit" name="action" value="emailed_hand" class="secondary" data-testid="emailed-hand">Mark as sent by email</button></div></form>{% endif %}
     {% if can_write and can_mail and st.status == "signed" %}<h3>Or only file it</h3>
     <form method="post" action="{% url 'board_letter_action' letter.pk %}">{% csrf_token %}<p class="small muted">The signed copy is already in the library. Nothing is sent, and the letter leaves the board's list. You can still send it later.</p><div class="form-actions"><button type="submit" name="action" value="file" class="secondary" data-testid="file-only">File it, send nothing</button></div></form>{% endif %}
   </section>

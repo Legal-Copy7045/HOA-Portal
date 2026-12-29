@@ -81,7 +81,8 @@ class RecipientForm(AttachmentFormMixin):
 
     def values(self) -> dict:
         names = ("owner", "recipient_name", "recipient_address", "subject", "mail_only")
-        return {name: self.cleaned_data[name] for name in (*names, "attachment")}
+        values = {name: self.cleaned_data[name] for name in names}
+        return {**values, "attachment": self.cleaned_data.get("attachment")}
 
 
 class LetterForm(RecipientForm):
@@ -492,7 +493,7 @@ def board_letter_action(request, pk):
             messages.success(
                 request,
                 "Recorded. The letter can be mailed again."
-                if bl.state(letter).status == bl.EMAILED
+                if bl.state(letter).status in (bl.EMAILED, bl.FILED)
                 else "Recorded. The letter can be sent again or put aside.",
             )
         elif action == "mailed_hand":
@@ -580,7 +581,12 @@ def board_letter_signed(request, pk):
     st = bl.state(letter)
     if st.signed is None:
         raise Http404
-    data = bl.signed_bytes(st)
+    try:  # ``?send=1``: to print or email by hand, with its attachment
+        data = bl.whole_letter(st) if request.GET.get("send") else bl.signed_bytes(st)
+    except (bl.LetterError, OSError) as exc:
+        words = str(exc) if isinstance(exc, bl.LetterError) else "The file can't be read now."
+        messages.error(request, words)
+        return redirect("board_letter", pk=letter.pk)
     record_event(  # every download of a document is audited (as on the signing's page)
         "esign.document_opened",
         actor=request.user,
@@ -602,10 +608,7 @@ def signature_letter(request, pk):
         return redirect("board_letter", pk=already.pk)
     if not bl.may_become_letter(envelope, request.user):
         raise Http404
-    data, problem = received(request) if request.method == "POST" else (None, "")
-    form = RecipientForm(
-        data, user=request.user, problem=problem, initial={"subject": envelope.title}
-    )
+    form = RecipientForm(request.POST or None, takes=False, initial={"subject": envelope.title})
     if request.method == "POST" and form.is_valid():
         try:
             letter = bl.from_signing(envelope, actor=request.user, request=request, **form.values())

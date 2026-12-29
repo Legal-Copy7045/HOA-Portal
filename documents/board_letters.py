@@ -64,6 +64,7 @@ from audit.services import record_event
 from core import approval_rules, pdf, policy
 from core.leftover_files import removed_on_failure
 from core.locks import lock
+from core.scoping import system_access
 from documents.board_letter_models import BOARD_LETTER_END
 from documents.models import (
     BoardLetter,
@@ -1018,11 +1019,11 @@ def pages(letter: BoardLetter, st: LetterState, signers: list) -> int:
         return 0
     from documents import esign_pdf
 
-    if st.version.uploaded_id:
-        return esign_pdf.page_count(_file_bytes(st.version.uploaded))
     try:
+        if st.version.uploaded_id:
+            return esign_pdf.page_count(_file_bytes(st.version.uploaded))
         data, _spots = render(st.version, signers, on=timezone.localdate())
-    except LetterError:  # its attachment can't be read: the page still opens, to replace it
+    except (LetterError, OSError):  # a file can't be read: the page still opens, to replace it
         return 0
     return esign_pdf.page_count(data)
 
@@ -1083,7 +1084,9 @@ def send_for_signing(
             try:
                 if spot_preset == esign_place.PLACE:
                     _refuse_newer_file(version)
-                    return esign_place.start(actor=actor, lines=version.signers, **to_sign)
+                    return esign_place.start(
+                        actor=actor, lines=version.signers, letter_version=version, **to_sign
+                    )
                 envelope = esign.send(
                     actor=actor,
                     signers=signers,
@@ -1177,27 +1180,33 @@ def _out_for_signing(letter, version, envelope, *, actor, request) -> BoardLette
     return event
 
 
-def placed(envelope: SignatureEnvelope, *, actor, request=None) -> BoardLetter | None:
-    """An uploaded letter whose signature places were just clicked and sent
-    (``esign_place.send``, in its transaction): it is out for signing now. Refused when the
-    letter changed since. None when the document is no board letter."""
+def before_placed(draft, *, actor, request=None) -> str:
+    """Before the places clicked for an uploaded letter are sent (``esign_place.send``):
+    nobody sends their own matter. Outside its transaction, so a refusal's record stays."""
     from documents import esign
 
-    version = BoardLetterVersion.objects.filter(uploaded=envelope.version).order_by("-pk").first()
-    if version is None:
-        return None
+    if draft.letter_version is None:
+        return ""
+    try:
+        return _refuse_own(draft.letter_version.letter, actor=actor, action="send", request=request)
+    except LetterError as exc:
+        raise esign.EsignError(str(exc)) from exc
+
+
+def placed(version: BoardLetterVersion, envelope, *, own: str, actor, request=None) -> None:
+    """The signature places of an uploaded letter were clicked and sent
+    (``esign_place.send``, in its transaction): it is out for signing now. Refused when the
+    letter changed since."""
     letter = version.letter
-    own = _refuse_own(letter, actor=actor, action="send", request=request)
     lock(BoardLetter, letter.pk)
     st = state(letter)
     if st.status != AGREED or st.version.pk != version.pk:
-        raise esign.EsignError(
+        raise LetterError(
             f"Letter {letter.ref} changed, or was sent for signing, since you opened this page: "
             "go back to the letter."
         )
     _out_for_signing(letter, version, envelope, actor=actor, request=request)
     _alone(own, letter, actor=actor, action="send", request=request)
-    return letter
 
 
 # --- A PDF signed under Signatures (D-ONE-PATH) -------------------------------------------
@@ -1232,10 +1241,12 @@ def may_become_letter(envelope: SignatureEnvelope, user) -> bool:
 def from_signing(envelope: SignatureEnvelope, *, actor, request=None, **fields) -> BoardLetter:
     """A letter out of a PDF everybody has signed under Signatures: ready to send, and
     nobody signs again. Its signers signed this very file, so there is no wording left to
-    agree."""
+    agree, unless the board asks for two members and only one was ever involved. It takes
+    no attachment: nobody signed or agreed one."""
     policy.require(actor, "letters.write")
     if not may_become_letter(envelope, actor):
         raise LetterError("This signing can't be sent as a letter.")
+    alone = _signed_by_one(envelope, actor=actor, request=request)
     clean = _version_fields(
         **fields,
         salutation="",
@@ -1268,7 +1279,35 @@ def from_signing(envelope: SignatureEnvelope, *, actor, request=None, **fields) 
             target=letter,
             metadata={"letter_id": letter.pk, "envelope_id": envelope.pk},
         )
+        if alone:
+            approval_rules.record_alone(
+                AGREE_RULE, actor, request, "board_letter.from_signing", letter, basis=alone
+            )
     return letter
+
+
+def _signed_by_one(envelope: SignatureEnvelope, *, actor, request) -> str:
+    """ "" when another board member signed or sent the document too; else the basis on
+    which one board member may do this alone (``AGREE_RULE``), or a refusal."""
+    with system_access("board letter: who signed the document"):
+        people = set(
+            SignerSlot.objects.filter(envelope=envelope, replaced_by__isnull=True).values_list(
+                "user_id", flat=True
+            )
+        )
+    if (people | {envelope.created_by_id}) - {actor.pk, None}:
+        return ""
+    alone = approval_rules.alone(AGREE_RULE, actor, request, started_at=envelope.created_at)
+    if not alone:
+        raise LetterError(
+            approval_rules.refusal(
+                AGREE_RULE,
+                "Only you signed this document. Another board member sends it on as a letter.",
+                request=request,
+                started_at=envelope.created_at,
+            )
+        )
+    return alone
 
 
 def file_only(letter: BoardLetter, *, actor, request=None) -> BoardLetterEvent:
@@ -1310,6 +1349,20 @@ def signed_bytes(st: LetterState) -> bytes:
     return _file_bytes(st.final.version)
 
 
+def whole_letter(st: LetterState) -> bytes:
+    """The signed copy as it is mailed or emailed by hand: with an uploaded letter's
+    attachment behind it (one written here has it in the signed copy)."""
+    from documents import mail_attachments
+
+    data = signed_bytes(st)
+    if not st.version.uploaded_id or not st.version.attachment_id:
+        return data
+    try:
+        return mail_attachments.behind(data, st.version.attachment)
+    except mail_attachments.AttachmentError as exc:
+        raise LetterError(str(exc)) from exc
+
+
 def address_found(st: LetterState):
     """What an uploaded letter's own page says about who it is to
     (``letter_address.Found``); None for one written here, which prints the recipient."""
@@ -1349,18 +1402,13 @@ def _refuse_unseen(st: LetterState, *, compared: bool) -> bool:
 def mail_copy(st: LetterState):
     """What PostGrid is sent (``letter_address.MailCopy``): made from the signed copy each
     time, with a separate attachment behind it."""
-    from documents import letter_address, letter_sheet, mail_attachments
+    from documents import letter_address, letter_sheet
 
-    data = signed_bytes(st)
+    data = whole_letter(st)
     if not st.version.uploaded_id:
         # D-ONE-SHEET: on a letter laid out for it, PostGrid prints the addresses on
         # the first page; an earlier one still needs PostGrid's own address page.
         return letter_address.MailCopy(data, address_page=not letter_sheet.laid_out(st.envelope))
-    if st.version.attachment_id:
-        try:
-            data = mail_attachments.behind(data, st.version.attachment)
-        except mail_attachments.AttachmentError as exc:
-            raise LetterError(str(exc)) from exc
     to = to_address(st.version)
     if to is None:
         return letter_address.MailCopy(data, address_page=True)
@@ -1806,7 +1854,7 @@ def mail_by_service(
                         mailing_class=mailing_class,
                         double_sided=double_sided,
                         address_page=sheet.address_page,
-                        to_seen=by_word,
+                        to_seen=by_word or bool(st.version.uploaded_id),  # read above
                         idempotency_key=uuid.uuid4().hex,
                         description=f"Board letter {letter.ref} ({copy})",
                         metadata={"board_letter": str(letter.pk), "copy": copy},
@@ -1817,15 +1865,18 @@ def mail_by_service(
                         other = postgrid.PostGridError("mode")
                         other.maybe_taken = False  # its number is known
                         raise other
-                    if order.wrong_to:  # D-RIGHT-HOME: somebody else on PostGrid's record
-                        record_event(
-                            "board_letter.wrong_recipient",
-                            actor=actor,
-                            request=request,
-                            target=letter,
-                            metadata={"letter_id": letter.pk, "order_id": order.id},
+                    if order.wrong_to or order.unread_to:  # D-RIGHT-HOME: PostGrid's record
+                        if order.wrong_to:
+                            record_event(
+                                "board_letter.wrong_recipient",
+                                actor=actor,
+                                request=request,
+                                target=letter,
+                                metadata={"letter_id": letter.pk, "order_id": order.id},
+                            )
+                        other = postgrid.PostGridError(
+                            "wrong_recipient" if order.wrong_to else "unread_recipient"
                         )
-                        other = postgrid.PostGridError("wrong_recipient")
                         other.maybe_taken = False
                         raise other
                 sent = _record_service_send(

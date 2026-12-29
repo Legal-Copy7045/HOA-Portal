@@ -83,6 +83,9 @@ class Document:
     page_url: str
     source_url: str  # the download's URL name (its feature decides, core.features)
     render: Callable[..., bytes] = field(repr=False, default=None)  # (final=False) -> PDF
+    # False: a form or certificate that never says who it is mailed to. A print-and-mail
+    # service gets it behind a page with the name and address (D-RIGHT-HOME).
+    names_recipient: bool = True
     email_ok: bool = True
     classes: tuple = (FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT)
     default_class: str = FIRST_CLASS
@@ -705,6 +708,23 @@ def result_message(result: dict) -> str:
 
 
 # --- Printing a prepared mailing (comms/papermail.py) ----------------------------------------
+
+
+def cover_letter(spec: dict, letter: dict, day) -> bytes | None:
+    """The page with the name and address that goes over a document that prints none
+    (``Document.names_recipient``), else None."""
+    from core import pdf
+
+    try:
+        doc = load(str(spec["kind"]), str(spec["key"]), None)
+    except (Http404, KeyError, TypeError):
+        return None
+    if doc.names_recipient:
+        return None
+    lines = [letter["owner_names"], *[x for x in letter["address"].splitlines() if x.strip()]]
+    opening = pdf.letter_opening(recipient=lines, date=day, subject=doc.title)
+    words = ("normal", f"Enclosed: {doc.title}.")
+    return pdf.render([*opening, words], title=doc.title)
 
 
 def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:

@@ -1185,9 +1185,12 @@ def _send_postgrid(
                 error = postgrid.PostGridError("mode")
                 error.number_known = True
                 raise error
-            if order.wrong_to:  # D-RIGHT-HOME: somebody else on PostGrid's record
-                _audit_wrong_recipient(mailing, order, actor, request)
-                error = postgrid.PostGridError("wrong_recipient")
+            if order.wrong_to or order.unread_to:  # D-RIGHT-HOME: PostGrid's record
+                if order.wrong_to:
+                    _audit_wrong_recipient(mailing, order, actor, request)
+                error = postgrid.PostGridError(
+                    "wrong_recipient" if order.wrong_to else "unread_recipient"
+                )
                 error.number_known = True
                 error.maybe_taken = False
                 raise error

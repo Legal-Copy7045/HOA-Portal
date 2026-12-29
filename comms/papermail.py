@@ -1480,6 +1480,12 @@ def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> t
         data = _document_letter(mailing, letter, final=final)
         if data is None:
             raise PaperMailError("This letter's document can no longer be made.")
+        from comms import document_send
+        from core import pdf_pages
+
+        cover = document_send.cover_letter(document_spec(mailing), letter, mailing.letter_date)
+        if cover is not None:
+            data = pdf_pages.followed_by([cover], data)
         return data, _pdf_pages(data)
     if statement_alone(mailing):
         part = _alone_part(mailing, letter, final=final)

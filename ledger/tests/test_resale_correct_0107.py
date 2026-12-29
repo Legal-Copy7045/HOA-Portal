@@ -308,3 +308,12 @@ def test_certificate_numbers_start_with_the_lot_number(client, issued):
     assert f"Resale certificate {obj.number_label}" in page
     listing = client.get(reverse("resales")).content.decode()
     assert obj.number_label in listing
+
+
+def test_a_certificate_goes_through_the_print_and_mail_service(issued, settings, monkeypatch):
+    """It names nobody it is mailed to, so a page with the name and address goes over it."""
+    from comms.tests.service_mail import through_postgrid
+
+    through_postgrid(
+        settings, monkeypatch, issued["board"], "resale_certificate", str(issued["obj"].pk)
+    )

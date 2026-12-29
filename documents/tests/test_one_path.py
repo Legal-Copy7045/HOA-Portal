@@ -201,7 +201,7 @@ def test_signature_places_are_clicked_before_it_goes_out(client, w, board, board
     text = act(client, letter, "send", spot_preset=esign_place.PLACE, order="any")
     draft = SigningDraft.objects.get()
     assert bl.state(letter).status == bl.AGREED and "signature" in text.lower()
-    _signers, _warnings, seen = esign_place.signers_now(draft)
+    __signers, _warnings, seen = esign_place.signers_now(draft)
     places = json.dumps([{"person": person_of(board2).pk, "page": 1, "x": 0.1, "y": 0.8}])
     esign_place.send(draft, actor=board, places=places, seen=seen)
     st = bl.state(letter)
@@ -214,7 +214,7 @@ def test_a_letter_changed_while_its_places_are_clicked_is_not_sent(w, board, boa
     draft = bl.send_for_signing(letter, actor=board, spot_preset=esign_place.PLACE)
     changed = letter_pdf(pages=2)
     bl.revise(letter, actor=board, file=upload(changed), **fields(board2))
-    _signers, _warnings, seen = esign_place.signers_now(draft)
+    __signers, _warnings, seen = esign_place.signers_now(draft)
     places = json.dumps([{"person": person_of(board2).pk, "page": 1, "x": 0.1, "y": 0.8}])
     with pytest.raises(esign.EsignError, match="changed"):
         esign_place.send(draft, actor=board, places=places, seen=seen)
@@ -462,3 +462,149 @@ def test_a_board_member_never_sends_an_uploaded_letter_to_their_own_home(client,
     bl.agree(letter, actor=third, version_number=1)
     with pytest.raises(bl.LetterError, match="another board member"):
         bl.send_for_signing(letter, actor=writer, spot_preset="last_left")
+
+
+# --- What the first review found ----------------------------------------------------------------
+
+
+def test_the_recipient_in_the_text_is_not_who_it_is_to(w):  # noqa: F811
+    """A letter to a lawyer about somebody's home is not a letter to that person."""
+    from comms.postgrid import parse_address
+    from comms.recipient_check import text_names
+    from core import pdf
+
+    about = "Re: Jamie Sample, 2 Beta Way, Anytown, PA 19380"
+    lawyer = ["Casey Law Office", "9 Court Street", "Westtown, PA 19000"]
+    data = pdf.render([("normal", x) for x in (*lawyer, about)], title="Letter")
+    jamie = parse_address("Jamie Sample", ["2 Beta Way", "Anytown, PA 19380"])
+    assert text_names("\n".join((*lawyer, about)), jamie)
+    found = letter_address.read(data, jamie)
+    assert found.kind == letter_address.UNREAD and "Casey Law Office" in found.printed
+    casey = parse_address(lawyer[0], lawyer[1:])
+    assert letter_address.read(data, casey).kind == letter_address.SAME
+
+
+@pytest.mark.parametrize(
+    ("record", "page", "kind"),
+    [
+        ("1 Alpha Rd|Anytown, PA 19380-1234", "1 Alpha Road|Anytown, PA 19380", "same"),
+        ("1 Alpha Way|Apt B|Anytown, PA 19380", "1 Alpha Way|Apt B|Anytown, PA 19380", "same"),
+        ("1 Alpha Way, Apt 4|Anytown, PA 19380", "1 Alpha Way|Apt 4|Anytown, PA 19380", "same"),
+        ("1 Alpha Way, Apt 4|Anytown, PA 19380", "1 Alpha Way|Apt 7|Anytown, PA 19380", "other"),
+        ("1 Alpha Way|Anytown, PA 19380", "1 Alpha Way|Apt 7|Anytown, PA 19380", "other"),
+        ("1 Alpha Way|Anytown, PA 19380", "1 Alpha Way, Anytown, PA 19380", "same"),
+        ("C/O Sam Ray|1 Alpha Way|Anytown, PA 19380", "c/o Sam Ray|1 Alpha Way|Anytown, PA 19380",
+         "same"),
+        ("1 Alpha Way|Anytown, PA 19380", "Contract No. 12345", "unread"),
+    ],
+)  # fmt: skip
+def test_an_address_typed_another_way_is_the_same(w, record, page, kind):  # noqa: F811
+    from comms.postgrid import parse_address
+    from core import pdf
+
+    to = parse_address("Pat Example", record.split("|"))
+    lines = ["Pat Example", *page.split("|"), "", "Dear Pat,"]
+    data = pdf.render([("normal", x) for x in lines if x], title="Letter")
+    assert letter_address.read(data, to).kind == kind
+
+
+def test_another_signing_of_the_same_pdf_is_not_the_letters(client, w, board, board2):  # noqa: F811
+    """The board agreed who signs: a signing started from Signatures never takes its place,
+    and a letter that ended doesn't stop the file from being signed again."""
+    letter = bl.create(actor=board, file=upload(letter_pdf()), **fields(board2))
+    bl.agree(letter, actor=board2, version_number=1)
+    document = bl.state(letter).version.uploaded.document
+
+    def send_from_signatures():
+        draft = esign_place.start(
+            actor=board,
+            title="The same PDF",
+            kind="general",
+            lines=[f"person:{person_of(board).pk}"],
+            document=document,
+        )
+        _signers, _warnings, seen = esign_place.signers_now(draft)
+        places = json.dumps([{"person": person_of(board).pk, "page": 1, "x": 0.3, "y": 0.7}])
+        return esign_place.send(draft, actor=board, places=places, seen=seen)
+
+    envelope = send_from_signatures()
+    assert bl.state(letter).status == bl.AGREED and bl.of_signing(envelope) is None
+    bl.set_aside(letter, actor=board, reason="Not needed")
+    assert send_from_signatures().pk != envelope.pk
+
+
+def test_one_member_alone_makes_no_letter_when_two_are_asked(
+    client,
+    w,  # noqa: F811
+    board,  # noqa: F811
+    board2,  # noqa: F811
+    monkeypatch,
+):
+    from core.tests.approval_before import before_0870
+
+    def signed_by(user):
+        envelope = esign.send(
+            actor=board,
+            title="Letter to the township",
+            kind="general",
+            lines=[("person", person_of(user).pk)],
+            file=upload(letter_pdf()),
+            spot_preset="last_left",
+        )
+        sign_all(client, envelope, [user])
+        return envelope
+
+    values = {
+        "recipient_name": VENDOR[0],
+        "recipient_address": "\n".join(VENDOR[1:]),
+        "subject": "Insurance",
+    }
+    before_0870(monkeypatch, "board_letters.agree")
+    alone = signed_by(board)
+    with pytest.raises(bl.LetterError, match="Another board member sends it on"):
+        bl.from_signing(alone, actor=board, **values)
+    assert bl.state(bl.from_signing(alone, actor=board2, **values)).status == bl.SIGNED
+    both = signed_by(board2)
+    assert bl.state(bl.from_signing(both, actor=board, **values)).status == bl.SIGNED
+
+
+def test_the_copy_to_send_by_hand_has_the_attachment(client, w, board, board2):  # noqa: F811
+    from documents import esign_pdf, mail_attachments
+
+    extra = mail_attachments.add(upload(letter_pdf(pages=2), "rules.pdf"), actor=board)
+    letter = uploaded(client, board, board2, attachment=extra)
+    page = page_of(client, board, letter)
+    url = reverse("board_letter_signed", args=[letter.pk])
+    assert page.count(f"{url}?send=1") == 2  # to print and to email
+    assert esign_pdf.page_count(client.get(url).content) == 1
+    assert esign_pdf.page_count(client.get(f"{url}?send=1").content) == 3
+
+
+def test_a_letter_whose_file_is_damaged_still_opens(client, w, board, board2):  # noqa: F811
+    def damage(version):
+        store, name = version.file.storage, version.file.name
+        store.delete(name)
+        store.save(name, ContentFile(b"%PDF-1.4 something else"))
+
+    agreed = bl.create(actor=board, file=upload(letter_pdf()), **fields(board2))
+    bl.agree(agreed, actor=board2, version_number=1)
+    damage(bl.state(agreed).version.uploaded)
+    assert 'data-testid="letter-file-problem"' in page_of(client, board, agreed)
+    signed = uploaded(client, board, board2)
+    damage(bl.state(signed).signed.version)
+    answer = client.get(reverse("board_letter_signed", args=[signed.pk]), follow=True)
+    assert "not the one that was kept" in answer.content.decode()
+
+
+def test_a_refusal_while_placing_signatures_is_on_record(client, w, board, board2, monkeypatch):  # noqa: F811
+    from operations import one_approver
+
+    letter = bl.create(actor=board, file=upload(letter_pdf()), **fields(board2))
+    bl.agree(letter, actor=board2, version_number=1)
+    draft = bl.send_for_signing(letter, actor=board, spot_preset=esign_place.PLACE)
+    assert draft.letter_version == bl.state(letter).version
+    monkeypatch.setattr(one_approver, "to_own", lambda version, actor: True)
+    before = AuditEvent.objects.count()
+    with pytest.raises(esign.EsignError):
+        esign_place.send(draft, actor=board, places="[]", seen="")
+    assert AuditEvent.objects.count() == before + 1
