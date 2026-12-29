@@ -175,8 +175,13 @@ def test_the_page_says_what_is_left_out_and_who_it_goes_to(client, w, board, boa
 
 @pytest.mark.parametrize(
     "data",
-    [letter_pdf(logo=True), letter_pdf(sender=(*ASSOCIATION, "RE: your contract"))],
-    ids=["a drawing", "other words"],
+    [
+        letter_pdf(logo=True),
+        letter_pdf(sender=(*ASSOCIATION, "RE: your contract")),
+        letter_pdf(sender=(*ASSOCIATION, "$")),
+        letter_pdf(sender=(*ASSOCIATION, "20%")),
+    ],
+    ids=["a drawing", "other words", "a mark", "an amount"],
 )
 def test_anything_else_in_the_address_place_keeps_the_page_and_adds_one(
     client,
@@ -735,15 +740,25 @@ def test_a_letter_whose_file_is_gone_is_told(client, w, board, board2):  # noqa:
 @pytest.mark.parametrize(
     ("left", "drawn", "overlap"), [(164, False, True), (250, False, False), (164, True, False)]
 )
-def test_a_typed_name_that_runs_into_the_next_signature(left, drawn, overlap):
+def test_a_typed_name_that_runs_into_the_next_signature(monkeypatch, left, drawn, overlap):
     """Then the certificate page stays, so each name can be read."""
     from types import SimpleNamespace as Made
 
-    from documents import letter_sheet
+    from documents import letter_sheet, signature_art
+
+    def picture(png):
+        if png != b"good":
+            raise ValueError("not a picture")
+
+    monkeypatch.setattr(signature_art, "logo_block", picture)
 
     def signer(name, x, adopted=None):
-        signature = Made(typed_name=name, adopted_id=adopted)
+        signature = Made(typed_name=name, adopted_id=adopted, adopted=Made(png=b"good"))
         return Made(slot=Made(spot=(1, x, 100, 150, 30)), signature=signature)
 
     first = signer("Alexandria Montgomery", 54, adopted=1 if drawn else None)
-    assert letter_sheet._names_overlap(Made(slots=[first, signer("Pat Ray", left)])) is overlap
+    signers = Made(slots=[first, signer("Pat Ray", left)])
+    assert letter_sheet._names_overlap(signers) is overlap
+    if drawn:  # a damaged picture: the typed name prints after all
+        first.signature.adopted.png = b"damaged"
+        assert letter_sheet._names_overlap(signers) is True

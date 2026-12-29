@@ -19,6 +19,7 @@ from __future__ import annotations
 import difflib
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from comms import postgrid, recipient_check
@@ -229,8 +230,10 @@ def _removed(before: bytes, after: bytes, to: postgrid.Address) -> tuple[str, ..
     theirs = _runs([to.name, to.line1, to.line2, to.city, f"{to.state} {to.zip}"])
     theirs |= _runs([to.name, to.line1, to.line2, to.city, f"{to.state} {to.zip[:5]}"])
     known = theirs | _runs(_ours())
+    # Only marks ("$", an empty check box) are no address either; punctuation may go.
+    marks = any(unicodedata.category(c)[0] == "S" for line in lines for c in line)
     said = [recipient_check.squeezed(line) for line in lines]
-    if not lines or any(line and line not in known for line in said):
+    if not lines or marks or any(line and line not in known for line in said):
         return None
     return lines
 

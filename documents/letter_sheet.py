@@ -87,17 +87,23 @@ def signs_on_pages(envelope, st) -> bool:
     )
 
 
-def _name_fits(s) -> bool:
-    """A signature without a picture prints as the typed name: whole, or not here."""
+def _picture(event) -> bool:
+    """The signature's picture prints; one that can't be read leaves the typed name
+    (``esign._stamps``)."""
     from documents import signature_art
 
-    event = getattr(s, "signature", None)
-    if event is None:
-        return True
     if event.adopted_id is not None:
-        with contextlib.suppress(Exception):  # then the typed name prints (esign._stamps)
+        with contextlib.suppress(Exception):
             signature_art.logo_block(bytes(event.adopted.png))
             return True
+    return False
+
+
+def _name_fits(s) -> bool:
+    """A signature without a picture prints as the typed name: whole, or not here."""
+    event = getattr(s, "signature", None)
+    if event is None or _picture(event):
+        return True
     printed = pdf.safe_text(event.typed_name)
     width = pdf.text_width(f"/s/ {printed}", 6)
     return printed.count("?") == event.typed_name.count("?") and width <= s.slot.spot[3]
@@ -107,7 +113,7 @@ def _names_overlap(st) -> bool:
     """Whether a typed name runs into the signature next to it on the page."""
     for s in st.slots:
         event = getattr(s, "signature", None)
-        if event is None or event.adopted_id is not None:
+        if event is None or _picture(event):
             continue
         page, x, y, w, _h = s.slot.spot
         end = x + min(pdf.text_width(f"/s/ {pdf.safe_text(event.typed_name)}", 11), w)

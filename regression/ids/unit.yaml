@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66216
+# highest issued: UNIT-66218
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30364,3 +30364,5 @@ UNIT-66213: "documents/tests/test_right_recipient.py::test_whether_an_address_is
 UNIT-66214: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way Anytown, PA 19380-1 Alpha Way-True]"
 UNIT-66215: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[Alpha Way\\nAnytown, PA 19380-Alpha Way-True]"
 UNIT-66216: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[5 Oak Lane\\nApt C\\nAnytown\\nPA 19380-5 Oak Lane\\nApt B-False]"
+UNIT-66217: "documents/tests/test_one_path.py::test_anything_else_in_the_address_place_keeps_the_page_and_adds_one[a mark]"
+UNIT-66218: "documents/tests/test_one_path.py::test_anything_else_in_the_address_place_keeps_the_page_and_adds_one[an amount]"
