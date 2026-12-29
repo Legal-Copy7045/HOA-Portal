@@ -456,8 +456,8 @@ class Names:
             address.append(
                 rf"(?P<after>{rows})(?:{_BETWEEN}{_SUFFIX})?(?P<gap>[\s_,.:#-]+(?:no\.?\s?|number\s)?)"
                 r"(?P<post>\d+[a-z]?)"
-                # "Elm Lane, 165 Maple Way": the number is the next street's.
-                rf"(?![\s_,.:#-]+(?:(?:on|[nsew]|north|south|east|west)\.?[\s_]+)?(?:{rows}))"
+                r"(?:(?=(?P<then>[\s_,.:#-]+)(?:(?:on|[nsew]|north|south|east|west)\.?[\s_]+)?"
+                rf"(?P<next>{rows})(?![^\W_]))|)"
                 r"(?P<count>(?=\s[a-z]))?"
             )
         if self.keep or self.streets:
@@ -557,6 +557,8 @@ class Names:
             return " and ".join(dict.fromkeys(labels))
         if part.get("after"):  # "Maple Way 14", but not "Maple Way 2026"
             lot = self._at(part["post"], self._base(part["after"]))
+            if part["next"]:
+                return self._between(part, lot)
             if lot and part["count"] is not None and part["gap"].strip() == ",":
                 return AN_ADDRESS  # "Maple Way, 3 potholes": a count or a house, so no lot is named
             return None if lot is None else f"Lot {lot}"
@@ -577,12 +579,27 @@ class Names:
                 return self._one(self.single.get(word) or self.guarded.get(word) or set())
         return AN_OWNER
 
+    def _between(self, part: dict, lot: int | None) -> str | None:
+        """A number between two streets: "Elm Lane, 165 Maple Way" is the second street's,
+        "Elm Lane 3, Maple Way 165" the first's. When the text doesn't say, the one with a home
+        at that number has it, and no lot is named when both have."""
+        before, behind = (re.search(r"[,.:#\n-]", part[gap]) for gap in ("gap", "then"))
+        if before and not behind:
+            return None
+        if behind and not before:
+            return None if lot is None else f"Lot {lot}"
+        if lot is None:
+            return None
+        other = self._at(part["post"], self._base(part["next"]))
+        return f"Lot {lot}" if other in (None, lot) else AN_ADDRESS
+
     def _a_sentence(self, found: re.Match, text: str) -> bool:
         """Will Price is a name, "the vendor will price the job" is not: when each half is an
         everyday word, it takes capitals, a Mr. or Mrs., or a file name's "_"."""
         part = found.groupdict()
         if part.get("mister"):  # "Miss A Day", not "can't miss a day"
-            return not text[found.start("mister")].isupper()
+            verb = found[0].startswith("miss") and "_" not in found[0]
+            return verb and not text[found.start("mister")].isupper()
         whole = part.get("full") or part.get("turned")
         if not whole or "_" in whole or re.match(_HONORIFIC, found[0]):
             return False

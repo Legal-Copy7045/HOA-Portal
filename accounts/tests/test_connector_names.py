@@ -251,6 +251,17 @@ def test_a_street_named_just_before_a_home_hides_nothing(owner):
     for between in (", ", " - ", "\n", ": "):
         text = f"Imaginary Orchard Way{between}165 Imaginary Orchard Way"
         assert mask(text) == f"Imaginary Orchard Way{between}Lot 117", text
+    # The number behind its own street stays with it, whatever street comes next.
+    LotFactory(number=5, street_address="3 Elm Lane")
+    LotFactory(number=6, street_address="165 Elm Lane")
+    for text, expected in (
+        ("Elm Lane 3, Imaginary Orchard Way 165", "Lot 5, Lot 117"),
+        ("Imaginary Orchard Way 165\nElm Lane 3", "Lot 117\nLot 5"),
+        ("Imaginary Orchard Way 165: Elm Lane tree removal", "Lot 117: Elm Lane tree removal"),
+        ("From Elm Lane, 165 Imaginary Orchard Way", "From Elm Lane, Lot 117"),
+        ("Imaginary Orchard Way 165 Elm Lane", "an address Elm Lane"),
+    ):
+        assert mask(text) == expected
     # A count or a house number: hidden, and no home is named for it.
     assert mask("Imaginary Orchard Way, 165 homes agreed") == "an address homes agreed"
 
@@ -259,6 +270,8 @@ def test_miss_as_a_verb_is_no_title(lot):
     _named(make_member(lots=[LotFactory(number=12)]), "Amy Pool")
     assert mask("Don't miss a pool day") == "Don't miss a pool day"
     assert mask("Miss A Pool called") == "Lot 12 called"
+    assert mask("mrs a pool called") == "Lot 12 called"
+    assert mask("mr_a_pool.pdf") == "Lot 12.pdf"
 
 
 def test_names_joined_or_taken_apart():
