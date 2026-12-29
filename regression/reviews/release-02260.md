@@ -21,6 +21,16 @@ Two fresh readers checked the fixes: critical 0, high 0, medium 7, low 6 (some f
 - An address with only a small spelling difference waits for a person's tick instead of being refused.
 - A name over 100 characters no longer stops its own letter; only a current board member's signature counts as the second one; a missing file is told on every page.
 
+## CodeRabbit
+
+CodeRabbit found 16 points (it called 9 of them major), all fixed with tests:
+
+- A street name a letter or two off ("Main", "Maine") is no longer taken for the same one after sending: the order is stopped as not confirmed. Building and apartment numbers keep their meaning, a basement or a half number counts, and an apartment on its own line belongs to the home.
+- A former owner's address on a street of the same name in another town is a good address.
+- On an uploaded letter, a name over the sender's address is not the recipient's, a "cc:" is no recipient when the association shares the address, and only whole parts of an address are left out of the mailed copy.
+- When signature places are sent, the agreed file and the home are checked again. A file the malware scan holds back isn't shown on the letter's page.
+- An answer from PostGrid without a recipient is "not confirmed", not "another recipient". A typed name that runs into the next signature keeps the certificate page (from 0.225.0). Two sentences in the manual.
+
 ## Checked
 
 Every way to mail a letter compares the page with the recipient right before sending, and the file with its kept fingerprint. The signed original is never changed; the mailing copy is separate. Uploads go through the usual file checks and the malware scan. A person out of scope gets 404. Audit events carry ids and counts only. A real order at PostGrid was not tried: manual check MAN-1785.
