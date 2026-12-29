@@ -535,6 +535,26 @@ CHECKS: dict[str, tuple[str, int, Work]] = {
             urgent=True,
         ),
     ),
+    # The same check ("backups"), when backups are made and something else is missing.
+    "backups_offsite": (
+        "Backups are kept only on the portal's own server",
+        24,
+        _page(
+            "The portal is backed up every day, but if the server itself were lost, those "
+            "backups would be lost with it.",
+            "Ask a sysadmin to check Off-site backups on Keys and connections.",
+            "keys_connections",
+        ),
+    ),
+    "backups_drill": (
+        "It is time to test that a backup can be restored",
+        24,
+        _page(
+            "The portal is backed up every day. A test that a backup really works is due.",
+            "Ask a sysadmin to open Server tasks and run a restore drill.",
+            "server_tasks",
+        ),
+    ),
     "scan_queue": (
         "New uploads wait for their malware scan",
         2,
@@ -615,6 +635,9 @@ REPORTS: dict[str, tuple[str, Work]] = {
         ),
     ),
 }
+
+# One check, several troubles (core.health.backup_trouble): the board reads which one it is.
+SAME_CHECK = {"backups_offsite": "backups", "backups_drill": "backups"}
 
 # The other checks, and why the board is not told of them here.
 CHECKS_LEFT_OUT = {

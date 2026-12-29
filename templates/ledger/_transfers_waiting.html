@@ -1,0 +1,12 @@
+{% load portal %}{# D-YEAR-END-TRANSFER: an approved transfer to the reserve made in parts, for another amount, or not at all. #}
+<div id="transfers-waiting" data-testid="transfers-waiting">{% for t in transfers %}<details><summary>The transfer of {{ t.sweep.amount_cents|cents }} was made another way, or not made</summary>
+  <p class="small muted">The portal finds it by itself when one bank line on each account has the exact amount. When it was made in parts or for another amount, choose the lines here. Until it is settled, the figures count it as on its way to the reserve.</p>
+  {% for row in t.lines %}<h3>{{ row.expected.connection }}: {{ row.expected.left_cents|cents }} still expected</h3>
+  {% if row.booked %}<form method="post" action="{% url 'reserve_minimum_action' %}" class="stack">{% csrf_token %}<input type="hidden" name="action" value="transfer_lines"><input type="hidden" name="expected" value="{{ row.expected.pk }}">
+    <fieldset><legend class="field-label">Bank lines booked as a transfer since then</legend>{% for g in row.booked %}<label><input type="checkbox" name="entry" value="{{ g.pk }}"> <span>{{ g.posted_on|date:"M j, Y" }}: {{ g.amount_cents|cents }} {{ g.transaction.description }}</span></label>{% endfor %}</fieldset>
+    <div class="form-actions"><button type="submit" class="secondary">Count the checked lines</button></div></form>
+  {% else %}<p class="small">No bank line on this account is booked as a transfer since then. If the money moved, book its line as a transfer under <a href="{% url 'books_coding' %}">Bank categories and rules</a> first.</p>{% endif %}{% endfor %}
+  <form method="post" action="{% url 'reserve_minimum_action' %}" class="stack">{% csrf_token %}<input type="hidden" name="action" value="transfer_close"><input type="hidden" name="sweep" value="{{ t.sweep.pk }}">
+    <div class="field"><label for="close-{{ t.sweep.pk }}">Nothing more comes for it: why?</label><input id="close-{{ t.sweep.pk }}" name="reason" maxlength="300" required><span class="help">Money that did not move stays in the operating account. The board can restate the sweep below.</span></div>
+    <div class="form-actions"><button type="submit" class="secondary">Record that nothing more comes</button></div></form>
+</details>{% endfor %}</div>

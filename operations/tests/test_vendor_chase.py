@@ -8,6 +8,7 @@ import datetime
 
 import pytest
 from django.core import mail
+from django.db.models import Max
 from django.urls import reverse
 from django.utils import timezone
 
@@ -224,6 +225,8 @@ def test_two_reminders_then_my_items(w):
         assert mail.outbox[-1].subject.startswith("Reminder: ")
         assert "This is a reminder" in mail.outbox[-1].body
         assert rnd.links.count() == n + 1
+        sent = rnd.links.aggregate(at=Max("sent_at"))["at"]
+        assert vendor_chase.recent()[0][0] == sent  # Automations' "Last ran": it did something
     assert not vendor_chase.my_items(w["b1"])
     age(rnd, 7)
     assert vendor_chase.run() == {"asked": 0, "reminded": 0, "closed": 0}

@@ -348,7 +348,8 @@ _RESET = {
         InvestmentDecision InvestmentEvent InvestmentBankLink LegalEvent ChargeReversalRequest
         ChargeReversalDecision WriteOff WriteOffCharge WriteOffDecision WriteOffPosting
         WriteOffRecovery YearEndProposal ReserveSweep ExpectedTransferLine ExpectedTransferMatch
-        YearEndOutcome StatementSend ReserveDue CollectionHold CollectionAutoStep
+        ExpectedTransferClose YearEndOutcome StatementSend ReserveDue CollectionHold
+        CollectionAutoStep
     """,
     "payments": """
         PendingCheckout StripePayment StripeEvent PaymentAlert StripeBalanceTransaction

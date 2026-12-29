@@ -517,7 +517,17 @@ def month_paid(
         if len(together) > 1 and _of_months(together, charge, charges, days):
             for e in together:
                 del sent[e.id]
-    other = {e.id: e.posted_on for e in charges if e.kind not in LAW_DUES and e.id not in fees}
+    # A special assessment installment is one of them for a month's dues: money that paid it
+    # along with a fine is not dues paid ahead (#830).
+    other = {
+        e.id: e.posted_on
+        for e in charges
+        if e.id not in fees
+        and (
+            e.kind not in LAW_DUES
+            or (e.kind == "special_assess" and charge.kind == "assessment" and e.id != charge.pk)
+        )
+    }
     settled = [r for r in applied if r[0] in sent and r[1] in other and other[r[1]] <= sent[r[0]]]
     wanted = {c for e in money for c in chosen[e.id]} | {r[1] for r in settled}
     return pays(

@@ -45,7 +45,7 @@
     {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
     {% if mp.shares %}<div class="small" data-testid="pay-shares"><p>This payment pays{% if mp.shares_wait %}, once your earlier bank payment arrives{% endif %}:</p><ul class="list">{% for s in mp.shares %}<li>{{ s.title }}: <strong>{{ s.cents|cents }}</strong></li>{% endfor %}{% if mp.shares_credit_cents %}<li>Credit for later: <strong>{{ mp.shares_credit_cents|cents }}</strong></li>{% endif %}</ul>{% if mp.shares_wait %}<p>A card payment is recorded at once, so it may pay other charges first. The total is the same.</p>{% endif %}</div>{% endif %}
     <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>
-    {# Side by side on a wide screen, one above another on a phone, the Cheapest first: the same as the auto-pay cards (owner 2026-12-15: "consistent across all 3 options"; was one above another, 2026-12-05). #}
+    {# Side by side on a wide screen, one above another on a phone, the Cheapest first: the same as the autopay cards (owner 2026-12-15: "consistent across all 3 options"; was one above another, 2026-12-05). #}
     <div class="pay-methods{% if not mp.saved_card %} grid grid-3 pay-cards{% endif %}" data-testid="pay-methods">
     {% if mp.saved_card %}<div class="grid grid-3 pay-cards">{% with sb=mp.saved_card %}{# A saved bank this payer may use is shown alone; the other ways sit behind "Choose other payment methods" (owner, 2026-12-05), no scripts needed. #}
       <form method="post" action="{% url 'pay_saved_bank' mp.lot.pk %}#{{ mp.anchor }}" class="stat pay-method" data-testid="pay-saved-bank">{% csrf_token %}
@@ -71,7 +71,7 @@
   {% elif mp.option == "monthly" or mp.option == "annual" %}
   {% with info=mp.autopay %}
   <section class="make-payment-form" data-testid="autopay-{{ mp.option }}" aria-labelledby="{{ mp.anchor }}-auto">
-    <h4 id="{{ mp.anchor }}-auto">{% if mp.option == "annual" %}Annual auto-pay{% else %}Monthly auto-pay{% endif %}</h4>
+    <h4 id="{{ mp.anchor }}-auto">{% if mp.option == "annual" %}Annual autopay{% else %}Monthly autopay{% endif %}</h4>
     {% if mp.autopay_here %}
     <div data-testid="autopay-status">
       {% if info.status == "on" %}<p><span class="status tone-success" data-testid="autopay-chip">{% if info.schedule == "annual" %}Autopay: Yearly{% else %}Autopay: Monthly{% endif %}</span> Paying {{ info.schedule_text }} from your {{ info.label }}{% if info.since %}, since {{ info.since|date:"M j, Y" }}{% endif %}.</p>

@@ -1386,6 +1386,22 @@ def reconcile(
 # --- 1099 vendor totals -------------------------------------------------------------------
 
 
+def paid_to_vendors(year: int):
+    """The payments of a calendar year that count for the 1099 figures: what
+    vendors were really paid. A voided check and a payment taken back leave with
+    what took them back, whichever year either is dated in (#830): neither the
+    year the check was written nor the next counts them. Expense reimbursements
+    (D77) repay a volunteer, not a vendor."""
+    from ledger.bankfeeds import settle
+    from operations import vendor_checks
+    from operations.models import InvoicePayment
+
+    nothing = vendor_checks.voided_payment_ids() | settle.undone_payment_ids()
+    return InvoicePayment.made.filter(
+        paid_on__year=year, invoice__reimbursement__isnull=True
+    ).exclude(pk__in=nothing)
+
+
 def vendor_1099_totals(year: int) -> list[dict]:
     """Payments to each vendor in a calendar year (by paid date), flagged at
     the threshold (a rule, since the IRS changes it). Left out: expense
@@ -1396,14 +1412,10 @@ def vendor_1099_totals(year: int) -> list[dict]:
     ``listed`` = over the threshold and reportable. The treasurer decides;
     this is a worksheet, not a filing."""
     from ledger.books import tax
-    from operations.models import InvoicePayment, PaymentMethod, Vendor
+    from operations.models import PaymentMethod, Vendor
 
     threshold = rule("accounting.1099_threshold_cents") or 0
-    paid = (
-        InvoicePayment.made.filter(paid_on__year=year)
-        # Expense reimbursements (D77) repay a volunteer, not a vendor: not 1099.
-        .filter(invoice__reimbursement__isnull=True)
-    )
+    paid = paid_to_vendors(year)
 
     def by_vendor(qs) -> dict:
         return dict(

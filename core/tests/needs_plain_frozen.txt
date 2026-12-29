@@ -84,6 +84,7 @@ core/error_words.py | Check Outgoing email on System administration.
 core/error_words.py | Check Outgoing email on System administration. No action if it stops b
 core/error_words.py | Check Server memory on System administration.
 core/failed_work.py | Ask a sysadmin to start it again on Server tasks.
+core/failed_work_kinds.py | Ask a sysadmin to check Off-site backups on Keys and connections.
 core/failed_work_kinds.py | Ask a sysadmin to check USPS on Keys and connections.
 core/failed_work_kinds.py | Ask a sysadmin to check the bounce mailbox on Keys and connections.
 core/failed_work_kinds.py | Ask a sysadmin to check the email service on Keys and connections.

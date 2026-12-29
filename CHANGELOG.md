@@ -11,6 +11,41 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.229.0 — 2026-12-29
+
+The small points left over from earlier reviews: the first year's budget, the year-end transfer to the reserve, 1099 figures, checks, late fees, home transfers and wording on board pages. Nothing needs to be done after installing.
+
+### Added
+
+- Automations says when each one last ran and whether it did anything, and what this month's PostGrid mail of statements, collection notices and standard notices came to together.
+- The transfer was made another way, or not made, on the Reserve page. A transfer to the reserve made in parts or for another amount is matched to its bank lines there, or closed with a reason. My items asks after 30 days.
+- Who keeps the home?, when a home is transferred without a sale, such as into the owner's own trust. Owners marked Stays keep their access, automatic payments and account.
+- A check marked Cleared by mistake can be voided by a board member, as long as the bank shows no payment of it.
+- The 1099 checklist names the payments booked straight from the bank without an invoice, so they are looked at in January.
+
+### Changed
+
+- In the first year, the budget so far starts with the portal's first charge instead of January, on the owners' page and the board's, and says so.
+- What homes have not paid yet of a special assessment for the reserve is no longer counted as money to transfer.
+- A waiting expense credit keeps a home out of late fees and collection notices only when it would pay everything the home owes.
+- The backup warning says which of three things is wrong: no backups, no copy away from the server, or a restore test that is due.
+- New folder and Publish an announcement are at the top of their pages, and a draft invoice shows its next step first.
+- The word is "autopay" everywhere. A meeting that is too soon for its notice shows the first day that works, and paper voting notices on My items name their vote.
+
+### Fixed
+
+- A home that paid a special assessment installment together with another charge now gets a late fee for the months it then skips.
+- A transfer to the reserve that somebody booked by hand first is found, so the reserve no longer looks fuller than it is.
+- A voided check and a payment taken back are left out of the 1099 figures in both years.
+- A home whose only login has an email address that doesn't work gets the voting letter by mail.
+- The number beside a chosen filter can be read in dark mode, and the account of a called-off sale no longer reads Active.
+
+### Maintenance
+
+- PostgreSQL, the file store and the test mail server are on their newest pinned images, and the build's cache action on version 6.
+- The shared build workflows are on project standard 1.7.1.
+- The nightly walk expects the fresh sign-in check on the sign-in email page and the page for where logins are kept.
+
 ## 0.226.0 — 2026-12-29
 
 Letters now have one path: write one in the portal or upload it as a PDF, have it signed, then mail it, email it or only file it. Every letter sent through a print-and-mail service is checked against the person and address it goes to, before it is sent and again after PostGrid took it. Nothing needs to be done after installing.

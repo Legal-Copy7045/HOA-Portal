@@ -143,7 +143,7 @@ def test_autopay_is_described_as_it_works():
     assert "your charges are paid automatically" not in AUTOPAY_LINE
     assert "Pay {terms} automatically to" not in help_source
     # The help names the buttons as the page shows them (payments.hub).
-    assert "Set up monthly auto-pay" in help_source and "Set up annual auto-pay" in help_source
+    assert "Set up monthly autopay" in help_source and "Set up annual autopay" in help_source
     assert "only if you include them in monthly" in help_source
 
 

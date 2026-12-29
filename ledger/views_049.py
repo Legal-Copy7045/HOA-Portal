@@ -558,11 +558,50 @@ def reserve_minimum_action(request):
             )
             messages.success(request, "On the board agenda: " + year_end.title(prop) + ".")
             return redirect(reverse("reserve_plan") + "#year-end")
+        elif action == "transfer_lines":
+            from ledger import year_end
+
+            policy.require(request.user, "reserves.manage")
+            n = year_end.choose_lines(
+                _pk(request.POST.get("expected")),
+                request.POST.getlist("entry"),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request,
+                "1 bank line counted for the transfer."
+                if n == 1
+                else f"{n} bank lines counted for the transfer.",
+            )
+            return redirect(reverse("reserve_plan") + "#year-end")
+        elif action == "transfer_close":
+            from ledger import year_end
+
+            policy.require(request.user, "reserves.manage")
+            year_end.close_transfer(
+                _pk(request.POST.get("sweep")),
+                reason=request.POST.get("reason", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request,
+                "Recorded: nothing more comes for that transfer, so no figure counts it as on "
+                "its way.",
+            )
+            return redirect(reverse("reserve_plan") + "#year-end")
         else:
             raise Http404
     except ValueError as exc:  # the services' refusals (disbursements' too)
         messages.error(request, str(exc) or "Check the amount.")
     return redirect(reverse("reserve_plan") + "#minimum")
+
+
+def _pk(value) -> int:
+    if not (value or "").isdigit():
+        raise Http404
+    return int(value)
 
 
 def _optional_cents(value):
@@ -621,6 +660,7 @@ def _year_end_context() -> dict:
     floor, how = year_end.operating_floor(fy, on=timezone.localdate())
     from ledger import reserve_due
 
+    transit = year_end.open_expected()
     due = reserve_due.year_to_date(fy)
     due["short"] = reserve_due.operating_short()[1]
     return {
@@ -628,7 +668,8 @@ def _year_end_context() -> dict:
         "target_year": target_fy,
         "sweep_on": year_end.sweep_date(fy),
         "steps": steps,
-        "transit": year_end.open_expected(),
+        "transit": transit,
+        "transfers": _transfers_waiting(transit),
         # The board may restate the sweep at any time of year (0.111.0).
         "restate": year_end.sweep_adopted(fy),
         "due": due,
@@ -636,6 +677,18 @@ def _year_end_context() -> dict:
         "operating_minimum_how": how,
         "operating_minimum_set": row is not None and row.operating_minimum_cents is not None,
     }
+
+
+def _transfers_waiting(transit) -> list[dict]:
+    """Each approved transfer the bank has not shown in full, with its waiting
+    lines and the booked transfers that may be it (D-YEAR-END-TRANSFER)."""
+    from ledger import year_end
+
+    out: dict[int, dict] = {}
+    for x in transit:
+        row = out.setdefault(x.sweep_id, {"sweep": x.sweep, "lines": []})
+        row["lines"].append({"expected": x, "booked": year_end.booked_transfers(x)})
+    return list(out.values())
 
 
 def _budget_contribution():

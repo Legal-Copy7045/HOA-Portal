@@ -181,7 +181,7 @@ services:
   postgres:
     # Pinned to a version and digest; Dependabot (docker-compose) proposes each
     # update as a pull request that CI builds and scans (D57).
-    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     restart: unless-stopped
     logging: *logging
     # Sized for a small VM and a 44-household community.
@@ -227,7 +227,7 @@ services:
   # (COMPOSE_PROFILES=local-store in .env). With Cloudflare R2 it isn't needed.
   seaweedfs:
     profiles: ["local-store"]
-    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    image: chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
     restart: unless-stopped
     logging: *logging
     mem_limit: 512m
@@ -259,7 +259,7 @@ services:
     depends_on: [seaweedfs]
 
   mailpit:
-    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     restart: unless-stopped
     logging: *logging
     ports:

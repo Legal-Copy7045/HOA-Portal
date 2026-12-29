@@ -401,7 +401,7 @@ def status(check: VendorCheck) -> str:
     """issued | cleared | voided. A check whose payment is on a reconciled bank
     statement, or matched to its bank line, is cleared even without its own
     cleared record; undoing the match makes it issued again."""
-    event = VendorCheckEvent.objects.filter(check_record=check).first()
+    event = VendorCheckEvent.objects.filter(check_record=check).last()  # voided after cleared
     if event is not None:
         return event.kind
     return VendorCheckEventKind.CLEARED if _paid_by_bank([check]) else "issued"
@@ -417,6 +417,29 @@ def _paid_by_bank(checks) -> set[int]:
         return set()
     reconciled = ReconciledItem.objects.filter(kind="payment", object_id__in=ids)
     return set(reconciled.values_list("object_id", flat=True)) | matched_ids("payment", ids)
+
+
+def cleared_by_mistake(checks) -> set[int]:
+    """The checks marked cleared by a press and by nothing else: no bank line, and no
+    reconciled statement has them. Such a check can still be voided (#830, FL1): the
+    press proves nothing, and the bill would stay paid for good."""
+    pressed = {
+        e.check_record_id
+        for e in VendorCheckEvent.objects.filter(
+            check_record__in=checks, kind=VendorCheckEventKind.CLEARED, bank_transaction=None
+        )
+    }
+    voided = set(
+        VendorCheckEvent.objects.filter(
+            check_record__in=checks, kind=VendorCheckEventKind.VOIDED
+        ).values_list("check_record_id", flat=True)
+    )
+    paid = _paid_by_bank(checks)
+    return {c.pk for c in checks if c.pk in pressed - voided and c.payment_id not in paid}
+
+
+def _voidable(check: VendorCheck) -> bool:
+    return status(check) == "issued" or bool(cleared_by_mistake([check]))
 
 
 def voided_payment_ids() -> set[int]:
@@ -445,9 +468,9 @@ def cleared_by_hand(by: datetime.date) -> set[int]:
     from operations.models import RequestPayoutItem
 
     paid = set(
-        VendorCheckEvent.objects.filter(kind=VendorCheckEventKind.CLEARED, on__lte=by).values_list(
-            "check_record__payment_id", flat=True
-        )
+        VendorCheckEvent.objects.filter(kind=VendorCheckEventKind.CLEARED, on__lte=by)
+        .exclude(check_record__events__kind=VendorCheckEventKind.VOIDED)
+        .values_list("check_record__payment_id", flat=True)
     )
     payouts = RequestPayoutItem.objects.filter(payment_id__in=paid).values("payout_id")
     items = RequestPayoutItem.objects.filter(payout_id__in=payouts)
@@ -456,7 +479,10 @@ def cleared_by_hand(by: datetime.date) -> set[int]:
 
 NOT_CLEARABLE = "Only an issued check can be marked cleared."
 LINE_USED = "That bank line already cleared another check."
-NOT_VOIDABLE = "Only an issued check that has not cleared can be voided."
+NOT_VOIDABLE = (
+    "Only a check that has not cleared can be voided. One marked cleared by mistake can be, as "
+    "long as no bank line or reconciled statement shows it was paid."
+)
 
 
 def _claim_refusal(actor, check: VendorCheck, action: str, request=None) -> None:
@@ -577,8 +603,8 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
 
 
 def void_check(check: VendorCheck, *, reason: str, actor, request=None):
-    """Void an issued, uncleared check (board only): a negative payment
-    reverses it and the invoice waits for payment again (a request's check:
+    """Void an uncleared check, or one marked cleared by mistake (board only):
+    a negative payment reverses it and the invoice waits for payment again (a request's check:
     each item's)."""
     from operations.claim_requests import payments_with
     from operations.services import INVOICE
@@ -587,7 +613,7 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
     reason = _clean(reason, 150)
     if not reason:
         raise VendorCheckError("Give the reason for voiding the check.")
-    if status(check) != "issued":
+    if not _voidable(check):
         _refused_own(actor, check, "void", request)
         raise VendorCheckError(NOT_VOIDABLE)
     _claim_refusal(actor, check, "void", request)  # last, as above
@@ -598,7 +624,7 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
         # The matching lock first: a bank line can't be matched to the check meanwhile.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         check_numbers.lock()
-        if status(check) != "issued":
+        if not _voidable(check):
             raise VendorCheckError(NOT_VOIDABLE)
         reversals = [
             InvoicePayment.objects.create(
@@ -676,6 +702,7 @@ def register(limit: int = 300) -> list[dict]:
         VendorCheck.objects.select_related("invoice__vendor", "invoice__category")[:limit]
     )
     paid = _paid_by_bank(checks)
+    mistakes = cleared_by_mistake(checks)
     for check in checks:
         event = events.get(check.pk)
         settled = VendorCheckEventKind.CLEARED if check.payment_id in paid else "issued"
@@ -684,6 +711,7 @@ def register(limit: int = 300) -> list[dict]:
                 "check": check,
                 "status": event.kind if event else settled,
                 "event": event,
+                "can_void": check.pk in mistakes or (event.kind if event else settled) == "issued",
                 "refusal": "",
             }
         )

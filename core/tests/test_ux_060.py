@@ -422,6 +422,7 @@ def test_months_without_history_or_books_read_the_ledger(monkeypatch):
     assert len(progress["ledger_months"]) == 3
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_finance_overview_and_budget_and_money_show_the_same_year(client, w):
     from django.utils.html import escape
 

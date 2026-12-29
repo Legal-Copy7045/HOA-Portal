@@ -20,6 +20,8 @@
 
   <div class="alert info">{% icon "info" %}<span>The ones that only save work are on from the start. The board gets an email whenever one is turned on or off. Turning one on or raising a limit needs a second board member. Any board member can turn one off, at once. {% if may_propose %}You can also lower a limit at once.{% else %}Turning one on and changing a limit are left to the offices the board chose.{% endif %} Tolerances, up to the most the board approved, are set by the offices chosen on <a href="{% url 'board_permissions' %}">Board permissions</a>.</span></div>
 
+  {% if month_mail %}<p data-testid="auto-month-mail">{{ month_mail }}</p>{% endif %}
+
   {% for e in entries %}<section class="card" id="{{ e.spec.kind }}" data-testid="auto-{{ e.spec.kind }}"><h2>{{ e.spec.title }} {% if e.on and e.not_ready %}<span class="badge tone-warning">On, not working</span>{% elif e.on %}<span class="badge tone-success">On</span>{% else %}<span class="badge">Off</span>{% endif %}</h2>
     <p>{{ e.spec.does }}</p>
     {% if e.spec.exceptions %}<p class="small"><strong>Still comes to a person:</strong> {{ e.spec.exceptions }}</p>{% endif %}
@@ -42,6 +44,7 @@
         {% with "ch-"|add:a.kind|add:"-"|add:o.key as prefix %}{% include "operations/_standing_fields.html" with fields=o.fields %}{% endwith %}
         <div class="form-actions"><button type="submit" class="secondary">Propose the change</button></div></form></details>{% endif %}
     </div>{% endwith %}{% endfor %}
+    {% if e.last %}<p class="small" data-testid="auto-last-{{ e.spec.kind }}">{{ e.last }}</p>{% endif %}
     {% if e.recent %}<h3>Lately</h3><ul class="small" data-testid="auto-recent-{{ e.spec.kind }}">{% for when, words, link in e.recent %}<li>{{ when|date:"M j, Y" }}: {% if link %}<a href="{{ link }}">{{ words }}</a>{% else %}{{ words }}{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% if e.not_ready %}<p class="small" data-testid="auto-not-ready-{{ e.spec.kind }}">{% icon "info" %} {% if e.on %}It does nothing now.{% elif e.waits %}It turns on by itself once this is done.{% else %}It can't be turned on yet.{% endif %} {% need e.not_ready %}</p>
     {% elif not may_propose %}

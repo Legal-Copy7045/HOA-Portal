@@ -15,6 +15,7 @@ from core.failed_work_kinds import (
     NEXT,
     PAGE,
     RUNS,
+    SAME_CHECK,
     SERVER_EFFECTS,
     THE_PAGE,
 )
@@ -60,7 +61,8 @@ def test_page_work_that_writes_to_owners_waits_for_the_day():
 
 def test_every_health_check_is_the_boards_or_has_a_reason():
     keys = {key for key, _label, _fn in health.CHECKS}
-    assert keys == set(CHECKS) | set(CHECKS_LEFT_OUT)
+    named = {SAME_CHECK.get(name, name) for name in CHECKS}
+    assert keys == named | set(CHECKS_LEFT_OUT) and set(SAME_CHECK) <= set(CHECKS)
     assert not set(CHECKS) & set(CHECKS_LEFT_OUT)
 
 

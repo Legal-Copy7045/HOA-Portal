@@ -166,6 +166,7 @@ register(
         refuse="comms.auto_mail.refuse_own",
         mails=True,
         recent="comms.statement_autosend.recent",
+        job="mail_statements",
     )
 )
 register(
@@ -191,6 +192,7 @@ register(
         ),
         not_ready="operations.vendor_chase.not_ready",
         recent="operations.vendor_chase.recent",
+        job="vendor_reminders",
         check="operations.vendor_chase.check_limits",
         # Neither more nor fewer days lets the portal do anything new.
         loosens=lambda old, new: False,
@@ -231,6 +233,7 @@ register(
         limits=(Limit("days_ahead", "Days before the meeting to start", unit="days", default=14),),
         check="governance.meeting_prep.check_limits",
         recent="governance.meeting_prep.recent",
+        job="prepare_meetings",
         # Earlier or later lets the portal do nothing new.
         loosens=lambda old, new: False,
     )
@@ -281,6 +284,7 @@ register(
         anchor_page="arc_list",
         anchor="results",
         recent="arc.check_in.recent",
+        job="check_in",
     )
 )
 register(
@@ -316,6 +320,7 @@ register(
         ),
         check="ledger.auto_budget.check_limits",
         recent="ledger.auto_budget.recent",
+        job="draft_next_budget",
         loosens=lambda old, new: False,
     )
 )
@@ -332,6 +337,7 @@ register(
         anchor="backups",
         not_ready="core.dr_test.not_a_drill_yet",
         recent="core.dr_test.recent",
+        job="dr_test_schedule",
     )
 )
 
@@ -457,6 +463,7 @@ register(
         refuse="comms.auto_mail.refuse_own",
         mails=True,
         recent="ledger.collection_auto.recent",
+        job="collection_notices",
     )
 )
 register(
@@ -489,6 +496,7 @@ register(
         ),
         not_ready="ledger.late_fee_auto.not_ready",
         recent="ledger.late_fee_auto.recent",
+        job="late_fees",
     )
 )
 register(
@@ -517,6 +525,7 @@ register(
         refuse="comms.auto_mail.refuse_own",
         mails=True,
         recent="comms.notice_auto.recent",
+        job="owner_notices",
         check="comms.notice_auto.check_limits",
     )
 )

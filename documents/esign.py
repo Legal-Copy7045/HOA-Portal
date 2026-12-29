@@ -35,6 +35,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
@@ -128,6 +129,10 @@ METHOD_FOR_FACTOR = {"webauthn": SignMethod.PASSKEY, "totp": SignMethod.AUTHENTI
 
 class EsignError(ValueError):
     """A step was refused; the message is safe to show."""
+
+
+class KeepsCertificate(EsignError):
+    """The file itself says that no copy without the certificate page can be made."""
 
 
 def _consent_lines(st) -> list[tuple[str, str]]:
@@ -647,6 +652,14 @@ def _picture(event, height: float = 24.0):
     return SignatureBox(logo=logo, width=max(w, 40), height=max(h + 2, 16), line=False)
 
 
+def above_foot(y: float) -> float:
+    """A place chosen before 0.225.0 could be a little lower than the line each page's
+    foot leaves room for now."""
+    from documents.esign_place import FOOT
+
+    return max(y, FOOT)
+
+
 def _stamps(st) -> list:
     """(page, x, y, w, h, picture) for each signature given with a picture
     whose slot has a place on the original."""
@@ -663,6 +676,7 @@ def _stamps(st) -> list:
             logger.exception("esign.picture_unreadable", extra={"event_id": e.pk})
             continue
         page, x, y, w, h = s.slot.spot
+        y = above_foot(y)
         # Printed at the pen scale, resting on the spot's foot at its left.
         pw, ph = signature_art.printed_size(logo, w, h)
         # The box is never under PlacedImage's 4 points a side (a flat
@@ -1638,27 +1652,44 @@ KEEPS_CERTIFICATE = (
     "print whole on the document's own pages, room for a line at the foot of each page, and a "
     "document that was not signed here before."
 )
+GONE = (
+    "The certificate page has to stay on this one: a file the copy would be made from was "
+    "disposed of under the records retention schedule."
+)
+PRIVATE = (
+    "The certificate page has to stay on this one: the document belongs to an executive session, "
+    "so the public Verify page never says who signed it."
+)
+REFUSED_FOR = 30 * 24 * 3600  # seconds a file's own "no" is remembered
 TRY_AGAIN = "The copy could not be made now. Try again later."
 
 
-def _keeps_certificate(signed: SignedDocument) -> bool:
-    """Whether no copy can be made without the certificate page, as far as is known
-    without reading the file."""
+def _refused_key(signed: SignedDocument) -> str:
+    return f"esign:keeps-certificate:{signed.pk}"
+
+
+def _keeps_certificate(signed: SignedDocument) -> str:
+    """Why no copy can be made without the certificate page, as far as is known
+    without reading the file; "" when one may."""
     from documents import letter_sheet, services
+    from documents.public_verify import _executive
 
     envelope = signed.envelope
     st = state(envelope)
     if not has_certificate_page(signed) or any(s.slot.spot is None for s in st.slots):
-        return True
+        return KEEPS_CERTIFICATE
     if services.disposed(envelope.version) or services.disposed(signed.version):
-        return True
-    return not letter_sheet.signs_on_pages(envelope, st)
+        return GONE
+    if _executive(envelope):
+        return PRIVATE
+    return "" if letter_sheet.signs_on_pages(envelope, st) else KEEPS_CERTIFICATE
 
 
 def may_shorten(signed: SignedDocument | None) -> bool:
     """Whether the signing's page offers a copy without the certificate page. The
-    file itself is read only when the copy is asked for: that can take seconds."""
-    if signed is None or short_copy(signed) is not None:
+    file itself is read only when the copy is asked for: that can take seconds. When
+    the file then said no, it isn't offered again: the original never changes."""
+    if signed is None or short_copy(signed) is not None or cache.get(_refused_key(signed)):
         return False
     return not _keeps_certificate(signed)
 
@@ -1675,6 +1706,10 @@ def make_short_copy(envelope: SignatureEnvelope, *, actor, request=None) -> Sign
         with removed_on_failure() as written, transaction.atomic():
             transaction.on_commit(written.clear)
             return _short_copy(envelope, actor=actor, request=request)
+    except KeepsCertificate:
+        # Remembered after the rollback: the cache may live in the same database.
+        cache.set(_refused_key(envelope.signed), True, REFUSED_FOR)
+        raise
     except EsignError:
         raise
     except Exception as exc:  # the PDF, the seal or the file store; nothing is kept
@@ -1696,14 +1731,14 @@ def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
     existing = short_copy(signed)
     if existing is not None:
         return existing
-    if _keeps_certificate(signed):
-        raise EsignError(KEEPS_CERTIFICATE)
+    if why := _keeps_certificate(signed):
+        raise EsignError(why)
     original = _read(envelope.version)
     if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
         raise EsignError("The stored original no longer matches its fingerprint.")
     st = state(envelope)
     if not letter_sheet.pages_only(envelope, st, original):
-        raise EsignError(KEEPS_CERTIFICATE)
+        raise KeepsCertificate(KEEPS_CERTIFICATE)
     stamps = _stamps(st)
     data = esign_pdf.build(
         original,

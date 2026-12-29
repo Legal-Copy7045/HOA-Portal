@@ -745,7 +745,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "homes.ownerless",
         "Finance",
         "0.83.0 D175: a home without an owner owes no dues and is not counted for quorum; the first owner's first month is by the day; sales, co-owners and old deeds pay whole months",
-        ("finance_gaps.yaml", "who_votes_counts_067.yaml"),
+        ("finance_gaps.yaml", "who_votes_counts_067.yaml", "year_end_1229.yaml"),
         ("treasurer", "president", "buyer", "sole_owner", "joint_a", "mixed_sole", "director"),
     ),
     F(
@@ -2603,7 +2603,12 @@ FUNCTIONS += (
         "Automations: the board turns on what the portal does by itself with bills, a second "
         "member approving; a routine bill is then approved and its bank line pays it; everyone "
         "else is refused",
-        ("automations_1224.yaml", "leftovers_0188.yaml", "simpler_auto_1225.yaml"),
+        (
+            "automations_1224.yaml",
+            "leftovers_0188.yaml",
+            "simpler_auto_1225.yaml",
+            "pages_1229.yaml",
+        ),
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),
 )

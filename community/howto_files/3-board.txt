@@ -206,6 +206,7 @@ words: sale transfer new owner buyer closing sold ownership deed capital contrib
 1. Open [[Homes and owners]] (under Association) and open the home.
 2. Choose [[Start the transfer]] on the owners' sale request, or [[Transfer to new owner]].
 3. Enter the closing date, the new owners and how any capital contribution is paid.
+When the home moves to a spouse or into the owner's own trust, press [[Stays]] beside the owner who keeps it.
 4. Review it, choose which home documents go to the new owner, and record it.
 If the closing moves or falls through afterward, open the home and choose [[Change this sale]].
 You can't record the sale of your own home. Another board member does that.

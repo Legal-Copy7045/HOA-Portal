@@ -1,7 +1,7 @@
 """Make a Payment, on My account (owner, 2026-11-29: "one payments page with
 three options"). One section per home the signed-in person may pay for,
-with three buttons: Make a one-time payment, Set up monthly auto-pay and Set
-up annual auto-pay. Each opens its own short form in place, server-rendered
+with three buttons: Make a one-time payment, Set up monthly autopay and Set
+up annual autopay. Each opens its own short form in place, server-rendered
 from ``?option=`` and ``?home=`` (no scripts needed). The address only picks
 what is shown: who may pay, which charges and how much are always worked out
 again on the server, and a ``home`` the person may not pay for opens nothing.
@@ -65,8 +65,8 @@ def _button(option: str, info: dict | None) -> str:
     word = "Monthly" if option == MONTHLY else "Annual"
     if info and info["status"] != "off" and (info["schedule"] or MONTHLY) == option:
         state = "on" if info["status"] == "on" else "paused"
-        return f"{word} auto-pay: {state} (change or stop)"
-    return f"Set up {word.lower()} auto-pay"
+        return f"{word} autopay: {state} (change or stop)"
+    return f"Set up {word.lower()} autopay"
 
 
 NO_YEARLY_WORDS = (
@@ -315,14 +315,14 @@ def _autopay(lot, option, info, monthly, asked_month=None) -> dict:
     }
 
 
-# Which Stripe set-up each auto-pay card starts. Debit and credit cards share Stripe's card page;
+# Which Stripe set-up each autopay card starts. Debit and credit cards share Stripe's card page;
 # the surcharge is set by the card Stripe reports, never by the button pressed.
 _STRIPE_METHOD = {fees.BANK: "us_bank_account", fees.DEBIT: "card", fees.CREDIT: "card"}
 _SET_UP_WITH = {fees.BANK: "bank account", fees.DEBIT: "debit card", fees.CREDIT: "credit card"}
 
 
 def _autopay_cards(amount_cents: int) -> list[dict]:
-    """The auto-pay cards (owner 2026-12-15: "Do costs cards, but split it 3 ways, Bank, Debit,
+    """The autopay cards (owner 2026-12-15: "Do costs cards, but split it 3 ways, Bank, Debit,
     Credit and show each"): the One-time payment's ways to pay for one automatic charge, each
     with its total, the HOA's cost and exactly one marked Cheapest, in the order bank, debit,
     credit; side by side on a wide screen, one above another on a phone."""

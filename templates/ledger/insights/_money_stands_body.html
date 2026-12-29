@@ -21,7 +21,7 @@
   </section>{% endif %}
 
   <section class="card" aria-labelledby="spend-h"><h3 id="spend-h">Spending by category, {{ fiscal_year }}{% if past %}, the whole year{% else %} so far{% endif %}</h3>
-    {% if spend_groups %}<p class="small muted">Through {{ through|date:"F Y" }}. The mark on each bar is {% if past %}the year's budget{% else %}the budget for the time of year{% endif %}{% if budget_source == "historic" %} (from the historic budget, unaudited){% endif %}.</p>
+    {% if spend_groups %}<p class="small muted">Through {{ through|date:"F Y" }}. The mark on each bar is {% if past %}the budget{% else %}the budget for the time of year{% endif %}{% if budget_source == "historic" %} (from the historic budget, unaudited){% endif %}.</p>
       {{ chart_spend }}
       <p class="small muted">Grouped by fund: the Operating fund pays the running costs (its subtotal is the operating expenses above); the Reserve fund pays for big replacements.</p>
       {% if spend_in_budget %}<p class="small" data-testid="spend-see-budget">The operating fund's lines against the budget, one by one, are in <a href="#budget">Budget and actual</a> above.</p>{% endif %}

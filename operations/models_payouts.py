@@ -334,7 +334,10 @@ class VendorCheckEvent(AppendOnlyModel):
     class Meta:
         ordering = ["created_at", "id"]
         constraints = [
-            models.UniqueConstraint(fields=["check_record"], name="vendor_check_one_event")
+            # A check marked cleared by mistake may still be voided (#830): one of each.
+            models.UniqueConstraint(
+                fields=["check_record", "kind"], name="vendor_check_one_event_each"
+            )
         ]
 
     def __str__(self) -> str:

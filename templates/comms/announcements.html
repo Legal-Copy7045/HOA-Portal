@@ -2,7 +2,7 @@
 {% load portal saved_replies %}
 {% block title %}{% page_label "announcements" %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>{% page_label "announcements" %}</h1><p class="subtitle">News from the board. Unread items are marked.</p></div></div>
+  <div class="page-head"><div><h1>{% page_label "announcements" %}</h1><p class="subtitle">News from the board. Unread items are marked.</p></div>{% if can_publish and not open_form %}<a class="btn" href="#publish" data-opens="publish" data-testid="to-publish">{% icon "plus" %} Publish an announcement</a>{% endif %}</div>
   {% if can_publish %}{% include "comms/partials/drafts.html" with kind="announcement" page="announcements" anchor="publish" %}{% endif %}
   <section class="card">
     {% if items %}<ul class="list">{% for a, read in items %}<li>

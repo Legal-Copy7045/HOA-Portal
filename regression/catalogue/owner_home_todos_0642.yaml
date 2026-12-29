@@ -8,7 +8,7 @@
   since: "0.64.2"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_dashboard_hub\\.py::test_your_home_shows", "^unit:core/tests/test_dashboard_plain\\.py::test_owner_home_has_no_more", "^unit:governance/tests/test_presidents_letter\\.py::"]
-- feature: "Getting started: every link on a step screen opens through the flow (the auto-pay step's payment options per home, the tour step's tiles), so the page shows the way back; only an exact choice offered on that step opens, another home's option or any other value is 404"
+- feature: "Getting started: every link on a step screen opens through the flow (the autopay step's payment options per home, the tour step's tiles), so the page shows the way back; only an exact choice offered on that step opens, another home's option or any other value is 404"
   since: "0.64.2"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_getting_started_flow\\.py::test_(a_payment_option_opens|a_tour_tile_opens|an_unknown_choice|another_homes_payment_option|every_link_on_every_step|the_payments_step_shows)"]

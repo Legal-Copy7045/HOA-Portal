@@ -701,3 +701,23 @@ def test_the_words_agreed_to_are_the_words_read(w):
     with pytest.raises(rb.ReimbursementError, match="Read it again"):
         cc.ask(claim, account_id=account_id, agreed=read, actor=w.steve)
     assert _ask(w, claim).agreed_words == _words(claim, account_id) != read
+
+
+@pytest.mark.parametrize(("owed", "held"), [(CENTS + 1, False), (CENTS, True), (CENTS - 100, True)])
+def test_a_credit_holds_notices_only_when_it_would_pay_all_the_home_owes(w, owed, held):
+    """0.229.0 (#830, L-C1): a small claim kept a home with a large debt out of late fees and
+    collection for as long as the claim waited."""
+    from ledger import collection_auto
+
+    ledger.post_charge(
+        lot=w.home,
+        kind="other_charge",
+        amount_cents=owed,
+        description="Old",
+        posted_on=TODAY - datetime.timedelta(days=50),
+        actor=SYSTEM,
+    )
+    _ask(w, _claim(w))
+    with system_access("t"):
+        concerns = collection_auto.payment_concerns([w.home.pk])
+    assert (concerns.get(w.home.pk) == collection_auto.CREDIT) is held

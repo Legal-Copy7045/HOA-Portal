@@ -62,6 +62,7 @@ from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import system_access
 from ledger.models import (
+    ExpectedTransferClose,
     ExpectedTransferLine,
     ExpectedTransferMatch,
     ReserveSweep,
@@ -371,30 +372,17 @@ def _account(fund: str):
 
 
 def _in_transit_out(connection_id: int) -> int:
-    return sum(
-        -x.amount_cents
-        for x in ExpectedTransferLine.objects.filter(
-            connection_id=connection_id, amount_cents__lt=0, match__isnull=True
-        )
-    )
+    return -sum(x.left_cents for x in open_expected(connection_id) if x.amount_cents < 0)
 
 
 def _in_transit_in(connection_id: int) -> int:
-    return sum(
-        x.amount_cents
-        for x in ExpectedTransferLine.objects.filter(
-            connection_id=connection_id, amount_cents__gt=0, match__isnull=True
-        )
-    )
+    return sum(x.left_cents for x in open_expected(connection_id) if x.amount_cents > 0)
 
 
 def in_transit_to_reserve() -> int:
     """Sweeps approved and waiting for the bank: what is on its way into the
     reserve account."""
-    return sum(
-        x.amount_cents
-        for x in ExpectedTransferLine.objects.filter(amount_cents__gt=0, match__isnull=True)
-    )
+    return sum(x.left_cents for x in open_expected() if x.amount_cents > 0)
 
 
 def credits_awaiting() -> int:
@@ -460,11 +448,13 @@ def unpaid_operating_bills() -> int:
 
 
 def owner_receivables(on: datetime.date) -> int:
-    """What homes owe the association on ``on`` (operating receivables)."""
-    from ledger.books import statements
+    """What homes owe the association on ``on`` and is expected to be paid
+    (operating receivables less the allowance for uncollectible assessments
+    the board booked, #830)."""
+    from ledger.books import allowance, statements
 
     with system_access("year end: owner receivables"):
-        return statements.owner_receivables(on)
+        return max(0, statements.owner_receivables(on) - max(0, allowance.held(on)))
 
 
 def borrowed_from_reserve(on: datetime.date) -> int:
@@ -543,6 +533,10 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
         held_for_reserve = max(
             0, reserve_due.owed_in_all(today) - in_transit_to_reserve() - contribution
         )
+        # What homes still owe of it (an unpaid reserve special assessment) is no cash to
+        # move, and fills no reserve, until they pay it (#825).
+        unpaid_reserve = min(held_for_reserve, reserve_due.unpaid_by_homes(today))
+    received = held_for_reserve - unpaid_reserve
     due = contribution
     borrowed = borrowed_from_reserve(today)
     # The cash there is to move what is the reserve's already: a loan is owed
@@ -566,7 +560,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
             ["Less reserve money held in operating (owed to the reserve)", -held_for_reserve]
         )
         usable -= held_for_reserve
-        cash_usable -= held_for_reserve
+        cash_usable -= received
     if borrowed:
         # Owed back to the reserve: never operating surplus (#715).
         working.append(["Less money borrowed from the reserve, not repaid yet", -borrowed])
@@ -598,15 +592,15 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # Reserve money operating holds (a reserve special assessment, F1) is the
     # reserve's already: it moves whatever the target (cash permitting) and
     # counts toward the target before anything else does.
-    held_move = min(held_for_reserve, max(0, cash_here))
-    held_left = held_for_reserve - held_move
+    held_move = min(received, max(0, cash_here))
+    held_left = received - held_move
     # What operating borrowed is the reserve's too: its repayment fills the target.
-    room = max(0, target_row.amount_cents - reserve - held_for_reserve - borrowed)
+    room = max(0, target_row.amount_cents - reserve - received - borrowed)
     # What is due moves first, up to the room under the target (0.111.0
     # review BUG-002: never kept back to hold operating's minimum); what the
     # reserve has no room for is released (owner 2026-12-15: "the target caps
     # it all") and becomes operating money, credited with the rest.
-    due_move = min(due, room, max(0, cash_here - held_for_reserve))
+    due_move = min(due, room, max(0, cash_here - received))
     release = max(0, due - room)
     still_due = max(0, due - due_move - release)
     own = usable - due + release
@@ -625,10 +619,8 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # 2. The reserve account.
     working.append([SECTION + "2. The reserve account", ""])
     working += reserve_rows
-    if held_for_reserve:
-        working.append(
-            ["Plus reserve money held in operating (owed to the reserve)", held_for_reserve]
-        )
+    if received:
+        working.append(["Plus reserve money held in operating (owed to the reserve)", received])
     if borrowed:
         working.append(["Plus money lent to operating, not repaid yet", borrowed])
 
@@ -648,6 +640,13 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
                 "Reserve money still held in operating (not enough cash): moved by a later "
                 "transfer, or recorded as a loan between funds",
                 held_left,
+            ]
+        )
+    if unpaid_reserve:
+        working.append(
+            [
+                "Reserve charges homes have not paid yet: moved by a later transfer, once paid",
+                unpaid_reserve,
             ]
         )
     if due_move:
@@ -957,18 +956,74 @@ def apply_credit(prop, resolution, actor, request) -> str:
 # --- Expected transfer lines ----------------------------------------------------------------
 
 
-def open_expected(connection_id: int | None = None):
-    qs = ExpectedTransferLine.objects.filter(match__isnull=True).select_related("sweep")
+def open_expected(connection_id: int | None = None) -> list[ExpectedTransferLine]:
+    """The expected lines still waiting, each with ``left_cents``: its amount
+    less the bank lines that arrived for it (D-YEAR-END-TRANSFER). A line whose
+    booking was undone did not arrive. One the board closed waits no more."""
+    from django.db.models import Q, Sum
+    from django.db.models.functions import Coalesce
+
+    standing = Q(matches__gl_entry__reversed_by__isnull=True)
+
+    qs = ExpectedTransferLine.objects.filter(closed__isnull=True).select_related(
+        "sweep", "connection"
+    )
     if connection_id is not None:
         qs = qs.filter(connection_id=connection_id)
-    return list(qs.order_by("expected_on", "id"))
+    out = []
+    arrived = Coalesce(Sum("matches__gl_entry__amount_cents", filter=standing), 0)
+    for x in qs.annotate(arrived=arrived).order_by("expected_on", "id"):
+        x.left_cents = x.amount_cents - x.arrived
+        if x.left_cents * x.amount_cents > 0:  # more than was approved arrived: nothing is left
+            out.append(x)
+    return out
+
+
+def booked_transfers(x: ExpectedTransferLine) -> list:
+    """The bank lines of its account already booked as a transfer the same
+    way since the board decided, that no other approved transfer took."""
+    from ledger.books.models import CategoryKind, GLEntry
+
+    way = {"amount_cents__lt": 0} if x.amount_cents < 0 else {"amount_cents__gt": 0}
+    return list(
+        GLEntry.objects.filter(
+            category__kind=CategoryKind.TRANSFER,
+            transaction__connection_id=x.connection_id,
+            posted_on__gte=x.expected_on - datetime.timedelta(days=MATCH_DAYS_BEFORE),
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+            **way,
+        )
+        .exclude(pk__in=ExpectedTransferMatch.objects.values("gl_entry"))
+        .select_related("transaction")
+        .order_by("posted_on", "id")
+    )
+
+
+def _match(x: ExpectedTransferLine, entry, *, actor=SYSTEM, request=None) -> ExpectedTransferMatch:
+    match = ExpectedTransferMatch.objects.create(
+        expected=x, transaction=entry.transaction, gl_entry=entry, matched_by=_user(actor)
+    )
+    record_event(
+        "year_end.transfer_matched",
+        actor=_user(actor),
+        request=request,
+        target=match,
+        metadata={
+            "sweep_id": x.sweep_id,
+            "line_id": entry.transaction_id,
+            "expected_id": x.pk,
+        },
+    )
+    return match
 
 
 def match_expected_transfers() -> int:
-    """Code each real bank line that an expected transfer line is waiting
-    for (same account, the exact amount, dated from a few days before to a
-    month after) as a transfer between the association's accounts. One line
-    per expected line, the closest date first; nothing else is touched."""
+    """Match each expected transfer line with the bank line of exactly what it
+    still waits for on its account: one somebody already booked as a transfer,
+    whenever it was made, else one nobody handled, dated from a few days before
+    to a month after, which is coded as a transfer between the association's
+    accounts. The closest date first; nothing else is touched."""
     from ledger.books import coding
     from ledger.books.models import GLCategory
 
@@ -976,43 +1031,143 @@ def match_expected_transfers() -> int:
     if not expected:
         return 0
     category = GLCategory.objects.filter(key="transfer", active=True).first()
-    if category is None:
-        return 0
     done = 0
     for x in expected:
-        lines = [
-            line
-            for line in coding.unhandled_lines(
-                since=x.expected_on - datetime.timedelta(days=MATCH_DAYS_BEFORE),
-                through=x.expected_on + datetime.timedelta(days=MATCH_DAYS_AFTER),
-                connection_ids={x.connection_id},
-            )
-            if line.amount_cents == x.amount_cents
-        ]
-        if not lines:
+
+        def near(day, x=x):
+            return abs((day - x.expected_on).days)
+
+        taken_back = set(x.matches.values_list("transaction_id", flat=True))
+        booked = [g for g in booked_transfers(x) if g.amount_cents == x.left_cents]
+        lines = []
+        if not booked and category is not None:
+            lines = [
+                line
+                for line in coding.unhandled_lines(
+                    since=x.expected_on - datetime.timedelta(days=MATCH_DAYS_BEFORE),
+                    through=x.expected_on + datetime.timedelta(days=MATCH_DAYS_AFTER),
+                    connection_ids={x.connection_id},
+                )
+                # A line somebody took back from this transfer waits for a person.
+                if line.amount_cents == x.left_cents and line.pk not in taken_back
+            ]
+        if not booked and not lines:
             continue
-        line = min(lines, key=lambda t: (abs((t.posted_on - x.expected_on).days), t.pk))
         try:
             with transaction.atomic():
-                entry = coding.code_line(
-                    line,
-                    category,
-                    actor=SYSTEM,
-                    automatic=f"year-end sweep {x.sweep_id}",
-                    memo=f"Transfer to reserve under {_ref(x.sweep.resolution)}",
-                )
-                match = ExpectedTransferMatch.objects.create(
-                    expected=x, transaction=line, gl_entry=entry
-                )
+                (now,) = _waiting(x.pk)  # the board may have settled it meanwhile
+                if now.left_cents != x.left_cents:
+                    continue
+                if booked:
+                    entry = min(booked, key=lambda g: (near(g.posted_on), g.pk))
+                else:
+                    entry = coding.code_line(
+                        min(lines, key=lambda t: (near(t.posted_on), t.pk)),
+                        category,
+                        actor=SYSTEM,
+                        automatic=f"year-end sweep {x.sweep_id}",
+                        memo=f"Transfer to reserve under {_ref(x.sweep.resolution)}",
+                    )
+                _match(x, entry)
         except (ValueError, IntegrityError):
             continue
-        record_event(
-            "year_end.transfer_matched",
-            target=match,
-            metadata={"sweep_id": x.sweep_id, "line_id": line.pk, "expected_id": x.pk},
-        )
         done += 1
     return done
+
+
+ALREADY_SETTLED = "That transfer isn't waiting anymore."
+
+
+def _waiting(expected_id, sweep_id=None) -> list[ExpectedTransferLine]:
+    """The open expected line, or the open ones of a sweep, under the books' lock."""
+    from ledger import reserve_due
+
+    reserve_due._lock()
+    found = [x for x in open_expected() if expected_id == x.pk or sweep_id == x.sweep_id]
+    if not found:
+        raise YearEndError(ALREADY_SETTLED)
+    return found
+
+
+def choose_lines(expected_id: int, entry_ids, *, actor, request=None) -> int:
+    """A board member says which booked transfers were the approved one: made in
+    parts, or for another amount. What is left of it stays on its way."""
+    require(actor, "reserves.manage")
+    if actor is SYSTEM:
+        raise YearEndError("A board member chooses the bank lines.")
+    wanted = {int(pk) for pk in entry_ids if str(pk).isdigit()}
+    if not wanted:
+        raise YearEndError("Check the bank lines that were this transfer.")
+    with transaction.atomic():
+        (x,) = _waiting(expected_id)
+        entries = [g for g in booked_transfers(x) if g.pk in wanted]
+        if len(entries) != len(wanted):
+            raise YearEndError("One of those bank lines changed meanwhile. Choose them again.")
+        for g in entries:
+            _match(x, g, actor=actor, request=request)
+    return len(entries)
+
+
+def close_transfer(sweep_id: int, *, reason: str, actor, request=None) -> int:
+    """A board member says nothing more comes for an approved transfer: what
+    has not arrived stays where it is and no figure counts it as on its way.
+    A later sweep works on the money there is then."""
+    require(actor, "reserves.manage")
+    if actor is SYSTEM:
+        raise YearEndError("A board member closes the transfer.")
+    reason = " ".join((reason or "").split())[:300]
+    if not reason:
+        raise YearEndError("Say why nothing more comes for this transfer.")
+    with transaction.atomic():
+        lines = _waiting(None, sweep_id)
+        for x in lines:
+            row = ExpectedTransferClose.objects.create(
+                expected=x, reason=reason, closed_by=_user(actor)
+            )
+            record_event(
+                "year_end.transfer_closed",
+                actor=_user(actor),
+                request=request,
+                target=row,
+                metadata={
+                    "sweep_id": sweep_id,
+                    "expected_id": x.pk,
+                    "left_cents": x.left_cents,
+                },
+            )
+    return len(lines)
+
+
+def board_items(user) -> list:
+    """My items: an approved transfer the bank has not shown in full after a month."""
+    from django.urls import reverse
+
+    from core import features
+    from core.my_items import Item
+    from core.policy import can
+
+    if not can(user, "reserves.manage") or not features.enabled("reserves"):
+        return []
+    late = timezone.localdate() - datetime.timedelta(days=MATCH_DAYS_AFTER)
+    sweeps = {}
+    for x in open_expected():
+        if x.expected_on < late:
+            sweeps.setdefault(x.sweep_id, x)
+    link = reverse("reserve_plan") + "#transfers-waiting"
+    return [
+        Item(
+            "Finance overview",
+            f"Check the transfer of {format_cents(x.sweep.amount_cents)} to the reserve",
+            f"The board approved it on {x.expected_on:%B %-d, %Y} and the portal hasn't found all "
+            "of it in the bank lines. Say which lines it was, or that it wasn't made: until then "
+            "the reserve looks fuller than it is.",
+            link,
+            "warning",
+            action_label="Check the transfer",
+            action_url=link,
+        )
+        for x in sweeps.values()
+    ]
 
 
 # --- The daily run --------------------------------------------------------------------------

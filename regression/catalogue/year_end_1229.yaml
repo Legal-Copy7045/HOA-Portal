@@ -1,0 +1,17 @@
+# The year end and the first year: the approved transfer, the 1099 list, the budget comparison.
+- feature: "An approved transfer to the reserve made in parts, later or for another amount is matched to its bank lines or closed with a reason, My items asks after 30 days, and what homes have not paid yet is not counted as money to move"
+  since: "0.229.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_year_end_transfers_0229\\.py::"]
+- feature: "In the first year the budget so far starts with the portal's first charge, and a month skipped after a special assessment installment gets its late fee"
+  since: "0.229.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:payments/tests/test_first_year_0229\\.py::"]
+- feature: "A check marked cleared by mistake can be voided while the bank shows no payment, and an expense credit holds late fees and notices only when it would pay all the home owes"
+  since: "0.229.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_payouts\\.py::test_a_check", "^unit:operations/tests/test_payouts\\.py::test_a_cleared_check", "^unit:operations/tests/test_claim_credit\\.py::test_a_credit_holds"]
+- feature: "A transfer that is no sale asks who keeps the home, and the board is told which part of the backups is missing"
+  since: "0.229.0"
+  docs: docs/manual/board.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(a_home_moved|the_board_can_say|only_an_owner|a_sale_never)", "^unit:core/tests/test_failed_work\\.py::test_(the_board_is_told_what|backups_that|which_of)"]
