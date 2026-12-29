@@ -6267,7 +6267,7 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **Owner's request** (2026-12-29): chosen from the list of what could be built after 0.226.0: "Letters the board mails through PostGrid would show when they are on the way, delivered or returned. Today you look that up at PostGrid."
 
-**How**: the job that already reads the status of Paper mail every 3 hours reads board letters too. The letter's page shows each piece with its status and, for certified mail, the USPS tracking number; the Board letters list shows the newest word. A piece that came back, was refused or lost, or that PostGrid canceled is on My items until a board member presses "I dealt with it".
+**How**: the job that already reads the status of Paper mail every 3 hours reads board letters too. The letter's page shows each piece with its status and, for certified mail, the USPS tracking number; the Board letters list shows the certified piece's status, or what went wrong with either piece. A piece that came back, was refused or lost, or that PostGrid canceled is on My items until a board member presses "I dealt with it"; a lost one also stops asking when the carrier has it again.
 
 **Choices made**: letters mailed in the 60 days before the release are followed too. No email is sent when a letter arrives or comes back; My items is enough. A returned letter isn't mailed again by a button: the address was wrong or refused, so somebody looks first, then prints the signed copy or writes a new letter. A First-Class letter is read on after PostGrid's guess that it was delivered, because it can still come back.
 

@@ -108,11 +108,12 @@ def read_all() -> Read:
                 break
             continue
         out.checked += 1
-        out.new += _keep(event, order_id, STATUS, order.status)
-        out.new += _keep(event, order_id, IMB, order.imb_status)
-        out.new += _keep(event, order_id, CARRIER, order.carrier_status)
-        if order.tracking_number:  # a row of its own: it can be there before the first scan
-            out.new += _keep(event, order_id, NUMBER, "known", order.tracking_number)
+        with transaction.atomic():  # one answer whole: a delivered piece is not read again
+            out.new += _keep(event, order_id, STATUS, order.status)
+            out.new += _keep(event, order_id, IMB, order.imb_status)
+            out.new += _keep(event, order_id, CARRIER, order.carrier_status)
+            if order.tracking_number:  # a row of its own: it can be there before the first scan
+                out.new += _keep(event, order_id, NUMBER, "known", order.tracking_number)
     return out
 
 
