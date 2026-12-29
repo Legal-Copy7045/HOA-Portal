@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ycx5q5",
- "reviewed_commit": "5f8587f39f10048ec3da5848dd0ca2c7434ce020",
- "reviewed_at": "2026-12-29 03:37 UTC",
+ "reviewed_commit": "878ca47a1406c3fb0ae152c8b50e17d98a1ba006",
+ "reviewed_at": "2026-12-29 03:44 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -62,12 +62,15 @@
   },
   {
    "id": "SIR-007",
-   "severity": "low",
+   "severity": "medium",
    "title": "An uploaded letter with a small spelling difference is refused outright as somebody else's",
    "file": "documents/letter_address.py",
-   "line": 80,
+   "line": 140,
    "outcome": "fixed",
-   "note": "Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   "history": [
+    "fixed: Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   ],
+   "note": "Fixed again after the second look, with a test (D-RIGHT-HOME)"
   },
   {
    "id": "SIR-008",
@@ -101,9 +104,12 @@
    "severity": "medium",
    "title": "The page counts as addressed to the recipient when their address stands anywhere on page one",
    "file": "documents/letter_address.py",
-   "line": 71,
+   "line": 127,
    "outcome": "fixed",
-   "note": "Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   "history": [
+    "fixed: Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   ],
+   "note": "Fixed again after the second look, with a test (D-RIGHT-HOME)"
   },
   {
    "id": "SIR-504",
@@ -119,9 +125,12 @@
    "severity": "medium",
    "title": "USPS abbreviations outside the short list make a right letter a 'wrong recipient'",
    "file": "comms/recipient_check.py",
-   "line": 150,
+   "line": 223,
    "outcome": "fixed",
-   "note": "Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   "history": [
+    "fixed: Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   ],
+   "note": "Fixed again after the second look, with a test (D-RIGHT-HOME)"
   },
   {
    "id": "SIR-506",
@@ -155,9 +164,12 @@
    "severity": "low",
    "title": "Another apartment letter, compass direction or street type on PostGrid's record is accepted as the same",
    "file": "comms/recipient_check.py",
-   "line": 150,
+   "line": 223,
    "outcome": "fixed",
-   "note": "Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   "history": [
+    "fixed: Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+   ],
+   "note": "Fixed again after the second look, with a test (D-RIGHT-HOME)"
   },
   {
    "id": "SIR-510",
@@ -230,6 +242,87 @@
    "line": 6,
    "outcome": "fixed",
    "note": "Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-103",
+   "severity": "medium",
+   "title": "A letter to several owners whose names pass 100 characters is always refused",
+   "file": "comms/recipient_check.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-106",
+   "severity": "low",
+   "title": "An address with a one-half sign never passes the page check",
+   "file": "comms/recipient_check.py",
+   "line": 114,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "An uploaded letter to somebody else still passes as 'the same' when the association's house number ends in theirs",
+   "file": "documents/letter_address.py",
+   "line": 128,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "medium",
+   "title": "A street typed without its 'Road' or 'Drive' is still 'another recipient' when its name ends in a word like Hill, Run or Forge",
+   "file": "comms/recipient_check.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "medium",
+   "title": "'Send this as a letter' still avoids the second board member when a committee member signed",
+   "file": "documents/board_letters.py",
+   "line": 1298,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "The right uploaded letter is still refused outright for a small difference, with no way past it",
+   "file": "documents/letter_address.py",
+   "line": 113,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A house number with a half sign can no longer be mailed through the service",
+   "file": "comms/recipient_check.py",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "Common route, apartment and floor spellings still count as another recipient",
+   "file": "comms/recipient_check.py",
+   "line": 71,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "The preview and the mailed copy are still a 500 when the letter's stored file can't be read",
+   "file": "documents/board_letter_views.py",
+   "line": 564,
+   "outcome": "fixed",
+   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
   }
  ]
 }
