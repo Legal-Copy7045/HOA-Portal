@@ -10,15 +10,13 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from django.core.exceptions import PermissionDenied
 from django.db.models import Value
 from django.urls import reverse
 from django.utils import timezone
 from pypdf import PdfReader, PdfWriter
 
 from audit.models import AuditEvent
-from community.models import Role
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import make_member
 from core.append_only import AppendOnlyError
 from documents import esign, esign_pdf, esign_seal, letter_sheet, public_verify, retention
 from documents import services as documents
@@ -98,7 +96,7 @@ def test_one_page_in_one_page_out_with_the_address_and_code_at_its_foot(
     assert len(pages) == 1
     words = flat(pages[0])
     assert f"/verify and enter code {envelope.ref} · page 1 of 1" in words
-    assert "Certificate of completion" not in words and "fingerprint" not in words
+    assert "Signing Details" not in words and "fingerprint" not in words
     # Signed with the typed name only: it is on the page, as no other page has it.
     for user in (signer1, signer2):
         assert f"/s/ {name_of(user)}" in words
@@ -148,9 +146,9 @@ def test_a_signer_without_a_place_keeps_the_certificate_page(client, board, sign
     pages = page_texts(signed_bytes(envelope))
     assert len(pages) == 2 and name_of(signer2) in pages[1]
     signed = SignedDocument.objects.get(envelope=envelope)
-    assert not esign.may_shorten(signed)
+    assert "without a place" in esign.why_sheet(signed)
     with pytest.raises(esign.EsignError, match="has to stay"):
-        esign.make_short_copy(envelope, actor=board)
+        esign.make_short_copy(envelope)
 
 
 def test_an_executive_sessions_document_keeps_the_certificate_page(
@@ -160,7 +158,9 @@ def test_an_executive_sessions_document_keeps_the_certificate_page(
     monkeypatch.setattr(public_verify, "_executive", lambda envelope: True)
     envelope = finished(client, board, [signer1])
     assert len(page_texts(signed_bytes(envelope))) == 2
-    assert not esign.may_shorten(SignedDocument.objects.get(envelope=envelope))
+    signed = SignedDocument.objects.get(envelope=envelope)
+    assert "executive session" in esign.why_sheet(signed)
+    assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
 
 
 def test_a_page_too_narrow_for_the_line_keeps_the_certificate_page():
@@ -185,7 +185,7 @@ def test_a_signed_copy_signed_again_keeps_the_certificate_page(client, board, si
         sign_via_page(client, signer1, second)
         data = signed_bytes(second)
         assert SignedDocument.objects.get(envelope=second).pages > second.original_pages
-        assert "Certificate of completion" in page_texts(data)[-1]
+        assert "Signing Details" in page_texts(data)[-1]
         assert esign_pdf.inspect(data).refs == {second.ref}
 
 
@@ -221,16 +221,18 @@ def test_an_earlier_signed_copy_far_into_a_packet_is_found(client, board, signer
     assert esign_pdf.signed_before(plain.getvalue())
 
 
-def test_the_signings_page_offers_the_copy_without_reading_the_file(
+def test_a_sheet_that_stays_is_no_failure_and_its_page_never_reads_the_file(
     client, board, signer1, monkeypatch
 ):
     envelope = finished(client, board, [signer1], before=True)
-    monkeypatch.setattr(esign_pdf, "signed_before", lambda data: pytest.fail("read on a view"))
-    assert esign.may_shorten(SignedDocument.objects.get(envelope=envelope))
     monkeypatch.setattr(esign_pdf, "signed_before", lambda data: True)
-    with pytest.raises(esign.EsignError, match="has to stay"):
-        esign.make_short_copy(envelope, actor=board)
+    assert esign.leave_out_sheets() == 0
     assert not SignedCopy.objects.exists()
+    monkeypatch.setattr(esign_pdf, "signed_before", lambda data: pytest.fail("read on a view"))
+    client.force_login(board)
+    page = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
+    assert 'data-testid="why-sheet"' in page and "signed here before" in page
+    assert "Signing Details sheet (PDF)" in page and "Make a copy" not in page
 
 
 def test_a_typed_name_that_does_not_print_whole_keeps_the_certificate_page(
@@ -248,6 +250,7 @@ def test_a_typed_name_that_does_not_print_whole_keeps_the_certificate_page(
     monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
     envelope = finished(client, board, [signer1])
     assert len(page_texts(signed_bytes(envelope))) == 2
+    assert "too long" in esign.why_sheet(SignedDocument.objects.get(envelope=envelope))
 
 
 def _signer(name, adopted=None):
@@ -272,14 +275,11 @@ def test_a_completed_signing_gets_a_copy_without_its_certificate_page(
     first = signed_bytes(envelope)
     assert signed.pages == 2
     events = esign.state(envelope).events
+    # The daily job does it: nobody presses anything (owner 2026-12-29), and once is enough.
+    assert esign.leave_out_sheets() == 1 and esign.leave_out_sheets() == 0
     client.force_login(board)
-    url = reverse("signature_detail", args=[envelope.pk])
-    assert 'data-testid="shorten"' in client.get(url).content.decode()
-    answer = client.post(
-        reverse("signature_action", args=[envelope.pk]), {"action": "short_copy"}, follow=True
-    )
-    page = answer.content.decode()
-    assert 'data-testid="short-copy"' in page and 'data-testid="shorten"' not in page
+    page = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
+    assert 'data-testid="short-copy"' in page and 'data-testid="why-sheet"' not in page
     copy = SignedCopy.objects.get(signed=signed)
     data = bytes_of(copy.version)
     words = flat(" ".join(page_texts(data)))
@@ -307,7 +307,7 @@ def test_a_completed_signing_gets_a_copy_without_its_certificate_page(
 
 def test_a_changed_copy_is_compared_with_the_file_it_was_made_from(client, board, signer1):
     envelope = finished(client, board, [signer1], before=True)
-    copy = esign.make_short_copy(envelope, actor=board)
+    copy = esign.make_short_copy(envelope)
     first, short = signed_bytes(envelope), bytes_of(copy.version)
     for file in (first, short):
         found = esign.verify_copy(file + b"\n%changed", actor=board)
@@ -324,8 +324,8 @@ def test_a_changed_copy_is_compared_with_the_file_it_was_made_from(client, board
 
 def test_asked_twice_it_is_made_once_and_never_changed(client, board, signer1):
     envelope = finished(client, board, [signer1], before=True)
-    copy = esign.make_short_copy(envelope, actor=board)
-    assert esign.make_short_copy(envelope, actor=board) == copy
+    copy = esign.make_short_copy(envelope)
+    assert esign.make_short_copy(envelope) == copy
     assert SignedCopy.objects.count() == 1
     with pytest.raises(AppendOnlyError):
         copy.save()
@@ -343,7 +343,7 @@ def test_a_sealed_signing_never_gets_an_unsealed_copy(
     envelope = finished(client, board, [signer1], before=True)
     monkeypatch.setattr(esign_seal, "configured", lambda: None)
     with pytest.raises(esign.EsignError, match="seal certificate"):
-        esign.make_short_copy(envelope, actor=board)
+        esign.make_short_copy(envelope)
     assert not SignedCopy.objects.exists()
 
 
@@ -352,35 +352,32 @@ def test_a_stored_original_that_changed_makes_no_copy(client, board, signer1, mo
     other = real_pdf(text="Other").read()
     monkeypatch.setattr(esign, "_read", lambda version: other)
     with pytest.raises(esign.EsignError, match="fingerprint"):
-        esign.make_short_copy(envelope, actor=board)
+        esign.make_short_copy(envelope)
 
 
 def test_an_unfinished_signing_has_no_copy(board, signer1):
     envelope = send(board, library(board), [signer1], spot_preset="last_left")
     with pytest.raises(esign.EsignError, match="not been signed"):
-        esign.make_short_copy(envelope, actor=board)
+        esign.make_short_copy(envelope)
 
 
-def test_only_who_sends_for_signature_makes_one(client, board, signer1):
+def test_nobody_asks_for_a_copy_on_the_page(client, board, signer1):
     envelope = finished(client, board, [signer1], before=True)
-    lot = LotFactory()
-    owner = make_member(lots=[lot])
-    manager = make_member(roles=[Role.MANAGER])
-    for user in (owner, manager):
-        with pytest.raises(PermissionDenied):
-            esign.make_short_copy(envelope, actor=user)
-        client.force_login(user)
-        url = reverse("signature_action", args=[envelope.pk])
-        assert client.post(url, {"action": "short_copy"}).status_code == 404
-        assert client.get(reverse("signature_signed", args=[envelope.pk])).status_code == 404
+    client.force_login(board)
+    url = reverse("signature_action", args=[envelope.pk])
+    assert client.post(url, {"action": "short_copy"}).status_code == 404
     assert not SignedCopy.objects.exists()
 
 
-def test_a_member_kept_out_of_the_signing_makes_none(client, board, signer1, monkeypatch):
-    envelope = finished(client, board, [signer1], before=True)
-    monkeypatch.setattr(esign, "may_open", lambda user, env: False)
-    with pytest.raises(esign.EsignError, match="not open to you"):
-        esign.make_short_copy(envelope, actor=board)
+def test_the_daily_signature_job_leaves_out_the_sheets(client, board, signer1, monkeypatch):
+    from core import environment, features
+    from documents import tasks
+
+    finished(client, board, [signer1], before=True)
+    monkeypatch.setattr(features, "enabled", lambda key: True)
+    monkeypatch.setattr(environment, "paused", lambda name: True)  # no emails; this still runs
+    tasks.esign_daily(timestamp=0)
+    assert SignedCopy.objects.count() == 1
 
 
 def test_a_copy_that_cannot_be_opened_yet_is_not_kept(client, board, signer1, monkeypatch):
@@ -390,7 +387,7 @@ def test_a_copy_that_cannot_be_opened_yet_is_not_kept(client, board, signer1, mo
     whole = documents.downloadable
     monkeypatch.setattr(documents, "downloadable", lambda v: v.pk <= signed.version_id and whole(v))
     with pytest.raises(esign.EsignError, match="Try again later"):
-        esign.make_short_copy(envelope, actor=board)
+        esign.make_short_copy(envelope)
     signed.document.refresh_from_db()
     assert signed.document.current_version_id == signed.version_id
     assert not SignedCopy.objects.exists()
@@ -400,7 +397,7 @@ def test_a_copy_a_later_scan_refuses_gives_way_to_the_first_file(
     client, board, signer1, monkeypatch
 ):
     envelope = finished(client, board, [signer1], before=True)
-    copy = esign.make_short_copy(envelope, actor=board)
+    copy = esign.make_short_copy(envelope)
     whole = documents.downloadable
     monkeypatch.setattr(documents, "downloadable", lambda v: v.pk != copy.version_id and whole(v))
     client.force_login(signer1)
@@ -419,7 +416,7 @@ def test_making_the_copy_waits_for_a_disposal_under_way(client, board, signer1, 
     monkeypatch.setattr(
         esign, "_keeps_certificate", lambda signed: (order.append("looked"), keeps(signed))[1]
     )
-    esign.make_short_copy(envelope, actor=board)
+    esign.make_short_copy(envelope)
     assert order[0] == (LegalHold, 0) and "looked" in order[1:]
 
 
@@ -427,7 +424,7 @@ def test_a_changed_copy_of_a_file_disposed_of_still_gets_an_answer(
     client, board, signer1, monkeypatch
 ):
     envelope = finished(client, board, [signer1], before=True)
-    copy = esign.make_short_copy(envelope, actor=board)
+    copy = esign.make_short_copy(envelope)
     changed = bytes_of(copy.version) + b"\n%changed"
     monkeypatch.setattr(documents, "disposed", lambda v: v.pk == copy.version_id)
     monkeypatch.setattr(esign, "_read", lambda v: pytest.fail("the file is gone"))
@@ -437,24 +434,117 @@ def test_a_changed_copy_of_a_file_disposed_of_still_gets_an_answer(
 
 
 def test_a_fault_while_making_it_is_said_and_leaves_nothing(client, board, signer1, monkeypatch):
+    """One that fails doesn't hold up the others, and the board hears of it (D-FAILED-WORK)."""
+    bad = finished(client, board, [signer1], before=True)
+    good = finished(client, board, [signer1], before=True)
+    read = esign._read
+
+    def broken(version):
+        if version.pk == bad.version_id:
+            raise OSError("store away")
+        return read(version)
+
+    with monkeypatch.context() as m:
+        m.setattr(esign, "_read", broken)
+        with pytest.raises(RuntimeError, match="1 signed document"):
+            esign.leave_out_sheets()
+    assert [c.signed.envelope_id for c in SignedCopy.objects.all()] == [good.pk]
+    assert esign.leave_out_sheets() == 1  # the next run makes it
+
+
+def test_a_newer_version_somebody_filed_stays_the_current_one(client, board, signer1):
     envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    newer = documents.add_version(signed.document, file=real_pdf(text="Corrected"), actor=board)
+    assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    signed.document.refresh_from_db()
+    assert signed.document.current_version_id == newer.pk
+    assert "newer version" in esign.why_sheet(signed)
 
-    def broken(*args, **kwargs):
-        raise OSError("store away")
 
-    client.force_login(board)
-    url = reverse("signature_action", args=[envelope.pk])
-    for name in ("_read", "record_event"):
-        with monkeypatch.context() as m:
-            m.setattr(esign, name, broken)
-            page = client.post(url, {"action": "short_copy"}, follow=True)
-        assert "could not be made now" in page.content.decode()
-        assert not SignedCopy.objects.exists()
+def test_a_letter_already_sent_keeps_the_file_that_went_out(client, board, signer1, monkeypatch):
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+    assert not esign._letter_sent(envelope)
+    BoardLetterEvent.objects.create(letter=letter, kind="mailed_hand", actor=board)
+    assert esign._letter_sent(envelope)
+    assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
+
+
+def test_a_send_that_failed_or_was_a_test_is_no_letter_sent(client, board, signer1):
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+
+    def happened(kind, **more) -> bool:
+        BoardLetterEvent.objects.create(letter=letter, kind=kind, actor=board, **more)
+        return esign._letter_sent(envelope)
+
+    assert not happened("mailed_service", live=False)  # test mode mails nothing
+    assert happened("sending")  # no answer yet: PostGrid may have it
+    assert not happened("not_sent")
+    assert happened("cancel_failed", provider_orders="letter_1")  # may still be mailed
+    assert not happened("canceled", provider_orders="letter_1")
+    assert happened("mailed_service", live=True)
+
+
+def test_the_copy_waits_for_a_letter_being_sent(client, board, signer1, monkeypatch):
+    """The letter's lock comes first, and whether it was sent is read once it is held."""
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+    order, lock = [], esign.lock
+
+    def emailed_meanwhile(*args):
+        order.append(args)
+        if args == (BoardLetter, letter.pk):
+            BoardLetterEvent.objects.create(letter=letter, kind="emailed", actor=board)
+        lock(*args)
+
+    monkeypatch.setattr(esign, "lock", emailed_meanwhile)
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    assert order[0] == (BoardLetter, letter.pk) and not SignedCopy.objects.exists()
+
+
+def test_the_page_promises_no_copy_that_is_not_coming(
+    client,
+    board,
+    signer1,
+    seal_on,  # noqa: F811
+    monkeypatch,
+):
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    assert "within a day" in esign.why_sheet(signed)
+    with monkeypatch.context() as m:
+        m.setattr(esign_seal, "configured", lambda: None)
+        assert esign.leave_out_sheets() == 0
+        assert "no document seal certificate" in esign.why_sheet(signed)
+    # An original that changed is a fault the board hears of, not something that waits.
+    with monkeypatch.context() as m:
+        m.setattr(esign, "_read", lambda version: b"other")
+        with pytest.raises(RuntimeError):
+            esign.leave_out_sheets()
+    copy = esign.make_short_copy(envelope)
+    assert copy.version.uploaded_by_id is None  # the portal made it
+    whole = documents.downloadable
+    monkeypatch.setattr(documents, "downloadable", lambda v: v.pk != copy.version_id and whole(v))
+    assert "malware scan" in esign.why_sheet(signed)
 
 
 def test_the_first_signed_file_is_never_due_as_an_old_version(client, board, signer1, monkeypatch):
     envelope = finished(client, board, [signer1], before=True)
-    copy = esign.make_short_copy(envelope, actor=board)
+    copy = esign.make_short_copy(envelope)
     first = copy.signed.version
     document = copy.signed.document
     document.refresh_from_db()
@@ -475,36 +565,37 @@ def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, si
     client.force_login(board)
     url = reverse("signature_detail", args=[envelope.pk])
     page = client.get(url).content.decode()
-    assert "typed name on page 1" in page and "signature on the certificate page" not in page
-    # A name too long for its place goes on the certificate page, and it says so already.
+    assert "typed name on page 1" in page and "signature on the Signing Details sheet" not in page
+    # A name too long for its place goes on the sheet, and it says so already.
     monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
-    assert "signature on the certificate page" in client.get(url).content.decode()
+    assert "signature on the Signing Details sheet" in client.get(url).content.decode()
 
 
-def test_a_copy_the_file_rules_out_is_not_offered_again(client, board, signer1, monkeypatch):
-    """#838: the page doesn't read the file, so it remembers what the file said."""
+def test_a_file_that_rules_the_copy_out_is_read_once(client, board, signer1, monkeypatch):
+    """#838: what the file said is remembered, and its page says it."""
     envelope = finished(client, board, [signer1], before=True)
     signed = SignedDocument.objects.get(envelope=envelope)
     monkeypatch.setattr(esign_pdf, "signed_before", lambda original: True)
-    assert esign.may_shorten(signed)
-    with pytest.raises(esign.EsignError, match="not signed here before"):
-        esign.make_short_copy(envelope, actor=board)
-    assert not esign.may_shorten(signed)
-    client.force_login(board)
-    page = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
-    assert 'data-testid="shorten"' not in page
+    assert "within a day" in esign.why_sheet(signed)
+    assert esign.leave_out_sheets() == 0
+    assert "within a day" not in esign.why_sheet(signed)
+    assert "signed here before" in esign.why_sheet(signed)
+    monkeypatch.setattr(esign, "_read", lambda version: pytest.fail("read again"))
+    assert esign.leave_out_sheets() == 0
 
 
-@pytest.mark.parametrize("why", ["disposed", "executive"])
-def test_the_refusal_says_why(client, board, signer1, monkeypatch, why):
+def test_a_disposed_file_is_why_the_sheet_stays(client, board, signer1, monkeypatch):
     envelope = finished(client, board, [signer1], before=True)
-    if why == "disposed":
-        monkeypatch.setattr(documents, "disposed", lambda version: True)
-    else:
-        monkeypatch.setattr(public_verify, "_executive", lambda env: True)
-    words = {"disposed": "disposed of", "executive": "executive session"}[why]
-    with pytest.raises(esign.EsignError, match=words):
-        esign.make_short_copy(envelope, actor=board)
+    monkeypatch.setattr(documents, "disposed", lambda version: True)
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    assert "disposed of" in esign.why_sheet(SignedDocument.objects.get(envelope=envelope))
+
+
+def test_a_copy_disposed_of_is_not_called_refused_by_the_scan(client, board, signer1, monkeypatch):
+    copy = esign.make_short_copy(finished(client, board, [signer1], before=True))
+    monkeypatch.setattr(documents, "disposed", lambda version: version.pk == copy.version_id)
+    assert "disposed of" in esign.why_sheet(copy.signed)
 
 
 def test_a_signature_placed_very_low_stays_above_the_foot(client, board, signer1):

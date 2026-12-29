@@ -71,8 +71,9 @@ class SendForm(forms.Form):
         label="Where the signatures appear",
         help_text="When every signature is on the document's own pages, the signed PDF gets no "
         "extra page: the foot of each page says where to check it online. Otherwise a "
-        "certificate page is added at the end. So it is for a typed name too long for its place, "
-        "a very narrow page, a document signed here before and one from an executive session.",
+        "Signing Details sheet is added at the end. So it is for a typed name too long for its "
+        "place, a very narrow page, a document signed here before and one from an executive "
+        "session.",
     )
     send_anyway = forms.BooleanField(required=False, label="Send anyway despite the warnings")
 
@@ -352,13 +353,14 @@ def signature_detail(request, pk):
     st = esign.state(envelope)
     signed = SignedDocument.objects.filter(envelope=envelope).first()
     can_send = policy.can(request.user, "esign.send")
+    sheet = esign.on_certificate(envelope, st, signed)
     return render(
         request,
         "documents/esign/detail.html",
         {
             "short": esign.short_copy(signed),
-            "can_shorten": can_send and esign.may_shorten(signed),
-            "certificate_page": esign.on_certificate(envelope, st, signed),
+            "certificate_page": sheet,
+            "why_sheet": esign.why_sheet(signed) if signed and sheet else "",
             "envelope": envelope,
             "st": st,
             # D-LETTERS: a board letter changes on its own page, never here.
@@ -414,13 +416,6 @@ def signature_action(request, pk):
                 request=request,
             )
             messages.success(request, "Signer replaced. Signatures already given stay valid.")
-        elif action == "short_copy":
-            esign.make_short_copy(envelope, actor=request.user, request=request)
-            messages.success(
-                request,
-                "The signed PDF is now without the certificate page. The first one is kept in the "
-                "library, and Verify accepts both.",
-            )
         elif action == "new_version":
             new = esign.new_version(
                 envelope, actor=request.user, file=request.FILES.get("file"), request=request
@@ -504,7 +499,7 @@ def signature_original(request, pk):
 @login_required
 def signature_signed(request, pk):
     """The signed copy (the board, and the envelope's signers): the one without
-    the certificate page when there is one, unless ``?certificate=1``."""
+    the Signing Details sheet when there is one, unless ``?certificate=1``."""
     envelope = get_object_or_404(SignatureEnvelope, pk=pk)
     if not esign.may_open(request.user, envelope):
         raise Http404
@@ -524,7 +519,7 @@ def signature_signed(request, pk):
 
 @login_required
 def signature_record(request, pk):
-    """The full signing record of a completed signing (the board, and the
+    """The Signing Details sheet of a completed signing (the board, and the
     envelope's signers), made when asked for (D-ONE-SHEET)."""
     envelope = get_object_or_404(SignatureEnvelope, pk=pk)
     if not esign.may_open(request.user, envelope):
@@ -538,7 +533,7 @@ def signature_record(request, pk):
         metadata={"envelope_id": envelope.pk, "which": "record"},
     )
     response = HttpResponse(esign.record_pdf(signed), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{envelope.ref}-record.pdf"'
+    response["Content-Disposition"] = f'attachment; filename="{envelope.ref}-details.pdf"'
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     return response

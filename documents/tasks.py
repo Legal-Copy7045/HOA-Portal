@@ -70,7 +70,8 @@ def records_retention_scan(timestamp: int) -> int:
 def esign_daily(timestamp: int) -> int:
     """Remind signers who have not signed, send newly seated board members
     their standing acknowledgements, and complete any fully signed envelope
-    whose completion did not run."""
+    whose completion did not run. Signings that ended with a Signing Details
+    sheet they don't need get their copy without it (D-SIGNING-DETAILS)."""
     from core.features import enabled
     from documents import esign, esign_place
 
@@ -83,6 +84,7 @@ def esign_daily(timestamp: int) -> int:
     jobs = [esign.complete_due]
     if not environment.paused("esign_daily"):  # the test box, or after a restore: no emails
         jobs += [esign.standing_sweep, esign.send_reminders]
+    jobs.append(esign.leave_out_sheets)  # last: it reads files, and nobody waits for it
     return sum(run_all(tuple(jobs)))
 
 

@@ -129,7 +129,7 @@
       s.pick.setAttribute("aria-pressed", s === chosen ? "true" : "false");
       s.where.textContent = s.place
         ? "On page " + s.place.page + (clash ? ": on top of another signature" : "")
-        : "On the certificate page only";
+        : "On the Signing Details sheet only";
       s.toggle.hidden = !s.place && !size;
       s.toggle.textContent = s.place ? "Remove" : "Put on this page";
       s.toggle.setAttribute("aria-label", s.toggle.textContent + ": " + s.name);
@@ -274,7 +274,7 @@
       chosen = s;
       if (s.place) {
         s.place = null;
-        say.textContent = s.name + ": on the certificate page only.";
+        say.textContent = s.name + ": on the Signing Details sheet only.";
         draw();
         return;
       }

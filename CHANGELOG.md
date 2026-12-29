@@ -25,6 +25,24 @@ Claude can now read the association's books, vendors, votes, one meeting, one ho
 - Claude gets the lot number in place of the names of owners, tenants and former owners and of home addresses, also in text people typed. This is always on. Vendors keep their names, and board members keep theirs for what they do on the board. A misspelled name, a nickname, a name that is also an everyday word or somebody not on record can still get through; the Claude connector page says so.
 - Searching for a person or an address through Claude gives no result. Ask by lot number.
 
+## 0.231.0 — 2026-12-29
+
+Signed PDFs no longer end with an extra page, and the sign-in page offers a saved passkey first. Nothing needs to be done after installing: a document signed earlier gets a copy without the extra page within a day, or its page says why the page stays. Nobody signs again.
+
+### Added
+
+- Signing Details sheet (PDF), a download of its own on every completed signing: who signed, when and how. It was called the certificate page before.
+- A signing whose PDF still ends with the sheet says why on its page, for example that somebody signed without a place on the document's own pages.
+
+### Changed
+
+- The portal leaves the Signing Details sheet out of a signed PDF by itself whenever every signature has a place on the document's pages. The first signed file is kept, and Verify accepts both.
+- The sign-in page offers a saved passkey first: a browser or password manager that holds one for the portal shows it under the email box. Without a passkey, nothing opens by itself and the emailed code works as before.
+
+### Removed
+
+- The button Make a copy without it on a signing's page. The portal makes that copy by itself.
+
 ## 0.230.0 — 2026-12-29
 
 The Claude connector is easier to keep connected: a connection lasts 30 days, and you renew it on your own page. Inspections work in Claude. Nothing needs to be done after installing: a connection that is in use now gets the 30 days.

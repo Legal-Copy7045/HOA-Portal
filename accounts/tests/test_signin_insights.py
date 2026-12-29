@@ -265,6 +265,35 @@ def test_the_sign_in_page_loads_the_cancel_counter():
         assert "passkey-cancel.js" in html and reverse("passkey_canceled") in html
 
 
+# --- D-PASSKEY-FIRST: the browser offers a passkey it holds ----------------------------------
+
+
+def test_the_browser_may_offer_a_saved_passkey_under_the_email_box():
+    html = Client().get(reverse("account_login")).content.decode()
+    box = html[html.index('name="login"') - 60 : html.index('name="login"') + 200]
+    # "email" stays first, so saved email addresses are still offered to everyone else.
+    assert 'autocomplete="email webauthn"' in box
+    # The button's own script first: the offer listens for what it reports.
+    assert html.index("passkey-cancel.js") < html.index("js/passkey-offer.js")
+
+
+def test_without_passkey_sign_in_the_email_box_is_as_before(settings):
+    settings.MFA_PASSKEY_LOGIN_ENABLED = False
+    html = Client().get(reverse("account_login")).content.decode()
+    assert 'autocomplete="email"' in html
+    assert "webauthn" not in html and "passkey-offer.js" not in html
+
+
+def test_the_offer_says_nothing_about_who_has_an_account():
+    """The page asks the browser for any passkey of this site: no list of logins or keys."""
+    owner = make_member(lots=[LotFactory()], email="has@example.com")
+    assert owner.pk
+    r = Client().get(reverse("mfa_login_webauthn"), HTTP_ACCEPT="application/json")
+    asked = r.json()["request_options"]["publicKey"]
+    assert r.status_code == 200 and not asked.get("allowCredentials")
+    assert "has@example.com" not in r.content.decode()
+
+
 # --- who has a password and removing them ---------------------------------------------------
 
 

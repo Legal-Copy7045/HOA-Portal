@@ -186,7 +186,7 @@ def test_the_signing_record_is_for_the_board_and_the_signers(client, envelope, b
     assert response["Content-Type"] == "application/pdf"
     text = " ".join(" ".join(_text(response.content)).split())
     assert envelope.original_sha256[:12] in text.replace(" ", "")
-    assert "Signing record" in text and "the signed PDF (not this record)" in text
+    assert "Signing Details" in text and "the signed PDF (not this sheet)" in text
     assert "This file is" not in text  # the record itself is not sealed
     event = AuditEvent.objects.filter(action="esign.document_opened").order_by("pk").last()
     assert event.metadata["which"] == "record"

@@ -1,6 +1,6 @@
 # Stable check IDs for the page stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: PAGE-2302
+# highest issued: PAGE-2311
 PAGE-001: "board: / loads"
 PAGE-002: "board: / has no console or CSP errors"
 PAGE-003: "board: / fits a phone screen"
@@ -2236,3 +2236,5 @@ PAGE-996: "owner: /surveys/{id}/ fits a phone screen"
 PAGE-997: "owner: /calendar/{id}/ loads"
 PAGE-998: "owner: /calendar/{id}/ has no console or CSP errors"
 PAGE-999: "owner: /calendar/{id}/ fits a phone screen"
+PAGE-2310: "passkey: an unanswered passkey offer leaves the email box ready to type in"
+PAGE-2311: "passkey: signs in from the passkey the browser offers, without the button"

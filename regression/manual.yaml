@@ -551,7 +551,7 @@
   steps: "POC, fictional data; Keys and connections -> Document seal certificate -> Make the certificate; second board member approves; Signatures -> Send for signature to two test board members; both sign; download the signed PDF; open in Adobe Reader on Windows or macOS; trust the certificate; add a comment and save; upload the changed copy on Verify a signed document."
   last: ""
 - key: signed pdf opened in a reader
-  check: "The signed PDF opens in Chrome, Firefox, Safari (iPhone) and Adobe Reader: the original pages look as uploaded, every page (portrait, landscape and a rotated page) carries the footer 'Signing S-... · page x of n · fingerprint ...' readable at the bottom, and the certificate of completion lists each signer, office, time (Eastern), method and the original's fingerprint; the 'Open the document' link shows the PDF in the browser's viewer on desktop and phone (D121)."
+  check: "The signed PDF opens in Chrome, Firefox, Safari (iPhone) and Adobe Reader: the original pages look as uploaded, every page (portrait, landscape and a rotated page) carries the footer 'Signing S-... · page x of n · fingerprint ...' readable at the bottom, and the Signing Details sheet lists each signer, office, time (Eastern), method and the original's fingerprint; the 'Open the document' link shows the PDF in the browser's viewer on desktop and phone (D121)."
   steps: "POC, fictional data; send a three-page PDF with one landscape and one rotated page; sign as two board members (one with a passkey, one with an authenticator app); open the signed copy in each reader."
   last: ""
 - key: signing with a passkey on a phone
@@ -761,7 +761,7 @@
   steps: "POC, fictional data; an applicant owner persona submits a request and asks for acknowledgements; sign in as the left neighbor, acknowledge; open the request as the applicant and as a board member; download Print acknowledgement form; record a decision and open its letter; open the request as an owner of an unrelated home."
   last: ""
 - key: d142 signing as on the certificate
-  check: "A signing sent to the treasurer and a board member without an office: each signing page shows 'You are signing as: Treasurer, <association name>' or 'Director, <association name>' before Sign; the certificate of completion in the signed PDF shows the same 'Signing as' line under each signer, and Verify a signed document (the signed copy, and the signing ID as a board member) lists it; an earlier signed PDF is unchanged and still verifies as genuine (D142)."
+  check: "A signing sent to the treasurer and a board member without an office: each signing page shows 'You are signing as: Treasurer, <association name>' or 'Director, <association name>' before Sign; the Signing Details sheet in the signed PDF shows the same 'Signing as' line under each signer, and Verify a signed document (the signed copy, and the signing ID as a board member) lists it; an earlier signed PDF is unchanged and still verifies as genuine (D142)."
   steps: "POC, fictional data; record a treasurer; Signatures -> Send for signature to the treasurer and another board member; sign as each; open the signed PDF in a reader; verify the copy and the ID; verify a signed PDF made before this release."
   last: ""
 - key: treasurer checks an accrual month against the bank
@@ -2540,7 +2540,7 @@
   steps: "POC demo data in Stripe test mode with an owner on autopay and two board logins."
   last: "not done yet"
 - key: "draw and adopt a signature on a phone and sign with it"
-  check: "On the test site, as a fictional board member on an iPhone and a desktop: My profile shows a My signature card; Choose my signature lists four styled versions of the name on file and Draw it; draw with a finger (phone) and with the mouse (desktop): the line follows smoothly, the page does not scroll while drawing, Clear empties the pad; save it: the card shows the picture. On a document sent for signing with Where the signatures appear set to the last page, bottom right, the signing page offers My saved signature, the styles, Draw it and Typed name only; sign with the saved one: the signed PDF shows the picture in the spot on the last page and has no certificate page (MAN-1441, D-ESIGN-ART)."
+  check: "On the test site, as a fictional board member on an iPhone and a desktop: My profile shows a My signature card; Choose my signature lists four styled versions of the name on file and Draw it; draw with a finger (phone) and with the mouse (desktop): the line follows smoothly, the page does not scroll while drawing, Clear empties the pad; save it: the card shows the picture. On a document sent for signing with Where the signatures appear set to the last page, bottom right, the signing page offers My saved signature, the styles, Draw it and Typed name only; sign with the saved one: the signed PDF shows the picture in the spot on the last page and has no Signing Details sheet (MAN-1441, D-ESIGN-ART)."
   steps: "Test site; a fictional board member with a passkey; an iPhone and a desktop; light and dark."
   last: "not done yet"
 - key: "stamped signature reads in Adobe and a phone viewer"
@@ -2822,7 +2822,7 @@
   steps: "The test site, two board logins with passkeys, an owner whose email is a test address, a PostGrid test key, a printer, a phone."
   last: "not done yet"
 - key: "an uploaded PDF signed on one page"
-  check: "On the test site, upload a one-page letter under Send for signature, click a place for two signers and sign, one with a drawn signature and one with the typed name only: the signed PDF is one page, both signatures sit on their lines, and the foot gives the Verify address and the code without touching the letter's own words, also when printed. Type the code on the Verify page while signed out: both signers and the certificate. On a signing completed before 0.225.0 with a certificate page, press Make a copy without it: the download is one page, a PDF reader shows the seal intact, and Verify says genuine for the old and the new file (MAN-1784, D-ONE-SHEET-UPLOADS)."
+  check: "On the test site, upload a one-page letter under Send for signature, click a place for two signers and sign, one with a drawn signature and one with the typed name only: the signed PDF is one page, both signatures sit on their lines, and the foot gives the Verify address and the code without touching the letter's own words, also when printed. Type the code on the Verify page while signed out: both signers and the certificate. A signing completed before 0.225.0 with every signature on its page, not sent as a letter and without a newer version in the library, is one page the day after the update, without anyone pressing anything: the download is one page, a PDF reader shows the seal intact, and Verify says genuine for the old and the new file (MAN-1784, D-ONE-SHEET-UPLOADS)."
   steps: "The test site, two board logins, a printer, a PDF reader that shows seals."
   last: "not done yet"
 - key: "an uploaded letter mailed by PostGrid"
@@ -2844,4 +2844,8 @@
 - key: "where a mailed board letter is"
   check: "After the first real board letter went through PostGrid certified, open its page a few hours later: Where it is lists a certified and a First-Class piece with the same status as PostGrid's dashboard. Once USPS has it, the certified piece has a tracking number, and the link opens that number at USPS. When it is delivered, the page and the Board letters list say so (MAN-1795, D-LETTER-TRACK)."
   steps: "The live site, a board login, a certified board letter sent through PostGrid, PostGrid's dashboard."
+  last: "not done yet"
+- key: "saved passkey offered on the sign-in page"
+  check: "Signed out, open the sign-in page on an iPhone (Safari, iCloud Passwords), an Android phone and a computer with a password manager that holds a passkey for the portal: the passkey is offered when the page opens or the Email box is tapped, and choosing it signs in. In a browser without a passkey nothing opens by itself, saved email addresses are still suggested, and Email me a sign-in code works as before (MAN-1800, D-PASSKEY-FIRST)."
+  steps: "Test site or live site; one login with a passkey saved on each device; a second browser profile without any."
   last: "not done yet"

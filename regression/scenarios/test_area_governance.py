@@ -4673,7 +4673,7 @@ def test_c_the_last_signature_completes_a_certified_pdf_filed_for_the_board(
     for n, text in enumerate(texts, start=1):
         assert esign_pdf.footer_text(envelope.ref, n, 3, envelope.original_sha256) in text
     certificate = _c_flat(texts[2])
-    assert "Certificate of completion" in certificate
+    assert "Signing Details" in certificate
     assert envelope.ref in certificate and envelope.original_sha256 in certificate
     for key in ("treasurer", "secretary"):
         assert _c_flat(_c_name(world, key)) in certificate
@@ -8272,7 +8272,7 @@ def test_c_an_attachment_reaches_the_owner_with_the_signed_letter(
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", P.LOGINS)
-def test_c_a_copy_without_the_certificate_page_is_made_by_the_board_alone(
+def test_c_a_copy_without_the_signing_details_sheet_is_made_by_the_portal_alone(
     world, as_, effects, monkeypatch, c_library_doc, who
 ):
     from documents import esign, letter_sheet
@@ -8286,16 +8286,15 @@ def test_c_a_copy_without_the_certificate_page_is_made_by_the_board_alone(
     client = as_(who)
     effects.mark()
     answer = client.post(reverse("signature_action", args=[envelope.pk]), {"action": "short_copy"})
-    allowed = who in P.BOARD
     # Someone who hasn't set up a second factor is sent to do that first.
-    assert answer.status_code == (302 if allowed or who == "unenrolled" else 404)
-    assert SignedCopy.objects.count() == int(allowed)
-    assert len(effects.audit("esign.short_copy_made")) == int(allowed)
+    assert answer.status_code == (302 if who == "unenrolled" else 404)
+    assert not SignedCopy.objects.exists()
+    assert esign.leave_out_sheets() == 1
+    assert len(effects.audit("esign.short_copy_made")) == 1
     assert effects.emails == []
     assert _c_signed(envelope)[1] == first, "the first signed file never changes"
-    if allowed:
-        copy = esign.short_copy(signed)
-        assert copy.pages == envelope.original_pages < signed.pages
+    copy = esign.short_copy(signed)
+    assert copy.pages == envelope.original_pages < signed.pages
 
 
 # --- One path for letters (D-ONE-PATH, D-RIGHT-HOME, 0.226.0) ----------------------------------

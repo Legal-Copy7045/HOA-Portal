@@ -42,7 +42,7 @@
   {% elif st.status == "signed" or st.status == "filed" %}
   {% if st.status == "filed" %}<div class="alert info" role="status" data-testid="letter-filed">{% icon "check" %}<span>Filed on {{ st.end.at|date:"M j, Y" }}{% if st.end.actor.person %} by {{ st.end.actor.person.display_name }}{% endif %}: the signed copy is <a href="{% url 'document_detail' st.signed.document_id %}">in the library</a> and nothing was sent. You can still send it below.</span></div>{% endif %}
   <section class="card" id="mail" data-testid="letter-mail"><h2>{% if st.status == "filed" %}Send it after all{% else %}Send the signed letter{% endif %}</h2>
-    <p>Signed by everyone ({{ st.signed.created_at|date:"M j, Y" }}). The signed copy is {{ pages }} page{{ pages|pluralize }}{% if certificate_page %}, the last with the signing certificate{% endif %}. The full signing record is on <a href="{% url 'signature_detail' st.envelope.pk %}">signing {{ st.envelope.ref }}</a>.</p>
+    <p>Signed by everyone ({{ st.signed.created_at|date:"M j, Y" }}). The signed copy is {{ pages }} page{{ pages|pluralize }}{% if certificate_page %}, the last its Signing Details sheet{% endif %}. The Signing Details sheet is on <a href="{% url 'signature_detail' st.envelope.pk %}">signing {{ st.envelope.ref }}</a>.</p>
     {% if st.version.by_mail_only %}<p class="small muted" data-testid="letter-mail-only">This letter has to go by mail, so it can't be emailed.</p>
     {% elif can_mail and st.version.owner_person_id %}<h3>The way {{ owner_way.name|default:st.version.recipient_name }} chose</h3>
     {% if not owner_way %}<p class="small muted" data-testid="letter-owner-way">{{ st.version.recipient_name }} no longer owns the home, so the letter goes by mail.</p>
