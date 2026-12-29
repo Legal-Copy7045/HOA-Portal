@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "a9d670acf92a694914070ea4f48d6ebfdf47d12b",
- "reviewed_at": "2026-12-29 22:59 UTC",
+ "reviewed_commit": "d7ac25cfe6c01555d1c7952705577f1b6713d2ee",
+ "reviewed_at": "2026-12-29 23:56 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -173,6 +173,42 @@
    "line": 658,
    "outcome": "fixed",
    "note": "The how-to says Claude gets lot numbers in place of names and addresses"
+  },
+  {
+   "id": "SIR-841",
+   "severity": "medium",
+   "title": "A home address with its number behind gets out, or names the wrong home, when another street follows it",
+   "file": "accounts/connector_names.py",
+   "line": 460,
+   "outcome": "fixed",
+   "note": "The code decides which street a number between two streets belongs to; when both have a home there, no lot is named. Tried on 5,625 pairs of addresses. Test: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-842",
+   "severity": "low",
+   "title": "The \"miss a day\" rule also stops masking after Mr., Mrs., Ms. and Dr. in lower case, and in file names",
+   "file": "accounts/connector_names.py",
+   "line": 584,
+   "outcome": "fixed",
+   "note": "Only the verb miss needs the capital. Test: test_miss_as_a_verb_is_no_title"
+  },
+  {
+   "id": "SIR-941",
+   "severity": "medium",
+   "title": "A house number behind its street is no longer masked when another known street follows it",
+   "file": "accounts/connector_names.py",
+   "line": 460,
+   "outcome": "fixed",
+   "note": "The code decides which street a number between two streets belongs to; when both have a home there, no lot is named. Tried on 5,625 pairs of addresses. Test: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-942",
+   "severity": "low",
+   "title": "A lower-case file name with a title and initial (mr_a_pool.pdf) is no longer masked",
+   "file": "accounts/connector_names.py",
+   "line": 585,
+   "outcome": "fixed",
+   "note": "Only the verb miss needs the capital. Test: test_miss_as_a_verb_is_no_title"
   }
  ]
 }
