@@ -21,6 +21,9 @@
   "note_call": {uses: 1, reason: "Claude connector: counting a call on the connection that was just authenticated"}
   "refresh_tokens.locked": {uses: 2, reason: "Claude connector: the connection matching the refresh token's hash, or the one whose replaced token was used again (ended)"}
   "revoke_token": {uses: 2, reason: "Claude connector: the connection matching the presented token's hash, ended only when the client ID matches too"}
+"accounts/connector_names.py":
+  "Names._read": {uses: 1, reason: "Claude connector: every name and home address on record, read only to take them out of what Claude gets; nothing read here is shown"}
+  "Names._read_others": {uses: 1, reason: "Claude connector: names outside the register (a resale buyer, a sign-off, who wrote in), read only to take them out of what Claude gets"}
 "accounts/connector_renew.py":
   "_due": {uses: 1, reason: "Claude connector: the daily reminder lists the ids of connections about to end, for every member"}
   "_remind": {uses: 1, reason: "Claude connector: one connection read under its lock, to email its own member only"}

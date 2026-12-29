@@ -31,3 +31,11 @@
   since: "0.230.0"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector\\.py::test_every_tool_answers", "^unit:accounts/tests/test_connector_reads\\.py::test_inspections_"]
+- feature: "Claude connector, no names: lot numbers in place of owners', co-owners', tenants' and former owners' names and of home addresses in every tool and in typed text, whatever the case, accents or spacing; vendors and board members in their role stay; a search by name or address gives nothing, the same for a known and an unknown name; each row about a home links to its own record, with no name or address in the link"
+  docs: docs/claude/security.md
+  since: "0.232.0"
+  match: ["^unit:accounts/tests/test_connector_names\\.py::", "^manual:claude connector answers"]
+- feature: "Claude connector reads (0.232.0): one home, one meeting with its agenda, motions and the board's votes, votes (counts only once closed, never who), the financial statements, the budget against actual, the reserves, vendors' insurance and licenses, and the governing rules; board members only, no contact, bank or tax details"
+  docs: docs/claude/security.md
+  since: "0.232.0"
+  match: ["^unit:accounts/tests/test_connector_records\\.py::"]

@@ -11,6 +11,20 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.232.0 — 2026-12-29
+
+Claude can now read the association's books, vendors, votes, one meeting, one home and the governing rules, and it gets lot numbers instead of owners' names and home addresses. Nothing needs to be done after installing. Connections stay as they are.
+
+### Added
+
+- More that board members can ask Claude about: the financial statements, the budget against actual, the reserves, vendors with their insurance dates and license numbers, one meeting with its agenda, motions and the board's votes, owners' votes, one home, and the governing rules with their values and citations. How an owner voted, contact details, bank and tax details stay out.
+- A direct link on every row about a home, to that home's own page or record.
+
+### Changed
+
+- Claude gets the lot number in place of the names of owners, tenants and former owners and of home addresses, also in text people typed. This is always on. Vendors keep their names, and board members keep theirs for what they do on the board. A misspelled name, a nickname or somebody not on record can still get through; the Claude connector page says so.
+- Searching for a person or an address through Claude gives no result. Ask by lot number.
+
 ## 0.230.0 — 2026-12-29
 
 The Claude connector is easier to keep connected: a connection lasts 30 days, and you renew it on your own page. Inspections work in Claude. Nothing needs to be done after installing: a connection that is in use now gets the 30 days.

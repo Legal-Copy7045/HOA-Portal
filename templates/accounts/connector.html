@@ -22,10 +22,12 @@
   {% endif %}
   <section class="card" aria-labelledby="what-h">
     <h2 id="what-h">What it does</h2>
-    <p>Connect Claude, Anthropic's AI assistant, and ask it about the portal from any Claude chat, including on your phone: what needs the board this week, your own items, the calendar, architectural requests, violations, owner requests, inspections, meetings, elections, homes past due and unpaid vendor bills.</p>
+    <p>Connect Claude, Anthropic's AI assistant, and ask it about the portal from any Claude chat, including on your phone: what needs the board this week, your own items, the calendar, architectural requests, violations, owner requests, inspections, meetings and their votes, elections, homes past due, unpaid vendor bills, the financial statements, the budget and reserves, vendors' insurance, one home, and the governing rules.</p>
     <ul>
       <li>Claude reads only what your own pages show you. It can't approve, send, pay, vote or change anything.</li>
-      <li>Owners' details Claude reads go to Anthropic. Before you connect, switch off "Help improve Claude" in Claude's privacy settings, and use your own Claude account.</li>
+      <li>Claude gets lot numbers instead of owners' names and home addresses, with a link to the home's own page. Names and addresses the portal knows are also taken out of what people typed. A misspelled name, a nickname or somebody not on record can still get through. Vendors keep their names, and so do board members for what they do on the board.</li>
+      <li>You can't ask about somebody by name or address: use the lot number.</li>
+      <li>What Claude reads goes to Anthropic. Before you connect, switch off "Help improve Claude" in Claude's privacy settings, and use your own Claude account.</li>
       <li>Keep this connector in its own Claude project, without your email connected, so text an owner wrote can't steer Claude into sending anything.</li>
       <li>A connection lasts {{ connection_days }} days, and you can renew it here before it ends. It ends sooner after {{ idle_days }} days without a question. The board is emailed when you connect, and every question is recorded by tool name only.</li>
     </ul>
