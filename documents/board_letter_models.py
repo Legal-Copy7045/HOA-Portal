@@ -205,7 +205,7 @@ class BoardLetterTracking(AppendOnlyModel):
     ``checked``: a person dealt with a piece that came back or was not mailed;
     what happens to it afterward asks again."""
 
-    STATUS, IMB, CARRIER, CHECKED = "status", "imb", "carrier", "checked"
+    STATUS, IMB, CARRIER, NUMBER, CHECKED = "status", "imb", "carrier", "number", "checked"
 
     event = models.ForeignKey(BoardLetterEvent, on_delete=models.PROTECT, related_name="tracking")
     order_id = models.CharField(max_length=90)

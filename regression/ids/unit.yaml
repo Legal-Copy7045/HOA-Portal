@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66517
+# highest issued: UNIT-66518
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30416,3 +30416,4 @@ UNIT-66514: "documents/tests/test_letter_tracking.py::test_a_piece_the_carrier_c
 UNIT-66515: "documents/tests/test_letter_tracking.py::test_the_masked_copy_keeps_tracking_with_its_letter"
 UNIT-66516: "documents/tests/test_letter_tracking.py::test_a_lost_piece_that_moves_again_needs_nothing"
 UNIT-66517: "documents/tests/test_letter_tracking.py::test_an_answer_without_a_status_hides_no_scan"
+UNIT-66518: "documents/tests/test_letter_tracking.py::test_a_number_that_comes_later_opens_nothing_again"

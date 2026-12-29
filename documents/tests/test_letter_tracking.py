@@ -213,6 +213,18 @@ def test_a_lost_piece_that_moves_again_needs_nothing(board, mailed, fake_postgri
         assert any(letter.ref in title for title in mine(board)) is bool(waits)
 
 
+def test_a_number_that_comes_later_opens_nothing_again(board, mailed, fake_postgrid):  # noqa: F811
+    letter, certified, _regular = mailed
+    lost = {"carrierTracking": {"status": "lost"}}
+    fake_postgrid.status = {certified: lost}
+    print_mail.poll()
+    lt.dealt_with(letter, actor=board, seen=track(letter).seen)
+    fake_postgrid.status = {certified: {**lost, "trackingNumber": "9407100000000000000004"}}
+    print_mail.poll()
+    assert track(letter).pieces[0].tracking == "9407100000000000000004"
+    assert track(letter).waiting == [] and not any(letter.ref in t for t in mine(board))
+
+
 def test_an_answer_without_a_status_hides_no_scan(mailed, fake_postgrid):  # noqa: F811
     letter, certified, _regular = mailed
     number = "9407100000000000000003"

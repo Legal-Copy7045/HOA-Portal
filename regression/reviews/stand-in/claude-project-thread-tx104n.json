@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-tx104n",
- "reviewed_commit": "d7708cddb981ea3a9df188dc9ee47246662e4809",
- "reviewed_at": "2026-12-29 11:55 UTC",
+ "reviewed_commit": "bb7a32aa7bcdc04d7d061b09f6586247a762e024",
+ "reviewed_at": "2026-12-29 12:00 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -170,6 +170,15 @@
    "line": 530,
    "outcome": "fixed",
    "note": "The message says when another piece still waits. Test extended."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A lost piece already dealt with asks for a look again when only its tracking number changes",
+   "file": "documents/letter_tracking.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "The tracking number is a row of its own, so it never repeats a status. Test added."
   }
  ]
 }

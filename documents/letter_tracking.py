@@ -31,10 +31,11 @@ from documents.models import (
     BoardLetterTracking,
 )
 
-STATUS, IMB, CARRIER, CHECKED = (
+STATUS, IMB, CARRIER, NUMBER, CHECKED = (
     BoardLetterTracking.STATUS,
     BoardLetterTracking.IMB,
     BoardLetterTracking.CARRIER,
+    BoardLetterTracking.NUMBER,
     BoardLetterTracking.CHECKED,
 )
 DELIVERED, CANCELED = "delivered", "cancelled"
@@ -43,7 +44,7 @@ DEALT_WITH = "dealt_with"
 CAME_BACK = ("return", "returned", postgrid.RETURNED, "refused")
 MISSING = ("lost", "failure", CANCELED)  # over once the carrier has it again
 NOT_KEPT = ("", "unknown")
-LABEL = "label_created"  # nothing scanned yet; kept for its tracking number
+LABEL = "label_created"  # nothing scanned yet
 CARRIER_WORDS = {
     DELIVERED: "Delivered",
     "return": "Returned to the association",
@@ -109,11 +110,9 @@ def read_all() -> Read:
         out.checked += 1
         out.new += _keep(event, order_id, STATUS, order.status)
         out.new += _keep(event, order_id, IMB, order.imb_status)
-        # The number can be there before the first scan.
-        carrier = order.carrier_status
-        if carrier in NOT_KEPT and order.tracking_number:
-            carrier = LABEL
-        out.new += _keep(event, order_id, CARRIER, carrier, order.tracking_number)
+        out.new += _keep(event, order_id, CARRIER, order.carrier_status)
+        if order.tracking_number:  # a row of its own: it can be there before the first scan
+            out.new += _keep(event, order_id, NUMBER, "known", order.tracking_number)
     return out
 
 
@@ -126,9 +125,7 @@ def _keep(event, order_id: str, field_: str, value: str, tracking: str = "") -> 
         lock(BoardLetter, event.letter_id)  # takes turns with "I dealt with it"
         rows = BoardLetterTracking.objects.filter(order_id=order_id, field=field_)
         last = rows.order_by("-pk").first()
-        if value == LABEL and last is not None:  # one answer without a status hides no scan
-            value = last.value
-        if last is not None and last.value == value and tracking in ("", last.tracking_number):
+        if last is not None and (last.value, last.tracking_number) == (value, tracking):
             return False
         BoardLetterTracking.objects.create(
             event=event,
