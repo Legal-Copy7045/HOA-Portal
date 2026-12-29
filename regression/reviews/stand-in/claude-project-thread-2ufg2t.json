@@ -1,0 +1,109 @@
+{
+ "branch": "claude/project-thread-2ufg2t",
+ "reviewed_commit": "84f8963511aec2fed84bae8bc38c145ed00435a5",
+ "reviewed_at": "2026-12-29 17:49 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The daily sweep can replace a newer version somebody published on the signed document",
+   "file": "documents/esign.py",
+   "line": 1769,
+   "outcome": "fixed",
+   "note": "A signed document with a newer version is left alone, checked again with the document row locked; tested"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A board letter already mailed or emailed changes its signed copy afterwards",
+   "file": "documents/esign.py",
+   "line": 1703,
+   "outcome": "fixed",
+   "note": "A signing whose letter was sent is left alone; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A copy that can never be made is only logged, while the page promises it within a day",
+   "file": "documents/esign.py",
+   "line": 1715,
+   "outcome": "fixed",
+   "note": "The page names a missing seal certificate, a disposed file and a refused scan; a changed original fails the job, so the board hears; tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The audit log says a person uploaded a version the portal made by itself",
+   "file": "documents/esign.py",
+   "line": 1772,
+   "outcome": "fixed",
+   "note": "The version is recorded as made by the portal; tested"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Signings that must keep their sheet are read in full again every day, under the retention lock",
+   "file": "documents/esign.py",
+   "line": 1712,
+   "outcome": "fixed",
+   "note": "The file is read before anything is locked, and after the reminders, so nobody waits for it"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The page promises a copy \"within a day\" that is never made while a sealed signing has no seal certificate, and nobody is told",
+   "file": "documents/esign.py",
+   "line": 1657,
+   "outcome": "fixed",
+   "note": "The page names a missing seal certificate, a disposed file and a refused scan; a changed original fails the job, so the board hears; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The automatic copy replaces a newer version a person added to the signed document",
+   "file": "documents/esign.py",
+   "line": 1770,
+   "outcome": "fixed",
+   "note": "A signed document with a newer version is left alone, checked again with the document row locked; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "One copy that fails is reported to the board, as urgent, as \"People asked to sign were not reminded\"",
+   "file": "documents/tasks.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "The failure's words cover both, and the copies come after the reminders"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The automatic copy changes the page count and signed file shown for a letter that was already mailed",
+   "file": "documents/board_letters.py",
+   "line": 1762,
+   "outcome": "fixed",
+   "note": "A signing whose letter was sent is left alone; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Copies made by the daily job are recorded as uploaded by the person who sent the signing",
+   "file": "documents/esign.py",
+   "line": 1772,
+   "outcome": "fixed",
+   "note": "The version is recorded as made by the portal; tested"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A signing whose sheet stays for a reason in the file is read and searched again every day, forever",
+   "file": "documents/esign.py",
+   "line": 1713,
+   "outcome": "fixed",
+   "note": "The file is read before anything is locked, and after the reminders, so nobody waits for it"
+  }
+ ]
+}

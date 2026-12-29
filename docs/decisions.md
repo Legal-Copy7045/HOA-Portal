@@ -6289,6 +6289,6 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **How**: the button is gone. The daily signature job makes the copy without the extra page for every completed signing that doesn't need that page. Nobody signs again, the first signed file stays, and Verify accepts both, as before. The page is now called the Signing Details sheet on every page, in the manual and in its own heading on newly made files; files already signed keep the heading they have. Whoever wants the sheet downloads it by itself from the signing's page (**Signing Details sheet (PDF)**), for any completed signing.
 
-**The sheet still comes by itself** in the cases of D-ONE-SHEET-UPLOADS, and the signing's page says which one it is.
+**The sheet still comes by itself** in the cases of D-ONE-SHEET-UPLOADS, and the signing's page says which one it is. It also stays when somebody filed a newer version on the signed document (that one stays current), when the signing's letter was already sent (its page keeps the file that went out), and while a sealed signing has no seal certificate to seal the copy with.
 
 **Trade-off**: the sheet is a file of its own, not a page added to the signed PDF on request. A second signed file with the sheet would have to be stored and known to Verify, for a page nobody needs in order to check the document.

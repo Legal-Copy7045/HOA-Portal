@@ -452,6 +452,56 @@ def test_a_fault_while_making_it_is_said_and_leaves_nothing(client, board, signe
     assert esign.leave_out_sheets() == 1  # the next run makes it
 
 
+def test_a_newer_version_somebody_filed_stays_the_current_one(client, board, signer1):
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    newer = documents.add_version(signed.document, file=real_pdf(text="Corrected"), actor=board)
+    assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    signed.document.refresh_from_db()
+    assert signed.document.current_version_id == newer.pk
+    assert "newer version" in esign.why_sheet(signed)
+
+
+def test_a_letter_already_sent_keeps_the_file_that_went_out(client, board, signer1, monkeypatch):
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+    assert not esign._letter_sent(envelope)
+    BoardLetterEvent.objects.create(letter=letter, kind="mailed_hand", actor=board)
+    assert esign._letter_sent(envelope)
+    assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
+
+
+def test_the_page_promises_no_copy_that_is_not_coming(
+    client,
+    board,
+    signer1,
+    seal_on,  # noqa: F811
+    monkeypatch,
+):
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    assert "within a day" in esign.why_sheet(signed)
+    with monkeypatch.context() as m:
+        m.setattr(esign_seal, "configured", lambda: None)
+        assert esign.leave_out_sheets() == 0
+        assert "no document seal certificate" in esign.why_sheet(signed)
+    # An original that changed is a fault the board hears of, not something that waits.
+    with monkeypatch.context() as m:
+        m.setattr(esign, "_read", lambda version: b"other")
+        with pytest.raises(RuntimeError):
+            esign.leave_out_sheets()
+    copy = esign.make_short_copy(envelope)
+    assert copy.version.uploaded_by_id is None  # the portal made it
+    whole = documents.downloadable
+    monkeypatch.setattr(documents, "downloadable", lambda v: v.pk != copy.version_id and whole(v))
+    assert "malware scan" in esign.why_sheet(signed)
+
+
 def test_the_first_signed_file_is_never_due_as_an_old_version(client, board, signer1, monkeypatch):
     envelope = finished(client, board, [signer1], before=True)
     copy = esign.make_short_copy(envelope)

@@ -1638,12 +1638,14 @@ def why_sheet(signed: SignedDocument) -> str:
     """Why the signed PDF people get still ends with the Signing Details sheet, in one
     line for the pages (owner 2026-12-29). The file is not read for it: that can
     take seconds."""
-    from documents import letter_sheet
+    from documents import esign_seal, letter_sheet, services
     from documents.public_verify import _executive
 
     envelope = signed.envelope
     st = state(envelope)
-    if any(s.slot.spot is None for s in st.slots):
+    if short_copy(signed) is not None:
+        why = "the malware scan refused the copy without it"
+    elif any(s.slot.spot is None for s in st.slots):
         why = "somebody signed without a place on the document's own pages"
     elif letter_sheet.written_here(envelope):
         why = "the letter itself has no room for when each person signed"
@@ -1651,6 +1653,17 @@ def why_sheet(signed: SignedDocument) -> str:
         why = "the online check doesn't say who signed a document of an executive session"
     elif not letter_sheet.signs_on_pages(envelope, st):
         why = "a typed name is too long for its place on the page"
+    elif services.disposed(envelope.version) or services.disposed(signed.version):
+        why = "the stored file was disposed of under the retention schedule"
+    elif _newer_version(signed):
+        why = "the library has a newer version of this document, which stays the current one"
+    elif _letter_sent(envelope):
+        why = "the letter was sent with it"
+    elif signed.sealed and esign_seal.configured() is None:
+        why = (
+            "the signed PDF is sealed and the portal has no document seal certificate now. A "
+            "sysadmin adds one on Keys and connections"
+        )
     else:
         return (
             "The Signing Details sheet stays when the document was signed here before or a page "
@@ -1670,6 +1683,30 @@ class KeepsSheet(EsignError):
 TRY_AGAIN = "The copy could not be made now. Try again later."
 
 
+def _newer_version(signed: SignedDocument) -> bool:
+    """Whether somebody filed another version on the signed document: a copy the
+    portal makes by itself never takes its place."""
+    with system_access("esign: the signed document's current version"):
+        current = (
+            Document.objects.filter(pk=signed.document_id)
+            .values_list("current_version_id", flat=True)
+            .first()
+        )
+    return current != signed.version_id
+
+
+def _letter_sent(envelope: SignatureEnvelope) -> bool:
+    """Whether this signing's letter was sent: its page keeps the file that went out."""
+    from documents.models import BoardLetterEvent
+    from documents.models import BoardLetterEventKind as Kind
+
+    letters = BoardLetterEvent.objects.filter(kind=Kind.SENT, envelope=envelope)
+    went = (Kind.SENDING, Kind.MAILED_SERVICE, Kind.MAILED_HAND, Kind.EMAILED, Kind.EMAILED_HAND)
+    return BoardLetterEvent.objects.filter(
+        kind__in=went, letter__in=letters.values("letter")
+    ).exists()
+
+
 def _keeps_certificate(signed: SignedDocument) -> bool:
     """Whether no copy can be made without the Signing Details sheet, as far as is
     known without reading the file."""
@@ -1680,6 +1717,8 @@ def _keeps_certificate(signed: SignedDocument) -> bool:
     if not has_certificate_page(signed) or any(s.slot.spot is None for s in st.slots):
         return True
     if services.disposed(envelope.version) or services.disposed(signed.version):
+        return True
+    if _newer_version(signed) or _letter_sent(envelope):
         return True
     return not letter_sheet.signs_on_pages(envelope, st)
 
@@ -1700,6 +1739,8 @@ def leave_out_sheets() -> int:
     don't need get their copy without it. One that keeps its sheet is left alone; one
     that can't be made now (no seal certificate, a file still being scanned) is
     looked at again the next day."""
+    from documents import letter_sheet
+
     done = failed = 0
     waiting = SignedDocument.objects.filter(
         short__isnull=True, pages__gt=F("envelope__original_pages")
@@ -1708,7 +1749,14 @@ def leave_out_sheets() -> int:
         try:
             if _keeps_certificate(signed):
                 continue
-            make_short_copy(signed.envelope)
+            # Read before anything is locked: that can take seconds.
+            envelope = signed.envelope
+            original = _read(envelope.version)
+            if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
+                raise RuntimeError("the stored original no longer matches its fingerprint")
+            if not letter_sheet.pages_only(envelope, state(envelope), original):
+                continue
+            make_short_copy(envelope)
             done += 1
         except KeepsSheet:
             continue
@@ -1736,6 +1784,8 @@ def _short_copy(envelope: SignatureEnvelope) -> SignedCopy:
     existing = short_copy(signed)
     if existing is not None:
         return existing
+    with system_access("esign: the signed document, while its copy is filed"):
+        Document.objects.select_for_update(of=("self",)).get(pk=signed.document_id)
     if _keeps_certificate(signed):
         raise KeepsSheet()
     original = _read(envelope.version)
@@ -1769,7 +1819,7 @@ def _short_copy(envelope: SignatureEnvelope) -> SignedCopy:
     version = services._store_version(
         signed.document,
         SimpleUploadedFile(f"{envelope.ref}-signed.pdf", data, content_type="application/pdf"),
-        actor=envelope.created_by,  # as the first signed file (``complete``)
+        actor=SYSTEM,
         note=f"Signing {envelope.ref}, without the Signing Details sheet",
     )
     if not services.downloadable(version):

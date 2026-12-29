@@ -81,9 +81,10 @@ def esign_daily(timestamp: int) -> int:
     from core import environment
     from core.failed_work import run_all
 
-    jobs = [esign.complete_due, esign.leave_out_sheets]
+    jobs = [esign.complete_due]
     if not environment.paused("esign_daily"):  # the test box, or after a restore: no emails
         jobs += [esign.standing_sweep, esign.send_reminders]
+    jobs.append(esign.leave_out_sheets)  # last: it reads files, and nobody waits for it
     return sum(run_all(tuple(jobs)))
 
 
