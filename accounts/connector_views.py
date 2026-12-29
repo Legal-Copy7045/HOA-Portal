@@ -117,7 +117,11 @@ def connector_page(request):
                     f"{connector.IDLE_DAYS} days without a question.",
                 )
             else:
-                messages.info(request, "That connection already ended. Connect again in Claude.")
+                messages.info(
+                    request,
+                    request,
+                    "That connection already ended. To connect again, use the steps below.",
+                )
             return redirect("connector_page")
         if action == "disconnect":
             try:

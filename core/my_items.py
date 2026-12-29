@@ -2530,14 +2530,15 @@ def _signin_items(user) -> list[Item]:
 
 def _claude_items(user) -> list[Item]:
     """The person's own Claude connection in its last days (D-CONNECTOR)."""
-    from accounts import connector_renew
+    from accounts import connector, connector_renew
 
     return [
         Item(
             "Sign-in and security",
             "Renew your Claude connection",
-            f"It ends {short_date(timezone.localdate(grant.expires_at))}. Renewing takes your "
-            "passkey or authenticator app; nothing changes in Claude",
+            f"It ends {short_date(timezone.localdate(grant.expires_at))}, or sooner after "
+            f"{connector.IDLE_DAYS} days without a question. Renewing takes your passkey or "
+            "authenticator app; nothing changes in Claude",
             reverse("connector_page"),
             "warning",
             timezone.localdate(grant.expires_at),

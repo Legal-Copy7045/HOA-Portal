@@ -208,23 +208,30 @@ def test_claude_is_told_how_to_connect_again_once_it_has_ended(client, board):
 
 
 def test_connections_open_at_the_update_get_the_30_days(client, board):
-    _tokens(client, board)
+    _client, tokens = _tokens(client, board)
     made = _in(days=-3)
     _grant(created_at=made, expires_at=_in(days=4))
     module = import_module("accounts.migrations.0028_connector_renewal")
+    quiet = import_module("accounts.migrations.0029_end_quiet_connections")
 
     def longer():
         with system_access("the migration's own model is not scoped"):
             module.longer(apps, None)
+            quiet.end_quiet(apps, None)
 
     longer()
     assert _grant().expires_at == made + datetime.timedelta(days=30)
-    _grant(expires_at=_in(days=-1))  # one that had ended stays ended
-    longer()
-    assert _grant().expires_at < timezone.now()
-    _grant(expires_at=_in(days=4), last_used_at=_in(hours=-25))  # so does a quiet one
-    longer()
-    assert _grant().expires_at < _in(days=5)
+    assert _ping(client, tokens).status_code == 200
+    # One that had run out, by its days or by the old 24 quiet hours, stays ended.
+    for ran_out in (
+        {"expires_at": _in(days=-1), "last_used_at": _in(hours=-1)},
+        {"expires_at": _in(days=4), "last_used_at": _in(hours=-25)},
+    ):
+        _grant(ended_at=None, ended_reason="", **ran_out)
+        longer()
+        assert (_grant().ended_at is None, _grant().ended_reason) == (False, "expired")
+        _grant(expires_at=_in(days=4), last_used_at=timezone.now())
+        assert _ping(client, tokens).status_code == 401
 
 
 def test_no_reminder_for_a_connection_that_was_made_again(client, board):

@@ -205,6 +205,7 @@ def test_a_request_left_from_before_ends_when_somebody_turns_it_on(board):
     from core import delayed
 
     other, action = make_member(board=True), _left_waiting(board)
+    read_before = next(a for a in delayed.open_actions() if a.pk == action.pk)
     assert features.set_feature(connector.FEATURE, True, actor=board) is None
     assert features.enabled(connector.FEATURE) is True
     assert delayed.board_items(other) == []
@@ -213,6 +214,7 @@ def test_a_request_left_from_before_ends_when_somebody_turns_it_on(board):
     with pytest.raises(delayed.DelayedError):
         delayed.agree(action, actor=other)
     assert delayed.settle(action, actor=board, note="Again") is False
+    assert delayed.settle(read_before, actor=board, note="Again") is False  # reads it afresh
 
 
 # --- Metadata --------------------------------------------------------------------------

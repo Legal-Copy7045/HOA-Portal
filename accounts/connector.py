@@ -61,8 +61,8 @@ ENDED_WORDS = (
 # When Connect alone would be refused: a new client ID was made, or the person may not
 # connect now (their seat, their second factor, the switch).
 ENDED_WORDS_PAGE = (
-    "This Claude connection to the HOA portal has ended. The Claude connector page in your "
-    "portal profile shows whether you can connect again, and how."
+    "This Claude connection to the HOA portal has ended. Only board members can connect "
+    "Claude: the Claude connector page, under My profile in the portal, has the steps."
 )
 
 

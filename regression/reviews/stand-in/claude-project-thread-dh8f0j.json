@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "abfa8a0f33ca0fb9432bb32d5772cf6cb9ce0f8d",
- "reviewed_at": "2026-12-29 18:26 UTC",
+ "reviewed_commit": "57fd846444bc1e8b870fd8dcb3bc9a85c83d865d",
+ "reviewed_at": "2026-12-29 18:32 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -49,6 +49,9 @@
    "file": "accounts/migrations/0028_connector_renewal.py",
    "line": 16,
    "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before the first push"
+   ],
    "note": "Fixed before the first push"
   },
   {
@@ -56,8 +59,11 @@
    "severity": "low",
    "title": "The 'connection has ended' words tell people to do steps the portal refuses",
    "file": "accounts/connector.py",
-   "line": 56,
+   "line": 65,
    "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before the first push"
+   ],
    "note": "Fixed before the first push"
   },
   {
@@ -84,6 +90,33 @@
    "title": "The new manual check and most new tests have no committed check ID",
    "file": "regression/manual.yaml",
    "line": 2840,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Turning the connector on while someone agrees to the old request can fail with a server error",
+   "file": "core/delayed.py",
+   "line": 571,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The My items entry still ignores the 7-day quiet limit",
+   "file": "core/my_items.py",
+   "line": 2539,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "The role map's list of fresh checks does not mention renewing a Claude connection",
+   "file": "core/role_map.py",
+   "line": 735,
    "outcome": "fixed",
    "note": "Fixed before the first push"
   }

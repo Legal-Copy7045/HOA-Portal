@@ -564,11 +564,12 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
 def settle(action, *, actor, request=None, note: str) -> bool:
     """What an open action asks for was done another way: it ends as carried out, without
     running it. False when it had already ended."""
-    from core.models import DelayedAction
+    from core.models import DelayedAction, DelayedActionEvent
 
     with transaction.atomic():
         lock(DelayedAction, action.pk)
-        if not state(action, list(action.events.all())).is_open:
+        # Read again under the lock: a caller's action may hold the events of before it.
+        if not state(action, list(DelayedActionEvent.objects.filter(action=action))).is_open:
             return False
         _event(action, "applied", actor, note=note)
         _audit("delayed.applied", actor, request, kind=action.kind, delayed_id=action.pk)
