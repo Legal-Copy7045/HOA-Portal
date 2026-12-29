@@ -11,6 +11,21 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.225.0 — 2026-12-28
+
+A PDF you upload and have signed no longer gets an extra page when every signature is on the document itself. Nothing needs to be done after installing.
+
+### Added
+
+- Make a copy without it, on the page of a signing already completed with a certificate page it didn't need. Nobody signs again, the first signed PDF is kept, and Verify accepts both.
+
+### Changed
+
+- When every signer has a place on the document, the signed PDF has only the document's own pages. The foot of each page gives the Verify address and the code; who signed and when is online there.
+- The line at the foot of a signed PDF's pages is a little higher, so a print-and-mail service no longer cuts it off.
+- Someone who signs with their typed name only now has it printed at their place on the document.
+- A certificate page is still added when a signer has no place on the pages, when a typed name is too long for its place, when the document was already signed here before, when a page is too narrow for the line at its foot, and for a document of an executive session.
+
 ## 0.224.0 — 2026-12-28
 
 A PDF, such as a table or a checklist, can now go with a mailing, behind every paper letter and with every email. Nothing needs to be done after installing.

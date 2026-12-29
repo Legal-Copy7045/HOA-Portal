@@ -42,7 +42,7 @@ import logging
 from dataclasses import dataclass
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -72,6 +72,7 @@ from documents.models import (
     LegalHoldRelease,
     RenewalType,
     RetentionScan,
+    SignedCopy,
     SigningDraft,
 )
 
@@ -303,8 +304,12 @@ def _due(today: datetime.date) -> list[DueVersion]:
         # query for every category (0.54.0), grouped below.
         documents = Document.objects.unscoped("retention").filter(category__in=list(kept))
         by_category: dict[str, dict[int, list[DocumentVersion]]] = {}
+        # The first signed file of a signing with a copy without its certificate
+        # page (D-ONE-SHEET-UPLOADS) is not an old version: Verify needs both.
+        twin = Exists(SignedCopy.objects.filter(signed__version_id=OuterRef("pk")))
         for v in (
             DocumentVersion.objects.filter(document__in=documents)
+            .annotate(twin=twin)
             .select_related("document")
             .order_by("document_id", "number")
         ):
@@ -358,7 +363,7 @@ def _starts(document, versions, basis, contract_ends, linked):
         return [(v, doc_date) for v in versions]
     out = []
     for v in versions:
-        if v.pk == document.current_version_id or v.number + 1 not in numbers:
+        if v.pk == document.current_version_id or v.number + 1 not in numbers or v.twin:
             out.append((v, None))
         else:
             out.append((v, timezone.localdate(numbers[v.number + 1])))

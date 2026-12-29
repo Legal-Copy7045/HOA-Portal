@@ -123,6 +123,7 @@ core/service_bills.py | {name} refused the saved key. Check it on Keys and conne
 core/testcopy_tasks.py | Paste the test box's public key on Keys and connections first.
 core/testcopy_tasks.py | Set production's copy-signing key first (on Keys and connections).
 core/views.py | Check the email settings on Keys and connections (see Outgoing email b
+documents/esign.py | The signed PDF is sealed, but the portal has no document seal certific
 documents/renewal_views.py | Filed in the document library (Insurance, board only).
 documents/renewals.py | is still not in force. Record the new policy under Renewals; no new le
 documents/retention.py | past the retention period in the document library. Nothing has been re

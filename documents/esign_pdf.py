@@ -24,11 +24,19 @@ MAX_PAGES = 500  # a signed copy is read up to this page
 MAX_ORIGINAL = 450
 INSPECT_SECONDS = 10  # reading a copy's footers stops after this long (hostile files)
 FOOTER_SIZE = 7
+# The footer line's baseline. A print-and-mail service cuts off the lowest quarter inch
+# (18 pt) of a page, and so do many printers; the portal's own page footers start above it.
+FOOT_Y = 21
+FOOT_MIN = 6.0  # a footer line that says how to check the file is never set smaller
+FOOT_SIDE = 18.0  # and keeps this far from the page's sides
 # A board letter's own footer (D-ONE-SHEET): how to check it, with the code; its
 # page number is the letter's, and the fingerprint is in the file's keywords.
 LETTER_RE = re.compile(r"enter\s+code\s*(S-[0-9A-Z]{10})")
 # Spaces only, never \s: a hostile file's long run of blank lines would be read over and over.
 PAGE_RE = re.compile(r"^[ \t]*Page (\d{1,4}) of (\d{1,4})[ \t]*(?:$|To check this letter)", re.M)
+# An uploaded PDF signed on its own pages (D-ONE-SHEET-UPLOADS): how to check it
+# and the page number on one line; the fingerprint is in the keywords here too.
+PAGES_RE = re.compile(r"enter\s+code\s*(S-[0-9A-Z]{10})\W{1,9}page (\d{1,4}) of (\d{1,4})(?!\d)")
 KEYWORDS_RE = re.compile(r"esign (S-[0-9A-Z]{10}) ([0-9a-f]{64})")
 FOOTER_RE = re.compile(
     r"Signing (S-[0-9A-Z]{10})\W+page (\d{1,4}) of (\d{1,4})\W+fingerprint ([0-9a-f]{12})"
@@ -87,7 +95,7 @@ def _clamp(v: float) -> float:
 def _overlay(text: str, width: float, height: float):
     width, height = _clamp(width), _clamp(height)
     data = portal_pdf.render_placed(
-        [[portal_pdf.Text(width / 2, 14, text, size=FOOTER_SIZE, align="center")]],
+        [[portal_pdf.Text(width / 2, FOOT_Y, text, size=FOOTER_SIZE, align="center")]],
         width=width,
         height=height,
         title="Footer",
@@ -99,26 +107,56 @@ def _check_overlay(pieces: list, width: float, height: float):
     """The footer line of a board letter: (words, bold) pieces, centered."""
     from documents.letter_sheet import CHECK_SIZE
 
+    room = _clamp(width) - 2 * (portal_pdf.HOUSE_MARGIN + 52)  # clear of the page number
+    return _line_overlay(pieces, width, height, size=CHECK_SIZE, y=portal_pdf.FOOTER_Y, room=room)
+
+
+def _line_width(pieces: list, size: float) -> tuple[float, float]:
+    """(width of the whole line, the gap between two pieces)."""
+    gap = portal_pdf.text_width("i i", size) - 2 * portal_pdf.text_width("i", size)
+    words = sum(portal_pdf.text_width(t, size, bold) for t, bold in pieces)
+    return words + gap * (len(pieces) - 1), gap
+
+
+def _line_overlay(pieces: list, width: float, height: float, *, size: float, y: float, room: float):
     width, height = _clamp(width), _clamp(height)
-    size = float(CHECK_SIZE)
-
-    def total() -> float:
-        return sum(portal_pdf.text_width(t, size, bold) for t, bold in pieces) + gap() * (
-            len(pieces) - 1
-        )
-
-    def gap() -> float:
-        return portal_pdf.text_width("i i", size) - 2 * portal_pdf.text_width("i", size)
-
-    room = width - 2 * (portal_pdf.HOUSE_MARGIN + 52)  # clear of the page number
-    while size > 6 and total() > room:
+    size = float(size)
+    while size > FOOT_MIN and _line_width(pieces, size)[0] > room:
         size -= 0.25
-    x, items = (width - total()) / 2, []
+    total, gap = _line_width(pieces, size)
+    x, items = (width - total) / 2, []
     for text, bold in pieces:
-        items.append(portal_pdf.Text(x, portal_pdf.FOOTER_Y, text, size=size, bold=bold))
-        x += portal_pdf.text_width(text, size, bold) + gap()
+        items.append(portal_pdf.Text(x, y, text, size=size, bold=bold))
+        x += portal_pdf.text_width(text, size, bold) + gap
     data = portal_pdf.render_placed([items], width=width, height=height, title="Footer")
     return _reader(data).pages[0]
+
+
+def foot_fits(data: bytes, pieces: list) -> bool:
+    """Whether every page is wide enough for ``pieces`` at its foot."""
+    need = _line_width(pieces, FOOT_MIN)[0] + 2 * FOOT_SIDE
+    for page in _reader(data).pages:
+        _left, _bottom, width, height = _seen(page)
+        if (height if page.rotation % 180 else width) < need:
+            return False
+    return True
+
+
+def signed_before(data: bytes) -> bool:
+    """Whether the document is, or holds, a signed copy: a second line at the foot
+    would print over the first, and only one of them could be read back. True
+    too when its pages can't all be read in time."""
+    started = time.monotonic()
+    try:
+        for page in _reader(data).pages:
+            if time.monotonic() - started >= INSPECT_SECONDS:
+                return True
+            text = page.extract_text() or ""
+            if any(r.search(text) for r in (FOOTER_RE, PAGES_RE, LETTER_RE)):
+                return True
+    except Exception:  # words that can't be read: the certificate page stays
+        return True
+    return False
 
 
 def _notes_overlay(notes: list, width: float, height: float):
@@ -188,6 +226,7 @@ def build(
     stamps: list | None = None,
     notes: list | None = None,
     check: list | None = None,
+    foot=None,
 ) -> bytes:
     """The original's pages, then the certificate pages (``core.pdf.render``
     paragraphs), each page stamped with its footer. ``stamps``: signature
@@ -195,7 +234,8 @@ def build(
     (D-ESIGN-ART), over the page's own content and under the footer.
     A board letter (D-ONE-SHEET) has ``notes`` (small lines on its pages), its
     own footer line ``check`` in place of the signing footer, and usually no
-    certificate (an empty list)."""
+    certificate (an empty list). ``foot``: (page, pages) -> the pieces of each
+    page's footer line in place of the signing footer (D-ONE-SHEET-UPLOADS)."""
     from pypdf import PdfWriter
 
     source = _reader(original)
@@ -220,6 +260,11 @@ def build(
             page.merge_translated_page(_notes_overlay(small, width, height), left, bottom)
         if check and i < originals:
             overlay = _check_overlay(check, width, height)
+        elif foot is not None:
+            room = _clamp(width) - 2 * FOOT_SIDE
+            overlay = _line_overlay(
+                foot(i + 1, n), width, height, size=FOOTER_SIZE, y=FOOT_Y, room=room
+            )
         else:
             overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), width, height)
         page.merge_translated_page(overlay, left, bottom)
@@ -295,6 +340,11 @@ def inspect(data: bytes) -> Inspection:
             found = FOOTER_RE.findall(text)
             if found:
                 ref, num, of, fp = found[-1]
+                footers.append((ref, int(num), int(of), fp))
+                refs.add(ref)
+            elif on_pages := PAGES_RE.findall(text):
+                ref, num, of = on_pages[-1]
+                fp = named[2][:12] if named and named[1] == ref else ""
                 footers.append((ref, int(num), int(of), fp))
                 refs.add(ref)
             elif letter := LETTER_RE.findall(text):

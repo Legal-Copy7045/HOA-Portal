@@ -800,8 +800,9 @@ FEATURES: list[Feature] = [
         "Electronic signatures",
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
         "minutes sign-off...); signers type their full name while signed in, and the "
-        "signed PDF is filed in the library with a certificate page (a board letter says who "
-        "signed and when on the letter itself). Anyone signed in can "
+        "signed PDF is filed in the library with a certificate page, or without one when "
+        "every signature is on the document's own pages (a board letter also says there when "
+        "each was given). Anyone signed in can "
         "check a copy on Verify a signed document, and anyone holding a signed PDF can "
         "check it at /verify/ without signing in. Signers add a signature picture (their name "
         "in a handwriting style, or drawn). Board letters to one person or company are "

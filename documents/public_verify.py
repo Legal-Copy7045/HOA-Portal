@@ -181,11 +181,7 @@ def check_file(data: bytes, *, request=None) -> Answer:
     """A copy, hashed in memory: genuine only when it is exactly a completed
     signed file."""
     digest = hashlib.sha256(data).hexdigest()
-    signed = (
-        SignedDocument.objects.filter(sha256=digest)
-        .select_related("envelope", "envelope__version")
-        .first()
-    )
+    signed, _exact = esign.signed_by_hash(digest)
     if signed is not None:
         _record("public_genuine", signed.envelope, request)
         return _answer(signed, "file")

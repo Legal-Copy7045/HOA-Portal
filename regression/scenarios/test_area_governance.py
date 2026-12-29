@@ -8265,3 +8265,34 @@ def test_c_an_attachment_reaches_the_owner_with_the_signed_letter(
     pages = PdfReader(io.BytesIO(data)).pages
     assert "Attached: Checklist (1 page)." in pages[0].extract_text()
     assert "Keys and gate codes" in pages[-1].extract_text() and len(pages) == 2
+
+
+# --- An uploaded PDF signed on its own pages (D-ONE-SHEET-UPLOADS, 0.225.0) --------------------
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_a_copy_without_the_certificate_page_is_made_by_the_board_alone(
+    world, as_, effects, monkeypatch, c_library_doc, who
+):
+    from documents import esign, letter_sheet
+    from documents.models import SignedCopy
+
+    envelope = _c_send(world, "president", c_library_doc, ["treasurer"], spot_preset="last_left")
+    with monkeypatch.context() as m:  # completed before 0.225.0
+        m.setattr(letter_sheet, "pages_only", lambda *a: False)
+        _c_sign(as_("treasurer"), world, "treasurer", envelope)
+    signed, first = _c_signed(envelope)
+    client = as_(who)
+    effects.mark()
+    answer = client.post(reverse("signature_action", args=[envelope.pk]), {"action": "short_copy"})
+    allowed = who in P.BOARD
+    # Someone who hasn't set up a second factor is sent to do that first.
+    assert answer.status_code == (302 if allowed or who == "unenrolled" else 404)
+    assert SignedCopy.objects.count() == int(allowed)
+    assert len(effects.audit("esign.short_copy_made")) == int(allowed)
+    assert effects.emails == []
+    assert _c_signed(envelope)[1] == first, "the first signed file never changes"
+    if allowed:
+        copy = esign.short_copy(signed)
+        assert copy.pages == envelope.original_pages < signed.pages

@@ -3,7 +3,7 @@
 {% block title %}Signatures · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Signatures</h1>
-    <p class="subtitle">Documents the board sends to sign in the portal: conflict-of-interest disclosures, codes of conduct, confidentiality agreements, adopted policies and minutes. Signers type their full name while signed in to their own account and may add a signature picture; the signed PDF is filed in the library with a certificate page (a board letter says who signed and when on the letter itself).</p></div>
+    <p class="subtitle">Documents the board sends to sign in the portal: conflict-of-interest disclosures, codes of conduct, confidentiality agreements, adopted policies and minutes. Signers type their full name while signed in to their own account and may add a signature picture; the signed PDF is filed in the library with a certificate page, or without one when every signature is on the document's own pages.</p></div>
     <div class="actions">{% if can_send %}<a class="btn" href="{% url 'signature_new' %}">{% icon "plus" %} Send for signature</a>{% endif %}<a class="btn secondary" href="{% url 'signature_verify' %}">Verify a signed document</a></div></div>
 
   {% if drafts %}<section class="card" data-testid="signing-drafts"><h2>Not sent yet</h2>

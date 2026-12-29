@@ -4347,6 +4347,14 @@ _SPECS = [
         "pages",
         "sealed",
     ),
+    _spec(
+        "esign.short_copy_made",
+        "Signed copy made without the certificate page",
+        "envelope_id",
+        "document_id",
+        "pages",
+        "sealed",
+    ),
     _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
     # D-ESIGN-PLACE: choosing where the signatures go, before sending.
     _spec("esign.placing_started", "Placing signatures started", "draft_id", "document_id"),

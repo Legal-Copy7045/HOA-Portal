@@ -2034,6 +2034,7 @@ FUNCTIONS += (
             "mail_attachments_1228.yaml",
             "one_sheet_1223.yaml",
             "esign_place_1222.yaml",
+            "one_page_uploads_1228.yaml",
         ),
         # variants: esign switch on/off (every page 404 when off)
         ALL,
