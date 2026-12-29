@@ -17,6 +17,7 @@
 
   var waiting = null
   var started = 0
+  var typing = false
 
   function stop () {
     if (waiting) waiting.abort()
@@ -25,6 +26,7 @@
 
   async function offer () {
     stop()
+    if (typing) return
     var mine = waiting = new AbortController()
     started = Date.now()
     try {
@@ -67,7 +69,8 @@
   // would cover the button below. A box filled in by the browser itself doesn't count.
   email.addEventListener('input', function (event) {
     if (!event.inputType || event.inputType === 'insertReplacementText') return
-    if (email.value) stop()
+    typing = Boolean(email.value)
+    if (typing) stop()
     else if (!waiting) offer()
   })
   document.addEventListener('allauth.error', offer)
