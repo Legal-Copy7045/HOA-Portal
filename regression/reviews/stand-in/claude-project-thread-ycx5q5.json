@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ycx5q5",
- "reviewed_commit": "ec3d9eb999a33c4053cffca2f1bb04ea2f7f0d23",
- "reviewed_at": "2026-12-29 07:13 UTC",
+ "reviewed_commit": "5bdda0a4aad2546f53bc7d1058f18d98884c12f4",
+ "reviewed_at": "2026-12-29 09:39 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -366,12 +366,15 @@
   },
   {
    "id": "SIR-801",
-   "severity": "medium",
+   "severity": "low",
    "title": "A sold home's address is no longer recognized when its town and ZIP code stand on two lines (or it is typed without commas)",
    "file": "community/right_home.py",
-   "line": 38,
+   "line": 25,
    "outcome": "fixed",
-   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+   "history": [
+    "fixed: Fixed after the third look, with a test (D-RIGHT-HOME)"
+   ],
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
   },
   {
    "id": "SIR-802",
@@ -390,6 +393,105 @@
    "line": 95,
    "outcome": "fixed",
    "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "A street that is only a word like Pine, Hill or Spring, typed without its 'Street' or 'Road', is now 'another recipient' (regression of the SIR-602 fix)",
+   "file": "comms/recipient_check.py",
+   "line": 338,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "A numbered route with a letter ('Route 52A') is no longer read as a route, so its other spellings are 'another recipient'",
+   "file": "comms/recipient_check.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "Two different lots count as the same home when the address has no house number, or differs only in its lot number",
+   "file": "community/right_home.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "A letterhead on one line with '\u00b7', '|' or '\u2022' between its parts now always adds a paid address page",
+   "file": "documents/letter_address.py",
+   "line": 235,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-905",
+   "severity": "medium",
+   "title": "A street whose whole name is a word like Ridge, Court or Pine is 'another recipient' when USPS adds its 'Rd' or 'St'",
+   "file": "comms/recipient_check.py",
+   "line": 338,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-906",
+   "severity": "medium",
+   "title": "A route number with a letter ('Route 52A') is now another recipient",
+   "file": "comms/recipient_check.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-907",
+   "severity": "low",
+   "title": "'12 Washington' is confirmed as '12 Fort Washington'",
+   "file": "comms/recipient_check.py",
+   "line": 309,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-908",
+   "severity": "low",
+   "title": "A floor, 'Rear' or 'Front' on its own line is no longer compared",
+   "file": "community/right_home.py",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-909",
+   "severity": "low",
+   "title": "Homes known by their lot number are all the same home",
+   "file": "community/right_home.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-910",
+   "severity": "low",
+   "title": "An address typed on one line loses its apartment, or the end of its street, against a home without one",
+   "file": "community/right_home.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-911",
+   "severity": "low",
+   "title": "A letterhead address with '|' or a middle dot is no longer left out of the mailed copy",
+   "file": "documents/letter_address.py",
+   "line": 235,
+   "outcome": "fixed",
+   "note": "Fixed after the fourth look, with a test (D-RIGHT-HOME)"
   }
  ]
 }

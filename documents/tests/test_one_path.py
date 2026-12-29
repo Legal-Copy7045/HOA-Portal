@@ -764,3 +764,14 @@ def test_a_typed_name_that_runs_into_the_next_signature(monkeypatch, left, drawn
     if drawn:  # a damaged picture: the typed name prints after all
         first.signature.adopted.png = b"damaged"
         assert letter_sheet._names_overlap(signers) is True
+
+
+@pytest.mark.parametrize("between", ["|", "\\267"], ids=["a bar", "a middle dot"])
+def test_a_letterhead_address_on_one_line_is_left_out(client, w, board, board2, between):  # noqa: F811
+    """What stands between the parts of an address is no mark of its own."""
+    line = f"{ASSOCIATION[1]} {between} {ASSOCIATION[2]}"
+    letter = uploaded(client, board, board2, letter_pdf(sender=(ASSOCIATION[0], line)))
+    copy = bl.mail_copy(bl.state(letter))
+    assert not copy.address_page
+    seen = between.replace("\\267", "\u00b7")
+    assert copy.removed[1].split() == f"{ASSOCIATION[1]} {seen} {ASSOCIATION[2]}".split()

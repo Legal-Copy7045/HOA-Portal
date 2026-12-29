@@ -35,6 +35,10 @@ CodeRabbit found 16 points (it called 9 of them major), all fixed with tests:
 
 Two fresh readers checked those fixes: critical 0, high 0, medium 6, low 3 (some found by both). All are fixed with tests: a sold home is recognized again when its town, ZIP code, a phone number or "Lot 7" stands on a line of its own; the post office's whole list of street types is known, so a right letter isn't stopped for its spelling; a floor and an apartment together, "PA-52", and streets named after a saint or a mount are read right; two addresses in the letterhead no longer hide the recipient's name.
 
+## Fourth round
+
+Two fresh readers checked the last small changes: critical 0, high 0, medium 2, low 5, and one earlier low point fixed only in part. All are fixed with tests: "12 Pine" and "12 PINE ST", and "Route 52A" and "STATE ROUTE 52A", are the same street again, so a right letter isn't canceled for its spelling; "Washington" is not confirmed as "Fort Washington"; homes known by a lot number, a floor on a line of its own and an address typed all on one line are compared in full; a letterhead address with "|" between its parts needs no address page.
+
 ## Checked
 
 Every way to mail a letter compares the page with the recipient right before sending, and the file with its kept fingerprint. The signed original is never changed; the mailing copy is separate. Uploads go through the usual file checks and the malware scan. A person out of scope gets 404. Audit events carry ids and counts only. A real order at PostGrid was not tried: manual check MAN-1785.

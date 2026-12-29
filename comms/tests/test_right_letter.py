@@ -279,7 +279,13 @@ def test_a_page_names_the_whole_address_and_no_other(page, names):
         ("1420 Pennsylvania Route 52", "1420 STATE ROUTE 52", True),
         ("12 St Andrews", "12 ST ANDREWS DR", True),
         ("12 Mount Vernon", "12 MT VERNON RD", True),
+        ("12 Ridge", "12 RIDGE RD", True),
+        ("12 Pine", "12 PINE ST", True),
+        ("12 Court", "12 COURT ST", True),
+        ("1420 Rt 52A", "1420 STATE ROUTE 52A", True),
+        ("1420 Hwy 52-A", "1420 HIGHWAY 52A", True),
         ("12 Main St", "12 MAINE ST", None),  # a letter off: not confirmed
+        ("12 Washington", "12 FORT WASHINGTON", None),
         ("12 Orchrad Way", "12 ORCHARD WAY", None),
         # Another home.
         ("12 Oak Ln Bldg 2 Apt 3", "12 OAK LN BLDG 3 APT 2", False),
@@ -293,6 +299,8 @@ def test_a_page_names_the_whole_address_and_no_other(page, names):
         ("5 Oak Lane, Apt B", "5 OAK LN", False),
         ("12 N Main St", "12 S MAIN ST", False),
         ("12 Oak Ct", "12 OAK LN", False),
+        ("12 Court", "12 RIDGE", False),
+        ("1420 Route 52A", "1420 ROUTE 52B", False),
         ("PO Box 12", "PO BOX 21", False),
         ("12 First Street", "12 2ND ST", False),
     ],

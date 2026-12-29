@@ -85,6 +85,38 @@ _SUFFIXES = {
     for word in (short, *words.split())
 }  # fmt: skip
 _SUFFIXES |= {word: word for word in ("loop", "path", "pass", "pike", "row", "run", "walk")}
+# What a street is usually called; any other word at its end may be its name ("White Pine").
+COMMON_SUFFIXES = frozenset(
+    [
+        "aly",
+        "ave",
+        "blvd",
+        "cir",
+        "cres",
+        "ct",
+        "cv",
+        "dr",
+        "hwy",
+        "ln",
+        "loop",
+        "path",
+        "pike",
+        "pkwy",
+        "pl",
+        "plz",
+        "rd",
+        "row",
+        "run",
+        "sq",
+        "st",
+        "ter",
+        "tpke",
+        "trl",
+        "walk",
+        "way",
+        "xing",
+    ]
+)
 # What a number is the number of. "Apt 4", "Unit 4" and "# 4" are one thing to the post
 # office; building 2, apartment 3 is not building 3, apartment 2.
 _UNITS = {
@@ -107,7 +139,7 @@ _UNIT_ON_PAGE = re.compile(
 _RURAL = re.compile(r"\b(?:rural\s+(?:route|rte|rt)|r\s?r|r\s?d)\s+(?=\d)")
 _ROUTE = re.compile(
     r"\b(?:(?:(?:u\s?s|state|pa|pennsylvania|county)\s+)?(?:route|rte|rt|highway|hwy|road|rd)"
-    r"|u\s?s|s\s?r|c\s?r|pa)\s+(?=\d{1,4}\b)"
+    r"|u\s?s|s\s?r|c\s?r|pa)\s+(?=\d{1,4}[a-z]?\b)"
 )
 _FRACTIONS = {"\u00bd": " 1/2", "\u00bc": " 1/4", "\u00be": " 3/4"}
 _PO_BOX = re.compile(r"\b(?:post\s+office|p\s?o)\s*box\b")
@@ -306,12 +338,11 @@ def street(*lines: str) -> Street:
             typed.append(word)
         n += 1
     kinds = {kind for kind, _value in numbers}
-    ends, bare = [w for w in names if w in _SUFFIXES], typed
-    suffix, whole = ends[-1] if ends else "", "".join(names)
+    # Only at the end: the "Fort" of "Fort Washington" is its name.
+    suffix = names[-1] if names and names[-1] in _SUFFIXES else ""
+    whole, bare = "".join(names), typed
     if suffix:
-        at = len(names) - 1 - names[::-1].index(suffix)
-        names = names[:at] + names[at + 1 :]
-        bare = typed[:at] + typed[at + 1 :]
+        names, bare = names[:-1], typed[:-1]
     return Street(
         house,
         tuple(sorted((kind, tuple(v for k, v in numbers if k == kind)) for kind in kinds)),
@@ -335,14 +366,17 @@ def same_street(one: Street, other: Street, *, alike: bool = False) -> bool:
     if one.typed == other.typed:  # "Lakeview" and "Lake View"
         return True
     # "Fox Hill" and "Fox Hill Rd": what ends the one is part of the other's name.
-    if other.name and one.name and (one.whole == other.name or one.name == other.whole):
-        return True
+    for a, b in ((one, other), (other, one)):
+        if b.name and a.whole == b.name and b.suffix in COMMON_SUFFIXES:
+            return True
     if (
         one.name == other.name
         or (one.bare and one.bare == other.bare)
         or (alike and (_alike(one.name, other.name) or _alike(one.bare, other.bare)))
     ):
-        return not (one.suffix and other.suffix) or one.suffix == other.suffix
+        if one.suffix and other.suffix:
+            return one.suffix == other.suffix
+        return alike or (one.suffix or other.suffix) in (*COMMON_SUFFIXES, "")
     return False
 
 

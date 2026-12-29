@@ -231,10 +231,10 @@ def _removed(before: bytes, after: bytes, to: postgrid.Address) -> tuple[str, ..
     theirs |= _runs([to.name, to.line1, to.line2, to.city, f"{to.state} {to.zip[:5]}"])
     known = theirs | _runs(_ours())
     # A mark ("$", "%", an empty check box) is no address either; an address's own
-    # punctuation may go.
+    # punctuation may go, and what stands between its parts on a letterhead.
     marks = any(
-        unicodedata.category(c)[0] == "S"
-        or (unicodedata.category(c) == "Po" and c not in ",.;:'#&/")
+        c not in ",.;:'#&/|\u00b7\u2022"
+        and (unicodedata.category(c)[0] == "S" or unicodedata.category(c) == "Po")
         for line in lines
         for c in line
     )
@@ -248,6 +248,8 @@ def _removed(before: bytes, after: bytes, to: postgrid.Address) -> tuple[str, ..
 def _runs(lines: list[str]) -> set[str]:
     """Every way whole parts of an address can stand on one line, never a piece of one:
     "$20" is no part of "20 Example Road"."""
-    parts = [recipient_check.squeezed(x) for line in lines for x in re.split(r"[,|\u00b7]", line)]
+    parts = [
+        recipient_check.squeezed(x) for line in lines for x in re.split(r"[,|\u00b7\u2022]", line)
+    ]
     parts = [part for part in parts if part]
     return {"".join(parts[a:b]) for a in range(len(parts)) for b in range(a + 1, len(parts) + 1)}

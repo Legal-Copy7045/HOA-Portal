@@ -243,6 +243,27 @@ def test_a_typed_home_address_stops_counting_once_the_home_is_sold(w):  # noqa: 
         ("5 Oak Lane\nApt C\nAnytown\nPA 19380", "5 Oak Lane\nApt B", False),
         ("", "1 Alpha Way", False),
         (HOME, "", False),
+        # An apartment, a floor or a lot on a line of its own.
+        ("5 Oak Ln\n2nd Floor", "5 Oak Ln\n3rd Floor", False),
+        ("5 Oak Ln\nFl 2", "5 Oak Ln\n2nd Floor", True),
+        ("5 Oak Ln\nRear", "5 Oak Ln\nFront", False),
+        ("5 Oak Ln Rear", "5 Oak Ln\nRear", True),
+        ("Lot 14 Oak Lane\nAnytown, PA 19380", "Lot 12 Oak Lane", False),
+        ("Lot 12 Oak Ln\nAnytown, PA 19380", "Lot 12 Oak Lane", True),
+        ("12 Park Rd Lot 9", "12 Park Rd Lot 7", False),
+        ("12 Park Rd", "12 Park Rd Lot 7", True),
+        ("5 Oak Ln\nLot 3", "Lot 7", False),
+        ("Lot 7\n1 Alpha Way", "1 Alpha Way", True),
+        # All on one line, with and without commas.
+        ("5 Oak Ln, Apt C, Anytown, PA 19380", "5 Oak Ln", False),
+        ("5 Oak Ln Apt C Anytown, PA 19380", "5 Oak Ln", False),
+        ("5 Oak Ln # C Anytown, PA 19380", "5 Oak Ln", False),
+        ("1 Alpha Way Extension, Anytown, PA 19380", "1 Alpha Way", False),
+        ("1 Alpha Way Extension Anytown, PA 19380", "1 Alpha Way", False),
+        (HOME, "1 Alpha Way Anytown, PA 19380", True),
+        ("1 Alpha Way Anytown, PA 19380", "1 Alpha Way Anytown, PA 19380", True),
+        ("1 Alpha Ct\nAnytown, PA 19380", "1 Alpha Way Anytown, PA 19380", False),
+        ("1 Alpha Ct Anytown, PA 19380", "1 Alpha Way Anytown, PA 19380", False),
     ],
 )
 def test_whether_an_address_is_a_home(address, street, same):

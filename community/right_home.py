@@ -30,45 +30,94 @@ def _read(text: str) -> tuple[list[str], tuple[str, str]]:
     return lines, town
 
 
-_UNIT = {"unit", "bldg", "fl"}
+_UNIT = {"unit", "bldg", "fl", "lot"}
 
 
 def _only_unit(line: str) -> bool:
-    """An apartment on a line of its own: part of the street over it. "PA 19380", a phone
-    number or "Lot 7" is not."""
-    read = recipient_check.street(line)
-    return not read.house and not read.typed and any(kind in _UNIT for kind, _n in read.numbers)
+    """An apartment on a line of its own ("Apt 4", "2nd Floor", "Rear"): part of the street
+    over it. "PA 19380" or a phone number is not."""
+    read = recipient_check.street("1 Main", line)
+    return (
+        read.typed == "main"
+        and any(c.isalpha() for c in line)
+        and any(kind in _UNIT for kind, _n in read.numbers)
+    )
 
 
 def _street(lines: list[str]) -> recipient_check.Street:
-    """The first line's street, with the apartment lines right under it."""
+    """The first line's street, with the apartment lines right under it, or over it."""
     n = 1
-    while n < len(lines) and _only_unit(lines[n]):
-        n += 1
     read = recipient_check.street(*lines[:n])
-    # A lot's number says nothing the street's doesn't.
-    return replace(read, numbers=tuple(x for x in read.numbers if x[0] != "lot"))
+    while n < len(lines) and (_only_unit(lines[n]) or not (read.house or read.typed)):
+        n += 1
+        read = recipient_check.street(*lines[:n])
+    return read
+
+
+def _same(read: recipient_check.Street, at: recipient_check.Street) -> bool:
+    """One home. A lot's number beside a house number may be missing on one side."""
+    if read.house and at.house and not all("lot" in dict(x.numbers) for x in (read, at)):
+        read, at = (
+            replace(x, numbers=tuple(n for n in x.numbers if n[0] != "lot")) for x in (read, at)
+        )
+    if not (at.numbers or at.typed):
+        return False
+    return read == at or (bool(read.house) and recipient_check.same_street(read, at))
+
+
+def _run_on(text: str) -> list[str]:
+    """Its lines with the street and the town in one and nothing between them:
+    "1 Alpha Way Anytown, PA 19380"."""
+    from comms import postgrid
+
+    return [
+        line
+        for line in (text or "").splitlines()
+        if postgrid.is_city_line(line)
+        and not postgrid.split_one_line(line)
+        and any(c.isdigit() for c in line.split()[0])
+    ]
+
+
+# "St" may begin a town: "St Louis".
+_GOES_ON = (recipient_check.COMMON_SUFFIXES | {"ext"}) - {"st"}
+
+
+def _starts(text: str) -> list[recipient_check.Street]:
+    """The streets such a line may begin with, never one cut before its apartment or its
+    "Way"."""
+    out = []
+    for line in _run_on(text):
+        words = line.split()
+        for n in range(2, len(words)):
+            after = recipient_check.street("1 Main", words[n])
+            unit = any(
+                recipient_check.street("1 Main", " ".join(words[n:end])).numbers[1:]
+                for end in (n + 1, n + 2)
+            )
+            start, before = (recipient_check.street(" ".join(words[:m])) for m in (n, n - 1))
+            cut = start == before and start.typed == before.typed  # ends in "Apt"
+            if not (unit or cut or after.suffix in _GOES_ON):
+                out.append(start)
+    return out
 
 
 def at_home(address: str, street: str) -> bool:
     """Whether the postal ``address`` is that of the home at ``street``: the same street
     and apartment, and the same town when both give one."""
-    from comms import postgrid
-
     home, town = _read(street)
     lines, other = _read(address)
-    if not home:
-        return False
-    at = _street(home)
     found = [_street(lines[n:]) for n in range(len(lines))]
-    if at not in found and not any(
-        read.house and recipient_check.same_street(read, at) for read in found
-    ):
-        # "1 Alpha Way Anytown, PA 19380"
-        cities = [x.split() for x in (address or "").splitlines() if postgrid.is_city_line(x)]
-        starts = (" ".join(words[:n]) for words in cities for n in range(2, len(words)))
-        if not any(_street([start]) == at for start in starts):
-            return False
+    if home:
+        at = _street(home)
+        same = any(_same(read, at) for read in found) or at in _starts(address)
+    else:
+        whole = [[recipient_check.street(x) for x in _run_on(t)] for t in (street, address)]
+        same = any(read in _starts(street) for read in found) or any(
+            x in whole[1] for x in whole[0]
+        )
+    if not same:
+        return False
     return not (all(town) and all(other)) or town[0] == other[0] or town[1] == other[1]
 
 
