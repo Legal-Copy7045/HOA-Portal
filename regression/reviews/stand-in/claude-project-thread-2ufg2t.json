@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-2ufg2t",
- "reviewed_commit": "84f8963511aec2fed84bae8bc38c145ed00435a5",
- "reviewed_at": "2026-12-29 17:49 UTC",
+ "reviewed_commit": "181ef4214cf47497fb669d60e0dfd6edee0055ba",
+ "reviewed_at": "2026-12-29 21:53 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -104,6 +104,96 @@
    "line": 1713,
    "outcome": "fixed",
    "note": "The file is read before anything is locked, and after the reminders, so nobody waits for it"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "Merge conflict markers are committed in docs/decisions.md",
+   "file": "docs/decisions.md",
+   "line": 6286,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Coming back to the sign-in page while the passkey button's own prompt is open replaces its challenge, and the sign-in fails",
+   "file": "static/js/passkey-offer.js",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A passkey picked from the offer fails when the sign-in page was opened in another tab since",
+   "file": "static/js/passkey-offer.js",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "medium",
+   "title": "Merge-conflict markers are committed in docs/decisions.md",
+   "file": "docs/decisions.md",
+   "line": 6286,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Coming back to the page during a button sign-in replaces the challenge the button is waiting on",
+   "file": "static/js/passkey-offer.js",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A passkey offered in one tab is refused after the sign-in page was opened in another",
+   "file": "static/js/passkey-offer.js",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "When a chosen passkey cannot be sent, nothing happens and nothing is said",
+   "file": "static/js/passkey-offer.js",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The passkey stage can sign itself back in before the 'unanswered offer' check",
+   "file": "regression/passkey.js",
+   "line": 65,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A send that failed counts as a letter that was sent, so the copy is never made and the page says why wrongly",
+   "file": "documents/esign.py",
+   "line": 1726,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A copy disposed of under the retention schedule is reported as refused by the malware scan",
+   "file": "documents/esign.py",
+   "line": 1657,
+   "outcome": "fixed",
+   "note": "Fixed before release, with a test where one was possible"
   }
  ]
 }
