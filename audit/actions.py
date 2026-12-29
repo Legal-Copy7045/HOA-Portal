@@ -4438,6 +4438,13 @@ _SPECS = [
         "letter_id",
         "count",
     ),
+    # D-LETTER-TRACK: a piece came back or was not mailed; ids and counts only.
+    _spec(
+        "board_letter.returned_checked",
+        "Board letter that did not arrive dealt with",
+        "letter_id",
+        "count",
+    ),
     _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
     _spec(
         "esign.verified",

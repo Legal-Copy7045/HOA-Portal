@@ -1634,6 +1634,13 @@ FIELDS: dict[str, dict[str, str]] = {
         "mail_class": K,
         "provider_orders": REF,
     },
+    # D-LETTER-TRACK: PostGrid's order and the USPS number lead to the recipient.
+    "documents.BoardLetterTracking": {
+        "order_id": REF,
+        "field": K,
+        "value": K,
+        "tracking_number": REF,
+    },
     "documents.StandingAcknowledgement": {"kind": K},
     "governance.AgendaComment": {"body": TEXT},
     "governance.AgendaItem": {

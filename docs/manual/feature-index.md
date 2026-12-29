@@ -128,7 +128,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Homes and owners, Import homes and owners | BM → Association → Homes and owners | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#6-load-the-homes-and-owners-and-invite-a-second-board-member) |
 | Paper mail | BM → Association → Association overview → Paper mail | core (USPS tracking, Print and mail service optional) | board, manager | [board](board.md#paper-mail-d55) |
 | Signatures, Verify a signed document, File a signed document | BM → Publish & decide → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
-| Board letters (write or upload, agree the wording, sign, then mail, email or only file) | BM → Publish & decide → Board letters | Electronic signatures | board | [board](board.md#board-letters-d-letters) |
+| Board letters (write or upload, agree the wording, sign, then mail, email or only file; where a mailed one is) | BM → Publish & decide → Board letters | Electronic signatures | board | [board](board.md#board-letters-d-letters) |
 | Work orders | BM → Property & vendors → Work orders | Work orders and vendors | board, manager | [manager](manager.md) |
 | Inspections & upkeep, Inspection records | BM → Property & vendors → Inspections & upkeep (a facilities volunteer: My committees) | Inspections & upkeep | board, manager record and set up; auditor reads; facilities committee records its plans; board closes findings | [board](board.md#inspections-and-upkeep-d-inspect) |
 | Vendors, Vendor onboarding | BM → Property & vendors → Vendors | Work orders and vendors / Vendor onboarding | board, manager; board approves | [finance](finance.md#other-finance-features) |

@@ -9,7 +9,7 @@ company, the builder, or one owner). ``BoardLetter`` is the letter;
 text a board member agreed is never changed under them); ``BoardLetterEvent``
 what happened (comments, the wording agreed, sent for signing, mailed by the
 print-and-mail service or by hand, emailed by the portal or by a person, put
-aside). All three are append-only
+aside); ``BoardLetterTracking`` where PostGrid says a mailed piece is. All are append-only
 (model, database trigger, runtime grants); the letter's state is read from
 its events, never stored.
 """
@@ -196,3 +196,30 @@ class BoardLetterEvent(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Board letter event #{self.pk}"
+
+
+class BoardLetterTracking(AppendOnlyModel):
+    """What PostGrid says of one piece of a letter it mailed (D-LETTER-TRACK), stored when
+    it changes: reading the same status again adds nothing. ``order_id`` is one of the
+    ``provider_orders`` of ``event``, so letters mailed earlier are followed too.
+    ``checked``: a person dealt with a piece that came back or was not mailed;
+    what happens to it afterward asks again."""
+
+    STATUS, IMB, CARRIER, NUMBER, CHECKED = "status", "imb", "carrier", "number", "checked"
+
+    event = models.ForeignKey(BoardLetterEvent, on_delete=models.PROTECT, related_name="tracking")
+    order_id = models.CharField(max_length=90)
+    field = models.CharField(max_length=10)
+    value = models.CharField(max_length=40)
+    tracking_number = models.CharField(max_length=40, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        indexes = [models.Index(fields=["order_id", "field"], name="board_letter_tracking_order")]
+
+    def __str__(self) -> str:
+        return f"Board letter tracking #{self.pk}"

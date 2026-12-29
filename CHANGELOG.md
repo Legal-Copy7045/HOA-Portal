@@ -11,6 +11,15 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.228.0 — 2026-12-29
+
+A board letter sent through PostGrid now shows where it is: on its way, delivered or returned. Nothing needs to be done after installing; letters mailed in the last 60 days are followed too.
+
+### Added
+
+- Where it is, on the page of a letter sent through PostGrid: the status of each piece and, for certified mail, the USPS tracking number with a link to USPS. The Board letters list shows the certified piece's status, or what went wrong with either piece.
+- My items asks for a look when a letter comes back, is refused or lost, or PostGrid did not mail it. The reminder ends when a board member presses I dealt with it, or when USPS has a lost letter moving again.
+
 ## 0.227.0 — 2026-12-29
 
 Board members can now ask Claude, Anthropic's AI assistant, about the association's records. Claude only reads: it can't change, send, approve or pay anything. The connector is off until the board turns it on, so nothing needs to be done after installing.
