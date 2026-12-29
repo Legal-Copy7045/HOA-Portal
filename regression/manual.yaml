@@ -2838,7 +2838,7 @@
   steps: "After 'claude connector connects': connect Claude again, and leave the connector on until this check is done; compare with the pages in another tab."
   last: "not done yet"
 - key: "claude connector is renewed"
-  check: "With a real Claude connection: on My profile, Claude connector, choose Renew for 30 days and confirm with the passkey; the page shows the new end date, and Claude answers the next question without being set up again. Later, leave a connection to end: Claude says it ended and Connect in Claude's settings brings it back (D-CONNECTOR)."
+  check: "With a real Claude connection: on My profile, Claude connector, note the end date, wait 30 minutes without confirming anything with the passkey (a passkey check just before counts, and none is asked), choose Renew for 30 days and confirm with the passkey; the page shows the new end date, and Claude answers the next question without being set up again. Later, leave a connection to end: Claude says it ended and Connect in Claude's settings brings it back (D-CONNECTOR)."
   steps: "The live portal, a board login with a passkey, Claude connected."
   last: "not done yet"
 - key: "where a mailed board letter is"

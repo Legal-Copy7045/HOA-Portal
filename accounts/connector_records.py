@@ -178,6 +178,9 @@ def budget(user, arguments: dict) -> dict:
         if progress["source"] == insights.LIVE
         else "the imported history",
         "figures_from": progress["basis_line"],
+        "imported_figures": progress["unaudited"] if progress["sources"]["historic"] else "",
+        # Months read from the owners' accounts, before the books started.
+        "months_before_the_books": [f"{d:%Y-%m}" for d in progress["ledger_months"]],
         # In the first year the comparison begins with the portal's own figures.
         "compared_from": [
             {"what": c["what"], "month": f"{c['day']:%Y-%m}" if c["day"] else "not begun yet"}
@@ -377,6 +380,7 @@ def meeting(user, arguments: dict) -> dict:
 def _decision(d: dict | None) -> dict | None:
     if d is None:
         return None
+    own_matter = any("own matter" in str(v["choice"]) for v in d["votes"])
     return {
         "motion": _clean(d["motion"]),
         "how": d["how"],
@@ -384,13 +388,11 @@ def _decision(d: dict | None) -> dict | None:
         "approvals": d["approvals"],
         "objections": d["objections"],
         "abstentions": d["abstentions"],
-        # Who sat out their own matter isn't named: beside a lot number it would say whose
-        # home that is.
+        # Nobody is named when one sat out their own matter: the one name left out would say
+        # whose home that is.
         "votes": [
             {
-                "name": names.A_BOARD_MEMBER
-                if "own matter" in str(v["choice"])
-                else names.role_name(v["name"]),
+                "name": names.A_BOARD_MEMBER if own_matter else names.role_name(v["name"]),
                 "vote": str(v["choice"]),
             }
             for v in d["votes"]

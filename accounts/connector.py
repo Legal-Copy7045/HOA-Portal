@@ -598,11 +598,26 @@ def authenticate(header: str, *, request=None):
         return None
     if not same_resource(grant.resource):
         return None
-    problem = _still_good(grant)
-    if problem:
-        with transaction.atomic():
+    return grant if not _still_good(grant) else _read_again(grant, request)
+
+
+def _read_again(stale, request):
+    """The connection as it is now, under its lock: a renewal saved since it was read
+    keeps it. None once it has ended, or when it ends here."""
+    from accounts.models import ConnectorGrant
+
+    with transaction.atomic():
+        grant = (
+            ConnectorGrant.objects.unscoped("Claude connector: ending this one connection")
+            .select_for_update(of=("self",))
+            .select_related("client", "user")
+            .filter(pk=stale.pk, access_hash=stale.access_hash, ended_at__isnull=True)
+            .first()
+        )
+        problem = _still_good(grant) if grant else ""
+        if problem:
             _end(grant, problem, request=request)
-        return None
+            return None
     return grant
 
 

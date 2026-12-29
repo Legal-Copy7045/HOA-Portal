@@ -104,7 +104,7 @@ def test_a_meeting_gives_its_agenda_and_the_boards_votes_by_name(board):
         _call(board, "meeting", number=meeting.pk + 1000)
 
 
-def test_who_sat_out_their_own_matter_is_not_named():
+def test_nobody_is_named_when_one_sat_out_their_own_matter():
     decision = {
         "motion": "Fine the home.",
         "how": "At a meeting",
@@ -119,7 +119,7 @@ def test_who_sat_out_their_own_matter_is_not_named():
         "resolution": None,
     }
     votes = connector_records._decision(decision)["votes"]
-    assert [v["name"] for v in votes] == ["Avery Quillfeather", "a board member"]
+    assert [v["name"] for v in votes] == ["a board member", "a board member"]
 
 
 def test_a_private_item_that_is_the_members_own_matter_gives_its_title_only(board):

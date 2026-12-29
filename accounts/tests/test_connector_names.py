@@ -220,6 +220,28 @@ def test_an_address_in_another_form(owner, text):
     assert mask(text) == "Lot 117"
 
 
+def test_ordinary_sentences_stay_as_they_are(owner, lot):
+    _named(make_member(lots=[LotFactory(number=12)]), "Amy Pool")
+    _named(make_member(lots=[LotFactory(number=4)]), "Will Price")
+    for text in (
+        "They asked for a pool behind the house",
+        "The vendor will price the job",
+        "In 2026 Imaginary Orchard Way was paved",
+        "Phase 2: Imaginary Orchard Way",
+    ):
+        assert mask(text) == text
+    assert mask("A. Pool, Amy Pool and Will Price") == "Lot 12 and Lot 4"
+
+
+def test_names_joined_or_taken_apart():
+    _named(make_member(lots=[LotFactory(number=8)]), "Jose O'Brannigan")
+    _named(make_member(lots=[LotFactory(number=9)]), "Dana De Lucca")
+    for text in ("OBrannigan", "Jose O Brannigan", "O&#39;Brannigan", "Jose OBrannigan"):
+        assert mask(text) == "Lot 8", text
+    for text in ("DeLucca", "Dana DeLucca", "Dana De Lucca", "Mrs. DeLucca"):
+        assert mask(text) == "Lot 9", text
+
+
 def test_file_names_dates_and_other_lots_stay_readable(owner):
     assert mask("FenceReyes2024.pdf") == "Fence_Lot 117_2024.pdf"
     assert mask("ReyesMorgan.pdf") == "Lot 117.pdf"
@@ -242,7 +264,7 @@ def test_a_long_text_is_never_cut_inside_a_lot_number():
 
 # Columns of names that Names doesn't read, with why.
 NOT_READ = {
-    ("operations.Vendor", "contact_name"): "a vendor's person; no tool gives it",
+    ("comms.InboundEmail", "sender_name"): "what a sender calls themselves, vendors too",
     ("operations.InsuranceClaim", "adjuster_name"): "an insurer's person",
     ("operations.ReimbursementClaim", "payee"): "somebody on record",
     ("operations.VolunteerTermsAcceptance", "typed_name"): "typed by somebody on record",
@@ -451,12 +473,37 @@ def test_rows_about_a_home_link_to_that_home(board, lot, owner):
     ],
 )
 def test_a_search_never_says_whose_record_a_name_or_address_matches(board, lot, owner, query):
+    from core import search as portal_search
+
     _records(lot, owner, board)
     out = _call(board, "search", query=query)
-    assert out["items"] == [] and out["total"] == 0 and out["more_in"] == []
+    # The portal's own pages and help may match; no record does, and nothing hints at one.
+    own = {portal_search.AREAS[key].label for key in connector_reads.NOT_RECORDS}
+    assert [r for r in out["items"] if r["area"] not in own] == []
+    assert set(out["more_in"]) <= own
     assert out["query"] == query  # as asked, never the lot number it stands for
-    nobody = _call(board, "search", query="Xanthippe Nobody")
-    assert {**out, "query": ""} == {**nobody, "query": ""}  # known or not: the same answer
+    if not out["items"]:  # known or not: the same answer
+        nobody = _call(board, "search", query="Xanthippe Nobody")
+        assert {**out, "query": ""} == {**nobody, "query": ""}
+
+
+@pytest.mark.parametrize("query", ["mreyes", "yes@ex", "867-53"])
+def test_a_search_confirms_no_email_address_or_phone_number(board, lot, owner, query):
+    _violation(lot, "Write to mreyes@example.test or call 555-867-5309")
+    assert _call(board, "search", query=query)["total"] == 0
+
+
+def test_the_portals_own_pages_are_found_by_their_hidden_words(board):
+    from core import search as portal_search
+
+    hits = {
+        r["title"]
+        for g in portal_search.search(board, "smtp")
+        for r in [{"title": x.title} for x in g.results]
+        if g.area.key == "pages"
+    }
+    found = {r["title"] for r in _call(board, "search", query="smtp")["items"]}
+    assert hits <= found
 
 
 def test_a_search_for_a_word_still_finds_the_record(board, lot, owner):

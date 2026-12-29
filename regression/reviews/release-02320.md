@@ -1,0 +1,30 @@
+# Security review: release 0.232.0 (`main...claude/project-thread-dh8f0j`)
+
+The Claude connector gives lot numbers in place of owners', tenants' and former owners' names and of home addresses, in every tool and in typed text (`accounts/connector_names.py`, D-CONNECTOR-NAMES), links each row about a home to that home, and reads more: the financial statements, the budget, the reserves, vendors, one meeting, votes, one home and the governing rules (`accounts/connector_records.py`). Read only, board members only. No migration, no new page, no dependency changed.
+
+Two fresh read-only reviewers (security, asked to break the masking; line-level logic) read the release on 2026-12-29 (UTC). **Counts, first round:** critical 0, high 2, medium 7, low 19. All are fixed, before anything was released.
+
+## Fixed
+
+- **Search as an oracle (high):** a query overlapping a name ("es fence") answered with the lot number, so a last name could be spelled out. A record is now listed only when the words show outside every name, address, email address and phone number.
+- **Deed wording (high):** "Living Trust dated ...", "Co-Trustee" or "(deceased)" hid the real last name from the mask. Names on a deed are now taken apart.
+- **More forms of a name:** company owners, joined and split names, letters written as one, file names, two-letter names, and addresses with the number behind or apart.
+- **Own matters:** when a member sat out a vote on their own matter, no voter is named.
+- **Speed:** one question about the governing rules read the settings over 600 times; each is read once now.
+- **Figures:** the statements, budget, reserves and votes give the same notes and totals as their pages.
+
+## Second round
+
+Two fresh readers checked the fixes: critical 0, high 0, medium 7, low 8. Fixed with tests, apart from the limits below.
+
+- An email sender's display name no longer changes vendors' names or ordinary words; a vendor's contact person is left out of the search.
+- Ordinary sentences ("a pool", "will price", "In 2026 ... Way was paved") stay as they are.
+- The portal's own pages and help are found by their hidden words again.
+
+## Accepted
+
+A misspelling, a nickname, somebody not on record, a house number without its street, and a name made of everyday words can still get through in typed text. The connector's page and the manual say so. Only board members connect, and they see all of it in the portal.
+
+## Checked
+
+Every tool asks for a board seat and its page's permission before it reads. Own matters are withheld as on the pages. An open vote gives no count, a closed one never says who. No contact, bank or tax details are given.

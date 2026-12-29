@@ -17,6 +17,7 @@ on and has no setting.
 from __future__ import annotations
 
 import contextlib
+import html
 import re
 import unicodedata
 from collections import defaultdict
@@ -134,6 +135,9 @@ _STROKES = {"\u0142": "l", "\u00f8": "o", "\u0111": "d", "\u00f0": "d", "\u0131"
 _START, _END = r"(?<![^\W_])", r"(?![^\W_])"  # around an address
 _FROM, _TO = r"(?<![^\W\d_])", r"(?![^\W\d_])"  # around a name: "Reyes2024.pdf" has one
 _BETWEEN = r"[\s_.,-]+"  # the words of an address
+_PARTICLES = re.compile(
+    r"\b(?:(?:de|del|della|di|da|du|van|von|la|le|mac|mc|st|den|der|el|al|ter|ten|vander)\s+)+(?=\w{2})"
+)
 _FILE = re.compile(
     r"(?<![^\s/])[^\s/]{1,250}\.(?:pdf|jpe?g|png|heic|docx?|xlsx?|csv|txt)\b", re.IGNORECASE
 )
@@ -162,6 +166,8 @@ def home(lot) -> Shown:
 
 
 def _plain(text: str) -> str:
+    if "&#" in text:
+        text = html.unescape(text)
     return unicodedata.normalize("NFC", _HIDDEN.sub("", text)).translate(_LIGATURES)
 
 
@@ -203,6 +209,7 @@ class Names:
         self.turned: dict[tuple[str, ...], set[str]] = defaultdict(set)  # "Reyes, Morgan"
         self.single: dict[str, set[str]] = defaultdict(set)
         self.guarded: dict[str, set[str]] = defaultdict(set)  # everyday words that are last names
+        self.dotted: dict[tuple[str, str], set[str]] = defaultdict(set)  # "A. Pool", not "a pool"
         self.companies: dict[tuple[str, ...], set[str]] = defaultdict(set)  # without the LLC
         self.homes: dict[tuple[str, tuple[str, ...]], int] = {}
         self.streets: dict[tuple[str, ...], set[str]] = defaultdict(set)
@@ -220,8 +227,8 @@ class Names:
         with system_access("connector: names and addresses to leave out"):
             self._read_homes()
             self._read_people()
-            self._read_others()
             self._read_kept()
+            self._read_others()
 
     def _read_homes(self) -> None:
         from community.lot_map import street_names
@@ -335,6 +342,14 @@ class Names:
         """One name as it is written on record, with the ways people write it. ``alone``: a
         first or last name on its own counts too."""
         text = _fold(_plain(name or ""))
+        self._add(text, label, alone)
+        # "O'Brannigan" also as "OBrannigan" and "O Brannigan", "De Lucca" as "DeLucca".
+        others = {re.sub(r"(?<=\w)'(?=\w)", to, text) for to in ("", " ")}
+        others.add(re.sub(_PARTICLES, lambda m: re.sub(r"\s", "", m[0]), text))
+        for other in others - {text}:
+            self._add(other, label, alone)
+
+    def _add(self, text: str, label: str, alone: bool) -> None:
         words = _words(text)
         if any(w in _COMPANY for w in words) or re.search(r"\bl\.\s?l\.\s?[cp]\b", text):
             self._full(words, label)
@@ -387,7 +402,10 @@ class Names:
             self._full([first, last], label)
             self.turned[last, first].add(label)
             if first[0].isalpha() and alone:
-                self._full([first[0], last], label)
+                if self._stands_alone(last):
+                    self._full([first[0], last], label)
+                else:
+                    self.dotted[first[0], last].add(label)
         for word in words if alone else ():
             self._alone(word, label, last=word == last)
 
@@ -430,7 +448,7 @@ class Names:
             rows = "|".join(_BETWEEN.join(map(re.escape, w)) for w in longest(self.streets))
             address.append(
                 r"(?P<lot>lot\s+)?"
-                r"(?P<before>(?:\d+[a-z]?\s?(?:,|&|-|/|\band\b|\bor\b|\bto\b)\s?(?:and\s)?){0,3})"
+                r"(?P<before>(?:\d+[a-z]?\s?(?:,|&|-|/|\band\b|\bor\b|\bto\b|\bthrough\b)\s?(?:and\s)?){0,3})"
                 r"(?P<number>\d+(?:-?[a-z])?)[\s_,.:#-]+"
                 r"(?:(?:on|[nsew]|north|south|east|west)\.?[\s_]+)?"
                 rf"(?P<street>{rows})(?:{_BETWEEN}(?P<kind>{_SUFFIX}))?"
@@ -466,6 +484,9 @@ class Names:
                 for w in longest(self.turned)
             )
             name.append(rf"(?P<turned>{rows})(?:\s[a-z]\b\.?)?")
+        if self.dotted:
+            rows = "|".join(rf"{a}\.\s?{re.escape(b)}" for a, b in longest(self.dotted))
+            name.append(rf"(?P<dotted>{rows})")
         last = sorted({*self.guarded, *self.single}, key=lambda w: (-len(w), w))
         if last:
             rows = "|".join(re.escape(w) for w in last)
@@ -505,6 +526,13 @@ class Names:
             base = self._base(part["street"])
             lot = self._at(part["number"], base)
             lots = part["lot"]
+            if lot is None and not lots and not part["before"]:
+                # "In 2026 Imaginary Orchard Way was paved", "Phase 2: Imaginary Orchard Way"
+                gap = found[0][
+                    found.end("number") - found.start() : found.start("street") - found.start()
+                ]
+                if re.fullmatch(r"(?:19|20)\d\d", part["number"]) or re.search("[:,]", gap):
+                    return None
             if lots and not part["before"]:  # "Lot 14 Maple Way": house 14, or lot 14
                 return None if lot is None else f"Lot {lot}"
             if (
@@ -532,11 +560,25 @@ class Names:
                 # The second look: without the middle initial.
                 labels = self._joined.get("".join(words)) or self._joined.get(words[0] + words[-1])
                 return self._one(labels or set())
+        if part.get("dotted"):
+            first, last = _words(part["dotted"])
+            return self._one(self.dotted.get((first, last), set()))
         for key in ("titled", "family", "single"):
             if part.get(key):
                 word = part[key]
                 return self._one(self.single.get(word) or self.guarded.get(word) or set())
         return AN_OWNER
+
+    def _a_sentence(self, found: re.Match, text: str) -> bool:
+        """Will Price is a name, "the vendor will price the job" is not: when each half is an
+        everyday word, it takes capitals."""
+        part = found.groupdict()
+        whole = part.get("full") or part.get("turned")
+        if not whole or any(self._stands_alone(w) for w in _words(whole)):
+            return False
+        group = "full" if part.get("full") else "turned"
+        typed = re.findall(r"[^\W\d_]+", text[found.start(group) : found.end(group)])
+        return not all(w[0].isupper() for w in typed)
 
     def _file(self, found: re.Match) -> str:
         """ "FenceReyes.pdf" as "Fence_Reyes.pdf", when that shows a name."""
@@ -553,7 +595,7 @@ class Names:
         folded, out, at = _fold(text), [], 0
         for found in self._pattern.finditer(folded):
             label = self._label(found)
-            if label is None:
+            if label is None or self._a_sentence(found, text):
                 continue
             at_digit = folded[found.end() : found.end() + 1].isdigit()  # "Reyes2024.pdf"
             out += [text[at : found.start()], label if instead is None else instead]
@@ -606,7 +648,7 @@ class Names:
 # read. Every other column of names is in NOT_READ (accounts/tests/test_connector_names.py).
 OTHER_NAMES = {
     ("ledger.ResaleRequest", "requester_name"): "connector: a buyer or agent, in My items",
-    ("comms.InboundEmail", "sender_name"): "connector: who wrote to the board",
+    ("operations.Vendor", "contact_name"): "connector: a vendor's person, in the search",
     ("comms.ThreadOutsideCode", "name"): "connector: who writes for an owner",
     ("arc.SignoffResponse", "signer_name"): "connector: who answered about a project",
     ("arc.SignoffProposal", "signer_name"): "connector: who answered about a project",

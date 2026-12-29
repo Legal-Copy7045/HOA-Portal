@@ -165,3 +165,4 @@ features:
   pages_1229.yaml@0.229.0: nothing_to_do
   year_end_1229.yaml@0.229.0: ["Record a sale to a new owner"]
   claude_connector.yaml@0.230.0: ["Connect Claude to the portal"]
+  claude_connector.yaml@0.232.0: ["Connect Claude to the portal"]

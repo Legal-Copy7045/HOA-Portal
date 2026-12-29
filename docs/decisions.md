@@ -6285,9 +6285,9 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **How**: every connector tool gives "Lot N" in place of owners, co-owners, tenants, contacts and former owners and of home addresses, with a link to that home's page or record. In typed text, names and addresses the portal knows are replaced the same way, whatever the case, accents or spacing; a name two homes share becomes "an owner". Searching by a name or an address gives nothing and says why, the same for a known and an unknown name, so Claude can't learn which lot somebody lives at. Always on, with no setting. The whole answer is checked once more before it leaves.
 
-**What stays by name**: vendors and companies the association deals with, and board members for what they do on the board. As a homeowner a board member is a lot number.
+**What stays by name**: vendors and companies the association deals with, and board members for what they do on the board. As a homeowner a board member is a lot number. When one sat out a vote on their own matter, no voter is named: the missing name would say whose home it is.
 
-**Trade-off**: a misspelling, a nickname, somebody not on record, or a first or last name alone that is also an everyday word ("Rose", "Young") still gets through in typed text; replacing those too would garble ordinary sentences. The connector's page and the manual say so. A lot number is itself public with the county, so this keeps names out of Claude's records; it does not make the homes anonymous.
+**Trade-off**: a misspelling, a nickname, somebody not on record, a house number without its street, or a name made of everyday words ("Rose", "Young") can still get through in typed text; replacing those too would garble ordinary sentences. The connector's page and the manual say so. A lot number is itself public with the county, so this keeps names out of Claude's records; it does not make the homes anonymous.
 
 ## D-LETTER-TRACK. Where a mailed board letter is (owner, 2026-12-29)
 

@@ -84,6 +84,26 @@ def test_renewing_moves_the_end_and_claude_goes_on_unchanged(client, board):
     assert _ping(client, tokens).status_code == 200
 
 
+def test_a_renewal_saved_while_a_question_is_checked_keeps_the_connection(
+    client, board, monkeypatch
+):
+    _client, tokens = _tokens(client, board)
+    _grant(expires_at=_in(seconds=-1))
+    real, seen = connector._still_good, []
+
+    def renewed_just_after_the_first_look(grant):
+        problem = real(grant)
+        if not seen:
+            seen.append(problem)
+            _grant(expires_at=_in(days=30))
+        return problem
+
+    monkeypatch.setattr(connector, "_still_good", renewed_just_after_the_first_look)
+    assert _ping(client, tokens).status_code == 200
+    assert seen == [ConnectorGrant.Ended.EXPIRED]
+    assert _grant().ended_at is None
+
+
 def test_renewing_needs_a_fresh_check(client, board):
     _tokens(client, board)
     grant = _grant(expires_at=_in(days=2))

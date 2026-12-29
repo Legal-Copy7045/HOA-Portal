@@ -22,7 +22,7 @@ Claude can now read the association's books, vendors, votes, one meeting, one ho
 
 ### Changed
 
-- Claude gets the lot number in place of the names of owners, tenants and former owners and of home addresses, also in text people typed. This is always on. Vendors keep their names, and board members keep theirs for what they do on the board. A misspelled name, a nickname or somebody not on record can still get through; the Claude connector page says so.
+- Claude gets the lot number in place of the names of owners, tenants and former owners and of home addresses, also in text people typed. This is always on. Vendors keep their names, and board members keep theirs for what they do on the board. A misspelled name, a nickname, a name that is also an everyday word or somebody not on record can still get through; the Claude connector page says so.
 - Searching for a person or an address through Claude gives no result. Ask by lot number.
 
 ## 0.230.0 — 2026-12-29

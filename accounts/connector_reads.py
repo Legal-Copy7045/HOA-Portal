@@ -41,6 +41,8 @@ _PHONE = re.compile(
 )
 # Search areas left out: they are about people (Homes matches owners' names).
 SEARCH_LEFT_OUT = frozenset({"people", "directory", "lots"})
+# The portal's own pages and help, found by hidden words too; no record of a home is in them.
+NOT_RECORDS = frozenset({"pages", "help", "howtos", "faq", "rules"})
 
 
 def _ct():
@@ -56,11 +58,14 @@ def _hide_address(run: re.Match) -> str:
     return "[email]" + ("." if text.endswith(".") else "")
 
 
+def _hide_contacts(text: str) -> str:
+    return _PHONE.sub("[phone]", _RUN.sub(_hide_address, text))
+
+
 def _clean(value) -> str:
     # Masked before it is cut, or a number or a name at the cut end would leave only partly
     # hidden. Addresses first: a name inside an email address goes with it.
-    text = "" if value is None else str(value)
-    text = names.mask(_PHONE.sub("[phone]", _RUN.sub(_hide_address, text)))
+    text = names.mask(_hide_contacts("" if value is None else str(value)))
     return names.Shown(_cut(text, _ct().MAX_TEXT))
 
 
@@ -165,8 +170,8 @@ def search(user, arguments: dict) -> dict:
         found.append(rows)
         labels.append(group.area.label)
         recused = _recused_arc(user, group.results) if group.area.key == "arc" else set()
-        kept = [result for result in group.results if _shows(q, result)]
-        if group.more and kept and len(kept) == len(group.results):
+        kept = [r for r in group.results if group.area.key in NOT_RECORDS or _shows(q, r)]
+        if group.more and kept:
             more.append(group.area.label)
         for result in kept:
             if result.url in recused:
@@ -220,6 +225,8 @@ def _shows(q: str, result) -> bool:
     """Only a result that shows ``q`` outside every name and address stays: "es fence" also
     finds "Reyes fence", and the lot number beside it would say whose fence that is."""
     text = "\n".join((result.title, getattr(result, "detail", "") or "", result.snippet or ""))
+    # An email address or a phone number that is never shown is never confirmed either.
+    text = _hide_contacts(text)
     return q.casefold() in names.current().mask(text, instead="\u2026").casefold()
 
 
