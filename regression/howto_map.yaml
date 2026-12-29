@@ -162,3 +162,5 @@ features:
   one_path_1229.yaml@0.226.0: ["Write a Board letter to a person or company", "Send a document for signature"]
   claude_connector.yaml@0.227.0: ["Connect Claude to the portal"]
   letter_tracking_1229.yaml@0.228.0: ["Write a Board letter to a person or company"]
+  pages_1229.yaml@0.229.0: nothing_to_do
+  year_end_1229.yaml@0.229.0: ["Record a sale to a new owner"]

@@ -21,7 +21,7 @@ pictures:
     guide: owners
     role: owner
     path: /my-account/
-    steps: [{click: Set up monthly auto-pay}]
+    steps: [{click: Set up monthly autopay}]
     scroll_to: Make a payment
   - name: owners-statement
     guide: owners

@@ -404,7 +404,7 @@ def test_record_disposal_asks_for_a_fresh_check(client, b1):
     assert response.status_code == 302 and "reauthenticate" in response["Location"]
 
 
-# --- Removed: ordinary approvals, ballots, auto-pay, routine server tasks ----------------
+# --- Removed: ordinary approvals, ballots, autopay, routine server tasks ----------------
 
 
 def test_approving_an_invoice_needs_no_fresh_check(client):

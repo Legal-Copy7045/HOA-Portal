@@ -90,7 +90,7 @@ UNMASK_ATTR = ' data-clarity-unmask="True"'
 EXCLUDED_MODULES = (
     "allauth.",  # sign-in, passkeys, authenticator, recovery codes
     "accounts.",  # sign-in help, recovery, invitations, phone codes, account pages
-    "payments.",  # Make a payment, auto-pay, Stripe pages
+    "payments.",  # Make a payment, autopay, Stripe pages
     "documents.",  # the document library, e-signatures, renewals, retention
     "comms.inbox_views",  # the Association inbox
     "comms.papermail_views",  # scanned paper mail

@@ -2251,6 +2251,7 @@
 "ledger/reserve_due.py":
   "operating_short": {uses: 1, reason: "reserve due: the whole-association total of prepayments held for owners, compared with what operating owes the reserve (Reserve page, behind reserves.view; month close); only the sum is used"}
   "sync": {uses: 1, reason: "reserve due: the daily system job records each ended month's budgeted reserve contribution and settlements from coded transfers; association totals only, no person or home data"}
+  "unpaid_by_homes": {uses: 1, reason: "reserve due: the association-wide total of reserve charges homes have not paid yet (Reserve page, behind reserves.view); only the sum is used"}
 "ledger/reserve_views.py":
   "_lot_count": {uses: 1, reason: "reserve plan per-lot figure"}
 "ledger/returned_checks.py":
@@ -2500,6 +2501,8 @@
   "start_on_staff_reply": {uses: 1, reason: "reply moves to in progress"}
   "submit_request": {uses: 1, reason: "open request cap"}
   "submit_request_for_person": {uses: 1, reason: "request for person"}
+"operations/standing_runs.py":
+  "month_mail": {uses: 1, reason: "automations: the month's cost and number of letters mailed by the portal itself, for the board's Automations page; totals only, no person or home data"}
 "operations/standing_start.py":
   "run": {uses: 1, reason: "automations on from the start: which kinds had a row already, and turning on the rest; no owner data"}
 "operations/standing_together.py":

@@ -234,6 +234,41 @@ def owed_in_all(on: datetime.date | None = None) -> int:
     return max(0, owes - owed_back)
 
 
+def unpaid_by_homes(on: datetime.date | None = None) -> int:
+    """The part of ``owed_in_all`` homes have not paid in yet: open reserve
+    special assessment installments and capital contributions. The books owe it
+    to the reserve from the day it is charged; there is no money to move until
+    it is paid (#825)."""
+    from ledger import allocation, capital_contribution
+    from ledger.books import funds
+    from ledger.models import LedgerEntry, SpecialAssessmentCharge
+
+    on = on or timezone.localdate()
+    # What was charged by the books' start is in their opening balance, not in what they owe.
+    start = funds.books_start()
+    since = {"entry__posted_on__gt": start} if start else {}
+    with system_access("reserve due: reserve charges not paid yet"):
+        ids = set(
+            SpecialAssessmentCharge.objects.filter(
+                entry__posted_on__lte=on, installment__assessment__fund="reserve", **since
+            ).values_list("entry_id", flat=True)
+        )
+        ids |= {
+            pk for pk, fund in capital_contribution.fund_of_entries(on).items() if fund == "reserve"
+        }
+        if not ids:
+            return 0
+        lots = LedgerEntry.objects.filter(pk__in=ids).values_list("lot_id", flat=True).distinct()
+        return sum(
+            view.open_cents
+            for lot_id in list(lots)
+            for view in allocation.open_charges(lot_id)
+            if view.entry.pk in ids
+            and not view.reversed
+            and (start is None or view.entry.posted_on > start)
+        )
+
+
 AHEAD_DAYS = 45  # a transfer to operating may come this long before the bill it is for
 PAIR_DAYS = 5  # the operating side of a transfer may post a few days apart
 
@@ -667,7 +702,7 @@ def operating_short(on: datetime.date | None = None) -> tuple[int, int]:
         return due, 0
     with system_access("reserve due: owner credits held"):
         held = statements.owner_credit_held(on or timezone.localdate())
-    due_net = max(0, due - year_end.in_transit_to_reserve())
+    due_net = max(0, due - year_end.in_transit_to_reserve() - unpaid_by_homes(on))
     return due, max(0, due_net - max(0, available - held))
 
 

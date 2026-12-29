@@ -24,7 +24,7 @@ module.exports = {
     await t.step('owner2', 'includes the installments with the authorization ticked', async () => {
       const owner = t.persons.get('owner2');
       const details = owner.page.locator('main details[data-testid=autopay-installments-off]');
-      if (!(await details.count())) fail('no "Include special assessments" choice on the monthly auto-pay option');
+      if (!(await details.count())) fail('no "Include special assessments" choice on the monthly autopay option');
       await details.evaluate((el) => { el.open = true; });
       await owner.submit({ authorize: true }, { form: 'main details[data-testid=autopay-installments-off] form', button: 'Include special assessments' });
       await owner.see('Special assessments included');

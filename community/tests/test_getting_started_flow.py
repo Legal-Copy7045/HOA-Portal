@@ -170,7 +170,7 @@ def test_the_payments_step_shows_what_is_owed_and_the_three_options(client, w):
         client.force_login(w["owner"])
         page = client.get(_step_url("autopay")).content.decode()
     assert 'data-testid="flow-payments"' in page
-    assert "Make a payment" in page and "Monthly auto-pay" in page and "Annual auto-pay" in page
+    assert "Make a payment" in page and "Monthly autopay" in page and "Annual autopay" in page
     # Through the flow (owner report 2026-12-03), so the way back shows there.
     lot = w["lot"].pk
     for option in ("pay", "monthly", "annual"):

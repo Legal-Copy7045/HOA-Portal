@@ -673,21 +673,18 @@ def vendor_1099s(year: int) -> list[dict]:
     both lists is rent."""
     from django.db.models import Sum
 
-    from ledger.accounting import vendor_1099_totals
+    from ledger.accounting import paid_to_vendors, vendor_1099_totals
     from operations import vendor_onboarding
-    from operations.models import InvoicePayment, PaymentMethod
+    from operations.models import PaymentMethod
 
     rent_codes = set(_prefixes(rule("tax.1099_rent_categories") or ""))
     other_codes = set(_prefixes(rule("tax.1099_misc_categories") or "")) - rent_codes
 
+    payments = paid_to_vendors(year)
+
     def paid(vendor, codes) -> int:
         return (
-            InvoicePayment.made.filter(
-                paid_on__year=year,
-                invoice__vendor=vendor,
-                invoice__category__code__in=list(codes),
-                invoice__reimbursement__isnull=True,
-            )
+            payments.filter(invoice__vendor=vendor, invoice__category__code__in=list(codes))
             .exclude(method=PaymentMethod.CARD)
             .aggregate(s=Sum("amount_cents"))["s"]
             or 0
@@ -925,7 +922,46 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
             "detail": "A new code can take 45 days: apply by December 1",
         },
         *_before_the_portal(year),
+        *_paid_without_a_bill(year),
         *boxes,
+    ]
+
+
+# Paid to a bank or a government: never a 1099.
+NO_1099_CATEGORIES = ("bank_fees", "processing_fees", "taxes", "penalties_paid")
+
+
+def _paid_without_a_bill(year: int) -> list[dict]:
+    """Money out booked to a cost straight from the bank line, with no invoice:
+    the list above reads invoices, so it can't know who was paid (#825, #830)."""
+    from django.db.models import Count, Sum
+
+    from ledger.books.models import CategoryKind, GLEntry
+    from operations.models import ServiceTopUp
+
+    found = (
+        GLEntry.objects.filter(
+            posted_on__year=year,
+            amount_cents__lt=0,
+            category__kind=CategoryKind.EXPENSE,
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        )
+        .exclude(category__key__in=NO_1099_CATEGORIES)
+        .exclude(pk__in=ServiceTopUp.objects.values("entry"))
+        .aggregate(n=Count("pk"), cents=Sum("amount_cents"))
+    )
+    if not found["n"]:
+        return []
+    return [
+        {
+            "label": f"Payments without an invoice checked: {found['n']}, "
+            f"{format_cents(-found['cents'])} in all",
+            "done": None,
+            "detail": "They were booked straight from the bank lines, so they are not in this "
+            "list. Look through the cost accounts in the General ledger. For a person or firm "
+            "that may need a form, add what they were paid to their total",
+        }
     ]
 
 

@@ -9,7 +9,7 @@ short full-screen steps, each skippable:
 2. **How should we reach you?**: official notices, statements and letters by
    email or by mail (the D44 choice, ``community.services.record_notice_choice``);
    urgent texts only while the board has texts on AND a text provider connected.
-3. **Paying**: automatic monthly payments (the auto-pay cost cards); when
+3. **Paying**: automatic monthly payments (the autopay cost cards); when
    someone in the household already pays automatically, "you're covered"
    (autopay is one per account), never a second set-up.
 4. **Your helper** (only once the helpers are in, and the assistant is on).
@@ -238,7 +238,7 @@ def household_autopay(user, lot) -> dict | None:
 
 
 def pay_cards(lot) -> list[dict]:
-    """The auto-pay cost cards (owner 2026-12-15): Bank, Debit, Credit with
+    """The autopay cost cards (owner 2026-12-15): Bank, Debit, Credit with
     the monthly amount, the surcharge and the HOA's costs, one Cheapest;
     never the payment supplier's name. The same cards as My account's."""
     from payments import autopay as auto

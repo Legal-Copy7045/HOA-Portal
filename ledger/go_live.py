@@ -338,6 +338,19 @@ def first_charge_on() -> datetime.date | None:
     return value if isinstance(value, datetime.date) else None
 
 
+def months_not_kept(months: list[datetime.date], first: datetime.date | None, empty) -> int:
+    """How many of a year's leading ``months`` (first days) lie before ``first`` (the
+    portal's first charge) with nothing recorded (``empty(i)``): they were collected
+    and spent outside the portal, so no comparison counts their budget
+    (#830, D-FIRST-YEAR-BUDGET)."""
+    n = 0
+    for i, day in enumerate(months):
+        if first is None or day >= first.replace(day=1) or not empty(i):
+            break
+        n += 1
+    return n
+
+
 def before_first_charge(on: datetime.date | None = None) -> datetime.date | None:
     """The first charge day while ``on`` (default today) is before it, else
     None: the portal takes no money yet."""

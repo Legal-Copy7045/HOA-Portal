@@ -11,16 +11,16 @@ words: late fee pay dues assessment bill online card bank debit credit pay now o
 3. Choose [[Next: choose how to pay]] and pick a bank account, debit card or credit card. Any surcharge shows before you pay.
 4. Finish on the secure payment page. A receipt comes by email.
 
-### Set up, change or stop auto-pay
+### Set up, change or stop autopay
 for: payments.pay
 page: my_account
 feature: autopay
 words: autopay automatic payments recurring monthly annual yearly cancel turn off pause new card expired replace bank account saved come out taken
 1. Open [[My account]] (under My home).
-2. Choose [[Set up monthly auto-pay]], or [[Set up annual auto-pay]] to pay once a year.
+2. Choose [[Set up monthly autopay]], or [[Set up annual autopay]] to pay once a year.
 3. Pick the bank account, debit card or credit card and follow its set-up button.
-4. To change or stop it later, open the same auto-pay button on My account. It then says whether auto-pay is on or paused.
-Auto-pay pays the regular assessment, never late fees.
+4. To change or stop it later, open the same autopay button on My account. It then says whether autopay is on or paused.
+Autopay pays the regular assessment, never late fees.
 
 ### Turn off automatic payments
 for: payments.pay

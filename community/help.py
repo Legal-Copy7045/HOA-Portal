@@ -395,13 +395,13 @@ def _paying(request=None) -> list[Section]:
     if autopay_enabled(request):
         ways.paras.append(
             term_text(
-                "Automatic payments: on My account, choose Set up monthly auto-pay to have each "
-                "month's {term} paid on its due day, or Set up annual auto-pay to pay the next "
+                "Automatic payments: on My account, choose Set up monthly autopay to have each "
+                "month's {term} paid on its due day, or Set up annual autopay to pay the next "
                 "twelve months once a year. Late fees and fines are never added to it; if you owe "
                 + ("an older month or fee" if not order else "an older month")
                 + ", the money pays that first. "
                 "Special assessment installments are paid only if you include them in monthly "
-                "auto-pay. Upcoming charges on My account marks which charges autopay pays and "
+                "autopay. Upcoming charges on My account marks which charges autopay pays and "
                 "which you pay yourself. You can turn it off at any time, and it ends when the "
                 "home is sold."
             )
@@ -727,13 +727,13 @@ def _switching(request=None) -> list[Section]:
         if autopay:
             pay.items.append(
                 term_text(
-                    "To pay automatically: on My account choose Set up monthly auto-pay (each "
-                    "month's {term} on its due day) or Set up annual auto-pay (once a year)."
+                    "To pay automatically: on My account choose Set up monthly autopay (each "
+                    "month's {term} on its due day) or Set up annual autopay (once a year)."
                 )
             )
             pay.items.append(
-                "To turn automatic payments off: on My account open your auto-pay (the button "
-                'reads "Monthly auto-pay: on (change or stop)" or "Annual auto-pay: on (change '
+                "To turn automatic payments off: on My account open your autopay (the button "
+                'reads "Monthly autopay: on (change or stop)" or "Annual autopay: on (change '
                 'or stop)") and choose Turn off automatic payments. From the other schedule, '
                 'the link "Change the payment method or turn automatic payments off" takes you '
                 "there."
@@ -769,7 +769,7 @@ def _switching(request=None) -> list[Section]:
     card.paras.append(
         "A card you saved with the old management company is not moved to the portal: card "
         "numbers are never copied. If you want to pay by card, add it on the portal when you "
-        "pay or set up auto-pay. You may also ask your card company to stop any recurring "
+        "pay or set up autopay. You may also ask your card company to stop any recurring "
         "charge from the old company."
     )
     out.append(card)

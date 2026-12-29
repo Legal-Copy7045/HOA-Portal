@@ -138,10 +138,13 @@ def page_foot(ref: str, page: int, pages: int) -> list[tuple[str, bool]]:
 def typed_marks(st, stamps: list) -> list:
     """ "/s/ Name" at the place of each signer whose signature has no picture on
     the page (``stamps``, ``esign._stamps``), as ``esign_pdf.build`` takes notes."""
+    from documents.esign import above_foot
+
     drawn = {tuple(stamp[:3]) for stamp in stamps}
     out = []
     for s in st.slots:
         page, x, y, w, _h = s.slot.spot
+        y = above_foot(y)
         if (page, x, y) not in drawn:
             out.append((page, x, y + 5, f"/s/ {s.signature.typed_name}", 11, w))
     return out

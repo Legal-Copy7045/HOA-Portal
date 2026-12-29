@@ -1,0 +1,9 @@
+# Pages that say more in fewer words, and small points left by earlier reviews.
+- feature: "Automations says for each one that is on when it last ran and whether it did anything, and what this month's PostGrid mail of statements, collection notices and standard notices came to together"
+  since: "0.229.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_standing_runs\\.py::"]
+- feature: "Small points of earlier reviews: one spelling of autopay, New folder and Publish an announcement at the top, a draft invoice's next step under Next, paper voting notices named after their vote, the first day a late meeting notice works, a called-off sale's account label, and a copy without the certificate page that says why it can't be made"
+  since: "0.229.0"
+  docs: docs/manual/board.md
+  match: ["^unit:core/tests/test_leftovers_0229\\.py::", "^unit:documents/tests/test_one_page_uploads\\.py::"]

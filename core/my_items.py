@@ -1376,6 +1376,9 @@ def items_for(user) -> list[Item]:
         from ledger.reserve_import import board_items as study_items
 
         out.extend(study_items(user))
+        from ledger.year_end import board_items as transfer_items
+
+        out.extend(transfer_items(user))
     # Starting the books where the history ends: a request waiting for a second board member.
     if can(user, "books.start_from_history"):
         from ledger.books.start_history import board_items as start_items
@@ -2152,6 +2155,7 @@ def _finance_option_items(user) -> list[Item]:
 
 def _paper_mail_items(user) -> list[Item]:
     from comms import owner_comms, papermail, print_mail, service_send
+    from governance.paper_voting import OPENED
     from ledger.models_auto import CollectionHold
 
     mailings = list(papermail.open_mailings())
@@ -2190,7 +2194,8 @@ def _paper_mail_items(user) -> list[Item]:
             title = f"On hold: cancel “{m.subject}” at the mail service, which may still print it"
         elif m.kind == "voting":
             n = m.homes_count
-            title = f"Send the paper voting notices ({n} home{'s' if n != 1 else ''})"
+            what = m.subject.removeprefix(OPENED)
+            title = f"Send the paper voting notices for “{what}” ({n} home{'s' if n != 1 else ''})"
         elif m.meeting_id and m.meeting_id in titles:
             title = f"Paper notices for {titles[m.meeting_id]} not marked as mailed"
         else:

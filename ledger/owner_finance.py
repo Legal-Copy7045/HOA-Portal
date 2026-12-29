@@ -124,6 +124,21 @@ def budget_vs_actual_ytd(today: datetime.date | None = None) -> BudgetVsActual:
         for i, (y, m) in enumerate(data["months"])
         if datetime.date(y, m, 1) < today.replace(day=1)
     ]
+    # As the owners' page (``insights.budget_progress``, #830): no budget is counted for the
+    # months before the portal's first charge that it holds nothing of.
+    from ledger import go_live
+
+    first = go_live.first_charge_on()
+    ended = [datetime.date(*data["months"][i], 1) for i in done]
+
+    def begins(line) -> int:
+        same = [
+            r["actual"]
+            for r in data["rows"]
+            if (r["line"] == line if line.kind == "income" else r["line"].kind == line.kind)
+        ]
+        return go_live.months_not_kept(ended, first, lambda i: not any(a[done[i]] for a in same))
+
     lines = []
     for row in data["rows"]:
         line = row["line"]
@@ -131,7 +146,7 @@ def budget_vs_actual_ytd(today: datetime.date | None = None) -> BudgetVsActual:
             Line(
                 name=line.name,
                 kind=line.kind,
-                budget_ytd=sum(row["planned"][i] for i in done),
+                budget_ytd=sum(row["planned"][i] for i in done[begins(line) :]),
                 actual_ytd=sum(row["actual"][i] for i in done),
                 annual=row["planned_total"],
                 role=line.role,

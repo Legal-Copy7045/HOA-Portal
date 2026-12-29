@@ -36,6 +36,7 @@ from governance.models import Election, Vote
 from governance.models_amendments import AmendmentBallot
 
 logger = logging.getLogger(__name__)
+OPENED = "Voting is open: "  # what a letter's subject says before the vote's name
 
 
 def _key(target) -> str:
@@ -56,17 +57,22 @@ def _homes() -> tuple[set[int], set[int], dict[int, list[str]]]:
     The addresses are ``arc.approval_notice.email_targets``: the email on
     file of an owner who agreed to notices by email, plus their notice
     copies, never an address with a hard bounce or complaint since it was
-    last cleared (Aikido PR 217: a bounced home must get the letter)."""
+    last cleared (Aikido PR 217: a bounced home must get the letter). The
+    same for a login: one whose address is known not to accept mail reaches
+    nobody (#830)."""
     from arc.approval_notice import email_targets
+    from comms.bounces import Blocked
 
     reached, homes, candidates = set(), set(), {}
     with system_access("homes without a ballot email"):
         owns = list(Ownership.objects.active().select_related("person__user"))
+    blocked = Blocked()
     for o in owns:
         homes.add(o.lot_id)
         user = o.person.user if o.person.user_id else None
         if user is not None and user.is_active and (user.email or "").strip():
-            reached.add(o.lot_id)
+            if not blocked(o.person_id, user.email):
+                reached.add(o.lot_id)
         elif user is None:
             # Aikido PR 224: an owner without a login who chose email gets the
             # notice even when a co-owner's login gets the ballot link.
@@ -163,16 +169,16 @@ def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> t
             if by_email
             else EMAIL_FAILED
             if has_login
-            else "Your home has no portal login with an email address yet, so this letter "
+            else "Your home has no portal login with a working email address, so this letter "
             "comes by mail."
         ),
         f"To vote, sign in at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
         "can't sign in, or you need help to vote, please contact {contact} before voting closes."
         if has_login
-        else "To vote, activate your portal account with the activation code in "
-        f"your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you "
-        "have no code or it no longer works, or you need help to vote, please contact {contact} "
-        "before voting closes.",
+        else f"To vote, sign in at {settings.PORTAL_BASE_URL}/, or activate your portal account "
+        "with the activation code in your invitation letter, and open Votes and surveys. If "
+        "you have no code or it no longer works, or you need help to vote, please contact "
+        "{contact} before voting closes.",
     ]
     if is_election and target.meeting_id and target.meeting:
         lines.append(
@@ -194,7 +200,7 @@ def letter_text(target, *, by_email: bool = False, has_login: bool = False) -> t
             + "\n".join(f"- {t}" for t in titles)
             + f"\n{settings.PORTAL_BASE_URL}{reverse(page, args=[target.pk])}"
         )
-    subject = f"Voting is open: {target.title}"
+    subject = f"{OPENED}{target.title}"
     return subject[:200], "\n\n".join(line for line in lines if line)
 
 
@@ -632,7 +638,7 @@ def amendment_letter_text(
             else EMAIL_FAILED
             + " A booklet of the amendments and your home's paper ballot are enclosed."
             if has_login
-            else "Your home has no portal login with an email address yet, so this letter "
+            else "Your home has no portal login with a working email address, so this letter "
             "comes by mail, with a booklet of the amendments and your home's paper ballot."
         ),
         "The booklet starts with the amendments at a glance, then gives each one a page: its "
@@ -653,10 +659,10 @@ def amendment_letter_text(
         "surveys. If you can't sign in, or you need help to vote, please contact {contact} "
         "before voting closes."
         if has_login
-        else "To vote online instead, activate your portal account with the activation code "
-        f"in your invitation letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If "
-        "you have no code or it no longer works, or you need help to vote, please contact "
-        "{contact} before voting closes.",
+        else f"To vote online instead, sign in at {settings.PORTAL_BASE_URL}/, or activate your "
+        "portal account with the activation code in your invitation letter, and open Votes "
+        "and surveys. If you have no code or it no longer works, or you need help to vote, please "
+        "contact {contact} before voting closes.",
         f"{settings.PORTAL_BASE_URL}{reverse('amendment_ballot', args=[ballot.pk])}",
     ]
     subject = f"Proposed amendments: {ballot.title}"

@@ -102,7 +102,7 @@ jobs:
       - id: images
         if: steps.c.outputs.walk == 'true'
         env:
-          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+          PG_IMAGE: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93  # the docker-compose.yml pin (review SEC-001, 0.47.0)
         run: echo "walk_pg_image=$(bash .github/scripts/mirror_ref.sh "$PG_IMAGE")" | tee -a "$GITHUB_OUTPUT"
 
   # The standard's "quick" job, under the name people know: lint, bandit, versions.
@@ -154,13 +154,13 @@ jobs:
   privacy:
     needs: changes
     if: github.event_name != 'push'
-    uses: suspicious-goose/project-standards/.github/workflows/privacy.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: suspicious-goose/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
 
   # The private terms (PRIVACY_DENYLIST, environment "privacy", main only): on push to main only.
   privacy-denylist:
     needs: changes
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
-    uses: suspicious-goose/project-standards/.github/workflows/privacy.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: suspicious-goose/project-standards/.github/workflows/privacy.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
     with: {denylist: true}
     # Only the one secret it reads, never every secret (zizmor secrets-inherit, 0.124.0). The called job runs in
     # the "privacy" environment, so the environment's PRIVACY_DENYLIST is the one it gets.
@@ -171,7 +171,7 @@ jobs:
   secrets:
     needs: changes
     if: github.event_name != 'push'
-    uses: suspicious-goose/project-standards/.github/workflows/gitleaks.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: suspicious-goose/project-standards/.github/workflows/gitleaks.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
     with: {full-history: "${{ needs.changes.outputs.full == 'true' }}"}
 
   # The suite (D160): on the owner's PC one job, every core (--shard 0/1 -n auto); on GitHub's
@@ -246,7 +246,7 @@ jobs:
       # script; the same set-up as the mutation check's.
       - name: Throwaway database in memory
         env:
-          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+          PG_IMAGE: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93  # the docker-compose.yml pin (review SEC-001, 0.47.0)
           # The run in the name (0.85.0 review, finding 7): a second runner on the PC
           # never removes a running job's database. Its port is a free one Docker
           # picks, handed on as PGPORT and DATABASE_URL (two hoa-local runners,
@@ -260,7 +260,7 @@ jobs:
       # restored on the PC, nor the other way round (0.160.0 review EXP-001).
       - name: Shared test template (main's)
         continue-on-error: true
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: regression/out/test-template
           key: test-template-main2-${{ github.run_id }}-${{ github.run_attempt }}
@@ -268,7 +268,7 @@ jobs:
       - name: Shared test template (this pull request's)
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: regression/out/test-template
           key: test-template-pr-${{ github.event.pull_request.number }}-${{ contains(needs.changes.outputs.test_runner, 'hoa-local') && 'pc' || 'github' }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -284,7 +284,7 @@ jobs:
       - name: Full-run record of this pull request (from either runner)
         if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.release_pr == 'true' && contains(needs.changes.outputs.test_runner, 'hoa-local') }}
         continue-on-error: true
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: regression/out/full-run
           key: full-run-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -386,7 +386,7 @@ jobs:
       - name: Keep the full-run record
         if: ${{ !cancelled() && steps.share.outputs.shared == 'true' }}
         continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: regression/out/full-run
           key: full-run-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -398,7 +398,7 @@ jobs:
       - name: Keep the shared test template
         if: ${{ !cancelled() && steps.template.outputs.changed == 'true' }}
         continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: regression/out/test-template
           key: test-template-pr-${{ github.event.pull_request.number }}-${{ contains(needs.changes.outputs.test_runner, 'hoa-local') && 'pc' || 'github' }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -571,7 +571,7 @@ jobs:
       # Google's Docker Hub mirror first (owner 2026-12-16; .github/scripts/pull_image.sh).
       - name: Database
         env:
-          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+          PG_IMAGE: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93  # the docker-compose.yml pin (review SEC-001, 0.47.0)
         run: |
           image="$(bash .github/scripts/pull_image.sh "$PG_IMAGE")"
           docker run -d --name hoa-pages-postgres -p 127.0.0.1:5432:5432 \
@@ -733,7 +733,7 @@ jobs:
     if: needs.changes.outputs.release == 'true'
     permissions:
       contents: write
-    uses: suspicious-goose/project-standards/.github/workflows/release.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
+    uses: suspicious-goose/project-standards/.github/workflows/release.yml@2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c  # v1.7.1
     with:
       title: "Oak Creek Farms HOA portal"
 

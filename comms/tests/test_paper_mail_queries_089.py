@@ -53,7 +53,8 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # Part 40 manager +1: My items asks which quotes wait (#592).
 # 0.220.0 +1: My items reads the letters the board mails itself (a denial or a notice of a
 # transfer that could not be emailed).
-BUDGET = {"board": 225, "manager": 104}
+# 0.229.0 board +1: an approved transfer to the reserve still waiting for the bank.
+BUDGET = {"board": 226, "manager": 104}
 
 
 @pytest.fixture(autouse=True)
