@@ -492,7 +492,7 @@ def _refuse_wrong_address(version: BoardLetterVersion, *, address_seen: str) -> 
         raise LetterError(f"Not sent. {doubt.words}")
     if " ".join(address_seen.split()) != " ".join(doubt.today.split()):
         raise LetterError(
-            f"Not sent. {doubt.words} If the letter is right all the same, tick "
+            f"Not sent. {doubt.words} If the letter is right all the same, check "
             '"Mail it to the address on the letter" and send it again.'
         )
 
@@ -1402,7 +1402,7 @@ def _refuse_unseen(st: LetterState, *, compared: bool) -> bool:
     if not compared:
         raise LetterError(
             f"Not sent. The portal can't read on the letter that it is to {to}. Open the signed "
-            'copy, compare, then tick "The letter is to this name and address" and send it again.'
+            'copy, compare, then check "The letter is to this name and address" and send it again.'
         )
     return True
 

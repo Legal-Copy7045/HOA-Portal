@@ -61,7 +61,8 @@ _SUFFIXES = {
         "xrds": "crossroads",
         "aly": "alley ally", "ave": "avenue av aven avenu", "bnd": "bend",
         "blvd": "boulevard boul", "br": "branch", "brg": "bridge", "brk": "brook",
-        "byp": "bypass", "cswy": "causeway", "ctr": "center centre", "cir": "circle circ",
+        "byp": "bypass", "cswy": "causeway", "cir": "circle circ",
+        "ctr": "center centre",  # us-english: keep (an address may say so)
         "clf": "cliff", "cmn": "common", "cor": "corner", "ct": "court", "cv": "cove",
         "crk": "creek", "cres": "crescent", "xing": "crossing", "xrd": "crossroad",
         "dl": "dale", "dr": "drive drv", "est": "estate", "ests": "estates",
