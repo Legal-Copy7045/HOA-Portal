@@ -363,7 +363,7 @@ def _limit_token_requests(client_id: str, request) -> None:
     from core import rate_limit
     from core.net import client_ip
 
-    known = (
+    known = bool(CLIENT_ID.fullmatch(client_id)) and (
         ConnectorClient.objects.unscoped("Claude connector: is this a client ID of ours")
         .filter(client_id=client_id, revoked_at=None)
         .exists()

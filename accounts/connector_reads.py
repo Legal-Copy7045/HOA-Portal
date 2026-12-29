@@ -21,7 +21,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 # Contact details never leave through a search snippet (D-CONNECTOR).
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+# Each run of address characters is read once, and the whole run is hidden when it holds an
+# address: a very long text without spaces takes no longer than any other.
+_RUN = re.compile(r"[\w.+@-]+")
+_ADDRESS = re.compile(r"@[\w-]+\.[\w-]")
 # Between a number's groups: a space, a dot, a slash or any dash, with or without spaces around it.
 _SEP = r"(?:\s?[./\u2010-\u2015-]\s?|\s)"
 _PHONE = re.compile(
@@ -44,10 +47,17 @@ def _ct():
     return connector_tools
 
 
+def _hide_address(run: re.Match) -> str:
+    text = run[0]
+    if "@" not in text or not _ADDRESS.search(text):
+        return text
+    return "[email]" + ("." if text.endswith(".") else "")
+
+
 def _clean(value) -> str:
     # Masked before it is cut, or a number at the cut end would leave only partly hidden.
     text = "" if value is None else str(value)
-    return _ct()._text(_PHONE.sub("[phone]", _EMAIL.sub("[email]", text)))
+    return _ct()._text(_PHONE.sub("[phone]", _RUN.sub(_hide_address, text)))
 
 
 def _clean_snippet(text: str) -> str:

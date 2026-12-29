@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-vrqt2u",
- "reviewed_commit": "7622e2548f3cbd2c6beb82321a8157e891241c77",
- "reviewed_at": "2026-12-29 12:06 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "08788b02485f08ddc67876950c8d05c36796ef5c",
+ "reviewed_at": "2026-12-29 14:58 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -206,6 +206,38 @@
    "outcome": "catch-up",
    "note": "A code used twice is refused; it can't be exchanged without the PKCE verifier",
    "issue": "#422"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "Masking now runs over the whole text before it is cut, and the email pattern takes quadratic time, so one long unbroken text can stall a web process",
+   "file": "accounts/connector_reads.py",
+   "line": 50,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "low",
+   "title": "A token request whose client ID holds a NUL character answers a server error and is never counted by the rate limit",
+   "file": "accounts/connector.py",
+   "line": 368,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Masking now runs on the whole uncut text, and the email pattern takes quadratic time on a long unbroken run: one crafted request hangs a web process",
+   "file": "accounts/connector_reads.py",
+   "line": 47,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A token request whose client_id holds a NUL character is now a 500, before any rate limit counts it",
+   "file": "accounts/connector.py",
+   "line": 368,
+   "outcome": "open"
   }
  ]
 }

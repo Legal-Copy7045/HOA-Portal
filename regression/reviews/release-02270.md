@@ -12,6 +12,10 @@ Five fresh read-only reviewers read the release's changes on 2026-12-29 (UTC): t
 - A stranger's token requests no longer use up the members' allowance.
 - The setup step names everything Claude can read; the token answer states its real remaining time.
 
+## Second round
+
+Two fresh readers checked those fixes: critical 0, high 0, medium 1, low 3 (the same two points found by both). Both are fixed with tests: hiding email addresses in a very long text without spaces could keep a web process busy for half a minute; a token request with a broken client ID got a server error instead of a refusal, and wasn't counted.
+
 ## Left for a later release (issue #422)
 
 - Django's `changepassword` command, which only a server administrator can run, doesn't end Claude connections.

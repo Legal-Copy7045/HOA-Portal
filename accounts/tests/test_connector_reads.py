@@ -517,3 +517,20 @@ def test_the_setup_step_names_everything_claude_can_read():
     step = next(s for s in setup.STEPS if s.key == "claude_connector")
     for word in ("architectural", "violations", "owner requests", "past due", "vendor bills"):
         assert word in str(step), word
+
+
+def test_a_very_long_word_is_masked_as_fast_as_any_text():
+    """An owner's text has no length limit: the masks read it once (SIR-601)."""
+    import time
+
+    began = time.monotonic()
+    for text in ("a" * 200_000, "a" * 200_000 + "@", "a@" * 100_000, "7" * 200_000):
+        connector_reads._clean(text)
+    assert time.monotonic() - began < 5  # over two minutes when each start was tried
+
+
+def test_every_address_in_a_text_is_hidden():
+    text = "Ask morgan.reyes+hoa@lakeview.example.com, or casey@hillcrest.example."
+    assert connector_reads._clean(text) == "Ask [email], or [email]."
+    assert "@" not in connector_reads._clean("a@b.example+c@d.example")
+    assert connector_reads._clean("Meet @ 7 at lot 12") == "Meet @ 7 at lot 12"

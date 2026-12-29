@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66724
+# highest issued: UNIT-66727
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30509,3 +30509,6 @@ UNIT-66721: "accounts/tests/test_connector_reads.py::test_a_cut_address_or_numbe
 UNIT-66722: "accounts/tests/test_connector_reads.py::test_a_cut_address_or_number_never_shows_in_a_snippet[\\u2026555 0142 call Morgan\\u2026]"
 UNIT-66723: "accounts/tests/test_connector_reads.py::test_phone_numbers_are_masked_in_any_common_form[717/555/0100]"
 UNIT-66724: "accounts/tests/test_connector.py::test_allowing_and_switching_off_take_turns"
+UNIT-66725: "accounts/tests/test_connector_reads.py::test_a_very_long_word_is_masked_as_fast_as_any_text"
+UNIT-66726: "accounts/tests/test_connector_reads.py::test_every_address_in_a_text_is_hidden"
+UNIT-66727: "accounts/tests/test_connector.py::test_a_client_id_that_is_no_client_id_is_refused_and_counted"

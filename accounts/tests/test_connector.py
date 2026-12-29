@@ -941,3 +941,10 @@ def test_allowing_and_switching_off_take_turns(client, board, on, monkeypatch):
     with pytest.raises(KeyError, match="code"):  # back to Claude with an error, no code
         _code(client, board)
     assert taken and not ConnectorCode.objects.unscoped("t").filter(used_at=None).exists()
+
+
+def test_a_client_id_that_is_no_client_id_is_refused_and_counted(client, on, monkeypatch):
+    monkeypatch.setattr(connector, "TOKEN_REQUESTS_PER_IP_HOUR", 1)
+    bad = {"grant_type": "refresh_token", "client_id": "hoa\x00", "refresh_token": "x"}
+    answers = [client.post(reverse("oauth_token"), bad).status_code for _ in range(3)]
+    assert answers[0] in (400, 401) and answers[-1] == 429
