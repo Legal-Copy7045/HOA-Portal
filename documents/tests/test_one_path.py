@@ -180,8 +180,9 @@ def test_the_page_says_what_is_left_out_and_who_it_goes_to(client, w, board, boa
         letter_pdf(sender=(*ASSOCIATION, "RE: your contract")),
         letter_pdf(sender=(*ASSOCIATION, "$")),
         letter_pdf(sender=(*ASSOCIATION, "20%")),
+        letter_pdf(sender=(*ASSOCIATION, "%")),
     ],
-    ids=["a drawing", "other words", "a mark", "an amount"],
+    ids=["a drawing", "other words", "a mark", "an amount", "a percent sign"],
 )
 def test_anything_else_in_the_address_place_keeps_the_page_and_adds_one(
     client,
