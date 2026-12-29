@@ -39,12 +39,15 @@ ROUTINE = [
     "/ops/status/keys/",
 ]
 # Pages that ask on opening (D168's fresh-checked list): the recovery kit, server secrets,
-# restoring from a backup, a key's own page.
+# restoring from a backup, a key's own page, changing the sign-in email, typing where
+# logins are kept.
 ASKS = [
     "/ops/tasks/recovery-kit/",
     "/ops/tasks/secret/rotate_secret_key/",
     "/ops/tasks/restore/",
     "/ops/status/keys/stripe/",
+    "/account/sign-in-email/",
+    "/ops/emergency-sheet/where/",
 ]
 
 

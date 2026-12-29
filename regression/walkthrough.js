@@ -91,9 +91,10 @@ const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\
 // packet .zip (WT-003, WT-042).
 const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'application/zip' }];
 // Pages that must ask for a fresh second factor before they open (server tasks, Keys and
-// connections, Message hold, the recovery kit): landing on /accounts/2fa/reauthenticate/ is
-// expected (WD-010), so it is a pass ("asks for a fresh check"), not a redirect
-// (walk_rules.js). A link that sends a file is a download pass, not HTTP 0 (0.89.0).
+// connections, Message hold, the recovery kit, the sign-in email, where logins are kept):
+// landing on /accounts/2fa/reauthenticate/ is expected (WD-010), so it is a pass ("asks for a
+// fresh check"), not a redirect (walk_rules.js). A link that sends a file is a download pass,
+// not HTTP 0 (0.89.0).
 // Exactly the pages that ask on opening (D168, owner 2026-12-01: routine server tasks such as Back
 // up now, the DR test, the schedule, the test box, testers, file storage, repair, and the Server
 // tasks and Keys and connections lists open without one and ask only when something is changed).
@@ -103,7 +104,8 @@ const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'applic
 // secrets from the task registry's fresh flag).
 const REAUTH_EXPECTED = [/^\/ops\/tasks\/secret\/(?!tunnel_orphans\/)[a-z_]+\//, /^\/ops\/tasks\/recovery-kit\//,
   /^\/ops\/tasks\/restore\//, /^\/ops\/tasks\/make-production\//, /^\/ops\/tasks\/preview\//,
-  /^\/ops\/status\/keys\/(?!change\/)[a-z0-9_-]+\//, /^\/board\/mail-hold\/open\//];
+  /^\/ops\/status\/keys\/(?!change\/)[a-z0-9_-]+\//, /^\/board\/mail-hold\/open\//,
+  /^\/account\/sign-in-email\//, /^\/ops\/emergency-sheet\/where\//];
 const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 // High enough for every page type of the busiest roles (board, officer stopped at 200 in
 // the 0.55.0 run); a full check has no time pressure (one 4-hour dead-task limit).
