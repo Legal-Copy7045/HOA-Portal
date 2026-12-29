@@ -6283,7 +6283,6 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **Trade-off**: First-Class mail has no proof of delivery. "Delivered (most likely)" is PostGrid's estimate; only certified mail says who has it.
 
-<<<<<<< HEAD
 ## D-LAST-RAN. Automations says what each one did (owner's list, 2026-12-29)
 
 **How**: "Last ran" is read from the background jobs and each automation's own records, so nothing new is stored. An automation without a job of its own works when something comes in, and the page says so. A run that failed doesn't count as the last run; the sysadmins hear about it as before. This month's PostGrid mail of the three automations that mail is one line with the portal's estimate, counted only for what the portal sent by itself. There is still no shared limit: each automation keeps its own.
@@ -6321,14 +6320,13 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 **The sheet still comes by itself** in the cases of D-ONE-SHEET-UPLOADS, and the signing's page says which one it is. It also stays when somebody filed a newer version on the signed document (that one stays current), when the signing's letter was already sent (its page keeps the file that went out), and while a sealed signing has no seal certificate to seal the copy with.
 
 **Trade-off**: the sheet is a file of its own, not a page added to the signed PDF on request. A second signed file with the sheet would have to be stored and known to Verify, for a page nobody needs in order to check the document.
-=======
+
 ## D-PASSKEY-FIRST. The sign-in page offers a saved passkey first (owner, 2026-12-29)
 
 **Owner's request** (2026-12-29): "can the sign-in page identify if there's a passkey on the machine or in a PW manager and prompt for that first?" and "Make it as smooth as possible. If it doesn't make sense, don't change anything. Not everyone will use a passkey."
 
 **How**: a website is never told whether a passkey is there, but it can ask the browser to offer one itself. `static/js/passkey-offer.js` makes that request (WebAuthn conditional mediation, `autocomplete="email webauthn"`) as the page opens and puts the cursor in the email box, so the browser or password manager lists the passkeys it holds. Choosing one signs in, the same check as the button's. Without a passkey nothing opens by itself; Chrome shows one line, "Use passkey from another device", only when the box is clicked, and the page ends the request at the first letter typed so that it never covers "Email me a sign-in code".
 
-**Choices made**: the button stays, because it also reaches a passkey on a phone or a security key. No pop-up on arrival, and Chrome's "immediate" mode isn't used: it needs a click, works only in Chrome and leaves out passkeys on other devices. The box keeps `email` rather than `username`, so browsers go on offering saved addresses. A failure of the offer is silent and isn't counted in Sign-in insights.
+**Choices made**: the button stays, because it also reaches a passkey on a phone or a security key. No pop-up on arrival, and Chrome's "immediate" mode isn't used: it needs a click, works only in Chrome and leaves out passkeys on other devices. The box keeps `email` rather than `username`, so browsers go on offering saved addresses. A failure of the offer is silent and isn't counted in Sign-in insights, except that a passkey that was picked and can't be sent shows the button's own note.
 
 **Trade-off**: none in security. The request names no login and no key, so it says nothing about who has an account. Each visit to the page makes one more small request.
->>>>>>> origin/claude/project-thread-j8nhkb

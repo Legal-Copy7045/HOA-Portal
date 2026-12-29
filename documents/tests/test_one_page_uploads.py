@@ -476,6 +476,25 @@ def test_a_letter_already_sent_keeps_the_file_that_went_out(client, board, signe
     assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
 
 
+def test_a_send_that_failed_or_was_a_test_is_no_letter_sent(client, board, signer1):
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+
+    def happened(kind, **more) -> bool:
+        BoardLetterEvent.objects.create(letter=letter, kind=kind, actor=board, **more)
+        return esign._letter_sent(envelope)
+
+    assert not happened("mailed_service", live=False)  # test mode mails nothing
+    assert happened("sending")  # no answer yet: PostGrid may have it
+    assert not happened("not_sent")
+    assert happened("cancel_failed", provider_orders="letter_1")  # may still be mailed
+    assert not happened("canceled", provider_orders="letter_1")
+    assert happened("mailed_service", live=True)
+
+
 def test_the_copy_waits_for_a_letter_being_sent(client, board, signer1, monkeypatch):
     """The letter's lock comes first, and whether it was sent is read once it is held."""
     from documents.models import BoardLetter, BoardLetterEvent
@@ -571,6 +590,12 @@ def test_a_disposed_file_is_why_the_sheet_stays(client, board, signer1, monkeypa
     with pytest.raises(esign.KeepsSheet):
         esign.make_short_copy(envelope)
     assert "disposed of" in esign.why_sheet(SignedDocument.objects.get(envelope=envelope))
+
+
+def test_a_copy_disposed_of_is_not_called_refused_by_the_scan(client, board, signer1, monkeypatch):
+    copy = esign.make_short_copy(finished(client, board, [signer1], before=True))
+    monkeypatch.setattr(documents, "disposed", lambda version: version.pk == copy.version_id)
+    assert "disposed of" in esign.why_sheet(copy.signed)
 
 
 def test_a_signature_placed_very_low_stays_above_the_foot(client, board, signer1):

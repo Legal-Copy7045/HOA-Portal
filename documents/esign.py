@@ -1653,8 +1653,10 @@ def why_sheet(signed: SignedDocument) -> str:
 
     envelope = signed.envelope
     st = state(envelope)
-    if short_copy(signed) is not None:
-        why = "the malware scan refused the copy without it"
+    gone = "the stored file was disposed of under the retention schedule"
+    if (short := short_copy(signed)) is not None:
+        refused = "the malware scan refused the copy without it"
+        why = gone if services.disposed(short.version) else refused
     elif any(s.slot.spot is None for s in st.slots):
         why = "somebody signed without a place on the document's own pages"
     elif letter_sheet.written_here(envelope):
@@ -1664,7 +1666,7 @@ def why_sheet(signed: SignedDocument) -> str:
     elif not letter_sheet.signs_on_pages(envelope, st):
         why = "a typed name is too long for its place on the page"
     elif services.disposed(envelope.version) or services.disposed(signed.version):
-        why = "the stored file was disposed of under the retention schedule"
+        why = gone
     elif _newer_version(signed):
         why = "the library has a newer version of this document, which stays the current one"
     elif _letter_sent(envelope):
@@ -1719,12 +1721,22 @@ def _letter_ids(envelope: SignatureEnvelope) -> set[int]:
 
 
 def _letter_sent(envelope: SignatureEnvelope) -> bool:
-    """Whether this signing's letter was sent: its page keeps the file that went out."""
-    from documents.models import BoardLetterEvent
+    """Whether this signing's letter was sent, or PostGrid may still mail a piece of it:
+    its page keeps the file that went out. A send that failed, or was only a test,
+    mailed nothing."""
+    from documents import board_letters
+    from documents.models import BoardLetter
     from documents.models import BoardLetterEventKind as Kind
 
-    went = (Kind.SENDING, Kind.MAILED_SERVICE, Kind.MAILED_HAND, Kind.EMAILED, Kind.EMAILED_HAND)
-    return BoardLetterEvent.objects.filter(kind__in=went, letter__in=_letter_ids(envelope)).exists()
+    went = (Kind.MAILED_HAND, Kind.EMAILED, Kind.EMAILED_HAND)
+    for letter in BoardLetter.objects.filter(pk__in=_letter_ids(envelope)):
+        events = list(letter.events.all())
+        st = board_letters.LetterState(letter, None, "", events=events)
+        if st.unanswered or st.uncanceled:
+            return True
+        if any(e.kind in went or (e.kind == Kind.MAILED_SERVICE and e.live) for e in events):
+            return True
+    return False
 
 
 def _keeps_certificate(signed: SignedDocument) -> bool:

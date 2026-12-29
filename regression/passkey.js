@@ -50,10 +50,12 @@ const report = (check, ok, detail = '') =>
   await Promise.all([page.waitForNavigation({ timeout: 15000 }), page.click('#mfa_webauthn_add')]);
   const after = (await cdp.send('WebAuthn.getCredentials', { authenticatorId: auth.authenticatorId })).credentials.length;
   report('adds a passkey', after === before + 1, `credentials ${before} -> ${after}`);
-  // 3. Sign out, then sign in with the passkey only.
+  // 3. Sign out, then sign in with the passkey only. The sign-in page offers the passkey as
+  // soon as it opens, so the virtual key stops answering before the sign-out leads there.
+  const answers = (enabled) => cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId: auth.authenticatorId, enabled });
+  await answers(false);
   await page.goto(base + '/accounts/logout/');
   await Promise.all([page.waitForNavigation(), page.click('form[action*="logout"] button[type=submit]')]);
-  const answers = (enabled) => cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId: auth.authenticatorId, enabled });
   // The dashboard greets by first name since 0.64.0 ("Hello, Passkey" / "Welcome back, Passkey").
   const signedIn = async (check) => {
     const final = new URL(page.url()).pathname;
@@ -62,7 +64,6 @@ const report = (check, ok, detail = '') =>
   };
   // D-PASSKEY-FIRST: nobody touches the browser's offer, so the page just waits; typing an
   // email ends the offer, and the button still works after that.
-  await answers(false);
   await page.goto(base + '/accounts/login/');
   await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'id_login', null, { timeout: 15000 });
   await page.keyboard.type(u.email);

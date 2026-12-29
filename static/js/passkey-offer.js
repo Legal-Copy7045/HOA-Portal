@@ -2,8 +2,8 @@
 // sign-in page opens. The browser or password manager lists the passkeys it
 // holds for this site under the email box ("conditional" WebAuthn); the page
 // is never told whether there are any. Without one nothing opens by itself:
-// the email box is simply ready to type in. Any failure here is silent, since
-// the button and the emailed code work without it.
+// the email box is simply ready to type in. Any failure before a passkey is
+// picked is silent, since the button and the emailed code work without it.
 (function () {
   'use strict'
   var STALE_MS = 10 * 60 * 1000
@@ -18,6 +18,15 @@
   var waiting = null
   var started = 0
   var typing = false
+  var pressed = false // the button's own request is open
+  var replaced = false // another tab asked since: the session keeps only the newest question
+  var tabs = window.BroadcastChannel ? new BroadcastChannel('passkey-offer') : null
+  if (tabs) tabs.onmessage = function () { replaced = true }
+
+  function tellTabs () {
+    replaced = false
+    if (tabs) tabs.postMessage('asked')
+  }
 
   function stop () {
     if (waiting) waiting.abort()
@@ -26,8 +35,9 @@
 
   async function offer () {
     stop()
-    if (typing) return
+    if (typing || pressed) return
     var mine = waiting = new AbortController()
+    var picked = false
     started = Date.now()
     try {
       if (!(await pkc.isConditionalMediationAvailable())) return
@@ -39,6 +49,7 @@
       if (!response.ok) return
       var data = await response.json()
       if (mine.signal.aborted) return
+      tellTabs()
       var asked = navigator.credentials.get({
         mediation: 'conditional',
         publicKey: pkc.parseRequestOptionsFromJSON(data.request_options.publicKey),
@@ -47,10 +58,14 @@
       ready()
       var credential = await asked
       if (!credential || mine.signal.aborted) return
+      picked = true
       field.value = JSON.stringify(credential.toJSON())
       form.submit()
     } catch (e) {
-      // Stopped, refused or not supported: the page works as it did before.
+      // Stopped, refused or not supported: the page works as it did before. A passkey
+      // that was picked but can't be sent is said, as when the button finds none.
+      var note = document.querySelector('[data-passkey-missing]')
+      if (picked && note) note.hidden = false
     }
   }
 
@@ -63,7 +78,11 @@
   }
 
   // One question at a time: the button and the email form end this one first.
-  button.addEventListener('click', stop, true)
+  button.addEventListener('click', function () {
+    pressed = true
+    stop()
+    tellTabs()
+  }, true)
   if (email.form) email.form.addEventListener('submit', stop)
   // Someone typing an email isn't using a passkey: take the browser's list away, it
   // would cover the button below. A box filled in by the browser itself doesn't count.
@@ -73,11 +92,21 @@
     if (typing) stop()
     else if (!waiting) offer()
   })
-  document.addEventListener('allauth.error', offer)
-  // A page left open: ask again with a fresh challenge, the session may have ended.
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && Date.now() - started > STALE_MS) offer()
+  document.addEventListener('allauth.error', function () {
+    pressed = false
+    offer()
   })
-  window.addEventListener('pageshow', function (event) { if (event.persisted) offer() })
+  // Back on this page: ask again only if the question is no longer good, because another
+  // tab asked since or the session may have ended. Otherwise leave it: a password manager
+  // that covered the page may be about to answer it.
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return
+    if (replaced || Date.now() - started > STALE_MS) offer()
+  })
+  window.addEventListener('pageshow', function (event) {
+    if (!event.persisted) return
+    pressed = false
+    offer()
+  })
   offer()
 })()
