@@ -1611,6 +1611,16 @@ def has_certificate_page(signed: SignedDocument) -> bool:
     return signed.pages > signed.envelope.original_pages
 
 
+def on_certificate(envelope, st: EnvelopeState, signed: SignedDocument | None) -> bool:
+    """Whether the signed PDF people get has (or, still open, will have) a
+    certificate page; a rare reason to keep it is only known at the end."""
+    from documents.public_verify import _executive
+
+    if signed is not None:
+        return has_certificate_page(signed) and short_copy(signed) is None
+    return any(s.slot.spot is None for s in st.slots) or _executive(envelope)
+
+
 def short_copy(signed: SignedDocument | None) -> SignedCopy | None:
     """The copy without the certificate page, when one was made later."""
     if signed is None:
@@ -1618,22 +1628,35 @@ def short_copy(signed: SignedDocument | None) -> SignedCopy | None:
     return SignedCopy.objects.filter(signed=signed).select_related("version").first()
 
 
-def may_shorten(signed: SignedDocument | None) -> bool:
-    """Whether a copy without the certificate page can be made of a completed signing."""
+KEEPS_CERTIFICATE = (
+    "The certificate page has to stay on this one: a copy without it needs every signature to "
+    "print whole on the document's own pages, on a document that was not signed here before."
+)
+TRY_AGAIN = "The copy could not be made now. Try again later."
+
+
+def _keeps_certificate(signed: SignedDocument) -> bool:
+    """Whether no copy can be made without the certificate page (errors of the file
+    store go to the caller)."""
     from documents import letter_sheet, services
 
-    if signed is None or not has_certificate_page(signed) or short_copy(signed) is not None:
-        return False
     envelope = signed.envelope
     st = state(envelope)
-    if any(s.slot.spot is None for s in st.slots):
-        return False  # said without reading the file
+    if not has_certificate_page(signed) or any(s.slot.spot is None for s in st.slots):
+        return True  # said without reading the file
     if services.disposed(envelope.version) or services.disposed(signed.version):
+        return True
+    return not letter_sheet.pages_only(envelope, st, _read(envelope.version))
+
+
+def may_shorten(signed: SignedDocument | None) -> bool:
+    """Whether the signing's page offers a copy without the certificate page."""
+    if signed is None or short_copy(signed) is not None:
         return False
     try:
-        return letter_sheet.pages_only(envelope, st, _read(envelope.version))
-    except Exception:  # the file store is away: the page still opens
-        logger.exception("esign.original_unreadable", extra={"envelope_id": envelope.pk})
+        return not _keeps_certificate(signed)
+    except Exception as exc:  # the file store is away: the page still opens
+        logger.warning("esign.original_unreadable", extra={"exc_type": type(exc).__name__})
         return False
 
 
@@ -1642,84 +1665,89 @@ def make_short_copy(envelope: SignatureEnvelope, *, actor, request=None) -> Sign
     (D-ONE-SHEET-UPLOADS), from the same original and the same signatures: nobody
     signs again. It is filed as the signed document's newest version; the first
     signed file and its record stay, and Verify answers genuine for both."""
-    from documents import esign_pdf, esign_seal, services
-
     policy.require(actor, "esign.send")
     if not may_open(actor, envelope):
         raise EsignError("That signing is not open to you.")
-    with transaction.atomic():
-        envelope = _locked(envelope)
-        signed = SignedDocument.objects.filter(envelope=envelope).first()
-        if signed is None:
-            raise EsignError("This has not been signed by everyone yet.")
-        existing = short_copy(signed)
-        if existing is not None:
-            return existing
-        if not may_shorten(signed):
-            raise EsignError(
-                "The certificate page has to stay: a copy without it needs every signature to "
-                "have a place on the document's own pages."
-            )
-        original = _read(envelope.version)
-        if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
-            raise EsignError("The stored original no longer matches its fingerprint.")
-        st = state(envelope)
-        stamps = _stamps(st)
-        data = esign_pdf.build(
-            original,
-            [],
-            ref=envelope.ref,
-            fingerprint=envelope.original_sha256,
-            title=envelope.title,
-            stamps=stamps,
-            **_on_pages(envelope, st, stamps),
+    try:
+        with removed_on_failure() as written, transaction.atomic():
+            transaction.on_commit(written.clear)
+            return _short_copy(envelope, actor=actor, request=request)
+    except EsignError:
+        raise
+    except Exception as exc:  # the PDF, the seal or the file store; nothing is kept
+        logger.exception("esign.short_copy_failed", extra={"envelope_id": envelope.pk})
+        raise EsignError(TRY_AGAIN) from exc
+
+
+def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
+    from documents import esign_pdf, esign_seal, services
+
+    envelope = _locked(envelope)
+    signed = SignedDocument.objects.filter(envelope=envelope).first()
+    if signed is None:
+        raise EsignError("This has not been signed by everyone yet.")
+    existing = short_copy(signed)
+    if existing is not None:
+        return existing
+    if _keeps_certificate(signed):
+        raise EsignError(KEEPS_CERTIFICATE)
+    original = _read(envelope.version)
+    if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
+        raise EsignError("The stored original no longer matches its fingerprint.")
+    st = state(envelope)
+    stamps = _stamps(st)
+    data = esign_pdf.build(
+        original,
+        [],
+        ref=envelope.ref,
+        fingerprint=envelope.original_sha256,
+        title=envelope.title,
+        stamps=stamps,
+        **_on_pages(envelope, st, stamps),
+    )
+    pages = esign_pdf.page_count(data, limit=None)
+    seal_sha = ""
+    sealed = esign_seal.configured() is not None
+    if sealed:
+        data, seal_sha = esign_seal.seal(
+            data, reason=f"Signing {envelope.ref}: copy without the certificate page"
         )
-        pages = esign_pdf.page_count(data, limit=None)
-        seal_sha = ""
-        sealed = esign_seal.configured() is not None
-        if sealed:
-            data, seal_sha = esign_seal.seal(
-                data, reason=f"Signing {envelope.ref}: copy without the certificate page"
-            )
-        elif signed.sealed:
-            raise EsignError(
-                "The signed PDF is sealed, but the portal has no document seal certificate now. "
-                "Add one on Keys and connections first."
-            )
-        upload = SimpleUploadedFile(
-            f"{envelope.ref}-signed.pdf", data, content_type="application/pdf"
+    elif signed.sealed:
+        raise EsignError(
+            "The signed PDF is sealed, but the portal has no document seal certificate now. "
+            "Add one on Keys and connections first."
         )
-        try:
-            version = services._store_version(
-                signed.document,
-                upload,
-                actor=actor,
-                note=f"Signing {envelope.ref}, without the certificate page",
-                request=request,
-            )
-        except services.DocumentError as exc:
-            raise EsignError(str(exc)) from exc
-        copy = SignedCopy.objects.create(
-            signed=signed,
-            version=version,
-            sha256=hashlib.sha256(data).hexdigest(),
-            pages=pages,
-            sealed=sealed,
-            seal_certificate_sha256=seal_sha,
-            created_by=actor,
-        )
-        record_event(
-            "esign.short_copy_made",
-            actor=actor,
-            request=request,
-            target=envelope,
-            metadata={
-                "envelope_id": envelope.pk,
-                "document_id": signed.document_id,
-                "pages": pages,
-                "sealed": sealed,
-            },
-        )
+    version = services._store_version(
+        signed.document,
+        SimpleUploadedFile(f"{envelope.ref}-signed.pdf", data, content_type="application/pdf"),
+        actor=actor,
+        note=f"Signing {envelope.ref}, without the certificate page",
+        request=request,
+    )
+    if not services.downloadable(version):
+        # Kept, it would take the first signed file's place while nobody can open it.
+        raise EsignError(TRY_AGAIN)
+    copy = SignedCopy.objects.create(
+        signed=signed,
+        version=version,
+        sha256=hashlib.sha256(data).hexdigest(),
+        pages=pages,
+        sealed=sealed,
+        seal_certificate_sha256=seal_sha,
+        created_by=actor,
+    )
+    record_event(
+        "esign.short_copy_made",
+        actor=actor,
+        request=request,
+        target=envelope,
+        metadata={
+            "envelope_id": envelope.pk,
+            "document_id": signed.document_id,
+            "pages": pages,
+            "sealed": sealed,
+        },
+    )
     return copy
 
 

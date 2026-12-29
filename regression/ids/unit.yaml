@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-65987
+# highest issued: UNIT-66008
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30135,3 +30135,24 @@ UNIT-65984: "documents/tests/test_mail_attachments.py::test_any_fault_of_the_fil
 UNIT-65985: "documents/tests/test_mail_attachments.py::test_the_page_carries_the_attachment_it_was_opened_with"
 UNIT-65986: "documents/tests/test_mail_attachments.py::test_any_fault_of_the_file_store_is_an_attachment_that_cannot_be_read[error0]"
 UNIT-65987: "documents/tests/test_mail_attachments.py::test_an_upload_whose_file_was_lost_is_stored_again"
+UNIT-65988: "documents/tests/test_one_page_uploads.py::test_one_page_in_one_page_out_with_the_address_and_code_at_its_foot"
+UNIT-65989: "documents/tests/test_one_page_uploads.py::test_a_signature_picture_is_drawn_and_the_typed_name_is_not"
+UNIT-65990: "documents/tests/test_one_page_uploads.py::test_every_page_of_a_longer_document_is_checked"
+UNIT-65991: "documents/tests/test_one_page_uploads.py::test_a_signer_without_a_place_keeps_the_certificate_page"
+UNIT-65992: "documents/tests/test_one_page_uploads.py::test_an_executive_sessions_document_keeps_the_certificate_page"
+UNIT-65993: "documents/tests/test_one_page_uploads.py::test_a_page_too_narrow_for_the_line_keeps_the_certificate_page"
+UNIT-65994: "documents/tests/test_one_page_uploads.py::test_a_signed_copy_signed_again_keeps_the_certificate_page"
+UNIT-65995: "documents/tests/test_one_page_uploads.py::test_a_typed_name_that_does_not_print_whole_keeps_the_certificate_page"
+UNIT-65996: "documents/tests/test_one_page_uploads.py::test_a_completed_signing_gets_a_copy_without_its_certificate_page"
+UNIT-65997: "documents/tests/test_one_page_uploads.py::test_a_changed_copy_is_compared_with_the_file_it_was_made_from"
+UNIT-65998: "documents/tests/test_one_page_uploads.py::test_asked_twice_it_is_made_once_and_never_changed"
+UNIT-65999: "documents/tests/test_one_page_uploads.py::test_a_sealed_signing_never_gets_an_unsealed_copy"
+UNIT-66000: "documents/tests/test_one_page_uploads.py::test_a_stored_original_that_changed_makes_no_copy"
+UNIT-66001: "documents/tests/test_one_page_uploads.py::test_an_unfinished_signing_has_no_copy"
+UNIT-66002: "documents/tests/test_one_page_uploads.py::test_only_who_sends_for_signature_makes_one"
+UNIT-66003: "documents/tests/test_one_page_uploads.py::test_a_member_kept_out_of_the_signing_makes_none"
+UNIT-66004: "documents/tests/test_one_page_uploads.py::test_a_copy_that_cannot_be_opened_yet_is_not_kept"
+UNIT-66005: "documents/tests/test_one_page_uploads.py::test_a_copy_a_later_scan_refuses_gives_way_to_the_first_file"
+UNIT-66006: "documents/tests/test_one_page_uploads.py::test_a_fault_while_making_it_is_said_and_leaves_nothing"
+UNIT-66007: "documents/tests/test_one_page_uploads.py::test_the_first_signed_file_is_never_due_as_an_old_version"
+UNIT-66008: "documents/tests/test_one_page_uploads.py::test_the_signings_page_says_where_a_typed_name_is"

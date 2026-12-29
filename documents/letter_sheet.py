@@ -47,8 +47,10 @@ def pages_only(envelope, st, original: bytes) -> bool:
     """D-ONE-SHEET-UPLOADS: every signer signs on the pages of an uploaded or
     library PDF, so its signed copy needs no certificate page: each page's foot
     says where to check it. Not for a board letter (``stands_alone``), a page too
-    narrow for that line, or an executive session's document, whose signers the
-    public Verify page never tells to someone with only the code."""
+    narrow for that line or already carrying the foot of an earlier signing, a
+    typed name that does not print whole in its place, or an executive session's
+    document, whose signers the public Verify page never tells to someone with
+    only the code."""
     from documents import esign_pdf
     from documents.models import BoardLetterEvent
     from documents.public_verify import _executive
@@ -58,8 +60,20 @@ def pages_only(envelope, st, original: bytes) -> bool:
         and all(s.slot.spot is not None for s in st.slots)
         and not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
         and not _executive(envelope)
+        and all(_name_fits(s) for s in st.slots)
+        and not esign_pdf.signed_before(original)
         and esign_pdf.foot_fits(original, page_foot(envelope.ref, 999, 999))
     )
+
+
+def _name_fits(s) -> bool:
+    """A signature without a picture prints as the typed name: whole, or not here."""
+    event = getattr(s, "signature", None)
+    if event is None or event.adopted_id is not None:
+        return True
+    printed = pdf.safe_text(event.typed_name)
+    width = pdf.text_width(f"/s/ {printed}", 6)
+    return printed.count("?") == event.typed_name.count("?") and width <= s.slot.spot[3]
 
 
 def page_foot(ref: str, page: int, pages: int) -> list[tuple[str, bool]]:

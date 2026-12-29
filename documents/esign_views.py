@@ -296,7 +296,7 @@ def signature_detail(request, pk):
         {
             "short": esign.short_copy(signed),
             "can_shorten": can_send and esign.may_shorten(signed),
-            "certificate_page": signed is None or esign.has_certificate_page(signed),
+            "certificate_page": esign.on_certificate(envelope, st, signed),
             "envelope": envelope,
             "st": st,
             # D-LETTERS: a board letter changes on its own page, never here.
@@ -456,6 +456,8 @@ def signature_signed(request, pk):
         metadata={"envelope_id": envelope.pk, "which": "signed"},
     )
     short = None if request.GET.get("certificate") else esign.short_copy(signed)
+    if short is not None and not services.downloadable(short.version):
+        short = None  # a later malware scan refused it: the first signed file stands
     return _stream(request, (short or signed).version, f"{envelope.ref}-signed.pdf", inline=False)
 
 

@@ -5,6 +5,7 @@ made from a signing completed before that (D-ONE-SHEET-UPLOADS, owner 2026-12-28
 from __future__ import annotations
 
 import io
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -16,7 +17,7 @@ from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
-from documents import esign, esign_pdf, esign_seal, letter_sheet, public_verify
+from documents import esign, esign_pdf, esign_seal, letter_sheet, public_verify, retention
 from documents import services as documents
 from documents.models import SignedCopy, SignedDocument, SignerSlot
 from documents.tests.test_esign import (  # noqa: F401
@@ -170,8 +171,8 @@ def test_a_page_too_narrow_for_the_line_keeps_the_certificate_page():
         assert esign_pdf.foot_fits(out.getvalue(), foot) is fits
 
 
-def test_a_signed_copy_signed_again_is_its_new_signing(client, board, signer1):
-    """The document's own earlier footer never stands in for the new one."""
+def test_a_signed_copy_signed_again_keeps_the_certificate_page(client, board, signer1):
+    """A second line at the foot would print over the first signing's."""
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     for before in (True, False):
@@ -179,7 +180,30 @@ def test_a_signed_copy_signed_again_is_its_new_signing(client, board, signer1):
         file = SimpleUploadedFile("a.pdf", signed_bytes(first), content_type="application/pdf")
         second = send(board, library(board, file=file), [signer1], spot_preset="last_right")
         sign_via_page(client, signer1, second)
-        assert esign_pdf.inspect(signed_bytes(second)).refs == {second.ref}
+        data = signed_bytes(second)
+        assert SignedDocument.objects.get(envelope=second).pages > second.original_pages
+        assert "Certificate of completion" in page_texts(data)[-1]
+        assert esign_pdf.inspect(data).refs == {second.ref}
+
+
+def test_a_typed_name_that_does_not_print_whole_keeps_the_certificate_page(
+    client, board, signer1, monkeypatch
+):
+    assert letter_sheet._name_fits(_signer("Robin Example"))
+    assert not letter_sheet._name_fits(
+        _signer("Alexandria Catherine Montgomery-Featherstonehaugh III")
+    )
+    assert not letter_sheet._name_fits(_signer("\u5c71\u7530"))
+    monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
+    envelope = finished(client, board, [signer1])
+    assert len(page_texts(signed_bytes(envelope))) == 2
+
+
+def _signer(name):
+    return SimpleNamespace(
+        signature=SimpleNamespace(typed_name=name, adopted_id=None),
+        slot=SimpleNamespace(spot=(1, 54.0, 96.0, esign.SPOT_W, esign.SPOT_H)),
+    )
 
 
 # --- A signing completed before ------------------------------------------------------------
@@ -306,3 +330,65 @@ def test_a_member_kept_out_of_the_signing_makes_none(client, board, signer1, mon
     monkeypatch.setattr(esign, "may_open", lambda user, env: False)
     with pytest.raises(esign.EsignError, match="not open to you"):
         esign.make_short_copy(envelope, actor=board)
+
+
+def test_a_copy_that_cannot_be_opened_yet_is_not_kept(client, board, signer1, monkeypatch):
+    """The first signed file stays the one people get."""
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    whole = documents.downloadable
+    monkeypatch.setattr(documents, "downloadable", lambda v: v.pk <= signed.version_id and whole(v))
+    with pytest.raises(esign.EsignError, match="Try again later"):
+        esign.make_short_copy(envelope, actor=board)
+    signed.document.refresh_from_db()
+    assert signed.document.current_version_id == signed.version_id
+    assert not SignedCopy.objects.exists()
+
+
+def test_a_copy_a_later_scan_refuses_gives_way_to_the_first_file(
+    client, board, signer1, monkeypatch
+):
+    envelope = finished(client, board, [signer1], before=True)
+    copy = esign.make_short_copy(envelope, actor=board)
+    whole = documents.downloadable
+    monkeypatch.setattr(documents, "downloadable", lambda v: v.pk != copy.version_id and whole(v))
+    client.force_login(signer1)
+    answer = client.get(reverse("signature_signed", args=[envelope.pk]))
+    assert b"".join(answer.streaming_content) == signed_bytes(envelope)
+
+
+def test_a_fault_while_making_it_is_said_and_leaves_nothing(client, board, signer1, monkeypatch):
+    envelope = finished(client, board, [signer1], before=True)
+
+    def broken(*args, **kwargs):
+        raise OSError("store away")
+
+    client.force_login(board)
+    url = reverse("signature_action", args=[envelope.pk])
+    for name in ("_read", "record_event"):
+        with monkeypatch.context() as m:
+            m.setattr(esign, name, broken)
+            page = client.post(url, {"action": "short_copy"}, follow=True)
+        assert "could not be made now" in page.content.decode()
+        assert not SignedCopy.objects.exists()
+
+
+def test_the_first_signed_file_is_never_due_as_an_old_version(client, board, signer1):
+    envelope = finished(client, board, [signer1], before=True)
+    copy = esign.make_short_copy(envelope, actor=board)
+    first = copy.signed.version
+    document = copy.signed.document
+    document.refresh_from_db()
+    versions = [first, copy.version]
+    plain = dict(retention._starts(document, versions, "superseded", None, set()))
+    kept = dict(retention._starts(document, versions, "superseded", None, set(), {first.pk}))
+    assert plain[first] is not None and kept[first] is None
+
+
+def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, signer2):
+    envelope = send(board, library(board), [signer1, signer2], spot_preset="last_left")
+    sign_via_page(client, signer1, envelope)
+    client.force_login(board)
+    url = reverse("signature_detail", args=[envelope.pk])
+    page = client.get(url).content.decode()
+    assert "typed name on page 1" in page and "signature on the certificate page" not in page

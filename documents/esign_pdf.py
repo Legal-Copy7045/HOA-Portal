@@ -139,6 +139,22 @@ def foot_fits(data: bytes, pieces: list) -> bool:
     return True
 
 
+LOOK_PAGES = 20  # pages read for the foot of an earlier signing, which every page has
+
+
+def signed_before(data: bytes) -> bool:
+    """Whether the document is itself a signed copy: a second line at the foot
+    would print over the first, and only one of them could be read back."""
+    try:
+        for page in list(_reader(data).pages)[:LOOK_PAGES]:
+            text = page.extract_text() or ""
+            if any(r.search(text) for r in (FOOTER_RE, PAGES_RE, LETTER_RE)):
+                return True
+    except Exception:  # words that can't be read: the certificate page stays
+        return True
+    return False
+
+
 def _notes_overlay(notes: list, width: float, height: float):
     """Small lines at fixed places: (page, x, y, words, size, room)."""
     items = []
@@ -318,17 +334,13 @@ def inspect(data: bytes) -> Inspection:
                 except Exception:
                     text = ""
             found = FOOTER_RE.findall(text)
-            # Of a document that was itself a signed copy, the file's own signing counts.
-            own = [f for f in PAGES_RE.findall(text) if named and f[0] == named[1]]
-            if not found or own:
-                own = own or PAGES_RE.findall(text)
-            if own:
-                ref, num, of = own[-1]
-                fp = named[2][:12] if named and named[1] == ref else ""
+            if found:
+                ref, num, of, fp = found[-1]
                 footers.append((ref, int(num), int(of), fp))
                 refs.add(ref)
-            elif found:
-                ref, num, of, fp = found[-1]
+            elif on_pages := PAGES_RE.findall(text):
+                ref, num, of = on_pages[-1]
+                fp = named[2][:12] if named and named[1] == ref else ""
                 footers.append((ref, int(num), int(of), fp))
                 refs.add(ref)
             elif letter := LETTER_RE.findall(text):

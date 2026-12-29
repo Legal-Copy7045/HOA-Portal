@@ -1,0 +1,130 @@
+{
+ "branch": "claude/project-thread-mq40ed",
+ "reviewed_commit": "9cf29b79b2817964e925fb2e1c61752247a35ec4",
+ "reviewed_at": "2026-12-29 00:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Making the short copy turns the first signed PDF into a superseded version that retention can dispose of",
+   "file": "documents/esign.py",
+   "line": 1693,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A long typed name is cut with '...' on a signed PDF that has no certificate page",
+   "file": "documents/letter_sheet.py",
+   "line": 84,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A re-saved copy of a signed PDF that was signed again is matched to the earlier signing",
+   "file": "documents/esign_pdf.py",
+   "line": 323,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A signed copy sent for signing again prints its new code on top of the old one, unreadable, and there is no certificate page to fall back on",
+   "file": "documents/esign_pdf.py",
+   "line": 244,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Make a copy without it can take the signed PDF away from everyone while the new copy waits for its malware scan",
+   "file": "documents/esign_views.py",
+   "line": 458,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "The first signed PDF becomes a replaced version, which the retention schedule can list for disposal, although every text says it is kept",
+   "file": "documents/esign.py",
+   "line": 1693,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "The new catalogue file is not registered, so two guard tests fail in CI",
+   "file": "regression/catalogue/one_page_uploads_1228.yaml",
+   "line": 2,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A printed or saved-again copy of a document signed twice is reported as the older signing",
+   "file": "documents/esign_pdf.py",
+   "line": 323,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The signing page says a typed-name signature goes on the certificate page when there will be none, or when it is on the page",
+   "file": "templates/documents/esign/detail.html",
+   "line": 28,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "When the original cannot be read, the person is told the certificate page has to stay",
+   "file": "documents/esign.py",
+   "line": 1658,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A failure while making the copy is an error page",
+   "file": "documents/esign_views.py",
+   "line": 357,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A copy that is rolled back leaves its file in the store",
+   "file": "documents/esign.py",
+   "line": 1640,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The Signatures page still says every signed PDF gets a certificate page",
+   "file": "templates/documents/esign/list.html",
+   "line": 6,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Person-only checks MAN-1441 and MAN-1442 now ask for something the portal no longer does",
+   "file": "regression/manual.yaml",
+   "line": 2543,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "info",
+   "title": "governance.md says the copy is sealed when the first was; the code seals it whenever a certificate is set now",
+   "file": "docs/claude/governance.md",
+   "line": 60,
+   "outcome": "open"
+  }
+ ]
+}
