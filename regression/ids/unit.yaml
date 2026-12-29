@@ -21321,7 +21321,7 @@ UNIT-37022: "documents/tests/test_esign_pictures.py::test_a_style_always_writes_
 UNIT-37023: "documents/tests/test_esign_pictures.py::test_my_signature_pages_are_for_signers_and_their_own_pictures"
 UNIT-37024: "documents/tests/test_esign_pictures.py::test_my_profile_links_my_signature_for_signers_only"
 UNIT-37025: "documents/tests/test_esign_pictures.py::test_the_audit_names_the_style_never_the_picture"
-UNIT-37026: "documents/tests/test_esign_pictures.py::test_signing_with_a_style_records_it_and_the_certificate_shows_it"
+UNIT-37026: "documents/tests/test_esign_pictures.py::test_signing_with_a_style_records_it_and_prints_it_on_the_page"
 UNIT-37027: "documents/tests/test_esign_pictures.py::test_a_saved_signature_is_reused_and_a_drawn_one_used_once"
 UNIT-37028: "documents/tests/test_esign_pictures.py::test_a_typed_name_only_signature_still_works"
 UNIT-37029: "documents/tests/test_esign_pictures.py::test_nobody_signs_with_someone_elses_picture"

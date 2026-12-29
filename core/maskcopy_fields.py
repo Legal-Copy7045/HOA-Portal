@@ -1589,6 +1589,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "reason": TEXT,
         "typed_name": NAME,
     },
+    "documents.SignedCopy": {"seal_certificate_sha256": K, "sha256": K},
     "documents.SignedDocument": {"seal_certificate_sha256": K, "sha256": K},
     "documents.SignerSlot": {"chosen_as": K, "office": K, "reason": TEXT},
     # D-ESIGN-PLACE: a signing being prepared; the page pictures show the real

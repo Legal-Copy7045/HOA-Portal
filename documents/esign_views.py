@@ -69,8 +69,9 @@ class SendForm(forms.Form):
         ),
         required=False,
         label="Where the signatures appear",
-        help_text="Each signer's signature picture, when they give one. It always appears on "
-        "the certificate page too.",
+        help_text="When every signature is on the document's own pages, the signed PDF gets no "
+        "extra page: the foot of each page says where to check it online. Otherwise a "
+        "certificate page is added at the end.",
     )
     send_anyway = forms.BooleanField(required=False, label="Send anyway despite the warnings")
 
@@ -287,19 +288,24 @@ def signature_detail(request, pk):
     _board(request)
     envelope = get_object_or_404(esign.envelopes(request.user), pk=pk)
     st = esign.state(envelope)
+    signed = SignedDocument.objects.filter(envelope=envelope).first()
+    can_send = policy.can(request.user, "esign.send")
     return render(
         request,
         "documents/esign/detail.html",
         {
+            "short": esign.short_copy(signed),
+            "can_shorten": can_send and esign.may_shorten(signed),
+            "certificate_page": signed is None or esign.has_certificate_page(signed),
             "envelope": envelope,
             "st": st,
             # D-LETTERS: a board letter changes on its own page, never here.
             "letter": BoardLetterEvent.objects.filter(kind="sent", envelope=envelope)
             .select_related("letter")
             .first(),
-            "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "signed": signed,
             "letter_next": board_letters.next_step(envelope, request.user),
-            "can_send": policy.can(request.user, "esign.send"),
+            "can_send": can_send,
             "choices": [c for c in esign.signer_choices() if c[0].startswith("person:")],
             "successor": SignatureEnvelope.objects.filter(supersedes=envelope).first(),
         },
@@ -347,6 +353,13 @@ def signature_action(request, pk):
                 request=request,
             )
             messages.success(request, "Signer replaced. Signatures already given stay valid.")
+        elif action == "short_copy":
+            esign.make_short_copy(envelope, actor=request.user, request=request)
+            messages.success(
+                request,
+                "The signed PDF is now without the certificate page. The first one is kept in the "
+                "library, and Verify accepts both.",
+            )
         elif action == "new_version":
             new = esign.new_version(
                 envelope, actor=request.user, file=request.FILES.get("file"), request=request
@@ -429,7 +442,8 @@ def signature_original(request, pk):
 
 @login_required
 def signature_signed(request, pk):
-    """The signed copy (the board, and the envelope's signers)."""
+    """The signed copy (the board, and the envelope's signers): the one without
+    the certificate page when there is one, unless ``?certificate=1``."""
     envelope = get_object_or_404(SignatureEnvelope, pk=pk)
     if not esign.may_open(request.user, envelope):
         raise Http404
@@ -441,7 +455,8 @@ def signature_signed(request, pk):
         target=envelope,
         metadata={"envelope_id": envelope.pk, "which": "signed"},
     )
-    return _stream(request, signed.version, f"{envelope.ref}-signed.pdf", inline=False)
+    short = None if request.GET.get("certificate") else esign.short_copy(signed)
+    return _stream(request, (short or signed).version, f"{envelope.ref}-signed.pdf", inline=False)
 
 
 @login_required
@@ -610,6 +625,9 @@ def _signature_verify(request):
             "details": details,
             "by_ref_state": esign.state(by_ref) if by_ref else None,
             "by_ref_signed": SignedDocument.objects.filter(envelope=by_ref).first()
+            if by_ref
+            else None,
+            "by_ref_short": esign.short_copy(SignedDocument.objects.filter(envelope=by_ref).first())
             if by_ref
             else None,
             "replaced": esign.replaced_words(envelope) if details else "",

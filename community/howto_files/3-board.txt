@@ -74,6 +74,7 @@ words: place signature position click where signature line drag move spot page
 3. Press [[Next: place the signatures]].
 4. Pick a signer and click where their signature starts. Drag it to move it, or use Remove to take it off.
 5. Press [[Send]]. Nobody is asked to sign before that. A document you leave half done waits under [[Not sent yet]] for a week.
+When every signer has a place, the signed PDF gets no extra page; the foot of each page says where to check it. For a document signed earlier with a certificate page, open it under [[Signatures]] and choose [[Make a copy without it]].
 
 ### Sign a document
 for: esign.sign

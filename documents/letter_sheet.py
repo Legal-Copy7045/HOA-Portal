@@ -43,6 +43,48 @@ def stands_alone(envelope, st) -> bool:
     return laid_out(envelope) and all(_tall(s.slot.spot) for s in st.slots)
 
 
+def pages_only(envelope, st, original: bytes) -> bool:
+    """D-ONE-SHEET-UPLOADS: every signer signs on the pages of an uploaded or
+    library PDF, so its signed copy needs no certificate page: each page's foot
+    says where to check it. Not for a board letter (``stands_alone``), a page too
+    narrow for that line, or an executive session's document, whose signers the
+    public Verify page never tells to someone with only the code."""
+    from documents import esign_pdf
+    from documents.models import BoardLetterEvent
+    from documents.public_verify import _executive
+
+    return (
+        bool(st.slots)
+        and all(s.slot.spot is not None for s in st.slots)
+        and not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        and not _executive(envelope)
+        and esign_pdf.foot_fits(original, page_foot(envelope.ref, 999, 999))
+    )
+
+
+def page_foot(ref: str, page: int, pages: int) -> list[tuple[str, bool]]:
+    """The foot of each page of an uploaded PDF signed on its pages."""
+    return [
+        ("Digitally signed. To check this document, visit ", False),
+        (f"{pdf.portal_address()}/verify", True),
+        (" and enter code ", False),
+        (ref, True),
+        (f" · page {page} of {pages}", False),
+    ]
+
+
+def typed_marks(st, stamps: list) -> list:
+    """ "/s/ Name" at the place of each signer whose signature has no picture on
+    the page (``stamps``, ``esign._stamps``), as ``esign_pdf.build`` takes notes."""
+    drawn = {tuple(stamp[:3]) for stamp in stamps}
+    out = []
+    for s in st.slots:
+        page, x, y, w, _h = s.slot.spot
+        if (page, x, y) not in drawn:
+            out.append((page, x, y + 5, f"/s/ {s.signature.typed_name}", 11, w))
+    return out
+
+
 def marks(st) -> tuple[list, list]:
     """What each signer's place gets: (pictures as ``esign_pdf.build`` takes
     them, texts as (page, x, y, words, size, width))."""

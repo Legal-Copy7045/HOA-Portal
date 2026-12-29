@@ -268,7 +268,7 @@ _RESET = {
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope
-        SignerSlot SignatureEvent SignedDocument StandingAcknowledgement InsurancePolicy
+        SignerSlot SignatureEvent SignedDocument SignedCopy StandingAcknowledgement InsurancePolicy
         VendorCertificate ContractTerms RenewalDecision RenewalReminder RenewalSetAside LegalHold
         InsuranceCoveragePart InsuranceCoverageLine InsuranceLapseNotice
         RecordsRequestDocument
