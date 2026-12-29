@@ -823,7 +823,7 @@ Switching it on needs a second board member. Then: questions one person may ask 
 
 Feature: Claude connector (AI, board only), off by default.
 
-Switching it on needs a second board member. Then each board member may connect their own Claude account, from **My profile → Claude connector**, and ask about what the board's pages show. Claude only reads. Link: **Your Claude connector**. See [board.md](board.md#claude-connector-d-connector).
+One board member switches it on. Then each board member may connect their own Claude account, from **My profile → Claude connector**, and ask about what the board's pages show. Claude only reads. Link: **Your Claude connector**. See [board.md](board.md#claude-connector-d-connector).
 
 ### Step 42. Community guide
 

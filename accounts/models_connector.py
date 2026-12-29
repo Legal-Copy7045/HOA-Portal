@@ -11,7 +11,7 @@ through the portal's own OAuth 2.1 pages (``accounts/connector.py``).
 * ``ConnectorGrant``: one connection. Only hashes of its tokens are kept;
   the access token lasts 15 minutes, the refresh token is rotated on every
   use (an old one used again revokes the connection), and the connection ends
-  after 7 days or 24 hours without a call.
+  after 30 days (its member can renew it) or 7 days without a question.
 
 Nothing here holds what Claude asked or what the tools answered; the audit
 records the tool's name and a count only (``connector.call``).
@@ -96,6 +96,8 @@ class ConnectorGrant(ScopedModel):
     # (a password change, recovery or MFA reset bumps it) ends the connection.
     session_generation = models.PositiveIntegerField(default=0)
     calls = models.PositiveIntegerField(default=0)
+    # When its member was emailed that it ends soon (once for each end date).
+    reminded_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     ended_reason = models.CharField(max_length=20, choices=Ended.choices, blank=True)
 

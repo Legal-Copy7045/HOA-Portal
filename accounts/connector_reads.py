@@ -339,7 +339,7 @@ def owner_requests(user, arguments: dict) -> dict:
 
 def inspections(user, arguments: dict) -> dict:
     from operations import inspections as svc
-    from operations.models import Reason
+    from operations.inspection_models import Reason
 
     ct = _ct()
     today = timezone.localdate()

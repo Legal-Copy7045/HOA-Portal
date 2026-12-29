@@ -97,6 +97,9 @@ JOBS: dict[str, Work] = {
     "invitation_last_days": _again(
         "Someone whose invitation ends soon got no reminder.", "rollout", people=True
     ),
+    "connector_reminders": _again(
+        "A board member whose Claude connection ends soon got no reminder.", people=True
+    ),
     # --- Counts, logs and clean-up ---
     "prune_site_use": _again(),
     "purge_expired_ips": _again(),

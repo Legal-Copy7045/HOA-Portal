@@ -725,7 +725,7 @@ STEPS: list[Step] = [
         "Whether board members may connect Claude (Anthropic's AI assistant) to the portal and "
         "ask it what needs the board, their own items, the calendar, architectural requests, "
         "violations, owner requests, inspections, meetings, elections, homes past due and unpaid "
-        "vendor bills (off until you switch it on, and a second board member agrees). "
+        "vendor bills (off until a board member switches it on). "
         "Claude reads only what that member's pages show and can't change anything; owners' "
         "details it reads go to Anthropic. Each member connects from their own Claude connector "
         "page.",
