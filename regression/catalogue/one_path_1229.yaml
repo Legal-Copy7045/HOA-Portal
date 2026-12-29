@@ -1,0 +1,9 @@
+# One path for letters, always to the right home (D-ONE-PATH, D-RIGHT-HOME).
+- feature: "A board letter is written in the portal or uploaded as a PDF, signed, then mailed, emailed or only filed; a document signed under Signatures can be sent on as a letter without signing again; a PDF signed elsewhere can be filed"
+  since: "0.226.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_one_path\\.py::", "^scenarios:scenarios: area_governance::test_c_an_uploaded_letter", "^scenarios:scenarios: area_governance::test_c_a_document_signed", "^manual:an uploaded letter mailed by PostGrid"]
+- feature: "A letter goes only to the person and address it is made out to: read back before it is sent, compared with PostGrid's record afterward, and never to a home its owner sold"
+  since: "0.226.0"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_right_letter\\.py::", "^unit:documents/tests/test_right_recipient\\.py::", "^manual:an uploaded letter mailed by PostGrid"]

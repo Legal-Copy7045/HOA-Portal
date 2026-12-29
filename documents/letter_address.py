@@ -70,9 +70,7 @@ def read(data: bytes, to: postgrid.Address) -> Found:
         return Found(UNREAD)
     if recipient_check.text_names(text, to):
         return Found(SAME)
-    page = recipient_check.squeezed(text)
-    where = (f"{to.line1}{to.line2}", f"{to.city}{to.state}{to.zip}")
-    if all(recipient_check.squeezed(part) in page for part in where):
+    if recipient_check.text_names_place(text, to):
         # The right home under another name ("Pat and Chris" or "Chris"): a person looks.
         return Found(UNREAD, "the same address, with another name")
     ours = recipient_check.squeezed("".join(_ours()))

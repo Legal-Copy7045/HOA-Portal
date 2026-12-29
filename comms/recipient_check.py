@@ -20,6 +20,7 @@ import re
 import unicodedata
 
 NAME_SHOWN = 24  # a longer name or street may be cut on the page: its start is there
+BETWEEN = 80  # letters between a street and its town: the rest of a long street, an apartment
 
 _ORDINALS = {
     word: f"{n}{end}"
@@ -65,15 +66,40 @@ def first_page_text(data: bytes) -> str:
     return PdfReader(io.BytesIO(data)).pages[0].extract_text() or ""
 
 
-def text_names(text: str, to) -> bool:
-    """Whether ``text`` names the person and the whole address of ``to``
-    (``postgrid.Address``)."""
-    page = squeezed(text)
-    name, street = squeezed(to.name), squeezed(to.line1)
+def _as_printed(part) -> str:
+    """A pattern for ``part`` however it is spaced and punctuated on a page, and never
+    inside a longer word or number: "2 Beta Way" is not in "12 Beta Way"."""
+    full = squeezed(part)
+    wanted = full[:NAME_SHOWN]
+    whole = "" if len(full) > NAME_SHOWN else r"(?![^\W_])"
+    return r"(?<![^\W_])" + r"[\W_]*".join(wanted) + whole
+
+
+def _page_words(text: str) -> str:
+    from core import pdf
+
+    plain = unicodedata.normalize("NFKD", pdf.safe_text(str(text or "")))
+    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+
+
+def text_names_place(text: str, to) -> bool:
+    """Whether ``text`` gives the whole address of ``to`` (``postgrid.Address``): its
+    street with its own town right after it, and its second line (an apartment)."""
     town = squeezed(f"{to.city}{to.state}{to.zip}")
-    return bool(name and street and town) and all(
-        part in page for part in (name[:NAME_SHOWN], street[:NAME_SHOWN], town)
-    )
+    if not squeezed(to.line1) or not town:
+        return False
+    page = _page_words(text)
+    town_seen = r"(?<![^\W_])" + r"[\W_]*".join(town)
+    if not re.search(f"{_as_printed(to.line1)}.{{0,{BETWEEN}}}?{town_seen}", page, re.S):
+        return False
+    return not squeezed(to.line2) or bool(re.search(_as_printed(to.line2), page))
+
+
+def text_names(text: str, to) -> bool:
+    """Whether ``text`` names the person and the whole address of ``to``."""
+    if not squeezed(to.name) or not re.search(_as_printed(to.name), _page_words(text)):
+        return False
+    return text_names_place(text, to)
 
 
 def printed_for(data: bytes, to) -> bool:

@@ -10,6 +10,7 @@ import json
 
 import pytest
 from django.core import mail
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
@@ -249,11 +250,11 @@ def test_the_form_takes_a_pdf_and_only_a_pdf(client, board, board2):  # noqa: F8
 # --- The address on the page ----------------------------------------------------------------
 
 
-def test_a_letter_addressed_to_somebody_else_is_not_saved(board, board2):  # noqa: F811
+def test_a_letter_addressed_to_somebody_else_is_not_saved(w, board, board2):  # noqa: F811
     other = ("Jamie Sample", "2 Beta Way", "Anytown, PA 19380")
     with pytest.raises(bl.LetterError, match="Jamie Sample, 2 Beta Way"):
         bl.create(actor=board, file=upload(letter_pdf(other)), **fields(board2))
-    assert not Document.objects.filter(title__startswith="Letter:").exists()
+    assert not Document.objects.unscoped("test").filter(title__startswith="Letter:").exists()
 
 
 def test_a_page_that_cannot_be_read_waits_for_a_person(client, w, board, board2):  # noqa: F811
@@ -302,9 +303,10 @@ def test_postgrid_writing_down_somebody_else_stops_the_letter(client, w, board, 
 def test_a_file_that_is_not_the_one_signed_is_never_mailed(client, w, board, board2, monkeypatch):  # noqa: F811
     letter = uploaded(client, board, board2)
     version = bl.state(letter).signed.version
-    path = version.file.storage.path(version.file.name)
-    with open(path, "wb") as f:
-        f.write(letter_pdf(("Jamie Sample", "2 Beta Way", "Anytown, PA 19380")))
+    store, name = version.file.storage, version.file.name
+    store.delete(name)
+    other = letter_pdf(("Jamie Sample", "2 Beta Way", "Anytown, PA 19380"))
+    assert store.save(name, ContentFile(other)) == name
     with pytest.raises(bl.LetterError, match="not the one that was kept"):
         bl.mail_by_service(letter, actor=board, mail_class=bl.FIRST_CLASS)
     assert w["fake"].letters() == []
@@ -374,7 +376,7 @@ def test_a_pdf_signed_elsewhere_is_filed_without_a_signing_round(client, board, 
     assert "in the future" in answer.content.decode()
     answer = client.post(url, {**data, "file": upload(letter_pdf())}, follow=True)
     assert "Nothing was sent" in answer.content.decode()
-    document = Document.objects.get(title="Snow contract")
+    document = Document.objects.unscoped("test").get(title="Snow contract")
     assert document.visibility == Visibility.BOARD and "Alex Example" in document.description
     assert mail.outbox == [] and not SignedDocument.objects.exists()
 

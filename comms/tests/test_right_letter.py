@@ -5,6 +5,7 @@ given, and PostGrid's own record against both. Fictional data only."""
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 
@@ -132,7 +133,9 @@ def test_a_repeated_key_answered_with_an_older_address_is_told(w):  # noqa: F811
     def ask(to):
         lines = [to.name, to.line1, f"{to.city}, {to.state} {to.zip}"]
         with pdf.layout(pdf.STAMPED):
-            data = pdf.render(pdf.letter_opening(recipient=lines, subject="Hello"))
+            data = pdf.render(
+                pdf.letter_opening(recipient=lines, date=date(2026, 12, 28), subject="Hello")
+            )
         return postgrid.create_letter(
             to=to,
             sender=PAT,
@@ -203,3 +206,26 @@ def test_a_street_with_a_number_for_a_name():
 
 def test_a_file_that_is_no_letter_names_nobody():
     assert not recipient_check.printed_for(b"%PDF-1.4 test", PAT)
+
+
+@pytest.mark.parametrize(
+    ("page", "names"),
+    [
+        ("Pat Sample\n2 Beta Way\nUnit 2\nAnytown, PA 19380\nDear Pat,", True),
+        ("PAT SAMPLE, 2 BETA WAY, UNIT 2, ANYTOWN PA 19380-1234", True),
+        ("Pat Sample\n12 Beta Way\nUnit 2\nAnytown, PA 19380", False),  # a longer house number
+        ("Pat Sample\n2 Beta Way\nUnit 21\nAnytown, PA 19380", False),  # the next apartment
+        ("Pat Sample\n2 Beta Way\nAnytown, PA 19380", False),  # no apartment
+        ("Pat Samples\n2 Beta Way\nUnit 2\nAnytown, PA 19380", False),  # another name
+        ("Expat Sample\n2 Beta Way\nUnit 2\nAnytown, PA 19380", False),
+        # The right street in another town, under the association's address in this one.
+        (
+            "HOA, 1 Oak Rd, Anytown, PA 19380\nPat Sample\n2 Beta Way\nUnit 2\nElsewhere, PA 1",
+            False,
+        ),
+    ],
+)
+def test_a_page_names_the_whole_address_and_no_other(page, names):
+    to = postgrid.parse_address("Pat Sample", ["2 Beta Way", "Unit 2", "Anytown, PA 19380"])
+    assert (to.line1, to.line2) == ("2 Beta Way", "Unit 2")
+    assert recipient_check.text_names(page, to) is names

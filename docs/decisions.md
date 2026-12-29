@@ -6235,3 +6235,30 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 **A signing already completed** ("Can we fix that on the generated PDF?"): a board member can make one copy without the certificate page. It is built from the same original, checked against its fingerprint, and the same recorded signatures, so nobody signs again. Nothing is edited: the first signed file, its fingerprint and its record stay, the copy is a record of its own and the signed document's newest version in the library; Records retention doesn't treat the first file as an old version. Verify answers genuine for exactly these two files and nothing else. A sealed signing gets only a sealed copy; its seal carries the day the copy was made.
 
 **Trade-offs**: the paper no longer prints when each person signed; Verify and the signing record do. One board member makes the copy, without a second approval, because it adds no signature and changes no words.
+
+## D-RIGHT-HOME. The right letter goes to the right house (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28): "we have to be absolutely sure that the right letter goes to the right house, we can't mail a letter to the wrong recipients. Include guards for this somehow."
+
+**How**, for everything a print-and-mail service gets:
+
+- **When it is sent, the recipient is looked up again.** A home's letter goes to its owners on record then. A former owner's letter never goes to the home they sold: without another address it is a problem to solve, on the page, before anything is sent. A board letter to an owner who sold, or whose mailing address changed since it was written, waits for a board member who sees both addresses.
+- **Before it goes, the finished PDF is read back**: its first page must name the person and the whole address the service is told, the house number and the apartment included. For a combined envelope, every part must be for the same people and address.
+- **After PostGrid took it, the recipient on PostGrid's record is compared.** USPS spellings and a corrected ZIP code are no difference; another name, number, street or town is. Then the letter is canceled, the mailing stops, the page says so and the audit log keeps it (ids only).
+- **A signed letter's file must have the fingerprint it was signed with**, or it is not sent.
+
+**Choices made**: no new approval and no new step for a letter that is right. Click2Mail and DocuPost answer without the recipient they recorded, so there only the check before sending is made (DocuPost's letter is made from the same record as its address).
+
+**Trade-off**: a letter the portal can't read back is not mailed by the service. It can be printed and mailed by hand.
+
+## D-ONE-PATH. One path for letters: written or uploaded, signed, then sent or only filed (owner, 2026-12-28)
+
+**Owner's requests** (2026-12-28, on Board letters and Signatures): "Aren't these starting to become the same feature?", "There should also be the option to just file a signed document as well. If we're going this way, we should let postgrid place the addresses on any document they receive?"
+
+**How**: a letter to a person or company starts as words written in the portal or as an uploaded PDF. Both are agreed by the board, signed, and then sent in the ways of D-LETTER-WAYS, or only filed. Signatures stays for what is signed and not mailed; when a letter was uploaded there, "Send this as a letter" asks who it is to and moves it across with its signatures. Letters signed before stay as they are.
+
+**An uploaded letter's addresses**: PostGrid prints both addresses itself and cancels a letter with anything in that place. The words there are left out of the mailed copy only when each belongs to the recipient's or the association's address. They are listed on the page and the mailed copy can be opened before sending. Anything else there (other words, a logo) stays, and PostGrid adds a page for the addresses. The signed file itself never changes.
+
+**Who it is to**: the PDF's address is compared with the recipient chosen. When it names somebody else, it can't be saved or sent, and both are shown. When the portal can't tell (a scan, or the same address with another name), a board member checks a box saying they compared the two.
+
+**Choices made**: an uploaded letter is agreed by the board like a written one, because the rule is about what the board says, not how it was typed. Its attachment goes behind it when it is sent and is not part of what is signed. A filed letter can still be sent later. A PDF signed on paper or by another service can be filed without a signing round: the portal records who signed it and when as the person filing it says, and Verify doesn't know it.

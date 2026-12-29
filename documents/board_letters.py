@@ -1169,7 +1169,9 @@ def _out_for_signing(letter, version, envelope, *, actor, request) -> BoardLette
             "letter_id": letter.pk,
             "version": version.number,
             "envelope_id": envelope.pk,
-            "signers": SignerSlot.objects.filter(envelope=envelope).count(),
+            "signers": SignerSlot.objects.unscoped("board letter: how many sign")
+            .filter(envelope=envelope)
+            .count(),
         },
     )
     return event

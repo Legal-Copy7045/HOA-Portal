@@ -36,13 +36,13 @@ words: urgent text sms emergency alert water storm shut off tomorrow outage tell
 for: letters.write
 page: board_letters
 feature: esign
-words: board letter write letterhead company vendor attorney township certified mail signed letter one homeowner owner email a letter pdf attach attachment table
+words: board letter write letterhead company vendor attorney township certified mail signed letter one homeowner owner email a letter pdf attach attachment table upload a letter word file file only right address
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then To a person or company.
-2. Fill in the recipient, subject and body, and choose up to six signers. For an owner, pick them under Is it to an owner? If the letter has to go by mail, check that box. A table or checklist goes with it as a PDF under Attachment. [[See it as printed]] shows the PDF.
+2. Fill in the recipient, subject and body, or choose [[Upload a PDF]] for a finished letter. Choose up to six signers. For an owner, pick them under Is it to an owner? If the letter has to go by mail, check that box. A table or checklist goes with it as a PDF under Attachment. [[See it as printed]] shows the PDF.
 3. Read it as printed and choose Agree the wording. The letter's page says who may.
 4. Choose [[Send for signing]]. Each signer signs on their own login.
 5. Once everyone has signed, the letter's page has the ways to send it: [[Email the letter]] to an owner who chose email, Send through PostGrid, or [[Download to print]] and then mark it as mailed by hand.
-6. If you emailed the signed copy yourself, choose [[Mark as sent by email]] and give the date.
+6. If you emailed the signed copy yourself, choose [[Mark as sent by email]] and give the date. If it goes to nobody, choose [[File it, send nothing]].
 
 ### Write the Annual Board Letter
 for: letter.manage
@@ -63,6 +63,8 @@ words: signature sign electronic esign contract docusign signers send document s
 2. Choose a PDF from the library or upload one, and pick the signers by name or office.
 3. Choose where the signatures appear. To click the exact spots, see "Place signatures on a PDF".
 4. Send it. The page shows who has signed, and you can remind or replace a signer there.
+5. Once everybody signed, the PDF is in the library. If it is a letter, choose [[Send this as a letter]] on its page: nobody signs again.
+A PDF that was signed on paper or somewhere else? Choose [[File a signed document]] on Signatures.
 
 ### Place signatures on a PDF
 for: esign.send

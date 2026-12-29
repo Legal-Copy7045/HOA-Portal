@@ -5,11 +5,11 @@
   <div class="crumbs"><a href="{% url 'board_letters' %}">Board letters</a> / {% if letter %}<a href="{% url 'board_letter' letter.pk %}">{{ letter.ref }}</a> / Change{% else %}New letter{% endif %}</div>
   <div class="page-head"><div><h1>{% if letter %}Change letter {{ letter.ref }}{% else %}New letter{% endif %}</h1>
     <p class="subtitle">{% if letter %}Saving makes version {{ st.version.number|add:1 }}: the board agrees the new wording before it goes for signing.{% else %}It is saved as a draft. Other board members read it, comment and agree the wording before anyone signs.{% endif %} {% if upload %}The PDF is signed and sent as it is. PostGrid prints the addresses itself on the mailed copy.{% else %}It prints on the association's letterhead with the address at the envelope window, today's date when it goes for signing, and a signature line for each signer.{% endif %}</p></div></div>
+  {% if other_type %}{% include "documents/letters/_type_switch.html" with current="outside" %}{% endif %}
   {% if not letter %}<nav class="subnav" aria-label="How the letter starts" data-testid="letter-start">
     <a href="{% url 'board_letter_new' %}"{% if not upload %} aria-current="page"{% endif %}>Write it here</a>
     <a href="{% url 'board_letter_new' %}?upload=1"{% if upload %} aria-current="page"{% endif %}>Upload a PDF</a>
   </nav>{% endif %}
-  {% if other_type %}{% include "documents/letters/_type_switch.html" with current="outside" %}{% endif %}
   {% include "partials/form_errors.html" %}
   {% if had_file %}<div class="alert info" role="status">{% icon "info" %}<span>Choose the letter's PDF again: it is not kept until the letter is saved.</span></div>{% endif %}
   <form method="post" enctype="multipart/form-data" class="card" data-testid="letter-form">{% csrf_token %}

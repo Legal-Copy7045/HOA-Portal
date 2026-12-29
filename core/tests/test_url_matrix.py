@@ -1530,6 +1530,7 @@ PK_ONE = {
     "signature_place_picture",
     "signature_detail",
     "signature_action",
+    "signature_letter",
     "signature_original",
     "signature_signed",
     "signature_record",
