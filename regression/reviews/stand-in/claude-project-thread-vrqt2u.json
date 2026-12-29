@@ -213,7 +213,8 @@
    "title": "Masking now runs over the whole text before it is cut, and the email pattern takes quadratic time, so one long unbroken text can stall a web process",
    "file": "accounts/connector_reads.py",
    "line": 50,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "6a8124852"
   },
   {
    "id": "SIR-102",
@@ -221,7 +222,8 @@
    "title": "A token request whose client ID holds a NUL character answers a server error and is never counted by the rate limit",
    "file": "accounts/connector.py",
    "line": 368,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "6a8124852"
   },
   {
    "id": "SIR-601",
@@ -229,7 +231,8 @@
    "title": "Masking now runs on the whole uncut text, and the email pattern takes quadratic time on a long unbroken run: one crafted request hangs a web process",
    "file": "accounts/connector_reads.py",
    "line": 47,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "6a8124852"
   },
   {
    "id": "SIR-602",
@@ -237,7 +240,8 @@
    "title": "A token request whose client_id holds a NUL character is now a 500, before any rate limit counts it",
    "file": "accounts/connector.py",
    "line": 368,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "6a8124852"
   }
  ]
 }
