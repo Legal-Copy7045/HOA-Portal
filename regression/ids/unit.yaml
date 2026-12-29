@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66250
+# highest issued: UNIT-66515
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30398,3 +30398,19 @@ UNIT-66247: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[
 UNIT-66248: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Washington-12 FORT WASHINGTON-None]"
 UNIT-66249: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Court-12 RIDGE-False]"
 UNIT-66250: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[1420 Route 52A-1420 ROUTE 52B-False]"
+UNIT-66500: "documents/tests/test_letter_tracking.py::test_a_letter_is_followed_until_it_is_delivered"
+UNIT-66501: "documents/tests/test_letter_tracking.py::test_a_letter_that_came_back_waits_until_somebody_dealt_with_it"
+UNIT-66502: "documents/tests/test_letter_tracking.py::test_a_letter_postgrid_canceled_later_is_said_to_be_not_mailed"
+UNIT-66503: "documents/tests/test_letter_tracking.py::test_a_lost_letter_that_turns_up_needs_nothing"
+UNIT-66504: "documents/tests/test_letter_tracking.py::test_a_returned_letter_handed_back_to_the_association_stays_returned"
+UNIT-66505: "documents/tests/test_letter_tracking.py::test_the_guess_that_it_arrived_never_hides_the_carriers_word"
+UNIT-66506: "documents/tests/test_letter_tracking.py::test_only_live_letters_of_the_last_two_months_are_read"
+UNIT-66507: "documents/tests/test_letter_tracking.py::test_a_test_mode_send_is_not_followed"
+UNIT-66508: "documents/tests/test_letter_tracking.py::test_one_piece_that_cannot_be_read_does_not_stop_the_other"
+UNIT-66509: "documents/tests/test_letter_tracking.py::test_a_letter_to_a_board_member_is_dealt_with_by_another"
+UNIT-66510: "documents/tests/test_letter_tracking.py::test_nobody_else_sees_or_marks_it"
+UNIT-66511: "documents/tests/test_letter_tracking.py::test_what_postgrid_said_is_never_changed"
+UNIT-66512: "documents/tests/test_letter_tracking.py::test_a_piece_dealt_with_as_undeliverable_asks_again_when_it_comes_back"
+UNIT-66513: "documents/tests/test_letter_tracking.py::test_a_status_that_comes_again_is_the_newest_one"
+UNIT-66514: "documents/tests/test_letter_tracking.py::test_a_piece_the_carrier_canceled_asks_for_a_look"
+UNIT-66515: "documents/tests/test_letter_tracking.py::test_the_masked_copy_keeps_tracking_with_its_letter"

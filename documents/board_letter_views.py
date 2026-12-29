@@ -19,7 +19,7 @@ from django.views.decorators.http import require_POST
 from audit.services import record_event
 from core import approval_rules, features, pdf, policy
 from documents import board_letters as bl
-from documents import esign, esign_place
+from documents import esign, esign_place, letter_tracking
 from documents.mail_attachment_forms import AttachmentFormMixin, received
 from documents.models import SigningDraft, SigningOrder
 
@@ -162,9 +162,11 @@ def _initial(version) -> dict:
     return out
 
 
-def _row(st) -> dict:
-    """A letter to a person or company, as a line of the list."""
+def _row(st, track=None) -> dict:
+    """A letter to a person or company, as a line of the list. ``track``: where it is, when
+    PostGrid mailed it; one that came back is not finished until somebody dealt with it."""
     v = st.version
+    waiting = bool(track and track.waiting)
     tones = {
         bl.DRAFT: "warning",
         bl.SIGNING: "info",
@@ -177,9 +179,17 @@ def _row(st) -> dict:
         "url": reverse("board_letter", args=[st.letter.pk]),
         "to": v.recipient_name,
         "detail": f"{st.letter.ref} · version {v.number}",
-        "status": st.words,
-        "tone": tones.get(st.status, "success"),
-        "done": st.end is not None,
+        "status": st.words
+        if track is None
+        else track.words
+        if track.trouble
+        else f"{st.words}: {track.words}",
+        "tone": "danger"
+        if waiting
+        else "neutral"
+        if track and track.trouble
+        else tones.get(st.status, "success"),
+        "done": st.end is not None and not waiting,
         "at": st.end.at if st.end is not None else st.letter.created_at,
     }
 
@@ -213,7 +223,11 @@ def board_letters(request):
     if outside:
         open_ones = bl.open_letters(request.user)
         ended = bl.letters(request.user).exclude(pk__in=open_ones.values("pk"))
-        rows += [_row(bl.state(letter)) for letter in (*open_ones[:200], *ended[:50])]
+        back = ended.filter(letter_tracking.waiting_q())
+        ended = ended.exclude(pk__in=back.values("pk"))
+        states = [bl.state(x) for x in (*open_ones[:200], *back[:50], *ended[:50])]
+        tracks = letter_tracking.of_events([st.end for st in states if st.end is not None])
+        rows += [_row(st, tracks.get(st.letter.pk)) for st in states]
     rows.sort(key=lambda r: r["at"], reverse=True)
     new_url = ""
     if outside and policy.can(request.user, "letters.write"):
@@ -332,6 +346,7 @@ def board_letter(request, pk):
     way = bl.owner_way(st.version) if not st.end or st.status == bl.FILED else None
     own = st.status not in (bl.MAILED, bl.SET_ASIDE) and bl.own_letter(st.version, request.user)
     theirs = not own or bl.still_theirs(letter, request.user)
+    track = letter_tracking.of_letter(st)
     copy = found = None
     file_problem = ""
     try:
@@ -346,6 +361,11 @@ def board_letter(request, pk):
         {
             "letter": letter,
             "st": st,
+            "track": track,
+            "can_deal": track is not None
+            and bool(track.waiting)
+            and policy.can(request.user, "mail.print")
+            and not bl.own_letter(st.version, request.user),
             "versions": list(letter.versions.order_by("-number")),
             "comments": [e for e in st.events if e.kind == "comment"],
             "signed_by": st.signed_by,
@@ -500,6 +520,14 @@ def board_letter_action(request, pk):
                 if bl.state(letter).status in (bl.EMAILED, bl.FILED)
                 else "Recorded. The letter can be sent again or put aside.",
             )
+        elif action == "returned_checked":
+            letter_tracking.dealt_with(
+                letter,
+                actor=request.user,
+                seen=request.POST.get("seen", ""),
+                request=request,
+            )
+            messages.success(request, "Recorded. The reminder is gone from My items.")
         elif action == "mailed_hand":
             bl.mailed_by_hand(
                 letter,

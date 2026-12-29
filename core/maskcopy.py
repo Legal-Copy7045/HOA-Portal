@@ -583,6 +583,7 @@ class Report:
 
 
 # "Refund at Stripe re_..." (ledger.services.online_refund_description).
+_LETTER_ORDERS = re.compile(r"^letter_\w+( letter_\w+)+$")
 _ONLINE_REFUND = re.compile(r"^(Refund at Stripe )(re_[A-Za-z0-9]{1,190})$")
 
 
@@ -604,6 +605,8 @@ class _Masker:
         same value gives the same masked id everywhere in one copy."""
         # "opening:" too, the portal's own word: the copy still knows which homes have their
         # carried-over balance (catch-up #440 SIR-504).
+        if _LETTER_ORDERS.match(raw):  # a certified letter's two orders, as its tracking has them
+            return " ".join(self._ref(order) for order in raw.split(" "))
         m = re.match(r"^([A-Za-z]{1,8}_|opening:)", raw)
         return (m.group(1) if m else "") + "masked" + self.mac(raw, "ref")[:20]
 

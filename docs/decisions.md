@@ -6262,3 +6262,13 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 **Who it is to**: the first address on the PDF that isn't the association's own is compared with the recipient chosen, however it is typed ("Rd", a longer ZIP code). The recipient's name further down ("Re: ...") doesn't count. When it names somebody else, it can't be saved or sent, and both are shown. When the portal can't tell (a scan, the same address with another name, or another address first), a board member checks a box saying they compared the two.
 
 **Choices made**: an uploaded letter is agreed by the board like a written one, because the rule is about what the board says, not how it was typed. Its attachment is part of what the board agrees, goes behind it when it is sent and is not part of what is signed. A signing started from Signatures with the same PDF is never the letter's: the board agreed who signs. "Send this as a letter" takes no attachment, because nobody agreed one, and where Approval rules ask for a second member to agree a letter, it needs a second board member among those who sent, signed or moved the document. A filed letter can still be sent later. A PDF signed on paper or by another service can be filed without a signing round: the portal records who signed it and when as the person filing it says, and Verify doesn't know it.
+
+## D-LETTER-TRACK. Where a mailed board letter is (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): chosen from the list of what could be built after 0.226.0: "Letters the board mails through PostGrid would show when they are on the way, delivered or returned. Today you look that up at PostGrid."
+
+**How**: the job that already reads the status of Paper mail every 3 hours reads board letters too. The letter's page shows each piece with its status and, for certified mail, the USPS tracking number; the Board letters list shows the newest word. A piece that came back, was refused or lost, or that PostGrid canceled is on My items until a board member presses "I dealt with it".
+
+**Choices made**: letters mailed in the 60 days before the release are followed too. No email is sent when a letter arrives or comes back; My items is enough. A returned letter isn't mailed again by a button: the address was wrong or refused, so somebody looks first, then prints the signed copy or writes a new letter. A First-Class letter is read on after PostGrid's guess that it was delivered, because it can still come back.
+
+**Trade-off**: First-Class mail has no proof of delivery. "Delivered (most likely)" is PostGrid's estimate; only certified mail says who has it.

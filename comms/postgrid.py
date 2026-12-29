@@ -528,7 +528,8 @@ def _order(answer: dict) -> Order:
         imb_status=imb if imb in IMB_STATUSES else "",
         imb_date=_line(answer.get("imbDate"), 40),
         tracking_number=re.sub(r"[^A-Za-z0-9]", "", str(answer.get("trackingNumber") or ""))[:40],
-        carrier_status=re.sub(r"[^a-z_]", "", carrier_status)[:40],
+        # "Out for Delivery" on their pages, "out_for_delivery" from the API.
+        carrier_status=re.sub(r"[^a-z]+", "_", carrier_status.lower()).strip("_")[:40],
     )
 
 

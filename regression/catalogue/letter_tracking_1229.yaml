@@ -1,0 +1,5 @@
+# Where a mailed board letter is (D-LETTER-TRACK).
+- feature: "A board letter mailed through PostGrid shows where each piece is, with the USPS tracking number of a certified one; a piece that came back or was not mailed waits on My items until a board member dealt with it"
+  since: "0.228.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_letter_tracking\\.py::", "^scenarios:scenarios: area_governance::test_c_a_returned_board_letter", "^manual:where a mailed board letter is"]

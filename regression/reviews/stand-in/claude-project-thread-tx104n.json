@@ -1,0 +1,127 @@
+{
+ "branch": "claude/project-thread-tx104n",
+ "reviewed_commit": "edb4d7858355756b64351264003d707d14e48b16",
+ "reviewed_at": "2026-12-29 11:52 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "After 'I dealt with it' on a lost or undeliverable piece, its later return is never flagged",
+   "file": "documents/letter_tracking.py",
+   "line": 196,
+   "outcome": "fixed",
+   "note": "Dealing with a piece settles only what came before it; a later return asks again. Test added."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A carrier status that comes again is not kept, so the page can show an old one as the newest",
+   "file": "documents/letter_tracking.py",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "A status is stored whenever it differs from the last one of its kind. Test added."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A piece the carrier reports as canceled raises no reminder",
+   "file": "documents/letter_tracking.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "A carrier's cancellation counts as trouble and asks for a look. Test added."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The board letter counts for System status are shown nowhere",
+   "file": "comms/print_mail.py",
+   "line": 2617,
+   "outcome": "fixed",
+   "note": "The unused System status counts and the changelog line are removed."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "In a masked copy the tracking rows no longer match their letter's orders",
+   "file": "core/maskcopy_fields.py",
+   "line": 1631,
+   "outcome": "fixed",
+   "note": "The masked copy masks a letter's two orders one by one. Test added."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A piece marked dealt with as lost or not deliverable never asks for a look again when it really comes back",
+   "file": "documents/letter_tracking.py",
+   "line": 263,
+   "outcome": "fixed",
+   "note": "Same as SIR-001."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The returned card says to print the signed copy, but the page's link leaves out an uploaded letter's attachment",
+   "file": "templates/documents/letters/detail.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "The link gives the signed copy with its attachment behind it. Test added."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "System status does not show the board letter counts the changelog promises: nothing calls status_summary",
+   "file": "comms/print_mail.py",
+   "line": 2632,
+   "outcome": "fixed",
+   "note": "Same as SIR-004."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A status that comes back is not stored again, so the page keeps showing the one in between",
+   "file": "documents/letter_tracking.py",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "Same as SIR-002."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A certified piece the carrier canceled shows 'Canceled by USPS' but never asks for a look",
+   "file": "documents/letter_tracking.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "Same as SIR-003."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "In the masked copy a two-piece letter's tracking no longer matches its mailing",
+   "file": "core/maskcopy_fields.py",
+   "line": 1631,
+   "outcome": "fixed",
+   "note": "Same as SIR-005."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The list says 'Mailed: Not mailed: PostGrid canceled it', and turns green once dealt with",
+   "file": "documents/board_letter_views.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "The list shows only what went wrong, and stays neutral once dealt with."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A board member the returned letter is addressed to gets the instructions but no button and no reason",
+   "file": "documents/board_letter_views.py",
+   "line": 339,
+   "outcome": "fixed",
+   "note": "The page says another board member handles a letter to oneself. Test added."
+  }
+ ]
+}

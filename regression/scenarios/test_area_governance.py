@@ -8385,3 +8385,46 @@ def test_c_an_uploaded_letter_to_somebody_else_is_not_saved(world, effects, c_es
     with pytest.raises(bl.LetterError, match="2 Beta Way"):
         bl.create(file=SimpleUploadedFile("letter.pdf", data, "application/pdf"), **fields)
     assert not BoardLetter.objects.exists() and effects.emails == []
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_a_returned_board_letter_is_dealt_with_by_the_board_alone(
+    world, as_, effects, c_esign_on, who
+):
+    from documents import board_letters as bl
+    from documents import letter_tracking as lt
+    from documents.models import BoardLetterEvent
+
+    letter = bl.create(
+        actor=world.user("president"),
+        recipient_name="Example Lawn Company",
+        recipient_address="20 Example Road\nAnytown, PA 19380",
+        subject="Snow removal",
+        salutation="",
+        body="Please send the certificate of insurance.",
+        closing="Sincerely,",
+        certified_note=False,
+        signers=[f"person:{world['secretary'].person.pk}"],
+    )
+    event = BoardLetterEvent.objects.create(
+        letter=letter,
+        version=letter.versions.get(),
+        kind="mailed_service",
+        actor=world.user("president"),
+        mail_class=bl.FIRST_CLASS,
+        provider_orders="letter_persona1",
+        live=True,
+    )
+    lt._keep(event, "letter_persona1", lt.IMB, "returned_to_sender")
+    allowed = who in P.BOARD
+    seen = lt.of_letter(bl.state(letter)).seen
+    client = as_(who)
+    effects.mark()
+    answer = client.post(
+        reverse("board_letter_action", args=[letter.pk]),
+        {"action": "returned_checked", "seen": seen},
+    )
+    assert answer.status_code == (302 if allowed or who == "unenrolled" else 404)
+    assert bool(lt.of_letter(bl.state(letter)).waiting) is not allowed
+    assert effects.emails == []

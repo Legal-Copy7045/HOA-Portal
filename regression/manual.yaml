@@ -2829,3 +2829,7 @@
   check: "On the test site with a PostGrid test key, save a one-page letter from Word as a PDF, with the association's address and a fictional recipient's at the top left. Board letters, New letter, Upload a PDF: choose another recipient first (not saved, both addresses shown), then the right one. Agree it, send it for signing and sign. The page lists the address lines left out and See the mailed copy has none of them; the signed copy still does. Send it through PostGrid: PostGrid's proof shows one page with both addresses printed once, the recipient inside the window, nothing covered and the return address in line with the letter's text. Upload a letter under Signatures, sign it, press Send this as a letter and then File it, send nothing: nobody signs again and PostGrid has no new letter (MAN-1785, D-ONE-PATH, D-RIGHT-HOME)."
   steps: "The test site, two board logins with passkeys, a PostGrid test key, a letter in Word with fictional names."
   last: "not done yet"
+- key: "where a mailed board letter is"
+  check: "After the first real board letter went through PostGrid certified, open its page a few hours later: Where it is lists a certified and a First-Class piece with the same status as PostGrid's dashboard. Once USPS has it, the certified piece has a tracking number, and the link opens that number at USPS. When it is delivered, the page and the Board letters list say so (MAN-1795, D-LETTER-TRACK)."
+  steps: "The live site, a board login, a certified board letter sent through PostGrid, PostGrid's dashboard."
+  last: "not done yet"
