@@ -1613,12 +1613,15 @@ def has_certificate_page(signed: SignedDocument) -> bool:
 
 def on_certificate(envelope, st: EnvelopeState, signed: SignedDocument | None) -> bool:
     """Whether the signed PDF people get has (or, still open, will have) a
-    certificate page; a rare reason to keep it is only known at the end."""
-    from documents.public_verify import _executive
+    certificate page. Still open, a reason that needs the file read (a document
+    signed here before, a very narrow page) is only known at the end."""
+    from documents import letter_sheet
 
     if signed is not None:
         return has_certificate_page(signed) and short_copy(signed) is None
-    return any(s.slot.spot is None for s in st.slots) or _executive(envelope)
+    return not (
+        letter_sheet.stands_alone(envelope, st) or letter_sheet.signs_on_pages(envelope, st)
+    )
 
 
 def short_copy(signed: SignedDocument | None) -> SignedCopy | None:
@@ -1636,28 +1639,25 @@ TRY_AGAIN = "The copy could not be made now. Try again later."
 
 
 def _keeps_certificate(signed: SignedDocument) -> bool:
-    """Whether no copy can be made without the certificate page (errors of the file
-    store go to the caller)."""
+    """Whether no copy can be made without the certificate page, as far as is known
+    without reading the file."""
     from documents import letter_sheet, services
 
     envelope = signed.envelope
     st = state(envelope)
     if not has_certificate_page(signed) or any(s.slot.spot is None for s in st.slots):
-        return True  # said without reading the file
+        return True
     if services.disposed(envelope.version) or services.disposed(signed.version):
         return True
-    return not letter_sheet.pages_only(envelope, st, _read(envelope.version))
+    return not letter_sheet.signs_on_pages(envelope, st)
 
 
 def may_shorten(signed: SignedDocument | None) -> bool:
-    """Whether the signing's page offers a copy without the certificate page."""
+    """Whether the signing's page offers a copy without the certificate page. The
+    file itself is read only when the copy is asked for: that can take seconds."""
     if signed is None or short_copy(signed) is not None:
         return False
-    try:
-        return not _keeps_certificate(signed)
-    except Exception as exc:  # the file store is away: the page still opens
-        logger.warning("esign.original_unreadable", extra={"exc_type": type(exc).__name__})
-        return False
+    return not _keeps_certificate(signed)
 
 
 def make_short_copy(envelope: SignatureEnvelope, *, actor, request=None) -> SignedCopy:
@@ -1680,7 +1680,7 @@ def make_short_copy(envelope: SignatureEnvelope, *, actor, request=None) -> Sign
 
 
 def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
-    from documents import esign_pdf, esign_seal, services
+    from documents import esign_pdf, esign_seal, letter_sheet, services
 
     envelope = _locked(envelope)
     signed = SignedDocument.objects.filter(envelope=envelope).first()
@@ -1695,6 +1695,8 @@ def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
     if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
         raise EsignError("The stored original no longer matches its fingerprint.")
     st = state(envelope)
+    if not letter_sheet.pages_only(envelope, st, original):
+        raise EsignError(KEEPS_CERTIFICATE)
     stamps = _stamps(st)
     data = esign_pdf.build(
         original,

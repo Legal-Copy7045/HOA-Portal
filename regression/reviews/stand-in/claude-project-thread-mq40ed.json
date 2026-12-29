@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-mq40ed",
- "reviewed_commit": "9cf29b79b2817964e925fb2e1c61752247a35ec4",
- "reviewed_at": "2026-12-29 00:30 UTC",
+ "reviewed_commit": "24d38de5087c3ddac6072d02998d77f5f455aac8",
+ "reviewed_at": "2026-12-29 00:41 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -20,9 +20,11 @@
    "severity": "low",
    "title": "A long typed name is cut with '...' on a signed PDF that has no certificate page",
    "file": "documents/letter_sheet.py",
-   "line": 84,
-   "outcome": "fixed",
-   "note": "a6ac776c"
+   "line": 72,
+   "outcome": "open",
+   "history": [
+    "fixed: a6ac776c"
+   ]
   },
   {
    "id": "SIR-003",
@@ -35,12 +37,14 @@
   },
   {
    "id": "SIR-501",
-   "severity": "medium",
+   "severity": "low",
    "title": "A signed copy sent for signing again prints its new code on top of the old one, unreadable, and there is no certificate page to fall back on",
    "file": "documents/esign_pdf.py",
-   "line": 244,
-   "outcome": "fixed",
-   "note": "a6ac776c"
+   "line": 149,
+   "outcome": "open",
+   "history": [
+    "fixed: a6ac776c"
+   ]
   },
   {
    "id": "SIR-502",
@@ -140,6 +144,38 @@
    "line": 60,
    "outcome": "fixed",
    "note": "a6ac776c"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Reading the original's text for an earlier foot has no time limit, and runs on every opening of the signing's page and under the signing's lock",
+   "file": "documents/esign_pdf.py",
+   "line": 150,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The check for an earlier signing has no time limit and runs on every opening of the signing's page",
+   "file": "documents/esign_pdf.py",
+   "line": 149,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "While a signing is open, its page says a typed name goes on the document although it is already known that it goes on the certificate page",
+   "file": "documents/esign.py",
+   "line": 1621,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "The board manual and the send pages promise no certificate page in cases where the code now adds one",
+   "file": "docs/manual/board.md",
+   "line": 286,
+   "outcome": "open"
   }
  ]
 }

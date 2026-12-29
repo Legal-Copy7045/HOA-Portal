@@ -139,14 +139,15 @@ def foot_fits(data: bytes, pieces: list) -> bool:
     return True
 
 
-LOOK_PAGES = 20  # pages read for the foot of an earlier signing, which every page has
-
-
 def signed_before(data: bytes) -> bool:
-    """Whether the document is itself a signed copy: a second line at the foot
-    would print over the first, and only one of them could be read back."""
+    """Whether the document is, or holds, a signed copy: a second line at the foot
+    would print over the first, and only one of them could be read back. True
+    too when its pages can't all be read in time."""
+    started = time.monotonic()
     try:
-        for page in list(_reader(data).pages)[:LOOK_PAGES]:
+        for page in _reader(data).pages:
+            if time.monotonic() - started >= INSPECT_SECONDS:
+                return True
             text = page.extract_text() or ""
             if any(r.search(text) for r in (FOOTER_RE, PAGES_RE, LETTER_RE)):
                 return True

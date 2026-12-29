@@ -70,8 +70,8 @@ class SendForm(forms.Form):
         required=False,
         label="Where the signatures appear",
         help_text="When every signature is on the document's own pages, the signed PDF gets no "
-        "extra page: the foot of each page says where to check it online. Otherwise a "
-        "certificate page is added at the end.",
+        "extra page: the foot of each page says where to check it online. Otherwise, or when "
+        "the document was signed here before, a certificate page is added at the end.",
     )
     send_anyway = forms.BooleanField(required=False, label="Send anyway despite the warnings")
 

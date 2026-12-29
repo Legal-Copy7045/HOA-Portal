@@ -189,6 +189,35 @@ def test_a_signed_copy_signed_again_keeps_the_certificate_page(client, board, si
         assert esign_pdf.inspect(data).refs == {second.ref}
 
 
+def test_an_earlier_signed_copy_far_into_a_packet_is_found(client, board, signer1, monkeypatch):
+    signed = PdfReader(io.BytesIO(signed_bytes(finished(client, board, [signer1])))).pages[0]
+    writer = PdfWriter()
+    for _ in range(25):
+        writer.add_blank_page(612, 792)
+    plain = io.BytesIO()
+    writer.write(plain)
+    writer.add_page(signed)
+    packet = io.BytesIO()
+    writer.write(packet)
+    assert esign_pdf.signed_before(packet.getvalue())
+    assert not esign_pdf.signed_before(plain.getvalue())
+    # Pages that can't all be read in time: the certificate page stays.
+    monkeypatch.setattr(esign_pdf, "INSPECT_SECONDS", 0)
+    assert esign_pdf.signed_before(plain.getvalue())
+
+
+def test_the_signings_page_offers_the_copy_without_reading_the_file(
+    client, board, signer1, monkeypatch
+):
+    envelope = finished(client, board, [signer1], before=True)
+    monkeypatch.setattr(esign_pdf, "signed_before", lambda data: pytest.fail("read on a view"))
+    assert esign.may_shorten(SignedDocument.objects.get(envelope=envelope))
+    monkeypatch.setattr(esign_pdf, "signed_before", lambda data: True)
+    with pytest.raises(esign.EsignError, match="has to stay"):
+        esign.make_short_copy(envelope, actor=board)
+    assert not SignedCopy.objects.exists()
+
+
 def test_a_typed_name_that_does_not_print_whole_keeps_the_certificate_page(
     client, board, signer1, monkeypatch
 ):
@@ -197,14 +226,18 @@ def test_a_typed_name_that_does_not_print_whole_keeps_the_certificate_page(
         _signer("Alexandria Catherine Montgomery-Featherstonehaugh III")
     )
     assert not letter_sheet._name_fits(_signer("\u5c71\u7530"))
+    # A signature picture that can't be read prints as the typed name too.
+    blank = SimpleNamespace(png=b"")
+    long_name = "Alexandria Catherine Montgomery-Featherstonehaugh III"
+    assert not letter_sheet._name_fits(_signer(long_name, adopted=blank))
     monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
     envelope = finished(client, board, [signer1])
     assert len(page_texts(signed_bytes(envelope))) == 2
 
 
-def _signer(name):
+def _signer(name, adopted=None):
     return SimpleNamespace(
-        signature=SimpleNamespace(typed_name=name, adopted_id=None),
+        signature=SimpleNamespace(typed_name=name, adopted=adopted, adopted_id=adopted and 1),
         slot=SimpleNamespace(spot=(1, 54.0, 96.0, esign.SPOT_W, esign.SPOT_H)),
     )
 
@@ -393,10 +426,13 @@ def test_the_first_signed_file_is_never_due_as_an_old_version(client, board, sig
     assert first.pk in [d.version.pk for d in retention.due(later)]
 
 
-def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, signer2):
+def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, signer2, monkeypatch):
     envelope = send(board, library(board), [signer1, signer2], spot_preset="last_left")
     sign_via_page(client, signer1, envelope)
     client.force_login(board)
     url = reverse("signature_detail", args=[envelope.pk])
     page = client.get(url).content.decode()
     assert "typed name on page 1" in page and "signature on the certificate page" not in page
+    # A name too long for its place goes on the certificate page, and it says so already.
+    monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
+    assert "signature on the certificate page" in client.get(url).content.decode()
