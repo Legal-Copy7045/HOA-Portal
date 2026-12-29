@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-tx104n",
- "reviewed_commit": "bb7a32aa7bcdc04d7d061b09f6586247a762e024",
- "reviewed_at": "2026-12-29 12:00 UTC",
+ "reviewed_commit": "bc8b4d6754f39f1ca641a6477cb3df5789d61355",
+ "reviewed_at": "2026-12-29 12:27 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -179,6 +179,15 @@
    "line": 131,
    "outcome": "fixed",
    "note": "The tracking number is a row of its own, so it never repeats a status. Test added."
+  },
+  {
+   "id": "SIR-520",
+   "severity": "info",
+   "title": "The reference still says each changed answer is one tracking row; the number's own row is not described",
+   "file": "docs/claude/governance.md",
+   "line": 61,
+   "outcome": "fixed",
+   "note": "The reference names the number's own row."
   }
  ]
 }

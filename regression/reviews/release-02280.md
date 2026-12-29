@@ -15,6 +15,10 @@ Two fresh read-only reviewers (security claims and exposure; logic line by line)
 
 Fresh readers checked the fixes: critical 0, high 0, medium 1 (found by both, a gap in the first fix), low 5. All are fixed with tests: dealing with the same piece a second time is kept; a lost piece that moves again needs nothing; an answer without a status or a late tracking number changes nothing else; the messages say when another piece still waits.
 
+## CodeRabbit and fourth round
+
+CodeRabbit found 3 minor points in the code and docs, all fixed: one answer of PostGrid is stored whole or not at all; the notes say what the list shows and when a lost letter stops asking. A fresh reader then checked the final code: critical 0, high 0, medium 0, low 0, one line in the reference completed.
+
 ## Checked
 
 Reading and marking need the same permissions as mailing (`mail.print`, the board only); anyone else gets 404. A letter to oneself is another member's matter. The new table has its append-only trigger. The number of queries on My items is unchanged. Audit events and logs carry ids and counts only. A real certified letter was not followed at PostGrid: manual check MAN-1795.
