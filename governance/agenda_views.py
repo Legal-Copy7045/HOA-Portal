@@ -179,7 +179,12 @@ def _schedule(request):
         short = gov.notice_shortfall_days(meeting)
         words += " Draft the owners' notice from the meeting page."
         if short:
-            words += f" Today is already {short} day(s) short of the notice the rules require."
+            days = "1 day" if short == 1 else f"{short} days"
+            first = f"{gov.notice_fits_on(meeting):%B %-d, %Y}"
+            words += (
+                f" Today is already {days} short of the notice the rules require. The first day "
+                f"that still leaves enough time is {first}."
+            )
     messages.success(request, words)
     return form, meeting
 

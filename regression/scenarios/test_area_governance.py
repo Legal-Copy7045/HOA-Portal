@@ -6935,7 +6935,7 @@ def test_d_opening_an_election_prepares_its_own_batch(world, as_, effects):
     }
 
 
-D_SEND_ITEM = "Send the paper voting notices (1 home)"
+D_SEND_ITEM = "Send the paper voting notices for “Special election (persona)” (1 home)"
 
 
 @pytest.mark.scenario("vote.paper_notices")

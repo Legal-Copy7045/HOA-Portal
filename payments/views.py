@@ -663,7 +663,7 @@ def _autopay_payer(view):
 @login_required
 @_autopay_payer
 def autopay(request, lot_id):
-    """The old automatic payments page: monthly and annual auto-pay are now
+    """The old automatic payments page: monthly and annual autopay are now
     options on My account (Make a Payment, 2026-11-29). Redirects to the
     option on the schedule in use (monthly when none). No re-check: the
     signed-in session is enough (D168)."""
@@ -681,7 +681,7 @@ def autopay(request, lot_id):
 
 
 def _autopay_back(request, lot) -> str:
-    """Back to the auto-pay option the form came from."""
+    """Back to the autopay option the form came from."""
     option = request.POST.get("schedule") or request.POST.get("option")
     return hub.option_url(lot.pk, option if option in hub.AUTOPAY_OPTIONS else hub.MONTHLY)
 
@@ -849,7 +849,7 @@ def _wizard_back(request, setup, state) -> str:
 
 
 def _setup_back(setup) -> str:
-    """Back to the auto-pay option the set-up was started from, at the panel."""
+    """Back to the autopay option the set-up was started from, at the panel."""
     option = setup.schedule if setup.schedule in hub.AUTOPAY_OPTIONS else hub.MONTHLY
     return hub.option_url(setup.lot_id, option)
 

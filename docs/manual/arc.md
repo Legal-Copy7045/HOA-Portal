@@ -16,7 +16,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 ## Setting it up
 
-**Where:** the setup wizard's **Architectural review** step (board), and Settings → **ARC request types**, **ARC approval wording** and **Home neighbors** (board, `arc.configure`).
+**Where:** the Setup guide's **Architectural review** step (board), and Settings → **ARC request types**, **ARC approval wording** and **Home neighbors** (board, `arc.configure`).
 
 | Setting | Default | Notes |
 |---|---|---|

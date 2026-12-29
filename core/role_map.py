@@ -716,7 +716,7 @@ THRESHOLD_RULES = {
 # security-root actions, within the security level's one window (5 minutes
 # at High, 30 at Medium and Low, the board may set 1-30). Everything else
 # (approvals that need a second person, signing, publishing, voting,
-# auto-pay, routine server tasks) needs only the signed-in session; sign-in
+# autopay, routine server tasks) needs only the signed-in session; sign-in
 # itself always needs strong authentication. Each entry names the actions
 # behind a policy action that ask; core/tests/test_fresh_registry.py checks
 # this list against core.fresh_mfa.REGISTRY and the code.

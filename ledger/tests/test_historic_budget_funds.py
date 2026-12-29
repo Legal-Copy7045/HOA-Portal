@@ -58,6 +58,7 @@ def test_a_reserve_fund_budget_row_is_its_own_group_not_operating(w):  # noqa: F
     assert s["expense_total"] == 1200000 + 60000
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_operating_figures_agree_without_the_reserve_row(client, w):  # noqa: F811
     interest = _interest()
     s = historic_budgets.report(2026)["summary"]

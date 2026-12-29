@@ -106,7 +106,8 @@ class ReserveSweep(AppendOnlyModel):
 
 class ExpectedTransferLine(AppendOnlyModel):
     """A bank line the books expect on one account (signed: out of operating
-    negative, into reserve positive), matched when the real line arrives."""
+    negative, into reserve positive), matched when the real lines arrive: one,
+    or several that add up to it (D-YEAR-END-TRANSFER)."""
 
     sweep = models.ForeignKey(ReserveSweep, on_delete=models.PROTECT, related_name="lines")
     connection = models.ForeignKey(
@@ -120,20 +121,42 @@ class ExpectedTransferLine(AppendOnlyModel):
 
 
 class ExpectedTransferMatch(AppendOnlyModel):
-    """The real bank line that arrived for an expected line, coded as a
+    """A real bank line that arrived for an expected line, coded as a
     transfer between the association's accounts."""
 
-    expected = models.OneToOneField(
-        ExpectedTransferLine, on_delete=models.PROTECT, related_name="match"
+    expected = models.ForeignKey(
+        ExpectedTransferLine, on_delete=models.PROTECT, related_name="matches"
     )
-    transaction = models.OneToOneField(
+    # Once for each booking: a line whose booking was undone may be booked and matched again.
+    transaction = models.ForeignKey(
         "ledger.BankTransaction", on_delete=models.PROTECT, related_name="+"
     )
-    gl_entry = models.ForeignKey("ledger.GLEntry", on_delete=models.PROTECT, related_name="+")
+    gl_entry = models.OneToOneField("ledger.GLEntry", on_delete=models.PROTECT, related_name="+")
     matched_at = models.DateTimeField(default=timezone.now)
+    # The board member who chose the line on the Reserve page; empty when the portal found it.
+    matched_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     def __str__(self) -> str:
         return f"expected transfer match #{self.pk}"
+
+
+class ExpectedTransferClose(AppendOnlyModel):
+    """The board said nothing more comes for an expected line: the transfer
+    was not made, or not in full. What had not arrived is on its way no more."""
+
+    expected = models.OneToOneField(
+        ExpectedTransferLine, on_delete=models.PROTECT, related_name="closed"
+    )
+    reason = models.CharField(max_length=300)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    closed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"expected transfer close #{self.pk}"
 
 
 class YearEndOutcome(AppendOnlyModel):

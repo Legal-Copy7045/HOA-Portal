@@ -106,13 +106,13 @@ def test_opening_a_formal_vote_prepares_one_letter_per_unreached_home(w):
     assert event.metadata == {"kind": "vote", "homes": 1}
     # The board is asked to send it.
     titles = [i.title for i in my_items.items_for(w["board"])]
-    assert "Send the paper voting notices (1 home)" in titles
-    assert "Send the paper voting notices (1 home)" not in [
+    assert "Send the paper voting notices for “Repave the pond path?” (1 home)" in titles
+    assert "Send the paper voting notices for “Repave the pond path?” (1 home)" not in [
         i.title for i in my_items.items_for(w["a"])
     ]
     papermail.record_mailed(mailing, actor=w["board"], mailed_on=timezone.localdate())
     assert papermail.closing_event(mailing) is not None
-    assert "Send the paper voting notices (1 home)" not in [
+    assert "Send the paper voting notices for “Repave the pond path?” (1 home)" not in [
         i.title for i in my_items.items_for(w["board"])
     ]
 

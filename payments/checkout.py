@@ -420,7 +420,7 @@ def start(
         if account is None:
             raise PaymentError("This home has no account yet, so a bank cannot be saved.")
         # Security review SB-2: saving is a payment-method change (the D58
-        # recovery lock, as Remove and auto-pay), and never replaces a bank
+        # recovery lock, as Remove and autopay), and never replaces a bank
         # already saved for the account: it is removed first.
         try:
             saved_bank._refuse_if_locked(user)

@@ -1987,3 +1987,82 @@ def test_queued_invitations_wait_for_no_date(w):
         )
     with mock.patch("accounts.tasks.send_invitation.defer"):
         assert transfer_flow.send_queued(w["lot"].pk, [buyer.pk], w["board"].pk) == 1
+
+
+# --- Another transfer: who keeps the home (0.229.0, #830 S3) -----------------------------------
+
+
+def _other_transfer(client, w, **owner):
+    """Step 1 as a transfer to a trust, then one new "person" added; the owners page."""
+    with system_access("test"):
+        GoverningRule.objects.filter(key="resale.capital_contribution_cents").delete()
+    _fresh_client(client, w["board"])
+    lot = w["lot"]
+    sale = {"transfer_date": TODAY.isoformat(), "kind": "other"}
+    r = client.post(reverse("lot_transfer_sale", args=[lot.pk]), sale)
+    assert r.status_code == 302, r.content.decode()[:2000]
+    url = reverse("lot_transfer_owners", args=[lot.pk])
+    if owner:
+        assert client.post(url, {"action": "add_new", **owner}).status_code == 302
+    return url, reverse("lot_transfer_review", args=[lot.pk])
+
+
+def test_a_home_moved_to_a_trust_asks_who_stays(client, w):
+    url, review = _other_transfer(client, w, display_name="Juniper Family Trust", state="PA")
+    assert "transfer-may-stay" in client.get(url).content.decode()
+    # Neither Continue nor the review's own address goes past the question.
+    r = client.post(url, {"action": "continue"}, follow=True)
+    assert "Say who stays" in r.content.decode() and r.request["PATH_INFO"] == url
+    assert client.get(review)["Location"] == url
+    client.post(url, {"action": f"stay:{w['seller_person'].pk}"})
+    assert "transfer-may-stay" not in client.get(url).content.decode()
+    assert client.post(url, {"action": "continue"})["Location"] == review
+    plan = client.get(review).context["plan"]
+    assert w["seller_person"].pk not in [s["person"].pk for s in plan["sellers"]]
+
+
+def test_the_board_can_say_that_nobody_stays(client, w):
+    url, review = _other_transfer(client, w, display_name="Ezra Estate", state="PA")
+    r = client.post(url, {"action": "continue", "nobody_stays": "1"})
+    assert r["Location"] == review
+    sellers = client.get(review).context["plan"]["sellers"]
+    assert [s["person"].pk for s in sellers] == [w["seller_person"].pk]
+
+
+def test_only_an_owner_of_this_home_can_be_marked_as_staying(client, w):
+    with system_access("test"):
+        stranger = Person.objects.get(user=w["other_owner"])
+    url, _review = _other_transfer(client, w)
+    for pid in (stranger.pk, "x", ""):
+        assert client.post(url, {"action": f"stay:{pid}"}).status_code == 302
+    assert "transfer-may-stay" in client.get(url).content.decode()
+    client.force_login(w["seller"])
+    assert client.post(url, {"action": f"stay:{w['seller_person'].pk}"}).status_code in (403, 404)
+
+
+def test_a_sale_never_asks_who_stays(client, w):
+    client.force_login(w["board"])
+    sale = {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"}
+    client.post(reverse("lot_transfer_sale", args=[w["lot"].pk]), sale)
+    page = client.get(reverse("lot_transfer_owners", args=[w["lot"].pk])).content.decode()
+    assert "transfer-may-stay" not in page
+
+
+def test_every_owner_of_today_is_asked_about(client, w):
+    """Two owners: one marked as staying never takes the other off the deed unasked."""
+    second = make_member(lots=[w["lot"]])
+    with system_access("test"):
+        second = Person.objects.get(user=second)
+    url, review = _other_transfer(client, w)
+    client.post(url, {"action": f"stay:{w['seller_person'].pk}"})
+    page = client.get(url).content.decode()
+    assert "transfer-may-stay" in page and "Nobody else who owns the home today stays" in page
+    assert client.post(url, {"action": "continue"})["Location"] == url
+    assert client.get(review)["Location"] == url
+    r = client.post(url, {"action": "continue", "nobody_stays": "1"})
+    assert r["Location"] == review
+    sellers = client.get(review).context["plan"]["sellers"]
+    assert [s["person"].pk for s in sellers] == [second.pk]
+    client.post(url, {"action": f"stay:{second.pk}"})  # a change asks again, here of nobody
+    assert client.post(url, {"action": "continue"})["Location"] == review
+    assert client.get(review).context["plan"]["sellers"] == []

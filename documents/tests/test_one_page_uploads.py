@@ -479,3 +479,57 @@ def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, si
     # A name too long for its place goes on the certificate page, and it says so already.
     monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
     assert "signature on the certificate page" in client.get(url).content.decode()
+
+
+def test_a_copy_the_file_rules_out_is_not_offered_again(client, board, signer1, monkeypatch):
+    """#838: the page doesn't read the file, so it remembers what the file said."""
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    monkeypatch.setattr(esign_pdf, "signed_before", lambda original: True)
+    assert esign.may_shorten(signed)
+    with pytest.raises(esign.EsignError, match="not signed here before"):
+        esign.make_short_copy(envelope, actor=board)
+    assert not esign.may_shorten(signed)
+    client.force_login(board)
+    page = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
+    assert 'data-testid="shorten"' not in page
+
+
+@pytest.mark.parametrize("why", ["disposed", "executive"])
+def test_the_refusal_says_why(client, board, signer1, monkeypatch, why):
+    envelope = finished(client, board, [signer1], before=True)
+    if why == "disposed":
+        monkeypatch.setattr(documents, "disposed", lambda version: True)
+    else:
+        monkeypatch.setattr(public_verify, "_executive", lambda env: True)
+    words = {"disposed": "disposed of", "executive": "executive session"}[why]
+    with pytest.raises(esign.EsignError, match=words):
+        esign.make_short_copy(envelope, actor=board)
+
+
+def test_a_signature_placed_very_low_stays_above_the_foot(client, board, signer1):
+    """One placed before 0.225.0 at 24 points; the lowest place is 28 now."""
+    envelope = finished(client, board, [signer1])
+    st = esign.state(envelope)
+    slot = st.slots[0].slot
+    slot.spot_y = 24.0
+    [mark] = letter_sheet.typed_marks(st, esign._stamps(st))
+    assert mark[2] == 28.0 + 5
+    slot.spot_y = 300.0
+    [mark] = letter_sheet.typed_marks(st, [])
+    assert mark[2] == 305.0
+
+
+def test_both_send_pages_name_every_exception():
+    from pathlib import Path
+
+    place = Path("templates/documents/esign/place.html").read_text(encoding="utf-8")
+    form = Path("documents/esign_views.py").read_text(encoding="utf-8").replace('"\n        "', "")
+    for text in (place, form):
+        for words in (
+            "typed name too long for its place",
+            "very narrow page",
+            "signed here before",
+            "executive session",
+        ):
+            assert words in text, words

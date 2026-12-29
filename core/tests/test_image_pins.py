@@ -387,8 +387,8 @@ def test_release_path_and_versions_files():
 
 # The standard this repository is pinned to (D90): standard.yaml and every call
 # of a reusable workflow name the same release, by commit with its version comment.
-STANDARD_VERSION = "1.6.4"
-STANDARD_COMMIT = "e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65"
+STANDARD_VERSION = "1.7.1"
+STANDARD_COMMIT = "2e0a17c5d8cfb8788c58b3aac975456c4ec2aa0c"
 
 
 def test_every_reusable_workflow_is_pinned_to_the_standard_release():

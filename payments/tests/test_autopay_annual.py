@@ -61,7 +61,7 @@ def _start(client, aw, method="card", *, schedule="annual", month=None, user=Non
 
 
 def _hub(client, aw, option=""):
-    """The auto-pay option on My account: ``option``, or the one for the
+    """The autopay option on My account: ``option``, or the one for the
     schedule in use (the old automatic payments page redirects there,
     2026-11-29)."""
     if option:

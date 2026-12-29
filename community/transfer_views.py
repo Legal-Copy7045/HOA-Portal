@@ -168,6 +168,11 @@ def _chosen(user, data) -> list[dict]:
     return rows
 
 
+STAY_FIRST = (
+    "Say who stays: add each of today's owners who keeps the home, or check that the others leave."
+)
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -210,6 +215,13 @@ def lot_transfer_owners(request, pk):
                     transfer_flow.out_of_date(data)
                     transfer_flow.save_draft(request, lot, data)
                     return redirect("lot_transfer_owners", pk=lot.pk)
+        elif action.startswith("stay:"):
+            pid = action.removeprefix("stay:")
+            if pid in {str(p.pk) for p in transfer_flow.may_stay(lot, data)}:
+                data["existing"].append(int(pid))
+                transfer_flow.out_of_date(data)
+                transfer_flow.save_draft(request, lot, data)
+            return redirect("lot_transfer_owners", pk=lot.pk)
         elif action.startswith("remove:"):
             key = action.removeprefix("remove:")
             if key[:1] == "e" and key[1:].isdigit():
@@ -223,6 +235,11 @@ def lot_transfer_owners(request, pk):
             if not data["existing"] and not data["new"]:
                 messages.error(request, "Add at least one new owner.")
                 return redirect("lot_transfer_owners", pk=lot.pk)
+            data["nobody_stays"] = request.POST.get("nobody_stays") == "1"
+            if transfer_flow.may_stay(lot, data) and not data["nobody_stays"]:
+                messages.error(request, STAY_FIRST)
+                return redirect("lot_transfer_owners", pk=lot.pk)
+            transfer_flow.save_draft(request, lot, data)
             transfer_flow.audit_step(
                 "owners_chosen",
                 actor=request.user,
@@ -240,6 +257,8 @@ def lot_transfer_owners(request, pk):
         "owners",
         {
             "chosen": _chosen(request.user, data),
+            "may_stay": transfer_flow.may_stay(lot, data),
+            "chosen_stay": transfer_flow.stays(lot, data),
             "pick": pick,
             "new": new,
             "paper_on": features.enabled("paper_invitations", request),
@@ -265,6 +284,8 @@ def lot_transfer_review(request, pk):
     data = transfer_flow.draft(request, lot)
     if not data["sale"]:
         return redirect("lot_transfer_sale", pk=lot.pk)
+    if not data.get("nobody_stays") and transfer_flow.may_stay(lot, data):
+        return redirect("lot_transfer_owners", pk=lot.pk)
     if not data["existing"] and not data["new"]:
         return redirect("lot_transfer_owners", pk=lot.pk)
     if request.method == "POST":

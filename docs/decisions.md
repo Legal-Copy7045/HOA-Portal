@@ -6286,3 +6286,31 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 **Choices made**: letters mailed in the 60 days before the release are followed too. No email is sent when a letter arrives or comes back; My items is enough. A returned letter isn't mailed again by a button: the address was wrong or refused, so somebody looks first, then prints the signed copy or writes a new letter. A First-Class letter is read on after PostGrid's guess that it was delivered, because it can still come back.
 
 **Trade-off**: First-Class mail has no proof of delivery. "Delivered (most likely)" is PostGrid's estimate; only certified mail says who has it.
+
+## D-LAST-RAN. Automations says what each one did (owner's list, 2026-12-29)
+
+**How**: "Last ran" is read from the background jobs and each automation's own records, so nothing new is stored. An automation without a job of its own works when something comes in, and the page says so. A run that failed doesn't count as the last run; the sysadmins hear about it as before. This month's PostGrid mail of the three automations that mail is one line with the portal's estimate, counted only for what the portal sent by itself. There is still no shared limit: each automation keeps its own.
+
+**Also in 0.229.0**: on portal pages, emails and help the word is "autopay" (earlier records keep "auto-pay"). A copy without the certificate page that the file itself rules out is not offered again for 30 days, so nobody presses a button that can only refuse.
+
+## D-YEAR-END-TRANSFER. An approved transfer to the reserve that was made another way (owner's list, 2026-12-29)
+
+**Problem**: the November transfer was settled only by one bank line of the exact amount within a month. Booked by hand first, made in two parts or made later, it stayed "on its way" for good, the reserve looked too full and the next sweep moved too little.
+
+**How**: the portal also takes a line already booked as a transfer, whenever it comes, as long as account and amount are right. A transfer made in parts or for another amount is settled on the Reserve page by a board member, who checks the lines or records why nothing more comes. After 30 days My items asks. The records are only added to. One board member does it, without a second approval, because no money moves.
+
+**What homes have not paid** of a reserve special assessment or a capital contribution is no money to move: the sweep and "operating is using the reserve's money" leave it out. The books still owe it to the reserve.
+
+## D-FIRST-YEAR-BUDGET. Months the portal knows nothing of are not compared (owner's list, 2026-12-29)
+
+Money for January to March 2027 is collected and spent outside the portal. "Budget so far" leaves those months out, on the owners' page and the board's, and says from which month it compares. An income line starts at the portal's first charge, or earlier if it has a figure of its own; spending starts as a whole. Months imported as history count on both sides, as before.
+
+## D-LEFTOVERS-1229. Smaller choices of 0.229.0 (owner's list, 2026-12-29)
+
+- **1099 figures** leave out a voided check and a payment taken back altogether, in whichever year each was dated. Costs booked straight from a bank line, with no invoice, are one line of the January checklist: the portal can't know who was paid.
+- **A check marked cleared by mistake** may be voided by a board member while no bank line or reconciled statement shows it was paid. The "cleared" record stays and the void is added to it.
+- **An expense credit holds a home's late fees and notices only when it would pay all the home owes** (narrows D-COLLECT-AUTO).
+- **A special assessment installment paid together with another charge** no longer counts as dues paid ahead, so a month skipped later gets its late fee.
+- **A home whose only login has an address known not to accept mail** gets the voting letter. This needs Bounced email to be on.
+- **Another transfer (to a spouse, a trust or an estate)** asks who keeps the home. Nobody loses access unless the board says that nobody who owns it today stays.
+- **The backup alarm** says which of three things is wrong: no backups, no copy away from the server, or a restore test that is due. The last two are told after a day and don't say that data could be lost now.

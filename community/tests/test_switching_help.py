@@ -78,9 +78,9 @@ def test_pay_once_autopay_and_turning_it_off_use_my_accounts_labels(client, w, o
     page = _page(client, w["owner"])
     for label in (
         "Make a one-time payment",
-        "Set up monthly auto-pay",
-        "Set up annual auto-pay",
-        "Monthly auto-pay: on (change or stop)",
+        "Set up monthly autopay",
+        "Set up annual autopay",
+        "Monthly autopay: on (change or stop)",
         "Turn off automatic payments",
         "Change the payment method or turn automatic payments off",
     ):
@@ -96,9 +96,9 @@ def test_pay_once_autopay_and_turning_it_off_use_my_accounts_labels(client, w, o
     from payments import hub
 
     assert hub._button(hub.PAY, None) == "Make a one-time payment"
-    assert hub._button(hub.MONTHLY, None) == "Set up monthly auto-pay"
+    assert hub._button(hub.MONTHLY, None) == "Set up monthly autopay"
     on = {"status": "on", "schedule": hub.MONTHLY}
-    assert hub._button(hub.MONTHLY, on) == "Monthly auto-pay: on (change or stop)"
+    assert hub._button(hub.MONTHLY, on) == "Monthly autopay: on (change or stop)"
 
 
 def test_check_paragraph_only_while_checks_are_accepted(client, w, online):

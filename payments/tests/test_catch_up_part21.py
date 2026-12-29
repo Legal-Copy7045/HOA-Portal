@@ -310,7 +310,7 @@ def test_yearly_payments_are_not_offered_once_a_sale_is_on_record(client, aw):
     lot = aw["lot"]
     test_autopay._fresh(client, aw["owner"])
     url = reverse("my_account")
-    assert "Set up annual auto-pay" in client.get(url).content.decode()
+    assert "Set up annual autopay" in client.get(url).content.decode()
     with system_access("t"):
         buyer = Person.objects.get(user=make_member())
     community.transfer_lot(
@@ -320,7 +320,7 @@ def test_yearly_payments_are_not_offered_once_a_sale_is_on_record(client, aw):
         actor=SYSTEM,
     )
     page = client.get(url).content.decode()
-    assert "Set up annual auto-pay" not in page and "Set up monthly auto-pay" in page
+    assert "Set up annual autopay" not in page and "Set up monthly autopay" in page
     opened = client.get(url, {"option": "annual", "home": lot.pk}).content.decode()
     assert 'data-testid="no-yearly"' in opened and 'data-testid="autopay-annual"' not in opened
 

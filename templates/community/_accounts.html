@@ -12,9 +12,9 @@
   <p class="muted small">An account is one ownership period of this home. It goes dormant when the home is sold; its history stays here.</p>
   {% for account in accounts %}
     <div class="account-block">
-      <h3>Account {{ account.number }} <span class="badge {% if account.is_active %}tone-success{% endif %}">{{ account.status_label }}</span></h3>
+      <h3>Account {{ account.number }} <span class="badge {% if account.is_active and not account.called_off_at %}tone-success{% endif %}">{{ account.status_label }}</span></h3>
       <div class="small muted">Opened {{ account.opened_on|date:"M j, Y" }}{% if account.closed_on %} · closed {{ account.closed_on|date:"M j, Y" }}{% endif %}</div>
-      {% if account.is_active and can_edit_accounts %}
+      {% if account.is_active and not account.called_off_at and can_edit_accounts %}
         <form method="post" action="{% url 'lot_account_number' account.pk %}" class="inline-form">{% csrf_token %}
           <label>Account number <input type="text" name="number" value="{{ account.number }}" maxlength="40" required></label>
           <button type="submit" class="secondary small">Save number</button>
@@ -26,7 +26,7 @@
           {% if not c.end_date and can_edit_accounts %}<form method="post" action="{% url 'lot_account_contact_end' c.pk %}" data-confirm="Remove this person from the account? They lose access from today.">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form>{% endif %}
         </li>{% endfor %}
       </ul>
-      {% if account.is_active and can_edit_accounts %}
+      {% if account.is_active and not account.called_off_at and can_edit_accounts %}
         <details class="panel"><summary>Add someone to this account</summary><div class="panel-body">
           <ul class="small muted">{% for value, label, help in contact_kinds %}<li><strong>{{ label }}</strong>: {{ help }}</li>{% endfor %}</ul>
           <form method="post" action="{% url 'lot_account_contact_add' account.pk %}">{% csrf_token %}
