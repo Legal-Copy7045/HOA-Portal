@@ -180,10 +180,16 @@ def waiting(claims) -> dict[int, ClaimCreditChoice]:
     }
 
 
-def waiting_accounts() -> set[int]:
-    """The accounts a credit asked for on an approved claim is still to reach: the home
-    is not asked for money meanwhile (D-COLLECT-AUTO)."""
-    return {row.account_id for row in _pending().values() if asked(row.claim) is not None}
+def waiting_accounts() -> dict[int, int]:
+    """{account: cents} of the credits asked for on approved claims that are still to reach it.
+    The home is not asked meanwhile for money they would pay in full (D-COLLECT-AUTO): a
+    small credit never holds a larger debt (#830)."""
+    out: dict[int, int] = {}
+    for row in _pending().values():
+        if asked(row.claim) is not None:
+            left = row.claim.amount_cents - state(row.claim)["paid_cents"]
+            out[row.account_id] = out.get(row.account_id, 0) + left
+    return out
 
 
 def blocks_payout(claim) -> str:

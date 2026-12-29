@@ -35,6 +35,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
@@ -648,6 +649,14 @@ def _picture(event, height: float = 24.0):
     return SignatureBox(logo=logo, width=max(w, 40), height=max(h + 2, 16), line=False)
 
 
+def above_foot(y: float) -> float:
+    """A place chosen before 0.225.0 could be a little lower than the line each page's
+    foot leaves room for now."""
+    from documents.esign_place import FOOT
+
+    return max(y, FOOT)
+
+
 def _stamps(st) -> list:
     """(page, x, y, w, h, picture) for each signature given with a picture
     whose slot has a place on the original."""
@@ -664,6 +673,7 @@ def _stamps(st) -> list:
             logger.exception("esign.picture_unreadable", extra={"event_id": e.pk})
             continue
         page, x, y, w, h = s.slot.spot
+        y = above_foot(y)
         # Printed at the pen scale, resting on the spot's foot at its left.
         pw, ph = signature_art.printed_size(logo, w, h)
         # The box is never under PlacedImage's 4 points a side (a flat
@@ -1661,6 +1671,8 @@ def why_sheet(signed: SignedDocument) -> str:
         why = "the letter was sent with it"
     elif signed.sealed and esign_seal.configured() is None:
         why = "it is sealed, and the portal has no document seal certificate to seal a copy with"
+    elif cache.get(_refused_key(signed)):
+        why = "the document was signed here before or a page is too narrow for the line at its foot"
     else:
         return (
             "The Signing Details sheet stays when the document was signed here before or a page "
@@ -1678,6 +1690,11 @@ class KeepsSheet(EsignError):
 
 
 TRY_AGAIN = "The copy could not be made now. Try again later."
+REFUSED_FOR = 30 * 24 * 3600  # seconds a file's own "no" is remembered: the original never changes
+
+
+def _refused_key(signed: SignedDocument) -> str:
+    return f"esign:keeps-certificate:{signed.pk}"
 
 
 def _newer_version(signed: SignedDocument) -> bool:
@@ -1750,7 +1767,7 @@ def leave_out_sheets() -> int:
     ).select_related("envelope", "envelope__version", "version")
     for signed in waiting:
         try:
-            if _keeps_certificate(signed):
+            if _keeps_certificate(signed) or cache.get(_refused_key(signed)):
                 continue
             # Read before anything is locked: that can take seconds.
             envelope = signed.envelope
@@ -1758,6 +1775,7 @@ def leave_out_sheets() -> int:
             if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
                 raise RuntimeError("the stored original no longer matches its fingerprint")
             if not letter_sheet.pages_only(envelope, state(envelope), original):
+                cache.set(_refused_key(signed), True, REFUSED_FOR)
                 continue
             make_short_copy(envelope)
             done += 1

@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime
 
 from django.db.models import Count, Max, Q
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
@@ -275,11 +276,17 @@ def recent() -> list[tuple]:
     rounds = (
         OnboardingRound.objects.filter(created_by__isnull=True, mode=RoundMode.UPDATE)
         .select_related("vendor")
-        .annotate(emails=SENT)[:6]
+        .annotate(
+            emails=SENT,
+            last=Coalesce(
+                Max("links__sent_at", filter=Q(links__created_by__isnull=True)), "created_at"
+            ),
+        )
+        .order_by("-last", "-id")[:6]
     )
     return [
         (
-            r.created_at,
+            r.last,  # a reminder counts too
             f"Asked {r.vendor.name} for its {items_words(r.items)}"
             f" ({r.emails} email{'' if r.emails == 1 else 's'}, {r.get_status_display().lower()})",
             reverse("vendor_onboarding_review", args=[r.pk]),

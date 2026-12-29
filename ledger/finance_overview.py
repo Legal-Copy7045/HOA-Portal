@@ -1131,6 +1131,16 @@ def _we_owe(ctx) -> dict:
     return {"sentence": sentence, "tiles": tiles}
 
 
+def _compared_from(counted_from: list[dict]) -> str:
+    """From which month it compares, when the portal's figures begin later (D-FIRST-YEAR-BUDGET)."""
+    return "".join(
+        f" For {c['what']} it is compared from {c['day']:%B %Y}, when the portal's figures begin."
+        if c["day"]
+        else f" The portal has no figures for {c['what']} yet."
+        for c in counted_from
+    )
+
+
 def _year_so_far(ctx) -> dict:
     """How the year is going: the year so far against its budget, from the
     same source as the owners' Budget and money (``insights.budget_progress``:
@@ -1162,6 +1172,7 @@ def _year_so_far(ctx) -> dict:
         when = f"The first month of fiscal year {fy} has not ended yet."
     else:
         when = f"Fiscal year {fy} through {progress['through']:%B %Y} (months ended)."
+        when += _compared_from(progress["counted_from"])
 
     def hint(pair):
         diff = pair[0] - pair[1]

@@ -39,7 +39,7 @@ def test_the_owner_who_stays_is_told_when_the_payers_autopay_ends(
     page = client.get("/my-account/", follow=True).content.decode()
     print(
         "My account says on:",
-        "auto-pay is on" in page.lower() or "automatic payment" in page.lower(),
+        "autopay is on" in page.lower() or "automatic payment" in page.lower(),
     )
     ta._post_dues(aw)
     mail.outbox.clear()

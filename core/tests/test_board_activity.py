@@ -301,7 +301,8 @@ def test_the_recusal_pass_reads_only_the_page_shown(client, w, monkeypatch):
 # standard notices.
 # D-REFUND-REQUEST +1: My items reads open refund requests (one query).
 # 0.220.0 +1: My items reads the letters the board mails itself (one query).
-BUDGET = 247
+# 0.229.0 +1: an approved transfer to the reserve still waiting for the bank.
+BUDGET = 248
 
 
 def test_new_since_counts_only_arc_submissions_needing_action(w):

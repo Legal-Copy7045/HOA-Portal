@@ -550,3 +550,52 @@ def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, si
     # A name too long for its place goes on the sheet, and it says so already.
     monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
     assert "signature on the Signing Details sheet" in client.get(url).content.decode()
+
+
+def test_a_file_that_rules_the_copy_out_is_read_once(client, board, signer1, monkeypatch):
+    """#838: what the file said is remembered, and its page says it."""
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    monkeypatch.setattr(esign_pdf, "signed_before", lambda original: True)
+    assert "within a day" in esign.why_sheet(signed)
+    assert esign.leave_out_sheets() == 0
+    assert "within a day" not in esign.why_sheet(signed)
+    assert "signed here before" in esign.why_sheet(signed)
+    monkeypatch.setattr(esign, "_read", lambda version: pytest.fail("read again"))
+    assert esign.leave_out_sheets() == 0
+
+
+def test_a_disposed_file_is_why_the_sheet_stays(client, board, signer1, monkeypatch):
+    envelope = finished(client, board, [signer1], before=True)
+    monkeypatch.setattr(documents, "disposed", lambda version: True)
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    assert "disposed of" in esign.why_sheet(SignedDocument.objects.get(envelope=envelope))
+
+
+def test_a_signature_placed_very_low_stays_above_the_foot(client, board, signer1):
+    """One placed before 0.225.0 at 24 points; the lowest place is 28 now."""
+    envelope = finished(client, board, [signer1])
+    st = esign.state(envelope)
+    slot = st.slots[0].slot
+    slot.spot_y = 24.0
+    [mark] = letter_sheet.typed_marks(st, esign._stamps(st))
+    assert mark[2] == 28.0 + 5
+    slot.spot_y = 300.0
+    [mark] = letter_sheet.typed_marks(st, [])
+    assert mark[2] == 305.0
+
+
+def test_both_send_pages_name_every_exception():
+    from pathlib import Path
+
+    place = Path("templates/documents/esign/place.html").read_text(encoding="utf-8")
+    form = Path("documents/esign_views.py").read_text(encoding="utf-8").replace('"\n        "', "")
+    for text in (place, form):
+        for words in (
+            "typed name too long for its place",
+            "very narrow page",
+            "signed here before",
+            "executive session",
+        ):
+            assert words in text, words

@@ -55,7 +55,7 @@ RETRY = "a failed automatic payment is about to be tried again"
 POSTED_LATE = "an automatic payment is about to charge a month that was posted late"
 DEPOSIT = "a bank deposit that may be this owner's payment isn't on the account yet"
 SAME_AMOUNT = "a bank deposit that names nobody is exactly what this home owes"
-CREDIT = "an expense claim the owner asked to have credited isn't on the account yet"
+CREDIT = "an expense claim credit that would pay what this home owes isn't on the account yet"
 MAIL_DOWN = "the mail service did not take the reminder, so it is tried again"
 TURN = "more notices are due than go out in one day, so it follows on a next working day"
 # Time settles these, so nobody is asked: the page shows them and the portal goes on by itself.
@@ -156,7 +156,7 @@ def payment_concerns(lot_ids) -> dict[int, str]:
             out[lot_id] = POSTED_LATE
         elif account_id in deposits:
             out[lot_id] = DEPOSIT
-        elif account_id in credits:
+        elif account_id in credits and credits[account_id] >= _open_cents(lot_id, account_id):
             out[lot_id] = CREDIT
         elif unnamed and unnamed & _amounts_owed(lot_id, account_id):
             out[lot_id] = SAME_AMOUNT
@@ -193,6 +193,16 @@ def _amounts_owed(lot_id: int, account_id: int | None) -> set[int]:
     ]
     oldest = accumulate(v.open_cents for v in sorted(rows, key=lambda v: (v.due_on, v.entry.pk)))
     return {*oldest, *(v.open_cents for v in rows), *(v.entry.amount_cents for v in rows)}
+
+
+def _open_cents(lot_id: int, account_id: int | None) -> int:
+    from ledger import allocation
+
+    return sum(
+        v.open_cents
+        for v in allocation.open_charges(lot_id, account=account_id or allocation.ALL)
+        if not v.reversed
+    )
 
 
 def _asked(lot_ids) -> set[int]:

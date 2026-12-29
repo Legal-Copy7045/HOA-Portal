@@ -77,7 +77,7 @@ def _enrol(client, aw, method="card", user=None, lot=None, capture=None, **saved
     response = client.get(
         reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id}
     )
-    # Back at the auto-pay option it came from, at the panel (0.60.0).
+    # Back at the autopay option it came from, at the panel (0.60.0).
     assert response.status_code == 302
     assert response["Location"] == hub.option_url(setup.lot_id, setup.schedule)
     return _setup(setup.pk)
@@ -118,7 +118,7 @@ def test_card_enrolment_end_to_end(client, aw):
     page = client.get(
         reverse("my_account"), {"option": "monthly", "home": aw["lot"].pk}
     ).content.decode()
-    assert 'data-testid="autopay-monthly"' in page and "Set up monthly auto-pay" in page
+    assert 'data-testid="autopay-monthly"' in page and "Set up monthly autopay" in page
     assert "Bank account (no fee)" in page and "credit cards add a surcharge of up to 3%" in page
     assert "+ $6.00 surcharge, each month" in page and "TEST MODE" in page
     # Owner 2026-12-15: three cost cards, Bank, Debit and Credit, each with its own button; the
@@ -696,7 +696,7 @@ def test_a_payer_who_loses_access_mid_setup_does_not_replace_the_homes_autopay(
     client, aw, django_capture_on_commit_callbacks
 ):
     """CodeRabbit sweep (payments): an authorized contact starts setting up
-    auto-pay, the board ends their access, then they finish on Stripe's
+    autopay, the board ends their access, then they finish on Stripe's
     page: the owner's method stays and the new one is detached."""
     from community.models import AccountContact
 

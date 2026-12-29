@@ -257,7 +257,7 @@ def discard_unkept(checkout: PendingCheckout, pi: dict) -> None:
     for a "save" payment that the portal did not keep (no match, an error,
     or its first payment failed) is detached, so no mandate is left at Stripe
     that nothing here tracks. Only for this checkout's own customer, and
-    never the account's current saved bank or auto-pay method."""
+    never the account's current saved bank or autopay method."""
     if not checkout.save_bank or not checkout.customer_id or checkout.account_id is None:
         return
     pm_id = _id_of(pi.get("payment_method"))

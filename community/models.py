@@ -231,6 +231,8 @@ class Account(ScopedModel):
 
     @property
     def status_label(self) -> str:
+        if self.called_off_at is not None:
+            return "Sale called off"
         return "Active" if self.is_active else "Dormant"
 
     @classmethod

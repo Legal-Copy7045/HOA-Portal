@@ -24,6 +24,12 @@
       <form method="post" class="inline">{% csrf_token %}<button type="submit" name="action" value="remove:{{ c.key }}" class="secondary small">Remove</button></form></li>{% endfor %}</ul>
     {% else %}<p class="notice">No new owner added yet.</p>{% endif %}
   </section>
+  {% if may_stay %}<section class="card" data-testid="transfer-may-stay"><h2>Who keeps the home?</h2>
+    <p class="muted">This isn't a sale, so someone who owns the home today may stay. When a home moves into the owner's own trust, add the owner here and don't add the trust as a person: their access, automatic payments and account carry on. For "How the new owners hold the home" on the first step, choose Trust.</p>
+    <ul class="list">{% for p in may_stay %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title">{{ p.display_name }}</div><div class="small muted">Owner today</div></div>
+      <form method="post" class="inline">{% csrf_token %}<button type="submit" name="action" value="stay:{{ p.pk }}" class="secondary small">Stays<span class="sr-only">: {{ p.display_name }}</span></button></form></li>{% endfor %}</ul>
+    <label class="choice"><input type="checkbox" name="nobody_stays" value="1" form="transfer-owners-next" data-testid="transfer-nobody-stays"> {% if chosen_stay %}Nobody else who owns the home today stays: they lose{% else %}Nobody who owns the home today stays: they all lose{% endif %} access to it</label>
+  </section>{% endif %}
   <section class="card"><h2>Someone already in the portal</h2>
     <form method="post" class="form-grid">{% csrf_token %}{{ pick }}<div class="form-actions"><button type="submit" name="action" value="add_existing" class="secondary" data-testid="transfer-add-existing">Add</button></div></form>
   </section>
@@ -31,7 +37,7 @@
     <p class="small muted">Email is optional. Without one, the invitation is a printed letter{% if not paper_on %} once printed invitations are switched on (Features){% endif %}, and official notices go by mail: fill in their mailing address, or leave it blank to use this home's address.</p>
     <form method="post" class="form-grid">{% csrf_token %}{{ new }}<div class="form-actions"><button type="submit" name="action" value="add_new" class="secondary" data-testid="transfer-add-new">Add this person</button></div></form>
   </section>
-  <form method="post" class="flow-nav">{% csrf_token %}
+  <form method="post" class="flow-nav" id="transfer-owners-next">{% csrf_token %}
     <a class="btn secondary" href="{% url 'lot_transfer_sale' lot.pk %}">Back</a>
     <button type="submit" name="action" value="cancel" class="secondary">Cancel</button>
     <button type="submit" name="action" value="continue" data-testid="transfer-continue">Continue</button></form>

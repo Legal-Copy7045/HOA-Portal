@@ -2935,7 +2935,7 @@ def test_make_a_payment_never_opens_another_home(client, world, option):
     from payments.models import PendingCheckout
 
     client.force_login(world["owner_a"])
-    session = client.session  # a fresh password check, as the auto-pay options need
+    session = client.session  # a fresh password check, as the autopay options need
     session["account_authentication_methods_user"] = str(world["owner_a"].pk)
     session["account_authentication_methods"] = [
         {"method": "password", "at": timezone.now().timestamp(), "reauthenticated": True}

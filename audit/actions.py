@@ -3255,6 +3255,13 @@ _SPECS = [
         "line_id",
         "expected_id",
     ),
+    _spec(
+        "year_end.transfer_closed",
+        "Approved transfer recorded as not coming",
+        "sweep_id",
+        "expected_id",
+        "left_cents",
+    ),
     # 0.48.0: a deposit without a reference matched to the owner it names.
     _spec(
         "bank_feed.owner_match_confirmed",

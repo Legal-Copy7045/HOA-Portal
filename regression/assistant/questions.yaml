@@ -181,7 +181,7 @@
 - {ask: "How do I mail letters through PostGrid?", expect: "How to: Send letters through PostGrid", by: board}
 - {ask: "where do I enter the PostGrid bill", expect: "How to: Enter PostGrid's monthly bill", by: board}
 - {ask: "How do I pay my dues in the portal?", expect: "How to: Make a one-time payment", by: owner}
-- {ask: "how do i stop autopay", expect: "How to: Set up, change or stop auto-pay", by: owner}
+- {ask: "how do i stop autopay", expect: "How to: Set up, change or stop autopay", by: owner}
 - {ask: "How do I approve an invoice?", expect: "How to: Approve an invoice", by: board}
 - {ask: "how do I approve the minutes", expect: "How to: Finish and approve the minutes", by: board}
 - {ask: "How do I add my spouse?", expect: "How to: Add someone to your account", by: owner}

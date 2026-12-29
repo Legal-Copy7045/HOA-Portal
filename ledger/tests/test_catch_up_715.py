@@ -228,6 +228,7 @@ def test_the_surplus_counts_the_sweep_also_with_months_from_the_ledger_only(db):
 # --- What the reserve pays (#715) ---------------------------------------------------------
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_a_bill_the_reserve_pays_uses_nothing_of_the_operating_budget(client, w):
     with _at(2027, 1, 2):
         budget = _adopt(w, 2027)

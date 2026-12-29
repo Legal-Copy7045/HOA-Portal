@@ -245,7 +245,20 @@ def last_drill() -> tuple[datetime.datetime | None, int]:
     )
 
 
+# What is wrong when the backups check fails, for the board's words (core.failed_work, #830).
+NO_BACKUP, NO_OFFSITE, NO_DRILL = "backups", "backups_offsite", "backups_drill"
+
+
+def backup_trouble() -> str:
+    """Which of the three fails the check, "" when none does."""
+    return _backup_state()[2]
+
+
 def _backups():
+    return _backup_state()[:2]
+
+
+def _backup_state() -> tuple[bool, str, str]:
     from core import offsite
     from core.models import Heartbeat
 
@@ -266,32 +279,40 @@ def _backups():
 
     local = age("backup_local")
     if local is None:
-        return False, "No backup has run yet"
+        return False, "No backup has run yet", NO_BACKUP
     if local > BACKUP_STALE_HOURS:
-        return False, f"Last backup {local} hours ago"
+        return False, f"Last backup {local} hours ago", NO_BACKUP
     if not offsite.configured():
         if production:
-            return False, (
+            return (
+                False,
                 f"Last backup {local} h ago, but no off-site copy is set up (needed in "
-                f"production: Keys and connections, Off-site backups); {drill}"
+                f"production: Keys and connections, Off-site backups); {drill}",
+                NO_OFFSITE,
             )
-        return True, f"Last backup {local} h ago. Not production-ready: no off-site copy; {drill}"
+        return (
+            True,
+            f"Last backup {local} h ago. Not production-ready: no off-site copy; {drill}",
+            "",
+        )
     remote = age("backup_offsite")
     if remote is None or remote > BACKUP_STALE_HOURS:
         when = "never" if remote is None else f"{remote} hours ago"
-        return False, f"Last backup {local} h ago, but off-site copy {when}"
+        return False, f"Last backup {local} h ago, but off-site copy {when}", NO_OFFSITE
     lock, unproven = offsite.lock_proof()
     locked = f"lock verified {timezone.localdate(lock):%b %-d}" if lock else "lock not verified"
     if unproven:
         locked += " (the last check could not tell)"
     detail = f"Last backup {local} h ago; off-site {remote} h ago, {locked}; {drill}"
     if production and drill_late:
-        return False, (
-            f"{detail}: a restore drill is needed at least every {drill_lasts} days in production"
+        return (
+            False,
+            f"{detail}: a restore drill is needed at least every {drill_lasts} days in production",
+            NO_DRILL,
         )
     if drill_late:
         detail += f". Not production-ready: no restore drill in {drill_lasts} days"
-    return True, detail
+    return True, detail, ""
 
 
 def _bank_feed():
