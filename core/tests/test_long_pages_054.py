@@ -276,6 +276,23 @@ def test_features_step_folds_on_and_off_and_lists_every_feature(client, w):
     assert "Switched on" in html or "Switched off" in html
 
 
+def test_features_step_counts_every_switch_not_only_its_own_group(client, w):
+    """Owner 2026-12-29: "58 of 58 on" while five were off; it says "58 of 63 on"."""
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature(features.FEATURES[0].key, False, actor=SYSTEM)
+    html = _html(client, w["board"], reverse("setup_step", args=["features"]))
+    total = len(features.FEATURES)
+    on = sum(1 for f in features.FEATURES if features.states().get(f.key, f.default))
+    assert 0 < on < total
+    heads = re.findall(r'<h2>(Switched \w+)</h2><span class="badge">([^<]*)</span>', html)
+    assert heads == [
+        ("Switched on", f"{on} of {total} on"),
+        ("Switched off", f"{total - on} of {total} off"),
+    ]
+
+
 def test_setup_pages_access_unchanged(client, w):
     for who in ("owner", "manager", "auditor"):
         r = _get(client, w[who], reverse("setup_step", args=["review"]))

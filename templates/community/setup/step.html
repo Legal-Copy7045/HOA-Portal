@@ -133,7 +133,7 @@
     {% if feature_groups %}{% if step.kind == "features" %}<h2 class="setup-section-title">Optional features</h2>{% endif %}
     {% for group in feature_groups %}
       {# WT-022: one summary line per group of switches; tap to change. #}
-      <details class="card setup-group collapsible setup-fold" data-testid="setup-features-group"{% if step.kind == "features" %} open{% endif %}><summary><h2>{{ group.title }}</h2><span class="badge">{{ group.on }} of {{ group.rows|length }} on</span><span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
+      <details class="card setup-group collapsible setup-fold" data-testid="setup-features-group"{% if step.kind == "features" %} open{% endif %}><summary><h2>{{ group.title }}</h2><span class="badge">{{ group.count }}</span><span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
       <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
         <ul class="list setup-features">{% for row in group.rows %}<li>
           <label class="choice" for="feature-{{ row.feature.key }}"><input type="checkbox" id="feature-{{ row.feature.key }}" name="feature__{{ row.feature.key }}" value="on"{% if row.on %} checked{% endif %} aria-describedby="feature-{{ row.feature.key }}-text"> {{ row.feature.label }}</label>

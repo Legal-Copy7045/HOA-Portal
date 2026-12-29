@@ -6,9 +6,9 @@
 - feature: "The Community setup review lists what is unfinished or needs attention first, each with a link to its step; finished steps fold into a closed 'Done (N)'; a plain default is not a problem by itself; every setting is still listed"
   since: "0.54"
   match: ["^unit:core/tests/test_long_pages_054\\.py::test_setup_review"]
-- feature: "Long setup steps show each settings group as one summary line (name, current values, Change) that opens on tap; a group needing a value or citation, with a proposal waiting or with an error starts open; the Features step folds into Switched on / Switched off; every field stays in the form; Save and continue stays in the sticky bar"
+- feature: "Long setup steps show each settings group as one summary line (name, current values, Change) that opens on tap; a group needing a value or citation, with a proposal waiting or with an error starts open; the Features step folds into Switched on / Switched off, each counted out of every switch (58 of 63 on); every field stays in the form; Save and continue stays in the sticky bar"
   since: "0.54"
-  match: ["^unit:core/tests/test_long_pages_054\\.py::test_long_setup_steps", "^unit:core/tests/test_long_pages_054\\.py::test_a_group_needing_a_value_starts_open", "^unit:core/tests/test_long_pages_054\\.py::test_features_step_folds", "^unit:core/tests/test_long_pages_054\\.py::test_setup_pages_access_unchanged"]
+  match: ["^unit:core/tests/test_long_pages_054\\.py::test_long_setup_steps", "^unit:core/tests/test_long_pages_054\\.py::test_a_group_needing_a_value_starts_open", "^unit:core/tests/test_long_pages_054\\.py::test_features_step_(folds|counts)", "^unit:core/tests/test_long_pages_054\\.py::test_setup_pages_access_unchanged"]
 - feature: "People pages 25 at a time after the server-side search and role chips; the search box stays at the top, sticky under the phone top bar; the pager keeps the search and role"
   since: "0.54"
   match: ["^unit:core/tests/test_long_pages_054\\.py::test_people_"]
