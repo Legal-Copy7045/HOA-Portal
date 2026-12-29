@@ -169,6 +169,12 @@ def checks_accepted(request=None) -> bool:
     return not online_payments_enabled(request)
 
 
+def former_owner_checks() -> bool:
+    """Whether a former owner is told how to pay by check: they can't pay online, so
+    also with online payments on, unless the board said no checks."""
+    return str(rule(ACCEPT_CHECKS_RULE) or "auto").strip().lower() != "no"
+
+
 CHECK_FEE_RULE = "payments.check_fee_cents"
 
 
@@ -218,7 +224,12 @@ def fees_short() -> str:
 # callers add their own (PDF bold, HTML).
 
 ONLINE_METHODS = "from your bank account or with a debit or credit card"
-AUTOPAY_LINE = "Set up autopay on My account and your charges are paid automatically when due."
+# Only what autopay really pays (#722): the regular charge, and special assessment
+# installments an owner includes; never late fees or fines.
+AUTOPAY_LINE = (
+    "Set up autopay on My account to pay your regular charge automatically when due "
+    "(not late fees or fines)."
+)
 
 
 def pay_online_line(portal: str) -> str:
@@ -748,6 +759,14 @@ def payment_method_summary(user, lot) -> dict | None:
         else:
             out["saved_whose"] = "other"
     return out
+
+
+def approved_refunds_by_account(lot_id: int) -> dict[int, int]:
+    """Account -> cents of the home's approved online refunds not made yet: the ledger
+    keeps that credit for them (D-REFUND-HOLD)."""
+    from payments.refund_requests import held_by_account
+
+    return held_by_account(lot_id)
 
 
 def open_refund_requests_cents(account_id: int) -> int:

@@ -27,7 +27,8 @@ Kept outside the server — in 1Password:
    of date on System administration: download a new one.
 3. **Cloudflare login** with access to the zone and to Zero Trust → Tunnels.
 4. **GitHub**: the repository is public; the install command downloads a release
-   tag from it.
+   tag from it, by way of `updates.oakcreekhoa.com`. If that address doesn't answer,
+   use the GitHub address printed on the emergency sheet and in `infra/poc/README.md`.
 5. Your **passkey or authenticator app** for the portal (passkeys keep working: the
    portal's address does not change).
 
@@ -61,7 +62,8 @@ run this whole procedure on the test box, with the kit.
    back, delete its connector there so it can never serve the portal again.
 4. **Run the one install command** on the new server (the same command as the
    first install, D94), choosing the latest release tag and pasting the tunnel
-   token when asked. When it finishes, the portal answers at its usual address
+   token when asked. Setting up the empty database can take 15 minutes; if the command
+   stops with an error, run it again. When it finishes, the portal answers at its usual address
    with an empty database.
 5. **Put the keys back.** Sign in with the temporary first-officer link the
    install prints, open System administration → **Restore from a recovery kit**, upload the
@@ -69,16 +71,29 @@ run this whole procedure on the test box, with the kit.
    key, the master encryption key and the off-site read-only key in place, so the
    new server can list and fetch the off-site backups.
 6. **Restore the data.** System administration → **Restore from a backup** → choose the
-   newest off-site backup → type RESTORE. The portal restarts with the restored
-   data and files; sign in again with your own passkey or app.
+   newest off-site backup made before the server was lost → type RESTORE. The portal restarts with the restored
+   data and files; sign in again with your own passkey or app. Then System
+   administration → **Make this the production site** (a new server starts as a test
+   system, and a restore doesn't change that) and **Open mail to the community**:
+   until then owners get no email.
 7. **Check it.** System administration should be green. Then:
    - Keys and connections → **Test** each service (email, SimpleFIN, Stripe,
      Gemini, storage).
    - Bank feed: let SimpleFIN catch up (it fetches up to 90 days) or import the
      statements for the missing days; the import's duplicate check skips what the
      backup already had.
-   - Payments: online payments made since the backup are picked up by the daily
-     Stripe reconciliation; check Finance → Online payments.
+   - Payments: right after a restore, automatic payments, payment reminders, late
+     fees and most other scheduled emails to owners are on hold, so nobody is charged twice
+     or chased. Within about 15 minutes the portal asks Stripe for the payments made
+     since the backup. If it has them all, the jobs resume by themselves and the board
+     is emailed. If some are missing, the board is emailed the list (home, amount,
+     day, reference): the portal does not record them itself, because what each one
+     was for went with the restore. A board member records each on the home's
+     account (Finance → the home → Record a payment), then a sysadmin presses
+     **Resume automatic jobs** on Restore from a backup. The daily reconciliation on
+     Finance → Online payments lists the same payments as "At Stripe, not in the
+     portal". Recording one by hand does not clear its line there: check the entry
+     against it, then close the difference on that page.
    - Anything else entered since the backup (requests, ARC decisions, votes cast)
      is listed by comparing the restored audit log's last entry with the time the
      server went down; ask the people involved to re-enter it.

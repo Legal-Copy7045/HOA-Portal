@@ -59,6 +59,10 @@ def set_follow_up(request, kind, pk):
     if on is False:
         messages.error(request, "Enter a valid date.")
     else:
-        setter(obj, on, actor=user, request=request)
-        messages.success(request, "Follow-up date saved." if on else "Follow-up date cleared.")
+        try:
+            setter(obj, on, actor=user, request=request)
+        except ValueError as exc:  # each app's own refusal, in words for the person
+            messages.error(request, str(exc) or "The date was not saved.")
+        else:
+            messages.success(request, "Follow-up date saved." if on else "Follow-up date cleared.")
     return redirect(reverse(back, args=[obj.pk]))

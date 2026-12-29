@@ -116,11 +116,9 @@ def test_a_homeowners_sign_up_page_by_page(client, letter):
     assert "Code from the email" in _page(response) and not _recorded(response)
 
     number = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
-    client.post(reverse("invite_accept"), {"step": "code", "code": number})
-    response = client.get(reverse("invite_accept"))
-    assert "passwordless-continue" in _page(response)
-    _safe(response, *records)
-    client.post(reverse("invite_accept"), {"step": "passwordless"})
+    # The right code makes the login: nothing more to press (#670).
+    response = client.post(reverse("invite_accept"), {"step": "code", "code": number})
+    assert response["Location"] == reverse("mfa_index")
 
     texts = _safe(client.get(reverse("mfa_index")), *records)
     assert {"How would you like to sign in?", "A passkey", "An authenticator app"} <= texts

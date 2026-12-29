@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from community import forms, transfer_flow
+from community import forms, sale_change, transfer_flow
 from community.models import Lot
 from community.services import CommunityError
 from core import features, policy
@@ -402,7 +402,7 @@ def lot_transfer_statement(request, pk):
     # The statement through the day the notice states (today for a future
     # transfer, BUG-004).
     on = result.get("as_of") or result.get("transfer_date")
-    if not result.get("seller_account_id") or not on:
+    if not result.get("seller_account_id") or not on or result.get("balance_unknown"):
         raise Http404
     import datetime
 
@@ -446,6 +446,9 @@ def lot_transfer_forward(request, pk, person_id):
         return refused
     meta = transfer_flow.waiting_forwarding(lot.pk).get((lot.pk, int(person_id)))
     person = Person.objects.for_user(request.user).filter(pk=person_id).first()
+    changed = sale_change.untold(lot.pk)
+    if person is not None and (lot.pk, person.pk) in changed:
+        return _tell_of_change(request, lot, person, changed[(lot.pk, person.pk)])
     if meta is None or person is None:
         raise Http404
     address = transfer_flow.forwarding_prefill(person, lot)
@@ -480,3 +483,109 @@ def lot_transfer_forward(request, pk, person_id):
         "community/transfer_forward.html",
         {"lot": lot, "person": person, "address": address},
     )
+
+
+def _tell_of_change(request, lot, person, day):
+    """Someone whose email about a changed sale was kept by the message hold and
+    never went: the board tells them another way and says so."""
+    if request.method == "POST":
+        if not sale_change.told_by_hand(
+            lot, person, news=request.POST.get("news", ""), actor=request.user, request=request
+        ):
+            messages.warning(request, "The sale was changed again since: tell them this instead.")
+            return redirect("lot_transfer_forward", lot.pk, person.pk)
+        messages.success(request, f"Noted: {person.display_name} has been told.")
+        return redirect("lot_detail", pk=lot.pk)
+    return render(
+        request,
+        "community/sale_change_tell.html",
+        {"lot": lot, "person": person, "day": day, "news": sale_change.news_mark(day)},
+    )
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def lot_sale_change(request, pk):
+    """A recorded sale moves to another day or is called off (D-SALE-MOVED)."""
+    import datetime
+
+    policy.require(request.user, "ownership.manage")
+    lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
+    sale = sale_change.latest(lot)
+    if sale is None:
+        messages.info(request, "This home has no recent sale to change.")
+        return redirect("lot_detail", pk=lot.pk)
+    try:
+        sale_change.guard(request.user, lot, sale, request)
+    except CommunityError as exc:
+        messages.error(request, str(exc))
+        return redirect("lot_detail", pk=lot.pk)
+    form = forms.SaleChangeForm()
+    tell = True
+    if request.method == "POST":
+        call_off = request.POST.get("action") == "call_off"
+        tell = request.POST.get("tell") == "1"
+        form = forms.SaleChangeForm(None if call_off else request.POST)
+        if call_off or form.is_valid():
+            shown = request.POST.get("account", "")[:18]
+            to = None if call_off else form.cleaned_data["new_date"]
+            try:
+                expected = datetime.date.fromisoformat(request.POST.get("expected", ""))
+            except ValueError:
+                expected = datetime.date.min
+            try:
+                done = sale_change.change(
+                    lot,
+                    to=to,
+                    expected=expected,
+                    account_id=int(shown) if shown.isdecimal() else 0,
+                    tell=tell,
+                    actor=request.user,
+                    request=request,
+                )
+            except CommunityError as exc:
+                messages.error(request, str(exc))
+            else:
+                _say_changed(request, done)
+                return redirect("lot_detail", pk=lot.pk)
+    return render(
+        request,
+        "community/sale_change.html",
+        {"lot": lot, "sale": sale, "form": form, "tell": tell},
+    )
+
+
+def _say_changed(request, done: dict) -> None:
+    from django.utils.formats import date_format
+
+    sale, to = done["sale"], done["to"]
+    if to is None:
+        words = "The sale is called off."
+        if sale.sellers:
+            words += f" {sale.seller_names} carry on as owners, on the same account."
+    else:
+        words = f"The sale is now recorded for {date_format(to, 'F j, Y')}."
+    if done["told"]:
+        words += f" Emailed: {', '.join(done['told'])}."
+    messages.success(request, words)
+    if done["held"]:
+        messages.warning(
+            request,
+            f"Not sent yet: the email to {', '.join(done['held'])}. The pre-launch message hold "
+            "keeps it until a board member opens mail to the community and sends the held "
+            "messages.",
+        )
+    if done["not_told"]:
+        messages.warning(
+            request, f"Not emailed: {', '.join(done['not_told'])}. Tell them another way."
+        )
+    if done["letter"]:
+        messages.info(
+            request,
+            "The letter with the old date was still waiting in Paper mail, so it was taken out. "
+            "Write to the previous owners if they need the news on paper.",
+        )
+    note = sale_change.amount_note(sale, to) if to is not None else ""
+    if note:
+        messages.warning(request, note)

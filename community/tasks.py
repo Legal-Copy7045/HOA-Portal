@@ -54,7 +54,7 @@ NOTICES = {
     "are held again with everything else while the pre-launch message hold is on. Open "
     "Pre-launch message hold under Settings to see it.",
     "prelaunch_sent": "A pre-launch send went out while the pre-launch message hold is on: "
-    "two board members approved one announcement, which is now emailed to the owners with an "
+    "the board sent one announcement, which is now emailed to the owners with an "
     "email address on file and queued on paper for the rest. Everything else stays held. Open "
     "Owner notices under Paper mail to see it.",
     "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed. '
@@ -219,12 +219,14 @@ SUBJECTS = {
 @schedule.local("47 3 * * *")  # daily, 03:47 community time
 @app.task(queue="maintenance", queueing_lock="contact_retention")
 def contact_retention(timestamp: int) -> int:
-    """Clear former owners' contact details under the retention rule."""
+    """Clear former owners' contact details under the retention rule, and the cell number
+    of a former manager or board member who never had a home here (D-STAFF-CELL)."""
     from community import retention
     from core.policy import SYSTEM
 
+    cells = retention.clear_staff_cells(actor=SYSTEM)  # also while the rule is off
     result = retention.run(actor=SYSTEM)
-    return result.people if result is not None else 0
+    return cells + (result.people if result is not None else 0)
 
 
 @schedule.local("53 3 * * *")  # daily, 03:53 community time

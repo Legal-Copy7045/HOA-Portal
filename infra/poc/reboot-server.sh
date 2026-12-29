@@ -49,23 +49,48 @@ waiting_for() {
   [ -z "$what" ] || flock -u 9
 }
 
+# with_worker <drain_worker|resume_worker>: nothing here may keep the restart from being made.
+with_worker() {
+  (
+    set +e
+    APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
+    # shellcheck source=infra/poc/lib.sh
+    source "$APP_DIR/infra/poc/lib.sh" || exit 0
+    cd "$APP_DIR" || exit 0
+    COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+    image_holds_apply
+    "$1"
+  ) || true
+}
+
 if [ "${1:-}" = "--now" ]; then
   # The nightly backup may have started in the last minute, and while it runs the
   # agent may have begun another server task: wait for both, up to
   # three hours, then give up: the marker says so, and the agent's next run
   # puts it on the task (host-tasks.sh host_task_after_reboot).
   tries="${HOA_REBOOT_TRIES:-180}"
-  while waiting_for; [ -n "$what" ]; do
-    if [ "$tries" -le 0 ]; then
-      read -r id at _ <"$MARKER" || true
-      printf '%s %s given-up\n' "${id:-}" "${at:-}" >"$MARKER"
-      echo "Not restarted: $what is still running." >&2
-      exit 3
-    fi
+  while :; do
+    while waiting_for; [ -n "$what" ]; do
+      if [ "$tries" -le 0 ]; then
+        read -r id at _ <"$MARKER" || true
+        printf '%s %s given-up\n' "${id:-}" "${at:-}" >"$MARKER"
+        echo "Not restarted: $what is still running." >&2
+        exit 3
+      fi
+      tries=$((tries - 1))
+      # For a server task its lock was waited for already; a short pause all the
+      # same, or a lock that can't be opened would use up every try at once.
+      if [ "$what" = "a server task" ]; then sleep "${HOA_REBOOT_TASK_WAIT:-10}"; else sleep "${HOA_REBOOT_WAIT:-60}"; fi
+    done
+    # The jobs that are running finish first (D-JOB-TIMES). After the restart the agent
+    # starts the worker again.
+    with_worker drain_worker
+    [ -n "$(busy)" ] || break
+    # A backup, restore or update started meanwhile (they don't take the lock): the worker
+    # goes on working while the restart waits for it, in the loop above.
+    with_worker resume_worker
+    flock -u 9 2>/dev/null || true
     tries=$((tries - 1))
-    # For a server task its lock was waited for already; a short pause all the
-    # same, or a lock that can't be opened would use up every try at once.
-    if [ "$what" = "a server task" ]; then sleep "${HOA_REBOOT_TASK_WAIT:-10}"; else sleep "${HOA_REBOOT_WAIT:-60}"; fi
   done
   sync
   exec systemctl reboot
@@ -78,8 +103,18 @@ if [ -n "$what" ]; then
   echo "Refusing: $what is running; restart the server once it has finished." >&2
   exit 3
 fi
+# One restart at a time: they share the marker, so one that gave up would be told on the
+# other's task (#595).
+if read -r earlier _ <"$MARKER" 2>/dev/null && [[ "$earlier" =~ ^[0-9]{1,18}$ ]]; then
+  for unit in "hoa-reboot-$earlier.timer" "hoa-reboot-$earlier.service"; do
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then
+      echo "Refusing: a restart asked for earlier is still waiting, and comes by itself." >&2
+      exit 3
+    fi
+  done
+fi
 mkdir -p "$(dirname "$MARKER")"
 printf '%s %s\n' "$TASK" "$(date +%s)" >"$MARKER"
 chmod 600 "$MARKER"
 systemd-run --quiet --unit "hoa-reboot-$TASK" --on-active=60 /usr/bin/bash "$SCRIPT_PATH" --now
-echo "The server restarts in about a minute; the portal is back a few minutes later."
+echo "The server restarts in about a minute, or once the jobs that are running are done; the portal is back a few minutes later."

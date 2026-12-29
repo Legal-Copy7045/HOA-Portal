@@ -348,15 +348,17 @@ def test_a_household_member_is_pointed_to_the_board(client, w):
 
 def test_a_sold_owners_waiting_rename_is_not_applied_after_the_transfer(w):
     """Ownership transfer: the seller's own request waits; once the home is
-    sold the ownership has ended, so approving it changes nothing."""
+    sold the ownership has ended, so the request closed with it (#706)."""
     me = _person(w["owner"])
     change = name_changes.request_own_name_change(
         me, display_name="Robin Married", reason="Married name", actor=w["owner"]
     )
     buyer = make_member()
     services.transfer_lot(w["lot"], new_owners=[_person(buyer)], actor=w["board"])
-    with pytest.raises(services.CommunityError, match="ended"):
+    with pytest.raises(services.CommunityError, match="already been decided"):
         services.decide_account_change(change, approve=True, actor=w["board2"])
+    change.refresh_from_db()
+    assert (change.state, change.decision_note) == ("declined", services.HOME_SOLD_NOTE)
     me.refresh_from_db()
     assert me.display_name == "Robin Single"
 

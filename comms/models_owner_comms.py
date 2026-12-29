@@ -110,13 +110,21 @@ class CommunicationRelease(_BoardSideOnly):
     """The communication going out, once: who gets it by email and on paper
     as of that moment (counts), and the paper mailing queued for the paper
     homes. ``released_by`` None for routine releases by the system (the
-    monthly statements)."""
+    monthly statements) and for a standard notice the portal sent under the
+    board's standing approval (``standing``, D-NOTICE-AUTO)."""
 
     communication = models.OneToOneField(
         OwnerCommunication, on_delete=models.PROTECT, related_name="+"
     )
     released_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    standing = models.ForeignKey(
+        "operations.StandingApproval",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     released_at = models.DateTimeField(default=timezone.now)
     email_people = models.PositiveIntegerField(default=0)
@@ -214,3 +222,31 @@ class CommunicationReminder(_BoardSideOnly):
 
     def __str__(self) -> str:
         return f"Communication reminder #{self.pk}"
+
+
+class NoticeAutoRun(_BoardSideOnly):
+    """What the portal did with one standard notice under the board's standing
+    approval (D-NOTICE-AUTO): sent it, or left it to a person. One left for the
+    same reason is not recorded again."""
+
+    SENT, HELD = "sent", "held"
+
+    standing = models.ForeignKey(
+        "operations.StandingApproval", on_delete=models.PROTECT, related_name="+"
+    )
+    kind = models.CharField(max_length=20, choices=CommunicationKind.choices)
+    source_id = models.PositiveBigIntegerField()
+    outcome = models.CharField(max_length=4)
+    reason = models.CharField(max_length=300, blank=True)
+    communication = models.OneToOneField(
+        OwnerCommunication, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    estimated_cents = models.PositiveIntegerField(default=0)
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-id"]
+        indexes = [models.Index(fields=["kind", "source_id"])]
+
+    def __str__(self) -> str:
+        return f"Automatic notice #{self.pk}"

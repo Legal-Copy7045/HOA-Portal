@@ -22,7 +22,9 @@ owner's acknowledgment of it (D-ARC-ACK, owner 2026-12-04).
 * **Reminders** (``ApprovalReminder``): the daily job (paused on the test box)
   emails the letter again every ``arc.approval_reminder_days`` (3) while
   nobody acknowledged it, to the owners who owned the home at the decision
-  and still do (a new owner is never nagged). Stops on acknowledgment, when
+  and still do (a new owner is never nagged). Stops after ``MAX_REMINDERS``
+  emails (the page says so, and the owner can still acknowledge), on
+  acknowledgment, when
   the request is withdrawn or completed, when a later decision replaced the
   approval, when the home is sold, or when a board member stops them.
 * **The board** sees "Approval not acknowledged: <home>" on My items after
@@ -201,7 +203,7 @@ def record_for(decision):
         return None
     version = current_version()
     return DecisionNotice.objects.create(
-        decision=decision, version=version, text=fill(version.text)
+        decision=decision, version=version, text=fill(version.text), ack_box=True
     )
 
 
@@ -222,6 +224,8 @@ def paragraphs(text: str) -> list[str]:
 # Reminders pause while the owner appeals the approval (review L2).
 PAUSED_STATES = frozenset({"appeal"})
 WEEKLY = 7  # owner 2026-12-04 (review M4): every few days for the first weeks, then weekly
+MAX_REMINDERS = 12  # about seven weeks at every 3 days, then they end (#655)
+STOP_ENDED = "Take off the board's list"
 
 
 def latest_decision(req):
@@ -309,29 +313,55 @@ def _ownerships(lot_ids) -> dict[int, list[dict]]:
     return out
 
 
-def _still(rows, decision, today=None) -> list[int]:
+def _still(rows, req, decision, today=None) -> list[int]:
+    today = today or timezone.localdate()
     then = _active_on(rows, timezone.localdate(decision.decided_at))
-    now = set(_active_on(rows, today or timezone.localdate()))
-    return [p for p in then if p in now]
+    now = set(_active_on(rows, today))
+    return [p for p in then if p in now and _their_time(p, rows, req, today)]
+
+
+def _their_time(person_id, rows, req, today) -> bool:
+    """Whether the request was made in this person's own time in the home, so
+    they may open it: somebody who bought the home while it was in review
+    can't (``ArcRequest.scope_for_owner``), and is never told of it."""
+    if person_id == req.applicant_id:
+        return True
+    made = timezone.localdate(req.created_at)
+    if any(
+        r["person_id"] == person_id
+        and r["start_date"] < made
+        and (r["end_date"] is None or r["end_date"] > today)
+        for r in rows
+    ):
+        return True
+    # A deed recorded since, or a sale on the day itself: the scoping's rule.
+    from arc.models import ArcRequest
+    from community.models import Person
+    from core.policy import community_roles_of
+
+    with system_access("ARC approval: owners when the request was made"):
+        roles = community_roles_of(Person.objects.get(pk=person_id))
+        return ArcRequest.scope_for_owner(ArcRequest.objects.filter(pk=req.pk), roles).exists()
 
 
 def owners_still(req, decision) -> list[int]:
-    """The people who owned the home when the approval was decided and
-    still own it today (a new owner is never reminded)."""
-    return _still(_ownerships([req.lot_id]).get(req.lot_id, []), decision)
+    """The people who owned the home when the request was made and when it was
+    decided, and still own it today (a new owner is never told or reminded)."""
+    return _still(_ownerships([req.lot_id]).get(req.lot_id, []), req, decision)
 
 
 def sold(req, decision) -> bool:
     return not owners_still(req, decision)
 
 
-def email_targets(person_ids) -> dict[int, list[str]]:
+def email_targets(person_ids, *, consent_needed: bool = True) -> dict[int, list[str]]:
     """Person id -> the addresses an official notice may be emailed to
     (D44, owner 2026-12-04 review H1): the email on file (login or not,
     D-NOLOGIN) of an owner who agreed to notices by email, plus their consented notice copies;
     never an address with a hard bounce (or complaint) since it was last
     cleared (review M3). Everyone else gets paper. A few queries for any
-    number of people."""
+    number of people. ``consent_needed`` False: also people who did not choose
+    email (an applicant, about their own request)."""
     from comms import bounces
     from comms.models import BLOCKING_BOUNCES, EmailBounce, EmailBounceClear
     from community.models import ContactMethod, ContactMethodKind, ContactProfile, Person
@@ -345,6 +375,8 @@ def email_targets(person_ids) -> dict[int, list[str]]:
                 person_id__in=ids, electronic_notice_consent=True
             ).values_list("person_id", flat=True)
         )
+        if not consent_needed:
+            consent = set(ids)
         if not consent:
             return {}
         # D-NOLOGIN (owner 2026-12-17): the email on file, login or not.
@@ -422,6 +454,11 @@ class Waiting:
     def paused(self) -> bool:
         return self.req.state in PAUSED_STATES
 
+    @property
+    def ended(self) -> bool:
+        """Every reminder went out: no more are emailed."""
+        return len(self.sent) >= MAX_REMINDERS
+
     def age(self, today=None) -> int:
         return ((today or timezone.localdate()) - timezone.localdate(self.decision.decided_at)).days
 
@@ -431,7 +468,7 @@ class Waiting:
     def reminder_due(self, today=None) -> bool:
         from community.rules import rule
 
-        if self.stop is not None or self.paused or not self.targets:
+        if self.stop is not None or self.paused or self.ended or not self.targets:
             return False
         today = today or timezone.localdate()
         every = rule("arc.approval_reminder_days") or 3
@@ -440,13 +477,14 @@ class Waiting:
         return timezone.localdate(self.last_sent()) + datetime.timedelta(days=every) <= today
 
     def board_item_due(self, today=None) -> bool:
-        """The board is asked after the set number of days, or at once when
-        no owner gets email; not while stopped or under appeal."""
+        """The board is asked after the set number of days, once the reminders
+        have ended, or at once when no owner gets email; not while stopped or
+        under appeal."""
         from community.rules import rule
 
         if self.stop is not None or self.paused:
             return False
-        if not self.targets:
+        if self.ended or not self.targets:
             return True
         return self.age(today) >= (rule("arc.approval_unacknowledged_days") or 30)
 
@@ -541,7 +579,7 @@ def collect(*, request_ids=None, lot_ids=None, today=None) -> list[Waiting]:
         req = reqs[n.decision.request_id]
         if (req.pk, n.text) in acked:
             continue
-        owners = _still(owners_by_lot.get(req.lot_id, []), n.decision, today)
+        owners = _still(owners_by_lot.get(req.lot_id, []), req, n.decision, today)
         if not owners:
             continue  # sold: nobody who owned it then still does
         staged.append((req, n, owners))
@@ -677,6 +715,70 @@ def letter_pdf(req, decision, *, private_address: bool = False) -> bytes:
         return decision_letter(req, decision, private_address=private_address)
 
 
+def covered_earlier(decision) -> bool:
+    """An earlier approval of the same request, sent with the same wording, was
+    acknowledged, so this one asks for nothing. This approval's own
+    acknowledgment never counts: its letter prints the same before and after."""
+    ack = acknowledgement_for(decision)
+    return ack is not None and ack.decision_id != decision.pk
+
+
+LETTER_ACK_TITLE = "Before you start: acknowledge this approval"
+
+
+def _no_account_note(req) -> str:
+    """Only a signed-in owner acknowledges or appeals: how a home without an
+    account gets in."""
+    from core import pdf
+
+    if pdf.home_audience(req.lot) != pdf.PE_NO_ACCOUNT:
+        return ""
+    invite, contact = pdf.invite_address(), pdf.board_contact()
+    if invite:
+        return f"No account yet? Activate it first with your invitation letter's code at {invite}."
+    if contact:
+        return f"No account yet? Ask for your invitation first: {contact}."
+    return "No account yet? Ask the board for your invitation first."
+
+
+def letter_box(req):
+    """The box under the decision on an approval's letter: the code opens the
+    request's acknowledgment behind the normal sign-in (the address holds only
+    the request's number, never a secret)."""
+    from core import pdf
+    from core.qr import matrix
+
+    return pdf.ActionBox(
+        title=LETTER_ACK_TITLE,
+        how=f"{pdf.ACTION_SCAN} sign in at",
+        address=pdf.portal_address(),
+        then=f"and press {ACK_BUTTON} on request #{req.pk}.",
+        note=_no_account_note(req),
+        modules=matrix(_ack_link(req)),
+    )
+
+
+def appeal_box(req, decision):
+    """The box under the decision on a denial's letter (D-APPEAL-CLEAR): by
+    when and how to appeal, once. The code opens the appeal form behind the
+    normal sign-in. With no deadline set it names none."""
+    from arc.appeals import appeal_link
+    from arc.services import long_date
+    from core import pdf
+    from core.qr import matrix
+
+    by = f"by {long_date(decision.appeal_by)}" if decision.appeal_by else "to the board"
+    once = "You can appeal once: the board's decision on your appeal is final."
+    return pdf.ActionBox(
+        title=f"If you disagree: appeal {by}",
+        how=f"{pdf.ACTION_SCAN} sign in at",
+        address=pdf.portal_address(),
+        then=f"and, on request #{req.pk}, say why you disagree and press Appeal to the board.",
+        note=f"{once} {_no_account_note(req)}".strip(),
+        modules=matrix(appeal_link(req)),
+    )
+
+
 def letter_filename(req, decision) -> str:
     return f"arc-decision-{req.pk}-{decision.pk}.pdf"
 
@@ -746,7 +848,9 @@ def board_item_due(req, decision, today: datetime.date | None = None) -> bool:
     return bool(w and w.decision.pk == decision.pk and w.board_item_due(today))
 
 
-def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]:
+def _reminder_email(
+    req, decision, notice, *, attached: bool, last: bool = False
+) -> tuple[str, str]:
     from django.conf import settings
 
     from core.site_name import short_name
@@ -764,15 +868,31 @@ def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]
         if attached
         else "The decision letter is on the request's page."
     )
+    if req.state == "approved_pending_permit":
+        start = (
+            "Do not start the work yet: also upload the township permit on the request's page and "
+            "press Submit all Permits. A committee member then checks it."
+        )
+    elif decision.outcome == "approved_pending_permit":
+        start = (
+            "Do not start the work yet: the full approval comes once a committee member has "
+            "checked the township permit."
+        )
+    else:
+        start = "Once you acknowledge, you may start the work as the approval allows."
+    after = (
+        "This is our last reminder. You can still acknowledge it on the request's page at any time."
+        if last
+        else "We will remind you again until someone from your home acknowledges it."
+    )
     body = (
         f"Your architectural request “{title}”{at} was approved on {day:%B} {day.day}, "
         f"{day.year}. Nobody from your home has acknowledged the approval yet.\n\n"
-        "What to do: acknowledge the approval. Once you acknowledge, you may start the work "
-        "as the approval allows. Sign in, read “About this approval” on the request's page, "
+        f"What to do: acknowledge the approval. {start} "
+        "Sign in, read “About this approval” on the request's page, "
         f"check “{CHECKBOX}” and press {ACK_BUTTON}:\n{link}\n\n"
         f"{HEADING}\n\n{notice.text}\n\n"
-        f"{letter} We will keep reminding you until someone from your home acknowledges "
-        f"it.\n\n-- \n{settings.SITE_NAME}"
+        f"{letter} {after}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject[:200], body
 
@@ -785,12 +905,13 @@ def send_reminder(w: Waiting) -> int:
 
     from arc.models import ApprovalReminder
     from audit.services import record_event
-    from core.email import NOTICE, mail_about, mail_kind
+    from comms.email_backup import MESSAGE_FAULTS
+    from core.email import NOTICE, mail_about, mail_kind, smtp_refused_for_good
 
     req, decision = w.req, w.decision
     letters = Letters(req, decision)
     connection = get_connection(fail_silently=False)
-    sent = 0
+    sent = refused = 0
     done: set[str] = set()
     for pid in w.owners:
         for address in w.targets.get(pid, []):
@@ -798,7 +919,13 @@ def send_reminder(w: Waiting) -> int:
                 continue
             done.add(address.lower())
             data = letters.for_person(pid)
-            subject, body = _reminder_email(req, decision, w.notice, attached=data is not None)
+            subject, body = _reminder_email(
+                req,
+                decision,
+                w.notice,
+                attached=data is not None,
+                last=len(w.sent) + 1 >= MAX_REMINDERS,
+            )
             message = EmailMessage(subject, body, None, [address], connection=connection)
             # Owner 2026-12-12: the button reads Acknowledge Approval.
             message.portal_buttons = {_ack_link(req): ACK_BUTTON}
@@ -807,12 +934,17 @@ def send_reminder(w: Waiting) -> int:
             try:
                 with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
                     sent += message.send()
-            except Exception:  # one bad address never stops the rest
+            except Exception as exc:  # one bad address never stops the rest
+                # An address refused for good is refused again: no use in another try today.
+                for_good = getattr(exc, "code", "") in MESSAGE_FAULTS or smtp_refused_for_good(exc)
+                refused += not for_good
                 logger.warning(
                     "arc.approval_reminder_email_failed", extra={"decision_id": decision.pk}
                 )
+    if refused and not sent:  # nothing went: the day's run is tried again (D-FAILED-WORK)
+        raise RuntimeError(f"{refused} approval reminder email(s) refused")
     if not sent:
-        return 0  # nothing went: tried again on the next run
+        return 0  # nobody to write to
     try:
         reminder = ApprovalReminder.objects.create(
             decision=decision, number=len(w.sent) + 1, channel=EMAIL, recipients=sent
@@ -827,23 +959,60 @@ def send_reminder(w: Waiting) -> int:
     return sent
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether this approval still waits for its acknowledgment (``core.reminders``): not
+    acknowledged, replaced, closed, sold, under appeal or stopped."""
+    from arc.models import Decision
+
+    with system_access("ARC approval reminder still needed"):
+        decision = Decision.objects.select_related("request").filter(pk=args[0]).first()
+    w = waiting_for(decision.request) if decision else None
+    return bool(w and w.decision.pk == decision.pk and w.stop is None and not w.paused)
+
+
+def _waits_in_the_hold(decision_id: int) -> bool:
+    """Whether the pre-launch message hold keeps an email about this approval: one copy waits,
+    never one a day, which released together would go over the most allowed (#760)."""
+    from comms import mailhold
+    from comms.models import HeldMessage
+
+    if not mailhold.active():
+        return False
+    return HeldMessage.objects.filter(
+        held_at__gte=mailhold.state().since,
+        outcome__isnull=True,
+        payload__kept=True,
+        payload__source=f"{ABOUT}:{decision_id}",
+    ).exists()
+
+
 def run_reminders(today: datetime.date | None = None) -> dict:
     """Daily: email the reminders that are due. One request's failure never
     stops the rest."""
+    from core import reminders
+
     today = today or timezone.localdate()
-    reminded = emailed = 0
+    reminded = emailed = failed = 0
     for w in collect(today=today):
         try:
             if not w.reminder_due(today):
+                continue
+            # Acknowledged, stopped or appealed since the list was read (core.reminders).
+            if not reminders.still(reminders.ref("arc_ack", w.decision.pk)):
+                continue
+            if _waits_in_the_hold(w.decision.pk):
                 continue
             with system_access("ARC approval reminders"):
                 n = send_reminder(w)
         except Exception:
             logger.exception("arc.approval_reminder_failed", extra={"request_id": w.req.pk})
+            failed += 1
             continue
         if n:
             reminded += 1
             emailed += n
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} approval reminder(s) failed")
     return {"reminded": reminded, "emailed": emailed}
 
 
@@ -916,12 +1085,16 @@ def page_context(user, req) -> dict:
         and may_acknowledge(user, req),
         "approval_staff": staff,
     }
-    if staff and ack is None:
+    if ack is None and (staff or out["can_acknowledge"]):
         w = waiting_for(req)
+        # The owner reads it too: the emails are over, acknowledging is not.
+        out["approval_ended"] = bool(w and w.ended and w.stop is None and not w.paused)
+    if staff and ack is None:
         stop = w.stop if w else stopped(decision)
         out.update(
             {
                 "approval_reminders": len(w.sent) if w else 0,
+                "approval_max_reminders": MAX_REMINDERS,
                 "approval_stopped": stop,
                 "approval_stopped_name": _user_name(stop.stopped_by_id) if stop else "",
                 "approval_waiting": w is not None,
@@ -963,6 +1136,76 @@ def decision_notices(req) -> dict:
     }
 
 
+DENIAL_ITEM_DAYS = 60  # how long "Mail the decision letter" stays for a denial
+
+
+def denials_to_mail() -> list[tuple]:
+    """(request, decision) for each denial nobody has been told of: the
+    applicant has no email address on record, so nothing was emailed, and the
+    decision letter has not been sent with Send by paper mail (review
+    2026-12-28, C5). Only while the request is still denied (not appealed,
+    withdrawn or decided again) and for ``DENIAL_ITEM_DAYS`` days. One query
+    when there is none."""
+    from arc import notify
+    from arc.models import ArcState, Decision
+    from comms.models import Mailing
+
+    since = timezone.now() - datetime.timedelta(days=DENIAL_ITEM_DAYS)
+    with system_access("ARC denials to mail"):
+        rows = list(
+            Decision.objects.filter(
+                outcome=ArcState.DENIED, decided_at__gte=since, request__state=ArcState.DENIED
+            )
+            .select_related("request__lot", "request__applicant__user")
+            .order_by("request_id", "-decided_at", "-id")
+        )
+        if not rows:
+            return []
+        latest: dict[int, object] = {}
+        for d in rows:
+            latest.setdefault(d.request_id, d)
+        rows = [d for d in latest.values() if not notify._addresses(d.request.applicant)]
+        if not rows:
+            return []
+        mailed = set(
+            Mailing.objects.filter(
+                shared_values__document__kind="arc_decision",
+                shared_values__document__key__in=[str(d.pk) for d in rows],
+            ).values_list("shared_values__document__key", flat=True)
+        )
+    return [(d.request, d) for d in rows if str(d.pk) not in mailed]
+
+
+def _denials_to_mail(user) -> list:
+    """My items for the board and those who send Paper mail: "Mail the
+    decision letter: <home>", once per denial, never to someone recused."""
+    from django.urls import reverse
+
+    from arc.services import is_recused
+    from core.dates import short_date
+    from core.my_items import Item
+
+    out = []
+    for req, decision in denials_to_mail():
+        if is_recused(user, req):
+            continue
+        day = timezone.localdate(decision.decided_at)
+        out.append(
+            Item(
+                "Paper mail",
+                f"Mail the decision letter: {req.lot.label}",
+                f"Request #{req.pk} · {req.title}: denied {short_date(day)}. The applicant has "
+                "no email address on record, so nothing was emailed and the time to appeal is "
+                "running. Send the decision letter by mail once (Decisions, Send by paper "
+                "mail), or hand it over.",
+                reverse("arc_detail", args=[req.pk]),
+                "warning",
+                day,
+            )
+        )
+    return out
+
+
 def my_items(user) -> list:
     """My items (core/my_items.py): the owner side's "Acknowledge the
     approval", the board's "Approval not acknowledged" and, for those who
@@ -984,9 +1227,16 @@ def my_items(user) -> list:
         return out
     found = collect()  # one query when nothing waits
     if owner and found:
-        owned = set(roles_for(user).owned_lot_ids)
+        from arc.models import ArcRequest
+
+        roles = roles_for(user)
+        owned = set(roles.owned_lot_ids)
+        mine = [w.req.pk for w in found if w.req.lot_id in owned]
+        if mine:  # never one from before they bought the home: they can't open it
+            rows = ArcRequest.objects.unscoped("ARC approvals: my own").filter(pk__in=mine)
+            mine = set(ArcRequest.scope_for_owner(rows, roles).values_list("pk", flat=True))
         for w in found:
-            if w.req.lot_id not in owned or not owns_lot(user, w.req):
+            if w.req.pk not in mine or not owns_lot(user, w.req):
                 continue
             out.append(
                 Item(
@@ -1001,6 +1251,7 @@ def my_items(user) -> list:
             )
     if not (board or mail):
         return out
+    out += _denials_to_mail(user)
     for w in found:
         paper = mail and w.needs_paper and not w.paper_sent
         due = board and w.board_item_due()
@@ -1027,10 +1278,17 @@ def my_items(user) -> list:
                     f"Approval not acknowledged: {req.lot.label}",
                     f"Request #{req.pk} · {req.title}: approved "
                     f"{short_date(timezone.localdate(w.decision.decided_at))}; no owner has "
-                    "acknowledged it. Reminders go on until you stop them.",
+                    "acknowledged it. "
+                    + (
+                        "The email reminders have ended; the owner can still acknowledge it."
+                        if w.ended
+                        else f"Email reminders end after {MAX_REMINDERS}, or when you stop them."
+                        if w.has_email
+                        else "No owner gets official notices by email, so none are emailed."
+                    ),
                     url + "#approval-notice",
                     "warning",
-                    action_label="Stop reminders",
+                    action_label=STOP_ENDED if w.ended else "Stop reminders",
                     action_url=url + "#approval-notice",
                 )
             )

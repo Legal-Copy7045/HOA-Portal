@@ -34,7 +34,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 
-from django.db.models import Prefetch
+from django.db.models import BooleanField, Case, Prefetch, Q, When
 from django.urls import reverse
 from django.utils import timezone
 
@@ -180,9 +180,11 @@ def _arc(v: View) -> list[HomeDocument]:
 
 
 def _violations(v: View) -> list[HomeDocument]:
+    from comms.threads import in_owners_era
     from compliance.models import Violation
 
     items = v.scoped(Violation).filter(lot=v.lot)
+    joined_later = []
     if not v.staff:
         # Only the owner's own period (review EXP-001): an open violation a
         # buyer inherits stays on its own page, but the seller's notice and
@@ -190,25 +192,39 @@ def _violations(v: View) -> list[HomeDocument]:
         from core.scoping import owner_era_q
 
         # The era is the notice's, as in Violation.scope_for_owner.
-        items = items.filter(
-            owner_era_q(policy.roles_for(v.user), created_field="noticed_at"),
-            noticed_at__isnull=False,
+        roles = policy.roles_for(v.user)
+        ours = owner_era_q(roles, created_field="noticed_at", late=False) | Q(
+            pk__in=Violation.noticed_in_former_time(roles)
         )
-    items = list(items)
+        era = Case(When(ours, then=True), default=False, output_field=BooleanField())
+        items = list(items.filter(noticed_at__isnull=False).annotate(own_era=era))
+        # Someone who became an owner after the notice: what came in their own time (#765).
+        joined_later = [x for x in items if not x.own_era]
+        items = [x for x in items if x.own_era]
+    from compliance import services as compliance
+
     out = []
-    for x in items:
-        if x.noticed_at is not None:
+    for x in [*items, *joined_later]:
+        for part in compliance.letters_for(x, v.user):
+            at = compliance.letter_moment(x, part, reader=v.user)
+            if x in joined_later and (part == "notice" or not in_owners_era(x.lot_id, at, v.user)):
+                continue
             out.append(
                 HomeDocument(
                     "violation",
-                    "Violation notice",
-                    x.noticed_at,
-                    reverse("violation_letter", args=[x.pk]),
+                    compliance.LETTERS[part],
+                    at,
+                    reverse("violation_letter", args=[x.pk])
+                    + ("" if part == "notice" else f"?letter={part}"),
                     f"Notice #{x.pk}: {x.get_category_display()}",
                     reverse("violation_detail", args=[x.pk]),
                 )
             )
+    from compliance.services import readable_files
+
     for x, a in _files(items):
+        if not v.staff and not readable_files(v.user, x, [a]):
+            continue  # the former owner's own photo (#706)
         out.append(
             HomeDocument(
                 "violation",
@@ -262,12 +278,10 @@ def _resale(v: View) -> list[HomeDocument]:
             out.append(
                 HomeDocument(
                     "resale",
-                    "Resale certificate"
-                    if rev.number == 1
-                    else f"Corrected certificate {rev.number}",
+                    r.doc_name if rev.number == 1 else f"Corrected certificate {rev.number}",
                     rev.issued_at,
                     reverse("resale_pdf", args=[r.pk]) + f"?certificate={rev.number}",
-                    f"Resale certificate {r.number_label}",
+                    f"{r.doc_name} {r.number_label}",
                     reverse("resale_detail", args=[r.pk]),
                     note="" if current else "Superseded",
                 )

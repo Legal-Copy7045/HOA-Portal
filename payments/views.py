@@ -181,6 +181,7 @@ def pay_saved_bank(request, lot_id):
                     "unticked": request.POST.get("confirm") == "1",
                     "test_mode": not config().livemode,
                     "back_url": hub.option_url(lot.pk, hub.PAY),
+                    "anchor": hub.anchor(lot.pk),
                 },
             )
         checkout = saved_bank.start(
@@ -618,6 +619,10 @@ def payment_alert_resolve(request, pk):
     PaymentAlert.objects.unscoped("resolve").filter(pk=alert.pk).update(
         resolved_at=timezone.now(), resolved_by=request.user, resolution=note
     )
+    if alert.kind == AlertKind.REFUND and alert.lot_id:
+        from ledger import allocation
+
+        allocation.release_held(alert.lot_id)  # no credit is kept for it now (#744)
     record_event(
         "payments.alert_resolved",
         actor=request.user,
@@ -751,6 +756,7 @@ def autopay_return(request, pk):
     """Where Stripe sends the payer back: only a hint to check now. The
     session id must be the one stored on this person's set-up."""
     from community.terms import term_text
+    from ledger import go_live
     from payments import autopay as auto
     from payments.models import AutopaySetup, SetupState
 
@@ -783,6 +789,13 @@ def autopay_return(request, pk):
                 request,
                 term_text(
                     "Automatic payments are set up. Each monthly {term} is paid on its due day."
+                )
+                # The first date again, while it is still ahead (#671); not for a home with a
+                # sale on record, which may close before it.
+                + (
+                    f" {first}"
+                    if setup.account.closed_on is None and (first := go_live.autopay_words())
+                    else ""
                 ),
             )
     elif state == SetupState.WAITING:

@@ -1,0 +1,76 @@
+{
+ "branch": "claude/project-thread-r8wlue",
+ "reviewed_commit": "0ebe19cb119eb575f1ae8ccc279cacfffbf8211b",
+ "reviewed_at": "2026-12-24 19:56 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The sender note shows an ARC reviewer register facts (tenancy, household, past ownership) about people unrelated to the request",
+   "file": "arc/paper_sender.py",
+   "line": 143,
+   "outcome": "not-real",
+   "note": "Intended: the owner asked for the sender to be named to whoever checks the form; the Inbox already names the sender to reviewers. Written into D-ARC-SENDER."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "On a paper application the note stays after the email is filed and is recomputed from today's records",
+   "file": "templates/comms/inbox_email.html",
+   "line": 15,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An unconfirmed sender reads as unknown in the note while the same page names the person",
+   "file": "templates/comms/inbox_email.html",
+   "line": 15,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A tenant or household member of the requesting home who owns another home is described as an unrelated homeowner",
+   "file": "arc/paper_sender.py",
+   "line": 133,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The note says 'a neighbor asked about this request' for homes nobody has asked yet",
+   "file": "arc/paper_views.py",
+   "line": 41,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The sender note on a paper application never goes away, and is recalculated after the email is dealt with",
+   "file": "arc/services.py",
+   "line": 1156,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The application note ignores the person staff linked to the email and contradicts the From line",
+   "file": "arc/paper_sender.py",
+   "line": 99,
+   "outcome": "not-real",
+   "note": "The note is about the sending address, which stays unknown; the From line under it names the person staff linked."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "An owner of two neighboring homes on the list is named with only one of them",
+   "file": "arc/paper_sender.py",
+   "line": 134,
+   "outcome": "fixed"
+  }
+ ]
+}

@@ -3,7 +3,7 @@
 {% block title %}Contracts · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Contracts</h1><p class="subtitle">Recurring services the board has approved. Each invoice under a contract, within its cap and one per period, is pre-approved unless its page would warn that it is over the budget or the estimate; anything more needs the usual approvals.</p></div></div>
+  <div class="page-head"><div><h1>Contracts</h1><p class="subtitle">Recurring services the board has approved. Each invoice under a contract, within its cap and one per period, is pre-approved unless its page would warn that it is over the budget or the estimate, or a warning was confirmed when its bill was entered; anything more needs the usual approvals.</p></div></div>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th>Contract</th><th>Vendor</th><th>Invoiced</th><th class="num">Cap</th><th>Spent of total</th><th>This period</th><th>Status</th></tr></thead>
     <tbody>{% for c, st, sp in rows %}<tr>

@@ -166,12 +166,14 @@ def test_a_budget_adopted_after_its_first_month_starts_next_month(w):
     assert dues.amount_for(2026, 11) == 4500
 
 
-def test_adopting_a_budget_with_the_same_amount_schedules_nothing(w):
+def test_adopting_a_budget_with_the_same_amount_is_no_change(w):
     budget, _income, _line = _budget(w)
     same = budget_prep.per_home(budget)["monthly_cents"]
     community.set_rule(key="dues.monthly_cents", value=str(same), citation=CITE, actor=SYSTEM)
     ledger.adopt_budget(budget, actor=w["board"])
-    assert not AssessmentRate.objects.filter(budget=budget).exists()
+    # On the schedule for the year's first month (#715), and no change to tell anyone.
+    assert AssessmentRate.objects.get(budget=budget).amount_cents == same
+    assert dues.next_change() is None
 
 
 def test_budget_page_says_what_adoption_schedules_and_what_it_scheduled(client, w):
@@ -812,7 +814,7 @@ def test_the_migration_holds_only_unresolved_typed_changes_still_to_come(w):
 # --- Release 0.115 security review fixes --------------------------------------------------
 
 
-def test_adopting_a_kept_amount_off_the_rounding_step_schedules_nothing(w):
+def test_adopting_a_kept_amount_off_the_rounding_step_keeps_it(w):
     # Review BUG-002: today's $45.50 kept is what adoption charges, not $46.00.
     community.set_rule(key="dues.monthly_cents", value="4550", citation=CITE, actor=SYSTEM)
     cat = ExpenseCategory.objects.get_or_create(code="5100", defaults={"name": "Grounds"})[0]
@@ -834,8 +836,8 @@ def test_adopting_a_kept_amount_off_the_rounding_step_schedules_nothing(w):
     budget.refresh_from_db()
     assert budget.proposed_monthly_cents == 4550
     assert budget_prep.per_home(budget)["monthly_cents"] == 4550
-    assert not AssessmentRate.objects.filter(budget=budget).exists()
-    assert dues.amount_for(2027, 1) == 4550
+    assert AssessmentRate.objects.get(budget=budget).amount_cents == 4550
+    assert dues.next_change() is None and dues.amount_for(2027, 1) == 4550
 
 
 def test_the_migration_keeps_each_drafts_drafted_amount(w):

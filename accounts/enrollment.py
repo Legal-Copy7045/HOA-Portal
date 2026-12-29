@@ -26,6 +26,26 @@ VIA_KEY = "mfa_enrollment_via"
 PASSWORDLESS_KEY = "mfa_enrollment_passwordless"
 
 
+# Who was just signed out for having no way to sign in (they had proved the mailbox or
+# password a moment before): the "setup link expired" page can then send the link to them
+# without the address being typed again. Grants nothing.
+WHO_KEY = "mfa_enrollment_who"
+WHO_SECONDS = 3600
+
+
+def remember_who(request, user_id: int) -> None:
+    request.session[WHO_KEY] = [user_id, int(time.time()) + WHO_SECONDS]
+
+
+def remembered(request) -> int:
+    """The login id ``remember_who`` kept in this browser session, else 0."""
+    try:
+        user_id, until = request.session.get(WHO_KEY) or (0, 0)
+        return int(user_id) if until > time.time() else 0
+    except (TypeError, ValueError):
+        return 0
+
+
 def grant(request, via: str = "invite") -> None:
     request.session[SESSION_KEY] = int(time.time()) + settings.MFA_ENROLLMENT_WINDOW_SECONDS
     request.session[VIA_KEY] = via if via in ("reset", "recovery") else "invite"

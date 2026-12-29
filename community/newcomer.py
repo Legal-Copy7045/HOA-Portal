@@ -64,7 +64,7 @@ def places(user) -> list[tuple[str, str]]:
     if policy.can(user, "guide.owners"):
         out.append(("Getting around", guide + "#finding-your-way-around"))
         if policy.can(user, "arc.submit"):
-            out.append(("Approvals", guide + "#ask-for-architectural-approval-arc"))
+            out.append(("Ask to change your home", guide + "#ask-for-architectural-approval-arc"))
     if policy.can(user, "board_committees.view"):
         out.append(("Meet the board", reverse("board_and_committees")))
     if policy.can(user, "document.view_owner"):

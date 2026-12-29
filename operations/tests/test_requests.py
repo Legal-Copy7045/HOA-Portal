@@ -586,3 +586,20 @@ def test_a_former_owner_who_owns_another_home_keeps_my_requests(client, w):
     assert client.get(reverse("requests") + "?mine=1").status_code == 200
     page = client.get(reverse("my_history")).content.decode()
     assert "Old home question" in page and "New home question" not in page
+
+
+def test_a_refused_follow_up_date_is_a_message_not_an_error_page(client, w, monkeypatch):
+    from compliance import services as compliance
+
+    v = compliance.report(lot=w["lot"], category="trash", description="Bins", actor=w["board"])
+    refused = compliance.ComplianceError("This is about your own home.")
+
+    def no(*a, **k):
+        raise refused
+
+    monkeypatch.setattr(compliance, "set_follow_up", no)
+    client.force_login(w["board"])
+    page = client.post(
+        reverse("follow_up_set", args=["violation", v.pk]), {"on": "2027-01-01"}, follow=True
+    )
+    assert page.status_code == 200 and "about your own home" in page.content.decode()

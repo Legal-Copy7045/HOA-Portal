@@ -20,6 +20,7 @@ def _title(v) -> str:
 @register("violations", "Violations", url_name="violations")
 def violations(user, q):
     from compliance.models import Violation
+    from compliance.services import rows_as_read
 
     list_page = any(
         policy.can(user, p) for p in ("violation.manage", "violation.view_all", "lot.view_own")
@@ -41,7 +42,7 @@ def violations(user, q):
             date=v.created_at,
             detail=f"{v.lot.label} · {v.get_state_display()}",
         )
-        for v in rows
+        for v in rows_as_read(user, rows)
     ]
     if list_page:
         out += thread_results("violation", subjects, user, q, title=_title)

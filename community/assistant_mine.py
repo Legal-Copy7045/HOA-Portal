@@ -278,8 +278,10 @@ def _day(d: datetime.date | datetime.datetime) -> str:
 
 
 def _arc_line(r, request) -> Line:
+    from arc import shown
+
     return Line(
-        f"{r.title}: {r.state_label} (sent {_day(r.created_at)})",
+        f"{r.title}: {shown.label(r)} (sent {_day(r.created_at)})",
         _url("arc_detail", r.pk, request=request),
     )
 
@@ -290,6 +292,7 @@ def _arc_line(r, request) -> Line:
 def _balance(user, request) -> Mine | None:
     from community.models import Lot
     from ledger import accounts, services
+    from payments import opening_hold
 
     if not policy.can(user, "ledger.view_own"):
         return None
@@ -310,7 +313,11 @@ def _balance(user, request) -> Mine | None:
         elif balance < 0:
             words = f"{where}you're {_money(-balance)} in credit"
         else:
-            words = f"{where}nothing is owed"
+            words = f"{where}nothing is owed" + (
+                " through the portal; older balances aren't loaded yet"
+                if opening_hold.balance_unknown(lot.pk)
+                else ""
+            )
         out.lines.append(Line(words + "."))
         coming = list(services.upcoming_within(balance, lot_id=lot.pk, days=60))
         if coming:
@@ -333,6 +340,7 @@ def _next_payment(user, request) -> Mine | None:
     cover (looking a year ahead, Aikido PR 238), and when autopay takes the next payment if it
     is on. From the person's own account only."""
     from ledger import accounts, services
+    from payments import opening_hold
     from payments import services as payments
 
     if not policy.can(user, "ledger.view_own"):
@@ -371,7 +379,12 @@ def _next_payment(user, request) -> Mine | None:
                 )
             )
         elif not owed:
-            out.lines.append(Line(f"{where}Nothing is owed and no charges are scheduled yet."))
+            owes = (
+                "Nothing is owed through the portal (older balances aren't loaded yet)"
+                if opening_hold.balance_unknown(lot.pk)
+                else "Nothing is owed"
+            )
+            out.lines.append(Line(f"{where}{owes} and no charges are scheduled yet."))
         info = payments.payment_method_summary(user, lot)
         if not info:
             continue
@@ -487,7 +500,7 @@ def _my_requests(user, request) -> Mine | None:
     return out
 
 
-def _next_meeting(user, request, *, board: bool) -> Mine | None:
+def _next_meeting(user, request, *, board: bool, question: str = "") -> Mine | None:
     from governance.models import Meeting, MeetingKind, MeetingStatus
 
     if not policy.can(user, "meeting.view"):
@@ -497,9 +510,21 @@ def _next_meeting(user, request, *, board: bool) -> Mine | None:
     )
     if not board:
         qs = qs.exclude(kind=MeetingKind.EXECUTIVE)
-    m = qs.order_by("starts_at").first()
     out = Mine("next_meeting", "Next meeting")
-    if m is None:
+    # "The next annual meeting", never "the annual budget at the next meeting".
+    asked = re.search(
+        r"\b(annual|board|special|committee|executive)(?:['\u2019]?s)? "
+        r"(?:(?:home|homeowners?|owners?|members?|general|next|hoa)(?:['\u2019]s?)? ){0,2}"
+        r"(?:meeting|session)",
+        question.lower(),
+    )
+    kind = MeetingKind(asked.group(1)) if asked else None
+    if kind == MeetingKind.EXECUTIVE and not board:
+        kind = None  # owners aren't told of those, or that there is none
+    m = (qs.filter(kind=kind) if kind else qs).order_by("starts_at").first()
+    if m is None and kind:
+        out.lines.append(Line(f"No {kind.value} meeting is on the calendar yet."))
+    elif m is None:
         out.lines.append(Line("There's no meeting on the calendar yet."))
     else:
         at = timezone.localtime(m.starts_at)
@@ -594,8 +619,25 @@ def _my_home(user, request) -> Mine | None:
         out.lines.append(Line(f"Lot {lot.number}, {lot.street_address}."))
     if not out.lines:
         out.lines.append(Line("I don't see a home in your name today."))
+    elif (mail := _mail_line(user)) is not None:
+        out.lines.append(mail)
     out.link = _link("Open My home", "my_lot", request)
     return out
+
+
+def _mail_line(user) -> Line | None:
+    """Where letters on paper go: the home, or the address the person gave for mail."""
+    from community.models import Person
+    from community.services import postal_address
+
+    person = Person.objects.for_user(user).filter(user=user).first()
+    if person is None:
+        return None
+    address, source = postal_address(person)
+    if source not in ("structured", "old"):
+        return Line("Letters on paper go to your home's address.")
+    words = ", ".join(line.strip() for line in address.splitlines() if line.strip())
+    return Line(f"Letters on paper go to {words}.")
 
 
 # --- Vendor reviews (release B) ---------------------------------------------------------
@@ -735,7 +777,7 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     if intent == "my_requests":
         return _my_requests(user, request)
     if intent == "next_meeting":
-        return _next_meeting(user, request, board=board)
+        return _next_meeting(user, request, board=board, question=question)
     if intent in BOARD_INTENTS and board:
         return _arc_queue(user, request) if intent == "arc_queue" else _waiting(user, request)
     return None

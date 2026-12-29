@@ -178,24 +178,37 @@ def on_procrastinate_ready(app) -> None:
 ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_decision": ("arc.Decision", "request"),
     "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
+    "arc_appeal": ("arc.ArcRequest", ""),  # D-APPEAL-CLEAR: the board is told
+    "arc_appeal_reminder": ("arc.Decision", "request"),
     "arc_request": ("arc.ArcRequest", ""),  # D-SENT-LIST: the other ARC emails
     "arc_completion": ("arc.ArcRequest", ""),  # is the project finished?
     "arc_return": ("comms.AfterCommitSend", "target"),  # sent back, or a permit asked for
+    "arc_review_started": ("arc.ArcRequest", ""),  # #655: "<request>.<round>"
+    "arc_review_due": ("arc.ArcRequest", ""),
+    "arc_deemed": ("arc.Decision", "request"),
     "arc_signoff": ("arc.SignoffRequest", "arc_request"),  # 0.109.0: neighbor asks
     "arc_signoff_closed": ("arc.SignoffRequest", "arc_request"),  # told it went on without them
     "agenda_topic": ("governance.TopicRequest", ""),  # D-SENT-LIST
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
+    "board_letter": ("documents.BoardLetter", ""),  # D-LETTER-WAYS
     "work_order": ("operations.WorkOrder", ""),
     "autopay_lapsed": ("payments.PaymentAlert", ""),  # #510
+    "autopay_late": ("payments.AutopayEvent", ""),  # D-AUTOPAY-LATE
 }
 # Background jobs that send mail about one record: task name -> (keyword
 # argument holding its id, model, path to the underlying item).
 TASK_ITEMS: dict[str, tuple[str, str, str]] = {
     "comms.tasks.email_announcement": ("announcement_id", "comms.Announcement", ""),
     "comms.tasks.send_arc_decision_email": ("decision_id", "arc.Decision", "request"),
+    "comms.tasks.send_arc_appeal_email": ("request_id", "arc.ArcRequest", ""),
+    "comms.tasks.send_arc_review_email": ("request_id", "arc.ArcRequest", ""),
+    "comms.tasks.send_arc_deemed_email": ("decision_id", "arc.Decision", "request"),
+    "comms.tasks.send_violation_email": ("violation_id", "compliance.Violation", ""),
+    "comms.tasks.tell_event_changed": ("event_id", "comms.Event", ""),
     "comms.tasks.send_urgent_sms": ("notice_id", "comms.UrgentNotice", ""),
     "accounts.tasks.send_invitation": ("invitation_id", "accounts.Invitation", ""),
+    "accounts.tasks.send_method_notice": ("user_id", "accounts.User", ""),
     "accounts.tasks.send_recovery_link": ("user_id", "accounts.User", ""),
     "governance.tasks.email_presidents_letter": (
         "published_id",
@@ -292,6 +305,7 @@ def item_creator_id() -> int | None:
     about = _about.get()
     if about and ":" in about:
         area, _, pk = about.partition(":")
+        pk = pk.partition(".")[0]
         if area in ABOUT_ITEMS and pk.isdigit():
             label, via = ABOUT_ITEMS[area]
             found = creator_user_id(label, pk, via)

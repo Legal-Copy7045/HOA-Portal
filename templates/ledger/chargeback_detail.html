@@ -11,7 +11,7 @@
     <dl class="kv"><dt>Description</dt><dd>{{ cb.description }}</dd><dt>Under</dt><dd>{{ cb.citation_text }}</dd>
       {% if cb.invoice %}<dt>Recovers</dt><dd><a href="{% url 'invoice_detail' cb.invoice_id %}">{{ cb.invoice.vendor.name }} invoice {{ cb.invoice.number }}</a></dd>{% endif %}
       <dt>Proposed</dt><dd>{{ cb.proposed_by.person.display_name|default:"a board member" }}, {{ cb.proposed_at|date:"M j, Y" }}</dd>
-      {% if decision %}<dt>{{ decision.get_outcome_display }}</dt><dd>{{ decision.decided_by.person.display_name|default:"a board member" }}, {{ decision.decided_at|date:"M j, Y" }}{% if decision.alone %} (alone in setup mode){% endif %}{% if decision.note %}: “{{ decision.note }}”{% endif %}</dd>{% endif %}
+      {% if decision %}<dt>{{ decision.get_outcome_display }}</dt><dd>{{ decision.decided_by.person.display_name|default:"a board member" }}, {{ decision.decided_at|date:"M j, Y" }}{% if decision.alone %} ({% alone_words cb %}){% endif %}{% if decision.note %}: “{{ decision.note }}”{% endif %}</dd>{% endif %}
       {% if entry %}<dt>On the account</dt><dd>{{ entry.posted_on|date:"M j, Y" }} · {{ entry.description }}{% if reversed %} · <strong>reversed</strong>{% endif %}</dd>{% endif %}</dl>
     {% if files %}<ul class="list small">{% for f in files %}<li><a class="grow" href="{% url 'chargeback_file' cb.pk f.pk %}">{% icon "download" %} {{ f.original_filename }}</a></li>{% endfor %}</ul>{% endif %}
   </section>

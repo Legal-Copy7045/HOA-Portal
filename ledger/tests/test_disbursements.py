@@ -680,8 +680,10 @@ def test_bank_feed_suggests_clearing_by_amount_and_check_number(w):
     match = matching.confirm(right, kind="check", object_id=check.pk, actor=w["board"])
     assert match.kind == "check"
     assert check.pk in matching.matched_for_statement(TODAY)["check"]
-    disb.mark_cleared(check, on=TODAY, bank_transaction=right, actor=w["manager"])
+    # The match is enough: nothing is left to press (#714).
     assert disb.check_status(check) == "cleared"
+    with pytest.raises(disb.DisbursementError, match="Only an issued check"):
+        disb.mark_cleared(check, on=TODAY, bank_transaction=right, actor=w["manager"])
 
 
 def test_a_line_before_the_check_or_already_used_never_clears_it(w):

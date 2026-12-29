@@ -144,7 +144,15 @@ def _officer_appointments(today):
         certified_at__gte=timezone.now() - datetime.timedelta(days=90),
     ):
         due = timezone.localtime(e.certified_at).date() + datetime.timedelta(days=30)
-        out.append(Due(e.pk, due, "Appoint the officers after the election", _url("people")))
+        out.append(
+            Due(
+                e.pk,
+                due,
+                "Appoint the officers after the election. Each new officer's page lists what to "
+                "change outside the portal",
+                _url("people"),
+            )
+        )
     return out
 
 
@@ -295,10 +303,23 @@ for _key, _kind, _citation, _due in (
         _investment_maturities,
     ),
     (
+        # The IRS says the code can take 45 days: on the agenda in November,
+        # in time for January 31 (D-1099-PA).
+        "iris_access",
+        "other",
+        "IRS Publication 5718 (IRIS)",
+        _yearly(
+            12,
+            1,
+            "Check that the association has its IRS online filing (IRIS) access code, or apply now",
+            "tax_worksheet",
+        ),
+    ),
+    (
         "tax_1099",
         "other",
-        "IRC § 6041, § 6071(c)",
-        _yearly(1, 31, "Send Forms 1099 to vendors and the IRS"),
+        "IRC § 6041, § 6071(c); PA Personal Income Tax Bulletin 2023-01",
+        _yearly(1, 31, "Send Forms 1099 to vendors, the IRS and Pennsylvania", "tax_worksheet"),
     ),
     (
         "pa_annual_report",
@@ -317,6 +338,20 @@ for _key, _kind, _citation, _due in (
         "other",
         "68 Pa.C.S. § 5316; Board records retention policy",
         _yearly(12, 31, "Review records past their retention period"),
+    ),
+    (
+        # Before next year's budget and bills: a sale without a resale certificate reaches
+        # the board only when the seller or the buyer says so.
+        "county_sales",
+        "other",
+        "Board practice; 68 Pa.C.S. § 5407(a) (a seller asks for a resale certificate)",
+        _yearly(
+            10,
+            31,
+            "Compare the owners on record with the county's deed records, for sales nobody "
+            "reported",
+            "people",
+        ),
     ),
 ):
     register(GovTopic(_key, _kind, _citation, _due))

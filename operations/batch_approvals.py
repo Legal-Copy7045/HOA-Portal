@@ -20,24 +20,45 @@ def _get(model, pk, error, what):
     return obj
 
 
-def _invoice(target_id, choice, note, actor, request) -> None:
+def _invoice_version(target_id: int) -> str:
+    """What an approval is of: the invoice on this expense line (D-EXPENSE-LINE)."""
+    from operations.models import Invoice
+
+    with system_access("the invoice's expense line now, compared with what the page showed"):
+        line = Invoice.objects.filter(pk=target_id).values_list("category_id", flat=True).first()
+    return str(line or "")
+
+
+def _invoice(target_id, choice, note, actor, request, seen="") -> None:
     from operations import services
     from operations.models import Invoice
 
     inv = _get(Invoice, target_id, services.OperationsError, "invoice")
     if choice == batch_decisions.APPROVE:
-        services.approve(inv, note=note, actor=actor, request=request)
+        line = int(seen) if seen.isdigit() else None
+        services.approve(inv, note=note, category_id=line, actor=actor, request=request)
     else:
         services.reject(inv, note=note, actor=actor, request=request)
 
 
-def _reimbursement(target_id, choice, note, actor, request) -> None:
+def _claim_line(target_id: int) -> str:
+    """The expense line an approval is for: the approver may change it (D-EXPENSE-LINE)."""
+    from operations import reimbursements
+    from operations.models import ReimbursementClaim
+
+    with system_access("the claim's expense line now, compared with what the page showed"):
+        claim = ReimbursementClaim.objects.select_related("category").filter(pk=target_id).first()
+    return str(reimbursements.line_of(claim).pk) if claim else ""
+
+
+def _reimbursement(target_id, choice, note, actor, request, seen="") -> None:
     from operations import reimbursements
     from operations.models import ReimbursementClaim
 
     claim = _get(ReimbursementClaim, target_id, reimbursements.ReimbursementError, "claim")
     if choice == batch_decisions.APPROVE:
-        reimbursements.approve(claim, note=note, actor=actor, request=request)
+        line = int(seen) if seen.isdecimal() else 0  # 0: no line, so refused
+        reimbursements.approve(claim, note=note, category_id=line, actor=actor, request=request)
     else:
         reimbursements.decline(claim, note=note, actor=actor, request=request)
 
@@ -81,9 +102,15 @@ def _capital_project(target_id, choice, note, actor, request, seen="") -> None:
     capital_projects.approve(project, actor=actor, request=request, seen=seen)
 
 
-batch_decisions.register("invoice", _invoice, label="Invoices", object_word="Reject")
 batch_decisions.register(
-    "reimbursement", _reimbursement, label="Reimbursements", object_word="Decline"
+    "invoice", _invoice, label="Invoices", object_word="Reject", version=_invoice_version
+)
+batch_decisions.register(
+    "reimbursement",
+    _reimbursement,
+    label="Reimbursements",
+    object_word="Decline",
+    version=_claim_line,
 )
 batch_decisions.register(
     "vendor_activation",

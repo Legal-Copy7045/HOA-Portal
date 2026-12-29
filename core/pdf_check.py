@@ -32,7 +32,7 @@ MIN_LAST_LINES = 4  # fewer lines of its own on the last page look like a mistak
 MIN_MIDDLE_LINES = 8  # ... on a page between: only the slip stands there
 _NEAR = 1.5  # points two texts may touch
 RETURN_BOTTOM = 1.4 * 72  # the return address is above this, from the page's top
-AMOUNT_WORDS = ("Amount due:", "You have a credit of", "Nothing to pay.")
+AMOUNT_WORDS = ("Amount due:", "You have a credit of", "Nothing to pay.", "Nothing to pay through")
 PAY_WORDS = "How to pay"
 
 
@@ -268,11 +268,13 @@ def _own_page(page: Page, recipient: list[str]) -> bool:
 def starts_on_own_page(data: bytes, recipient: list[str]) -> bool:
     """Whether a service can print the addresses on the first page: their zone
     holds the return address and the whole recipient, and nothing else."""
+    from pypdf import PdfReader
+
     try:
-        pages = read(data)
+        first = _read_page(PdfReader(io.BytesIO(data)).pages[0])
     except Exception:  # a PDF that can't be read back keeps the service's address page
         return False
-    return bool(pages) and _own_page(pages[0], recipient) and _clears(data)
+    return _own_page(first, recipient) and _clears(data)
 
 
 def _touching(a: Run, b: Run) -> bool:

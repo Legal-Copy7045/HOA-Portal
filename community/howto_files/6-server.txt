@@ -4,7 +4,7 @@ where: Board Mode
 ### Check that the portal is healthy
 for: system.view_status
 page: sysadmin_home
-words: health checks status server monitoring working down slow
+words: health checks status server monitoring working down slow backed up last night running
 1. Open [[System administration]] (under Server).
 2. What needs you is at the top. Open an area to see its checks and what to do.
 
@@ -19,10 +19,19 @@ Backups also run every night by themselves.
 ### Install a portal update
 for: system.run_task
 page: sysadmin_home
-words: update install release new version upgrade
+words: update install release new version upgrade put the on
 1. Open [[System administration]] (under Server) and open the updates area.
 2. Read what the new release changes, then install it and confirm it's you.
 The portal takes a backup first and is away for a few minutes.
+
+### Keep the emergency sheet right
+for: system.run_task
+page: emergency_sheet
+words: emergency sheet envelope sealed print where kept logins handwriting locked out
+1. Open [[System administration]] (under Server), open the backups area and choose Emergency sheet.
+2. Choose [[Where things are kept]], type where each login is kept and who can open it, and save. Never type a password.
+3. Choose [[Print emergency sheet]], put it in the sealed envelope and destroy the old one.
+4. Reload the page and confirm that the new one is in the envelope.
 
 ### Connect a service such as email, payments or mailing
 for: system.manage_keys
@@ -56,3 +65,49 @@ feature: help_assistant
 words: helper insights unanswered questions assistant usage cost tune
 1. Open [[System administration]] (under Server) and choose [[Helper insights]].
 2. Questions it couldn't answer come first. If you are also on the board, you can answer them there.
+
+### Count the recovery test as the restore drill
+for: community.manage_rules
+page: automations
+words: restore drill recovery test quarterly automatic backup count 90 days
+1. Wait until one quarterly recovery test has passed.
+2. Open [[Automations]] and find Count the quarterly recovery test as the restore drill. It turns itself on once a test has passed.
+3. Nobody has to run the drill by hand while the tests pass. A failed or late test still shows on System status.
+
+### Change when a scheduled job runs
+for: system.run_task
+page: scheduled_jobs
+words: scheduled job time move earlier later assessment posting late fees reminders digest nightly automatic when does it run
+1. Open [[System administration]] (under Server) and choose [[Scheduled jobs and restarts]].
+2. Find the job and choose [[Change]].
+3. Enter the time of day and choose [[Save]]. The new time counts from tomorrow.
+While you change the time, the page shows what else runs then and offers the nearest free time. It also says which times are possible, and which job has to come first. The day itself, such as the 1st for the monthly assessment, stays the same.
+
+### Space the scheduled jobs out by themselves
+for: system.run_task
+page: scheduled_jobs
+words: autoschedule auto schedule jobs overlap conflict at the same time spacing timeline all at once
+1. Open [[System administration]] (under Server) and choose [[Scheduled jobs and restarts]].
+2. Choose [[Autoschedule]]. It shows each job that would move, with its time now and its new time. Nothing has changed yet.
+3. Choose how much space to leave between jobs, then press Apply. The new times count from tomorrow.
+Jobs that run every few minutes or hours are never moved.
+To go back to the usual times, open [[Autoschedule]] again and choose Put every job back to its usual time, look at the list and press Apply. That also puts back jobs you moved by hand.
+
+### Set the restart window
+for: system.run_task
+page: restart_window
+words: restart window reboot maintenance night downtime update tonight automatic restart when needed
+1. Open [[System administration]] (under Server), choose [[Scheduled jobs and restarts]], then [[Change the restart window]].
+2. Enter the times, and the night for the server's own software.
+3. To have a needed restart happen by itself, check Restart in the window by itself when a restart is needed.
+4. Choose [[Save the window]].
+A window with a scheduled job in it is refused, and the page names the job.
+
+### Restart the portal
+for: system.run_task
+page: sysadmin_home
+words: restart reboot portal slow stuck not responding turn it off and on again frozen
+1. Open [[System administration]] (under Server), choose [[Scheduled jobs and restarts]], then [[Restart the portal]].
+2. Choose Now, or the next restart window. If people are using the portal, the page says so and asks you to check a box first.
+3. Choose [[Restart the portal]]. The site is away for a short time, and the result shows on the same page.
+A restart set for the window can be canceled on that page until then.

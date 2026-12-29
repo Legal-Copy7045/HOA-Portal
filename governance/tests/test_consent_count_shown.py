@@ -78,7 +78,8 @@ def test_a_signer_who_left_the_board_is_not_shown_as_still_to_sign(client, board
     item, _decision = _sent(board)
     BoardSeat.objects.unscoped("t").filter(person=board[2].person).delete()
     signers = _part(_page(client, board[0], item), "consent-signers", "</ul>")
-    assert signers.count("Can no longer sign") == 1 and signers.count("Not signed yet") == 2
+    # Someone who left without signing is no longer asked (#680).
+    assert "Can no longer sign" not in signers and signers.count("Not signed yet") == 2
 
 
 def test_nobody_is_asked_to_sign_their_own_matter_or_after_the_deadline(

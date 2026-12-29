@@ -3,7 +3,7 @@
 {% block title %}Meetings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Meetings</h1><p class="subtitle">Board and owner meetings, with agendas and minutes.</p></div></div>
-  <section class="card">
+  <section class="card" id="meetings">
     {% if meetings %}<ul class="list">{% for m in meetings %}<li>
       <div class="date-chip"><span>{{ m.starts_at|date:"M" }}</span><strong>{{ m.starts_at|date:"j" }}</strong></div>
       <div class="grow"><a class="title" href="{% url 'meeting_detail' m.pk %}">{{ m.title }}</a><div class="small muted">{{ m.get_kind_display }} · {{ m.starts_at|date:"D M j, Y g:i A" }}{% if m.location %} · {{ m.location }}{% endif %}</div></div>

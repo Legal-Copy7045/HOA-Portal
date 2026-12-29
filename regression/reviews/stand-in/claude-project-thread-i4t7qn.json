@@ -1,0 +1,127 @@
+{
+ "branch": "claude/project-thread-i4t7qn",
+ "reviewed_commit": "c1d7a55251d924f470adaa639a536fb1fd8d1c14",
+ "reviewed_at": "2026-12-25 06:06 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Tenant check misses homes whose address is kept on one line, so the activation code is posted to the tenant unasked",
+   "file": "accounts/rollout.py",
+   "line": 777,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A co-owner who leaves the deed on a planned date makes the home's shared letter code fail for the remaining owner",
+   "file": "accounts/services.py",
+   "line": 468,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Tenant check looks only at the letter's home, not at another rented home the owner's mail goes to",
+   "file": "accounts/rollout.py",
+   "line": 772,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "First-email alert can name the wrong board member to the whole board",
+   "file": "accounts/services.py",
+   "line": 680,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The tenant hold never fires for a home whose whole address is kept on one line",
+   "file": "accounts/rollout.py",
+   "line": 777,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The home's address spelled another way passes the tenant hold (Ln for Lane, a name line first, one line)",
+   "file": "accounts/rollout.py",
+   "line": 758,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A co-owner whose ownership ended blocks the shared letter code for the owner who stays",
+   "file": "accounts/services.py",
+   "line": 468,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The tenant hold looks only at the letter's home, not at another rented home the mail goes to",
+   "file": "accounts/rollout.py",
+   "line": 772,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An old or expired setup link says 'You already activated this account. Just sign in'",
+   "file": "accounts/invite_reasons.py",
+   "line": 40,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A corrected mailbox still gets the specific answer for a co-owner's invitation",
+   "file": "accounts/invite_reasons.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237; covered by the area's existing tests, no test of its own."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The first-email notice can name the wrong board member",
+   "file": "accounts/services.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237, with a test in accounts/tests/test_first_day_signup.py where behavior changed."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A self-sent setup link and an acceptance in progress lock in opposite order (deadlock)",
+   "file": "accounts/setup_requests.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237; covered by the area's existing tests, no test of its own."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The held page counts owners who will get no letter",
+   "file": "accounts/rollout_views.py",
+   "line": 172,
+   "outcome": "fixed",
+   "note": "Fixed in 3b5b237; covered by the area's existing tests, no test of its own."
+  }
+ ]
+}

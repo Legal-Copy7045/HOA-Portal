@@ -43,9 +43,6 @@ def _release() -> str:
 
 
 APP_RELEASE = _release()
-# "Install tonight" on System status runs the update at this hour, site time
-# (America/New_York), when nobody is likely to be using the portal (D38).
-UPDATE_NIGHTLY_HOUR = env.int("UPDATE_NIGHTLY_HOUR", default=4)
 # The live portal or the test box fed by a masked production copy (D132):
 # "production" (default) or "test", read once here. On the test box every
 # page carries a TEST banner, all email goes to TEST_EMAIL_INBOX (nothing is
@@ -84,7 +81,7 @@ SECRET_BALLOT_MIX_MIN = max(2, env.int("SECRET_BALLOT_MIX_MIN", default=5))
 
 # ARC neighbor sign-off (Milestone 3): single-use links expire after this
 # many days. Gemini reads scanned signed forms when a key is set; a person
-# confirms what it reads unless the board switches on automatic confirming.
+# always confirms what it reads (D-ARC-LOOK).
 SIGNOFF_LINK_DAYS = env.int("SIGNOFF_LINK_DAYS", default=14)
 
 # Off-site backups (Milestone 4): an S3-compatible bucket the HOA owns,
@@ -206,6 +203,11 @@ MIDDLEWARE = [
     "core.features.FeatureGateMiddleware",
     "core.middleware.EmailUnavailableMiddleware",
     "core.preview.OwnerPreviewMiddleware",
+    # A flagged upload stays on record when the form's own changes are undone.
+    "documents.services.FlaggedUploadsMiddleware",
+    # A formal communication sent without the question box's script is asked
+    # about on a page of its own (D-ASK).
+    "core.send_confirm.SendConfirmMiddleware",
     "core.sysadmin_audit.SysadminRequestAuditMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
     # Site use counts and the Clarity page policy (owner 2026-12-05): after
@@ -456,10 +458,9 @@ FILE_UPLOAD_HANDLERS = [
 ]
 
 # Ledger, decision D21: the board posts late fees from the late list with a
-# button (on by default); the daily task posts them automatically only when
-# the board switches on the late_fee.auto_apply rule (off by default) in
-# Community settings. This setting is the server's emergency off switch for
-# both.
+# button (on by default); the daily task posts them automatically only under
+# the board's standing approval (Settings, Automations; D-LATE-FEE-AUTO). This
+# setting is the server's emergency off switch for both.
 LEDGER_LATE_FEES_ENABLED = env.bool("LEDGER_LATE_FEES_ENABLED", default=True)
 # Online payments (D32-payments): "none" or "stripe" (hosted Checkout; the app
 # never sees card or bank numbers). The key lives only in the server's .env:

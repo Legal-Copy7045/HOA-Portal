@@ -21,7 +21,6 @@ from audit.services import record_event
 from core import fresh_mfa, policy
 from documents import board_letters, esign, esign_place, esign_seal, services, signature_art
 from documents.models import (
-    BoardLetterEvent,
     Category,
     Document,
     EnvelopeKind,
@@ -30,6 +29,7 @@ from documents.models import (
     SignerSlot,
     SigningOrder,
     StandingAcknowledgement,
+    Visibility,
 )
 
 
@@ -69,8 +69,9 @@ class SendForm(forms.Form):
         ),
         required=False,
         label="Where the signatures appear",
-        help_text="Each signer's signature picture, when they give one. It always appears on "
-        "the certificate page too.",
+        help_text="When every signature is on the document's own pages, the signed PDF gets no "
+        "extra page: the foot of each page says where to check it online. Otherwise, or when "
+        "the document was signed here before, a certificate page is added at the end.",
     )
     send_anyway = forms.BooleanField(required=False, label="Send anyway despite the warnings")
 
@@ -101,6 +102,7 @@ def signatures(request):
             "open": [r for r in rows if r["st"].is_open],
             "ended": [r for r in rows if not r["st"].is_open][:50],
             "can_send": policy.can(request.user, "esign.send"),
+            "can_file": policy.can(request.user, "document.manage"),
             "drafts": esign_place.drafts(request.user),
             "seal": esign_seal.configured(),
             # Not the titles of documents this person may not open.
@@ -170,6 +172,63 @@ def signature_new(request):
     )
 
 
+class FileSignedForm(forms.Form):
+    """A PDF signed on paper or by another service: only kept (D-ONE-PATH)."""
+
+    title = forms.CharField(max_length=200, label="What it is")
+    file = forms.FileField(
+        label="The signed PDF",
+        widget=forms.FileInput(attrs={"accept": "application/pdf,.pdf"}),
+    )
+    signed_by = forms.CharField(
+        max_length=300, label="Who signed it", help_text="Names, as on the document."
+    )
+    signed_on = _date(label="Signed on")
+    category = forms.ChoiceField(
+        choices=[c for c in Category.choices if c[0] != "lot"],
+        initial="other",
+        label="Library category",
+    )
+
+    def clean_signed_on(self):
+        day = self.cleaned_data["signed_on"]
+        if day > timezone.localdate():
+            raise forms.ValidationError("The date it was signed is in the future.")
+        return day
+
+
+@login_required
+def signature_file(request):
+    """File a document that was signed elsewhere: nobody is asked to sign, nothing is sent."""
+    _board(request, "esign.send")
+    _board(request, "document.manage")
+    form = FileSignedForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            esign.check_file(data["file"])
+            document = services.create_document(
+                title=data["title"],
+                category=data["category"],
+                visibility=Visibility.BOARD,
+                file=data["file"],
+                description=f"Signed outside the portal by {data['signed_by']}.",
+                dated_on=data["signed_on"],
+                actor=request.user,
+                request=request,
+            )
+        except (esign.EsignError, services.DocumentError) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Filed in the library, board only. Nothing was sent.")
+            return redirect("document_detail", pk=document.pk)
+    return render(
+        request,
+        "documents/esign/file.html",
+        {"form": form, "had_file": bool(request.FILES)},
+    )
+
+
 # --- Placing the signatures before sending (D-ESIGN-PLACE) ---------------------------------
 
 
@@ -216,6 +275,9 @@ def signature_place(request, pk):
             messages.error(request, refused)
         else:
             messages.success(request, f"Sent for signature (signing {envelope.ref}).")
+            letter = board_letters.of_signing(envelope)
+            if letter is not None:
+                return redirect("board_letter", pk=letter.pk)
             return redirect("signature_detail", pk=envelope.pk)
     if not esign_place.drafts(request.user).filter(pk=draft.pk).exists():
         return redirect("signatures")  # sent by another press of the button
@@ -287,19 +349,23 @@ def signature_detail(request, pk):
     _board(request)
     envelope = get_object_or_404(esign.envelopes(request.user), pk=pk)
     st = esign.state(envelope)
+    signed = SignedDocument.objects.filter(envelope=envelope).first()
+    can_send = policy.can(request.user, "esign.send")
     return render(
         request,
         "documents/esign/detail.html",
         {
+            "short": esign.short_copy(signed),
+            "can_shorten": can_send and esign.may_shorten(signed),
+            "certificate_page": esign.on_certificate(envelope, st, signed),
             "envelope": envelope,
             "st": st,
             # D-LETTERS: a board letter changes on its own page, never here.
-            "letter": BoardLetterEvent.objects.filter(kind="sent", envelope=envelope)
-            .select_related("letter")
-            .first(),
-            "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "letter": board_letters.of_signing(envelope),
+            "may_become_letter": board_letters.may_become_letter(envelope, request.user),
+            "signed": signed,
             "letter_next": board_letters.next_step(envelope, request.user),
-            "can_send": policy.can(request.user, "esign.send"),
+            "can_send": can_send,
             "choices": [c for c in esign.signer_choices() if c[0].startswith("person:")],
             "successor": SignatureEnvelope.objects.filter(supersedes=envelope).first(),
         },
@@ -347,6 +413,13 @@ def signature_action(request, pk):
                 request=request,
             )
             messages.success(request, "Signer replaced. Signatures already given stay valid.")
+        elif action == "short_copy":
+            esign.make_short_copy(envelope, actor=request.user, request=request)
+            messages.success(
+                request,
+                "The signed PDF is now without the certificate page. The first one is kept in the "
+                "library, and Verify accepts both.",
+            )
         elif action == "new_version":
             new = esign.new_version(
                 envelope, actor=request.user, file=request.FILES.get("file"), request=request
@@ -429,7 +502,8 @@ def signature_original(request, pk):
 
 @login_required
 def signature_signed(request, pk):
-    """The signed copy (the board, and the envelope's signers)."""
+    """The signed copy (the board, and the envelope's signers): the one without
+    the certificate page when there is one, unless ``?certificate=1``."""
     envelope = get_object_or_404(SignatureEnvelope, pk=pk)
     if not esign.may_open(request.user, envelope):
         raise Http404
@@ -441,7 +515,10 @@ def signature_signed(request, pk):
         target=envelope,
         metadata={"envelope_id": envelope.pk, "which": "signed"},
     )
-    return _stream(request, signed.version, f"{envelope.ref}-signed.pdf", inline=False)
+    short = None if request.GET.get("certificate") else esign.short_copy(signed)
+    if short is not None and not services.downloadable(short.version):
+        short = None  # a later malware scan refused it: the first signed file stands
+    return _stream(request, (short or signed).version, f"{envelope.ref}-signed.pdf", inline=False)
 
 
 @login_required
@@ -592,6 +669,13 @@ def _signature_verify(request):
     except esign.EsignError as exc:
         messages.error(request, str(exc))
     envelope = (result.envelope if result else None) or by_ref
+    details = bool(envelope) and (
+        (result is not None and result.outcome == "genuine")
+        or esign.show_details(request.user, envelope)
+        # D-VERIFY-PUBLIC: a completed signing's title and signers are
+        # shown to anyone holding its code (as on the public page).
+        or (by_ref is not None and SignedDocument.objects.filter(envelope=by_ref).exists())
+    )
     return render(
         request,
         "documents/esign/verify.html",
@@ -600,18 +684,15 @@ def _signature_verify(request):
             "by_ref": by_ref,
             "looked_up": looked_up,
             "ref": ref[:20],
-            "details": bool(envelope)
-            and (
-                (result is not None and result.outcome == "genuine")
-                or esign.show_details(request.user, envelope)
-                # D-VERIFY-PUBLIC: a completed signing's title and signers are
-                # shown to anyone holding its code (as on the public page).
-                or (by_ref is not None and SignedDocument.objects.filter(envelope=by_ref).exists())
-            ),
+            "details": details,
             "by_ref_state": esign.state(by_ref) if by_ref else None,
             "by_ref_signed": SignedDocument.objects.filter(envelope=by_ref).first()
             if by_ref
             else None,
+            "by_ref_short": esign.short_copy(SignedDocument.objects.filter(envelope=by_ref).first())
+            if by_ref
+            else None,
+            "replaced": esign.replaced_words(envelope) if details else "",
             "result_state": esign.state(result.envelope) if result and result.envelope else None,
             "max_mb": esign.VERIFY_MAX_BYTES // (1024 * 1024),
         },

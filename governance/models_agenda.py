@@ -215,6 +215,10 @@ class BoardDecision(AppendOnlyModel):
     setup_seated = models.PositiveSmallIntegerField(default=0)
     # [{"document_id", "version", "sha256"}] as they were when it was sent.
     documents = models.JSONField(default=list)
+    # The outcome this motion records on the item's own record when it is adopted
+    # without a live meeting's chair (a written consent, votes typed in afterward):
+    # an ARC request referred to the board (0.222.0, D-ARC-BOARD-ANY-WAY).
+    record_outcome = models.CharField(max_length=32, blank=True, db_default="")
     sent_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -532,6 +536,9 @@ class BoardDecisionRecord(AppendOnlyModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     made_at = models.DateTimeField(default=timezone.now)
+    # When the decision's meeting was held, as the file states it (SIR-508); blank
+    # for a written consent and in the records made before it was kept.
+    meeting_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"board decision record #{self.pk}"

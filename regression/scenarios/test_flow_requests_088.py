@@ -160,6 +160,53 @@ def test_flow_a_resale_certificate_from_request_to_the_owners_download(
     assert as_("joint_a").get(url).status_code == 404
 
 
+# --- Payoff page by itself: the owner asks -> issued -> the closing's check recorded --------
+
+
+@pytest.mark.scenario("flow.payoff", persona="sole_owner")
+@MANAGER
+def test_flow_a_payoff_page_from_request_to_the_closing_check(world, as_, effects, manager):
+    from ledger.models import ResaleRequest
+
+    F.setup(world, manager)
+    staff = F.staff(manager)
+    preparer = F.first_staff(manager)
+    owner = world["sole_owner"]
+    from ledger import demo_resale
+
+    demo_resale.ready(world.user("treasurer"), preparer=world.user(preparer))
+
+    # 1. The owner asks, for a refinance: it waits on the staff, with nothing to prepare.
+    effects.mark()
+    as_("sole_owner").post(
+        reverse("resales"),
+        {"lot": owner.lot.pk, "requester_name": "Lee Lender (flow)", "purpose": "payoff"},
+    )
+    with _sys():
+        req = ResaleRequest.objects.get(requester_name="Lee Lender (flow)")
+    assert req.payoff_only
+    url = reverse("resale_detail", args=[req.pk])
+    F.handed_to(world, as_, url, staff, step="the owner asks")
+    F.emailed(effects, sorted(staff), "Payoff page requested")
+
+    # 2. One press issues it; the owner is told and opens it.
+    effects.mark()
+    as_(preparer).post(reverse("resale_action", args=[req.pk, "issue"]))
+    req.refresh_from_db()
+    assert req.state == "issued"
+    F.handed_to(world, as_, url, set(), step="issued")
+    F.emailed(effects, ["sole_owner"], "Payoff page")
+    pdf = as_("sole_owner").get(reverse("resale_pdf", args=[req.pk]))
+    assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
+    assert as_("joint_a").get(url).status_code == 404
+
+    # 3. Those who record payments get the closing check's form filled in.
+    form = reverse("lot_ledger", args=[owner.lot.pk]) + f"?payoff={req.pk}"
+    page = as_(preparer).get(url).content.decode()
+    assert 'data-testid="record-closing-check"' in page
+    assert 'data-testid="closing-payment"' in as_(preparer).get(form).content.decode()
+
+
 # --- Records request: ask -> acknowledge -> share a document -> fulfil -> owner opens it -----
 
 

@@ -46,6 +46,7 @@ HOUSE_STYLE = {
     "arc/services.py": "ARC decision letters",
     "ledger/books/tax.py": "1099 recipient copies and the 1120-H worksheet",
     "comms/papermail.py": "Paper mail letters (placed: letterhead, window, footer)",
+    "comms/document_send.py": "the cover page over a mailed document that names nobody",
     # Documents: letterhead and footer.
     "arc/form_pdf.py": "alteration request form",
     "core/emergency_sheet.py": "the emergency access sheet (D-EMERGENCY-SHEET)",
@@ -81,6 +82,7 @@ MAILED = {
     "compliance/services.py",
     "arc/services.py",
     "ledger/books/tax.py",
+    "comms/document_send.py",
 }
 # Not letters: drawn at exact places on stock or envelopes, or stamped pages.
 EXEMPT = {
@@ -91,6 +93,7 @@ EXEMPT = {
     "documents/esign_seal.py": "a one-line seal test, never printed",
     "comms/inbox_documents.py": "an email's own words kept as a file (D-EMAIL-DOC), not a letter",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
+    "operations/authorize.py": "builds core/report_pdf.ReportDoc (who authorized a mailing)",
     "operations/service_invoices.py": "builds core/report_pdf.ReportDoc (what a service reported)",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
     "governance/amendment_paper.py": "the booklet and coded ballot printed after the cover letter "
@@ -283,7 +286,7 @@ def test_the_invitation_letter_is_in_the_house_style(_defer, house):
 
     welcome_letter.save(
         subject="Welcome home",
-        body="A printed welcome for {home}.\n\nA second paragraph of the welcome.",
+        body="A printed welcome for {home}.\n\nA second paragraph of the welcome.\n\nThank you.",
         actor=house,
     )
     person, _lot = _paper_owner(house)
@@ -327,7 +330,7 @@ def test_with_the_default_wording_the_letter_is_one_page_and_each_owner_gets_two
     assert n == 2 and len(pages) == 4  # each owner's two pages together
     for letter, start in ((a, 0), (b, 2)):
         assert pdf._escape(letter.display_name) in pages[start]  # the letter page
-        assert "Welcome to the neighborhood!" in pages[start]
+        assert "Activate your" in pages[start]  # owners already here (D-LAUNCH-LETTER)
         assert "Getting started" in pages[start + 1]
         assert "(Page 1 of 2) Tj" in pages[start] and "(Page 2 of 2) Tj" in pages[start + 1]
 

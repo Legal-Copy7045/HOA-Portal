@@ -69,11 +69,17 @@ def _screen_words() -> str:
 
 
 def test_every_button_a_step_names_is_on_a_screen():
+    from governance.models import PacketVariant
     from payments import hub
 
     words = _screen_words()
     # Written by the code from its parts.
     words += "\n".join(hub._button(option, None) for option in (hub.MONTHLY, hub.ANNUAL))
+    words += (
+        f"\nBuild {PacketVariant.BOARD.label.lower()}\nBuild {PacketVariant.OWNER.label.lower()}"
+    )
+    words += "\nRecord my decisions for the board"  # core.workflow.for_board
+    words += "\nDraft the notice"  # governance/meeting/_workspace.html: "a second" once sent
     missing = [
         f"{h.title}: {label}"
         for h in ALL
@@ -206,6 +212,9 @@ def _titles(user, *, board_view):
 
 @pytest.fixture
 def switched_on(db, monkeypatch):
+    # Loaded before the patch: ledger.views copies the name when it is first imported, and
+    # would otherwise keep the patched one for every later test in this process.
+    import ledger.views  # noqa: F401
     from payments import services as payment_services
 
     _switch_all_on()
@@ -818,4 +827,4 @@ def test_the_question_set_names_real_guides_and_the_search_keeps_its_score():
     for case in cases:
         assert set(case["guides"]) | set(case.get("or") or []) <= titles, case["ask"]
     right = sum(score.found_by_search(case) for case in cases)
-    assert len(cases) >= 50 and right >= 39, right
+    assert len(cases) >= 110 and right >= 97, right

@@ -1,8 +1,9 @@
 """EXP-002 (0.107 review, built in 0.109): owner eras used to split a sale day
 at midnight, so a record made for the seller earlier on the closing day fell
 into the buyer's era. The day now splits at the moment the transfer was
-recorded: before it the seller's, from it the buyer's. A transfer recorded on
-another day leaves the whole sale day to both sides, as before for the buyer."""
+recorded: before it the seller's, from it the buyer's. A transfer recorded
+days later splits at that later moment (review 2026-12-28 D2); recorded ahead,
+the whole sale day is the buyer's."""
 
 from __future__ import annotations
 
@@ -79,12 +80,25 @@ def test_a_record_made_on_the_sale_day_before_the_transfer_is_the_sellers(home):
     assert _seen(seller, lot) == {"Seller's morning letter (test)"}
 
 
-def test_a_transfer_recorded_later_leaves_the_sale_day_to_both(home):
+def test_a_transfer_recorded_later_leaves_the_days_until_then_to_the_seller(home):
+    """Review 2026-12-28 D2 (D-SALE-RECORDED-LATE): until the sale is recorded
+    the seller is the owner on record; the buyer's time begins at that moment."""
     lot, board, seller = home
     _added(lot, board, "Sale day letter (test)", _at(DAY, 9))
+    _added(lot, board, "Day after letter (test)", _at(DAY + datetime.timedelta(days=1), 9))
     buyer = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY + datetime.timedelta(days=2), 10))
-    assert "Sale day letter (test)" in _seen(buyer, lot)
-    assert "Sale day letter (test)" in _seen(seller, lot)
+    _added(lot, board, "Buyer's letter (test)", _at(DAY + datetime.timedelta(days=2), 11))
+    assert _seen(buyer, lot) == {"Buyer's letter (test)"}
+    assert _seen(seller, lot) == {"Sale day letter (test)", "Day after letter (test)"}
+    # Notices keep their own rule for a late recording: by the deed's day.
+    by_day = Document.objects.unscoped("test: era").filter(lot=lot)
+    with time_machine.travel(_at(DAY + datetime.timedelta(days=3), 12), tick=False):
+        late = owner_era_q(policy.roles_for(buyer), late=False)
+    assert set(by_day.filter(late).values_list("title", flat=True)) == {
+        "Sale day letter (test)",
+        "Day after letter (test)",
+        "Buyer's letter (test)",
+    }
 
 
 def test_a_first_owner_with_no_seller_keeps_their_whole_first_day():
@@ -222,3 +236,32 @@ def test_a_second_sale_recorded_the_next_day_leaves_the_sale_day_to_the_middle_o
     with time_machine.travel(_at(DAY + datetime.timedelta(days=3), 12), tick=False):
         assert community.letter_owner_ids(lot, _at(DAY, 9)) == [seller.person.pk]
         assert community.letter_owner_ids(lot, _at(DAY, 12)) == [middle.person.pk]
+
+
+def test_a_later_deed_change_that_keeps_the_account_moves_no_hours(home):
+    """#597 point 7: adding a co-owner the same afternoon hid what came between the two from
+    the household's contact."""
+    from community.models import Account, ContactKind
+
+    lot, board, _seller = home
+    _added(lot, board, "Seller's (test)", _at(DAY, 9))
+    buyer = _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 14))
+    _added(lot, board, "Between (test)", _at(DAY, 16))
+    contact, spouse = make_member(), make_member()
+    with time_machine.travel(_at(DAY, 18), tick=False), system_access("test: deed"):
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+        community.add_account_contact(
+            account,
+            person=contact.person,
+            kind=ContactKind.AUTHORIZED,
+            start_date=DAY,
+            actor=SYSTEM,
+        )
+        first = Ownership.objects.get(lot=lot, person=buyer.person)
+        first.end_date = DAY
+        first.save()
+        for person in (buyer.person, spouse.person):
+            Ownership.objects.create(
+                lot=lot, person=person, account=account, ownership_type="joint", start_date=DAY
+            )
+    assert _seen(contact, lot) == {"Between (test)"}

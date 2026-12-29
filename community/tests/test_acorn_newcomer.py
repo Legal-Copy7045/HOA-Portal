@@ -67,7 +67,7 @@ def test_someone_new_to_the_portal_gets_his_welcome_card(client, on):
     assert 'data-acorn-look="welcome"' in page and "WELCOME" in page
     for words in (
         "Getting around",
-        "Approvals",
+        "Ask to change your home",
         "Meet the board",
         "Read the rules",
     ):
@@ -114,7 +114,7 @@ def test_a_tenant_is_not_sent_to_pages_they_cannot_open(on):
         "core.policy.can", side_effect=lambda user, action, *a, **k: action != "arc.submit"
     ):
         words = [w for w, _ in newcomer.places(me)]
-    assert "Approvals" not in words and "Meet the board" in words
+    assert "Ask to change your home" not in words and "Meet the board" in words
 
 
 def test_he_holds_a_welcome_banner_instead_of_his_book():

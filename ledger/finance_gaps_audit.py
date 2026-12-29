@@ -77,6 +77,7 @@ _spec(
     "amount_cents",
     "need",
     "startup",
+    "reimbursement_request_id",
 )
 _spec("reimbursement.approval_given", "Reimbursement approval given", "claim_id", "have", "need")
 _spec("reimbursement.approved", "Reimbursement approved for payment", "claim_id", "invoice_id")
@@ -87,6 +88,33 @@ _spec(
     "Reimbursement recorded as paid by bank transfer",
     "claim_id",
     "payment_id",
+    "amount_cents",
+)
+# A claim credited to the claimant's homeowner account (D-CLAIM-CREDIT)
+_spec(
+    "reimbursement.credit_asked",
+    "Claimant asked for the claim as a credit on their homeowner account",
+    "claim_id",
+    "lot_id",
+    "account_id",
+)
+_spec("reimbursement.payout_asked", "Claimant asked to be paid back instead", "claim_id")
+_spec(
+    "reimbursement.credited",
+    "Reimbursement credited to a homeowner account",
+    "claim_id",
+    "payment_id",
+    "entry_id",
+    "lot_id",
+    "amount_cents",
+)
+_spec(
+    "reimbursement.credit_undone",
+    "Reimbursement credit undone",
+    "claim_id",
+    "payment_id",
+    "entry_id",
+    "lot_id",
     "amount_cents",
 )
 # Vendor checks (D77)

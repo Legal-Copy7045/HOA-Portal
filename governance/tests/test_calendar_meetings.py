@@ -47,6 +47,7 @@ def soon(days=10):
 
 def meeting(w, kind="board", title="Board meeting", **kw):
     kw.setdefault("location", "Clubhouse")
+    kw.setdefault("agenda", "1. Budget for next year")
     return gov.create_meeting(
         title=title, kind=kind, starts_at=kw.pop("at", soon()), actor=w["board"], **kw
     )
@@ -375,8 +376,10 @@ def test_steps_before_notice(client, w):
 
 
 def test_steps_after_notice_and_after_the_meeting(client, w):
-    m = meeting(w, at=timezone.now() - datetime.timedelta(hours=1))
+    m = meeting(w)
     send_meeting_notice(m, actor=w["board"])
+    Meeting.objects.filter(pk=m.pk).update(starts_at=timezone.now() - datetime.timedelta(hours=1))
+    m.refresh_from_db()
     client.force_login(w["board"])
     html = page(client, reverse("meeting_detail", args=[m.pk]))
     assert 'data-testid="step-notice"' not in html

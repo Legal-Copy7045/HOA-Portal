@@ -44,6 +44,7 @@ class Answer:
     kind: str = "signing"
     outcome: str = ""
     votes: list[tuple[str, str, str]] = field(default_factory=list)
+    replaced: str = ""  # a signing whose changed document was sent again (#685)
     code: str = ""  # a signing whose certificate the page offers (D-ONE-SHEET)
 
 
@@ -69,6 +70,7 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
         title=envelope.title,
         completed_on=signed.created_at,
         signers=signers,
+        replaced=esign.replaced_words(envelope, unfinished=False),
         code="" if _executive(envelope) else envelope.ref,
     )
 
@@ -179,11 +181,7 @@ def check_file(data: bytes, *, request=None) -> Answer:
     """A copy, hashed in memory: genuine only when it is exactly a completed
     signed file."""
     digest = hashlib.sha256(data).hexdigest()
-    signed = (
-        SignedDocument.objects.filter(sha256=digest)
-        .select_related("envelope", "envelope__version")
-        .first()
-    )
+    signed, _exact = esign.signed_by_hash(digest)
     if signed is not None:
         _record("public_genuine", signed.envelope, request)
         return _answer(signed, "file")
@@ -203,7 +201,7 @@ def check_file(data: bytes, *, request=None) -> Answer:
     if resale is not None and resale.outcome == "resale_genuine":
         _record("public_resale_genuine", None, request)
         issued = (resale.resale_revision or resale.resale).issued_at
-        title = "Resale certificate issued by the association"
+        title = f"{resale.resale.doc_name} issued by the association"
         if resale.superseded_by is not None:
             title += " (later replaced by a corrected certificate)"
         return Answer(True, "file", title=title, completed_on=issued)

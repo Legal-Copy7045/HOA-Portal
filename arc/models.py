@@ -316,6 +316,11 @@ class Decision(AppendOnlyModel):
     at_board_meeting = models.CharField(
         max_length=200, blank=True, help_text="Minutes or resolution, when referred to a meeting."
     )
+    # D-APPEAL-CLEAR (owner 2026-12-24): the letter says plainly not to start
+    # denied work and how to appeal, by the date fixed here. False on decisions
+    # from before it, so a letter already sent prints the same again.
+    plain_appeal = models.BooleanField(default=False, db_default=False)
+    appeal_by = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["decided_at", "id"]
@@ -733,6 +738,8 @@ class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
     )
     # The scanned form this came from, if any (an attachment on the ARC request).
     evidence_attachment_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # SignoffRequest.ask_round it answered; None on answers from before this was kept.
+    ask_round = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -754,7 +761,7 @@ class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
 
 class ScanReading(models.Model):
     """One automatic reading of an uploaded signed form. Its proposals wait
-    for a person to confirm, unless the board switched on automatic confirming."""
+    for a person to confirm (D-ARC-LOOK)."""
 
     arc_request = models.ForeignKey(ArcRequest, on_delete=models.PROTECT, related_name="+")
     attachment_id = models.PositiveBigIntegerField()
@@ -1016,6 +1023,10 @@ class DecisionNotice(AppendOnlyModel):
     )
     version = models.ForeignKey(ApprovalNoticeVersion, on_delete=models.PROTECT, related_name="+")
     text = models.TextField()
+    # How the letter asks for the acknowledgment: in a box under the decision
+    # (owner 2026-12-24), or, on approvals from before it (False), in a sentence
+    # after the wording, so a letter already sent prints the same again.
+    ack_box = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self) -> str:
@@ -1050,11 +1061,12 @@ class ApprovalAcknowledgement(ScopedAppendOnlyModel):
 class ApprovalReminder(AppendOnlyModel):
     """A reminder to acknowledge an approval, emailed with the letter attached
     (recorded once a message went). Paper goes once through Paper mail and is
-    not recorded here."""
+    not recorded here. On a denial (D-APPEAL-CLEAR) it is the one reminder
+    before the appeal deadline, channel "appeal" (arc/appeals.py)."""
 
     decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
     number = models.PositiveSmallIntegerField()
-    channel = models.CharField(max_length=8)  # email
+    channel = models.CharField(max_length=8)  # email, appeal
     recipients = models.PositiveSmallIntegerField(default=0)  # messages actually sent
     sent_at = models.DateTimeField(default=timezone.now)
 

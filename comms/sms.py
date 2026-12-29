@@ -38,6 +38,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from comms.models import SmsVerification, UrgentNotice
 from core.locks import lock
 from core.outbound import http_request
+from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
 
@@ -278,6 +279,23 @@ def can_send() -> bool:
     return provider().available
 
 
+def setup_need():
+    """What the board or a sysadmin still sets before texts can go out, with
+    its link (core.needs), or None when the Twilio details are all there (a
+    test system without a test phone sends nothing either)."""
+    from core import credentials
+    from core.needs import Need
+
+    chosen = (credentials.get("SMS_PROVIDER") or settings.SMS_PROVIDER) == "twilio"
+    if chosen and TwilioProvider().available:
+        return None
+    return Need(
+        "Texts can go out once the Twilio account, token and sending number are saved and in use.",
+        "keys_service",
+        args=("sms",),
+    )
+
+
 # --- Numbers -------------------------------------------------------------------------
 
 
@@ -312,7 +330,7 @@ def _audit(action, *, actor, request=None, metadata=None):
 # --- Opt-in --------------------------------------------------------------------------
 
 
-def _require_owner(user) -> None:
+def _require_may_choose(user) -> None:
     from community.services import _refuse_read_only
     from core import policy
 
@@ -348,7 +366,7 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
     """Text a 6-digit code to ``number`` for this login. Raises SmsError, and
     leaves no code waiting, when the text did not go out. The result's
     ``redirected`` says it went to a test phone instead (test systems)."""
-    _require_owner(user)
+    _require_may_choose(user)
     if not available(request):
         raise SmsError("Text messages are not switched on.")
     number = normalize_number(number)
@@ -436,7 +454,7 @@ def confirm(*, user, code: str, request=None, urgent: bool = False) -> str:
     changed number keeps its switches (D-TEXT-CHOICES)."""
     from community import services as community
 
-    _require_owner(user)
+    _require_may_choose(user)
     code = re.sub(r"\D", "", code or "")
     with transaction.atomic():
         verification = (
@@ -470,6 +488,60 @@ def confirm(*, user, code: str, request=None, urgent: bool = False) -> str:
     return verification.number
 
 
+# How long after a code to the sign-in phone was accepted the same number counts as
+# confirmed for texts too (#667).
+SIGNIN_NUMBER_FRESH = timedelta(hours=1)
+
+
+def turn_on_with_signin_number(*, user, number: str, request=None) -> str:
+    """Urgent texts to the number this login confirmed by text for its sign-in codes within the
+    last hour: the box they checked is the consent, and no second code is asked. Returns
+    the number, or "" when it is another number or was confirmed longer ago (then
+    ``start_verification`` texts a code)."""
+    from accounts import phone_signin
+    from community import services as community
+
+    _require_may_choose(user)
+    if not available(request):
+        raise SmsError("Text messages are not switched on.")
+    number = normalize_number(number)
+    with system_access("text alerts: the sign-in phone"):
+        row = phone_signin.method_of(user)
+        by_text = row is not None and phone_signin.last_code_was_a_text(row)
+    since = timezone.now() - SIGNIN_NUMBER_FRESH
+    if (
+        row is None
+        or row.number != number
+        or row.last_verified_at is None
+        or row.last_verified_at < since
+        or not by_text  # a call proves the number rings, not that it gets texts
+    ):
+        return ""
+    with transaction.atomic():
+        # A code still waiting for a number typed before must not move the texts later.
+        lock("comms_sms_code_user", str(user.pk))
+        if _stopped_since(user, row.last_verified_at):
+            return ""  # stopped in another tab: only a new code turns them on again (#756)
+        SmsVerification.objects.unscoped("sms: no code needed").filter(
+            user=user, used_at__isnull=True
+        ).update(used_at=timezone.now())
+        turned_on = community.set_sms_number(user=user, number=number, urgent=True)
+        _audit(
+            "sms.opted_in" if turned_on else "sms.number_changed",
+            actor=user,
+            request=request,
+        )
+    return number
+
+
+def _stopped_since(user, when) -> bool:
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="sms.opted_out", actor=user, occurred_at__gte=when
+    ).exists()
+
+
 def stop(*, user, request=None) -> None:
     from community import services as community
 
@@ -483,8 +555,8 @@ def stop(*, user, request=None) -> None:
             user=user, used_at__isnull=True
         ).update(used_at=timezone.now())
         stopped = community.stop_sms(user=user)
-    if stopped:
-        _audit("sms.opted_out", actor=user, request=request, metadata={"by": "owner"})
+        if stopped:
+            _audit("sms.opted_out", actor=user, request=request, metadata={"by": "owner"})
 
 
 # --- Urgent notices ------------------------------------------------------------------
@@ -503,7 +575,9 @@ def link_path(choice: str) -> str:
         pk = choice.split(":", 1)[1]
         if (
             not (pk.isascii() and pk.isdigit())
-            or not Announcement.objects.filter(pk=int(pk), audience=Audience.MEMBERS).exists()
+            or not Announcement.objects.current()
+            .filter(pk=int(pk), audience=Audience.MEMBERS)
+            .exists()
         ):
             raise SmsError("Choose a page to link to.")
         return reverse("announcement_detail", args=[int(pk)])
@@ -538,8 +612,42 @@ def check_message(message: str) -> str:
     return message
 
 
-def send_urgent_notice(*, actor, message: str, link: str, request=None) -> UrgentNotice:
-    """Queue an urgent text to every owner who opted in (board only)."""
+class SmsAlreadySent(SmsError):
+    """The same urgent text went out a short while ago: ask before repeating it."""
+
+
+SAME_TEXT_WITHIN = timedelta(hours=24)
+
+
+def _refuse_repeat(message: str, path: str) -> None:
+    """The same words and link again within a day: a resend, a second tab, or
+    two board members at once (#687). In turn, so of two at once the second
+    is asked."""
+    lock("comms_sms_urgent", "send")
+    last = (
+        UrgentNotice.objects.filter(
+            message__iexact=message,
+            link_path=path,
+            created_at__gte=timezone.now() - SAME_TEXT_WITHIN,
+        )
+        .exclude(finished_at__isnull=False, sent_count=0)  # it reached nobody: try again
+        .order_by("-created_at")
+        .first()
+    )
+    if last is not None:
+        when = timezone.localtime(last.created_at)
+        raise SmsAlreadySent(
+            f"This same text was already sent on {when:%B} {when.day} at "
+            f"{when.strftime('%I:%M %p').lstrip('0')}. To text everyone again, check "
+            '"Send it again" and send.'
+        )
+
+
+def send_urgent_notice(
+    *, actor, message: str, link: str, again: bool = False, request=None
+) -> UrgentNotice:
+    """Queue an urgent text to everyone who opted in (board only). ``again``:
+    the person was told the same text went out already and wants it repeated."""
     from community.services import sms_recipients
     from core import policy
 
@@ -552,8 +660,10 @@ def send_urgent_notice(*, actor, message: str, link: str, request=None) -> Urgen
     path = link_path(link)
     recipients = len(sms_recipients())
     if not recipients:
-        raise SmsError("No owners have opted in to text messages yet.")
+        raise SmsError("Nobody has opted in to text messages yet.")
     with transaction.atomic():
+        if not again:
+            _refuse_repeat(message, path)
         notice = UrgentNotice.objects.create(
             message=message, link_path=path, sent_by=actor, recipients=recipients
         )
@@ -570,6 +680,23 @@ def send_urgent_notice(*, actor, message: str, link: str, request=None) -> Urgen
     return notice
 
 
+def link_withdrawn(path: str) -> bool:
+    """Whether the text links to an announcement taken down since. One that was only corrected
+    still opens and names its correction, so an urgent text about it goes."""
+    from django.urls import Resolver404, resolve
+
+    from comms.models import Announcement
+
+    try:
+        match = resolve(path)
+    except Resolver404:
+        return False
+    return (
+        match.url_name == "announcement_detail"
+        and not Announcement.objects.not_taken_down().filter(pk=match.kwargs["pk"]).exists()
+    )
+
+
 def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
     """Worker: text the notice to everyone opted in now. Counts only."""
     from community.services import sms_recipients, stop_sms
@@ -580,7 +707,9 @@ def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
         return counts
     body = compose(notice.message, notice.link_path)
     out = provider()
-    for number in sms_recipients():
+    # Its announcement was taken down before the texts went out: nobody gets it.
+    numbers = [] if link_withdrawn(notice.link_path) else sms_recipients()
+    for number in numbers:
         try:
             result = out.send(number, body)
         except SmsNotConfigured:

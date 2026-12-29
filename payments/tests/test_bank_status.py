@@ -175,7 +175,7 @@ def test_returned_payment_emails_the_payer_once(client, w, django_capture_on_com
     checkout = _start(client, w, "bank")
     _pi, ch_id = w["fake"].pay(checkout.session_id, bank=True)
     _return(client, checkout)
-    w["fake"].charges[ch_id]["status"] = "failed"
+    w["fake"].take_back(ch_id)
     with django_capture_on_commit_callbacks(execute=True):
         sync.poll_recorded()
         sync.poll_recorded()

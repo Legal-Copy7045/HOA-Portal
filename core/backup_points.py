@@ -87,6 +87,33 @@ class BackupPoint:
         return bool(rel and installed and rel < installed)
 
 
+KEYS_LOST_WORDS = (
+    "Made before the key-encryption key was last rotated: the service keys saved in this "
+    "backup and its vendor tax forms can't be read with today's key. After restoring it, "
+    "every saved key has to be entered again."
+)
+
+
+def keys_changed_at() -> datetime.datetime | None:
+    """When the key-encryption key was last rotated on this server: the old key
+    is removed then, so a backup made before it holds saved keys nothing here
+    can open (review 2026-12-25). None when it never was. A recovery kit put in
+    place doesn't count: it brings the lost server's key back, so the backups
+    made there open again."""
+    from core.models import HostTask
+
+    task = (
+        HostTask.objects.filter(
+            kind=HostTask.Kind.ROTATE_KEK,
+            state=HostTask.State.SUCCEEDED,
+            finished_at__isnull=False,
+        )
+        .order_by("-finished_at")
+        .first()
+    )
+    return task.finished_at if task else None
+
+
 def stamp_time(stamp: str) -> datetime.datetime | None:
     if not STAMP_RE.fullmatch(stamp or ""):
         return None
@@ -139,8 +166,10 @@ def _stored() -> dict:
 
 def inventory() -> dict:
     """What the restore page shows: both lists (newest first) and when each
-    was last read."""
+    was last read, all of one moment."""
     data = _stored()
+    older = data.get("offsite_older")
+    older = older if isinstance(older, list) else []
     local_at = parse_datetime(str(data.get("at") or "")) if data.get("at") else None
     offsite_at = (
         parse_datetime(str(data.get("offsite_at") or "")) if data.get("offsite_at") else None
@@ -152,6 +181,8 @@ def inventory() -> dict:
         "local_stale": local_at is None or local_at < timezone.now() - LOCAL_STALE,
         "offsite_at": offsite_at,
         "offsite_error": str(data.get("offsite_error") or "")[:120],
+        # The stamps of the off-site copies too old to be listed one by one.
+        "offsite_older": [s for s in older if stamp_time(str(s))],
     }
 
 
@@ -177,12 +208,6 @@ def label(ident: str) -> str:
     at = stamp_time(stamp)
     when = at.strftime("%b %-d, %Y %H:%M UTC") if at else stamp
     return f"{when}, {'on the server' if where == 'local' else 'off-site copy'}"
-
-
-def older_offsite() -> list[str]:
-    """The stamps of the off-site copies too old to be listed one by one."""
-    found = _stored().get("offsite_older")
-    return [s for s in found if stamp_time(str(s))] if isinstance(found, list) else []
 
 
 def save_offsite(rows: list[dict] | None, error: str = "", older=()) -> None:

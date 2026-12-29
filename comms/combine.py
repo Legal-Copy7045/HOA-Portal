@@ -176,6 +176,8 @@ def why_not(mailing: Mailing) -> str:
         )
     if papermail.encloses_statement(mailing):
         return "It is a delinquency notice with the home's statement: it goes in its own envelope."
+    if papermail.attachment_of(mailing) is not None:
+        return "It has an attachment: it goes in its own envelope."
     found = holder(mailing)
     if found is not None:
         return f"It is already in the combined mailing “{found.subject}”."
@@ -411,12 +413,13 @@ def create(mailings, *, actor, request=None, double_sided: bool | None = None) -
 
 
 def _part_letter(part: Mailing, index: int) -> dict | None:
+    from comms import papermail
     from community.services import paper_mail_letters
 
     groups = part.groups or []
     if index >= len(groups):
         return None
-    found = paper_mail_letters([groups[index]])
+    found = paper_mail_letters([groups[index]], at=papermail._mailed_at(part))
     if not found:
         return None
     letter = found[0]
@@ -449,6 +452,12 @@ def envelope_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tupl
         own = _part_letter(part, int(index))
         if own is None:
             raise papermail.PaperMailError(f"A letter of “{part.subject}” can no longer be made.")
+        if _key(own) != _key(letter):  # D-RIGHT-HOME: never another home's page in this envelope
+            raise papermail.PaperMailError(
+                f"The letter of “{part.subject}” in the envelope for {letter['lot'].label} is no "
+                "longer for the same people and address: mark this combined mailing as not sent "
+                "and combine the mailings again."
+            )
         data, _pages = papermail.one_letter_pdf(part, own, final=final)
         reader = PdfReader(io.BytesIO(data))
         for page in reader.pages:

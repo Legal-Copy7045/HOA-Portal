@@ -1,0 +1,182 @@
+{
+ "branch": "claude/project-thread-016ze6",
+ "reviewed_commit": "8bd4843da0d1de2caae3a016435ee20dc7645460",
+ "reviewed_at": "2026-12-25 06:24 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A month posted late and the next month can both charge the same special assessment installment",
+   "file": "payments/autopay.py",
+   "line": 2434,
+   "outcome": "fixed",
+   "note": "A month posted late is charged without installments; the next month's charge collects them. Tested."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A late month announced near the 30-day limit is never charged, though the email says it will be",
+   "file": "payments/autopay.py",
+   "line": 2546,
+   "outcome": "fixed",
+   "note": "The 30 days limit only the first notice. Tested."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The same held credit excuses every open charge from late fees, not just its own amount",
+   "file": "ledger/services.py",
+   "line": 3361,
+   "outcome": "fixed",
+   "note": "Credit is now kept only while the account owes something, so no charge stays open on an account whose balance is 0 or less; the late fee and interest exceptions are gone."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "After a long outage, one failed Stripe list call loses the catch-up window for good",
+   "file": "payments/sync.py",
+   "line": 425,
+   "outcome": "fixed",
+   "note": "The nightly look fails when Stripe gives no list, so that day is not recorded and the next looks back as far. Tested."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "high",
+   "title": "Special assessment installments are debited twice when a late month and the next month are charged close together by bank",
+   "file": "payments/autopay.py",
+   "line": 2434,
+   "outcome": "fixed",
+   "note": "Same as SIR-001."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A bank payment on its way is counted twice while credit is held for a refund, so automatic payment charges too little or nothing",
+   "file": "ledger/allocation.py",
+   "line": 764,
+   "outcome": "fixed",
+   "note": "on_the_way_to counts the change in credit, not what is left of the payment. Tested."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Reminders and collection notices still go out for a month that is open only because credit waits for a refund",
+   "file": "ledger/services.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Credit is now kept only while the account owes something, so no charge stays open on an account whose balance is 0 or less; the late fee and interest exceptions are gone. Tested."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "The late fee lands the day after the refund is recorded, though the owner owed nothing until then",
+   "file": "ledger/services.py",
+   "line": 3361,
+   "outcome": "fixed",
+   "note": "Credit is now kept only while the account owes something, so no charge stays open on an account whose balance is 0 or less; the late fee and interest exceptions are gone. A month still open after the refund is one the owner owed money on before it."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "A notice sent in the last days of the 30-day limit promises a charge that is never made",
+   "file": "payments/autopay.py",
+   "line": 2544,
+   "outcome": "fixed",
+   "note": "Same as SIR-002."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "Credit stays held after a refund of another amount is recorded by hand, and automatic payment then charges money not owed",
+   "file": "payments/refund_requests.py",
+   "line": 176,
+   "outcome": "fixed",
+   "note": "Nothing is held for a request once a refund of another amount was seen. Tested."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Refunds made during a long outage are lost if Stripe's refund list fails once on the first nightly check",
+   "file": "payments/sync.py",
+   "line": 418,
+   "outcome": "fixed",
+   "note": "Same as SIR-004."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The whole held credit excuses every open charge, not just as much as it covers",
+   "file": "ledger/services.py",
+   "line": 3361,
+   "outcome": "fixed",
+   "note": "Credit is now kept only while the account owes something, so no charge stays open on an account whose balance is 0 or less; the late fee and interest exceptions are gone."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Owner pages, statements and dues texts still say the held credit will pay the next month",
+   "file": "ledger/services.py",
+   "line": 280,
+   "outcome": "catch-up",
+   "note": "Wording only; the amounts owed are right.",
+   "issue": "718"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "'Autopay won't pay' asks the owner to pay a month that automatic payment is about to charge",
+   "file": "payments/autopay.py",
+   "line": 3635,
+   "outcome": "fixed",
+   "note": "A month waiting after its notice is no longer in the left amount when the usual month is charged first."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The late-month email names only the month when the amount also includes special assessment installments",
+   "file": "payments/autopay.py",
+   "line": 2621,
+   "outcome": "fixed",
+   "note": "That charge no longer includes installments."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A settled or partial dispute on a bank payment is described as an open question the portal will handle",
+   "file": "payments/sync.py",
+   "line": 585,
+   "outcome": "fixed",
+   "note": "No item once settled; part of a payment is the board's to correct. Tested."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The page and reminder still tell the board to make a refund of a returned payment that could not be reversed",
+   "file": "payments/refund_requests.py",
+   "line": 866,
+   "outcome": "fixed",
+   "note": "The page, the reminder and the hold also look for the bank's return."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "After a payment moves to another account, its refund's credit is held on the old account and not on the new one",
+   "file": "payments/refund_requests.py",
+   "line": 181,
+   "outcome": "fixed",
+   "note": "Held on the account the payment is on now."
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A refund seen on a payment taken back asks the board to record what the code refuses",
+   "file": "payments/sync.py",
+   "line": 478,
+   "outcome": "fixed",
+   "note": "The item says the payer may have the money twice. Tested."
+  }
+ ]
+}

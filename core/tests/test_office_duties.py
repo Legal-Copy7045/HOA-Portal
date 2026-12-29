@@ -76,7 +76,8 @@ def test_owners_read_the_duties_without_the_edit_link(client):
 
 def test_offices_grant_no_extra_power():
     """Recording duties changes no permission: a treasurer and a plain board
-    member can do exactly the same."""
+    member can do exactly the same, except what the board's matrix starts with only
+    some offices (D-AUTOMATIONS)."""
     from community import services as community
     from core.policy import SYSTEM
 
@@ -89,5 +90,7 @@ def test_offices_grant_no_extra_power():
         person = Person.objects.get(user=treasurer)
     community.record_office(person=person, office="treasurer", start_date=days_ago(1), actor=SYSTEM)
     policy.invalidate_roles()
-    for action in policy.PERMISSIONS:
+    from core import board_matrix
+
+    for action in set(policy.PERMISSIONS) - set(board_matrix.DEFAULTS):
         assert policy.can(plain, action) == policy.can(treasurer, action), action

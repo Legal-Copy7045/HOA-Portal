@@ -216,6 +216,51 @@ class BackupSchedule(models.Model):
         return obj
 
 
+class JobTime(models.Model):
+    """A scheduled job a sysadmin moved to another time of day (D-JOB-TIMES,
+    ``core.job_times``). No row: the time it is written with. The time before counts
+    until ``starts_on``, so no day has two runs or none."""
+
+    name = models.CharField(max_length=128, unique=True)
+    run_at = models.TimeField()
+    before_at = models.TimeField()
+    starts_on = models.DateField()
+    # Times from before those two: [the day the next one started, "HH:MM"], oldest first.
+    # Whether a past month's charge posted by itself is worked out from its time then.
+    earlier = models.JSONField(default=list, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"job time: {self.name}"
+
+
+class RestartWindow(models.Model):
+    """The hour of the night restarts and updates wait for (D-JOB-TIMES,
+    ``core.restart_window``). One row (pk 1). The server's agent reads it for the weekly
+    update of the server's own software; ``zone`` is the community's, written with it."""
+
+    start_at = models.TimeField(default=datetime.time(1, 0))
+    end_at = models.TimeField(default=datetime.time(2, 0))
+    # Monday is 0. The night the server's own software is updated.
+    software_day = models.PositiveSmallIntegerField(default=6)
+    when_needed = models.BooleanField(default=False)
+    zone = models.CharField(max_length=64, blank=True, default="")
+    last_auto_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"restart window: {self.start_at:%H:%M} to {self.end_at:%H:%M}"
+
+
 class UpdateStatus(models.Model):
     """One row, kept by the VM's update agent (infra/poc/portal-agent.sh):
     which commit runs, whether GitHub has a newer one, and an install
@@ -1669,3 +1714,87 @@ class EmergencySheetEvent(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"emergency sheet {self.sheet_id}: {self.kind}"
+
+
+class EmergencySheetAnswer(models.Model):
+    """One typed line of the emergency sheet: where a login is kept and who
+    can open it, or who can open the envelope (owner 2026-12-24: "my
+    handwriting is terrible"). Never a password. ``copies``: the words, sealed
+    once for web and once for the worker (``core.emergency_answers``), by key
+    id. ``revision`` changes with every edit, so a printed sheet that says
+    something else is noticed without opening them. Not a record: an old place
+    is worth forgetting, so an edit replaces it."""
+
+    slot = models.CharField(max_length=40, unique=True)
+    copies = models.JSONField(default=dict)
+    unused = models.BooleanField(default=False)  # "we don't have one": not printed
+    revision = models.CharField(max_length=32)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["slot"]
+
+    def __str__(self) -> str:
+        return f"emergency sheet line {self.slot}"
+
+
+class FailedWork(models.Model):
+    """Something the portal does by itself that failed, never ran or was cut
+    off (owner 2026-12-25, D-FAILED-WORK, ``core/failed_work.py``): what it
+    was, how often it was tried and how it ended. A working record like
+    ``BackgroundRun``: names, ids and times only, never a job's arguments, an
+    error's text or personal data."""
+
+    class Source(models.TextChoices):
+        JOB = "job", "A background job"
+        RUN = "run", "Work started from a page"
+        SERVER = "server", "A server task"
+        CHECK = "check", "A health check"
+
+    class State(models.TextChoices):
+        TRYING = "trying", "The portal is trying again"
+        OPEN = "open", "Needs someone"
+        DONE = "done", "Recovered"
+        CLOSED = "closed", "Dealt with"
+
+    LIVE = (State.TRYING, State.OPEN)
+
+    source = models.CharField(max_length=8, choices=Source.choices)
+    # The scheduled job's name, "<job name>:<job id>" for a single one,
+    # "<run id>", the server task's kind, or the health check's key.
+    key = models.CharField(max_length=160)
+    name = models.CharField(max_length=128)  # core.failed_work_kinds
+    ref = models.BigIntegerField(null=True, blank=True)  # job, run or server task id
+    state = models.CharField(max_length=8, choices=State.choices, default=State.TRYING)
+    first_at = models.DateTimeField()
+    last_at = models.DateTimeField()  # the newest failure counted
+    count = models.PositiveIntegerField(default=1)
+    tries = models.PositiveSmallIntegerField(default=0)  # by the portal itself
+    next_try_at = models.DateTimeField(null=True, blank=True)
+    pressed_at = models.DateTimeField(null=True, blank=True)
+    told_at = models.DateTimeField(null=True, blank=True)  # the board's email
+    ended_at = models.DateTimeField(null=True, blank=True)
+    # again, pressed, scheduled, late, passed or closed (failed_work.HOW)
+    how = models.CharField(max_length=10, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # Only this person is concerned (their own page work): not the board.
+    only_for = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-last_at", "-id"]
+        indexes = [models.Index(fields=["state", "last_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "key"],
+                condition=models.Q(state__in=["trying", "open"]),
+                name="failed_work_one_live",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"failed work #{self.pk} ({self.name}, {self.state})"

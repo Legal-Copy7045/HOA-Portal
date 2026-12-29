@@ -344,7 +344,8 @@ def my_profile(request):
         if _is_owner(person)
         else None,
         "email_add": EmailAddForm(posted if section == "email_add" else None),
-        "phone_add": PhoneAddForm(posted if section == "phone_add" else None),
+        # Its own ids: "Add another email" on the same page has a Label box too.
+        "phone_add": PhoneAddForm(posted if section == "phone_add" else None, auto_id="phone-%s"),
         "mailing": MailingForm(
             posted if section == "mailing" else None, initial=mailing_initial, homes=homes
         ),

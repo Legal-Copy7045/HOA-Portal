@@ -188,8 +188,9 @@ def test_the_button_opens_a_new_tab_and_publish_stays_the_default(client, w):  #
     form = page.split('class="announce-form"', 1)[1].split("</form>", 1)[0]
     buttons = re.findall(r'<button type="submit"[^>]*>', form)
     # Enter in a field presses the first button: Publish, as before.
-    assert len(buttons) == 2 and "step" not in buttons[0]
-    assert 'value="preview_pdf"' in buttons[1] and 'formtarget="_blank"' in buttons[1]
+    assert len(buttons) == 3 and "step" not in buttons[0]
+    assert 'value="save_draft"' in buttons[1]
+    assert 'value="preview_pdf"' in buttons[2] and 'formtarget="_blank"' in buttons[2]
     # Shown only while a box that mails it is checked.
     css = (Path(dj_settings.BASE_DIR) / "static" / "css" / "site.css").read_text(encoding="utf-8")
     assert '.announce-form:not(:has(:is([name="also_mail"], [name="prelaunch"]):checked))' in css

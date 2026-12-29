@@ -5,6 +5,7 @@ My items and the weekly board email, and who may open what."""
 from __future__ import annotations
 
 import datetime
+import html
 import re
 from unittest import mock
 
@@ -114,7 +115,7 @@ def test_owner_status_is_derived_from_login_invitation_and_bounces():
     # An emailed invitation to a bouncing address never arrived.
     assert s(has_login=False, has_email=True, bouncing=True, invitation=inv()) == "bounced"
     # A live printed letter counts for an owner with no email.
-    paper = inv(channel=InvitationChannel.PAPER)
+    paper = inv(channel=InvitationChannel.PAPER, mailed_at=now)
     assert s(has_login=False, has_email=False, bouncing=False, invitation=paper) == "invited"
     revoked = inv(revoked_at=now)
     assert s(has_login=False, has_email=True, bouncing=False, invitation=revoked) == "not_invited"
@@ -172,6 +173,22 @@ def test_batch_send_respects_the_daily_cap(_defer, board):
         assert Invitation.objects.count() == 3
     event = AuditEvent.objects.filter(action="invite.batch_sent").first()
     assert set(event.metadata) == {"count", "skipped", "capped", "reminder"}
+
+
+def test_the_question_before_inviting_everyone_counts_what_goes_today(client, board):
+    """D-ASK: never "Send to 5 owners" when today's limit lets three go."""
+    _set_rule("invitations.daily_cap", 3)
+    for i in range(5):
+        _owner(f"Owner {i} (demo)", f"owner{i}@example.com")
+    client.force_login(board)
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'data-send-to="3 owners"' in page and "The other 2 wait" in page
+    assert "Invite everyone not yet invited (5)" in page
+    # Held back by the batch size, not the day: a second press still ends at today's limit.
+    _set_rule("invitations.daily_cap", 4)
+    with mock.patch.object(rollout, "MAX_BATCH", 3):
+        page = html.unescape(client.get(reverse("rollout")).content.decode())
+    assert "The other 2 wait: press it again for them, up to today's limit." in page
 
 
 @mock.patch("accounts.tasks.send_invitation.defer")
@@ -312,9 +329,8 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monke
     # A password before the email is confirmed does nothing.
     client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert not User.objects.filter(email="new.owner@example.com").exists()
+    # The right code makes the login: nothing more to press (#670).
     response = client.post(reverse("invite_accept"), {"step": "code", "code": number})
-    assert response["Location"] == reverse("invite_accept")
-    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
     assert response["Location"] == reverse("mfa_index")
     user = User.objects.get(email="new.owner@example.com")
     with system_access("t"):
@@ -332,7 +348,7 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monke
     # Used once: the same code no longer works.
     client.logout()
     response = client.post(reverse("invite_code"), {"code": code})
-    assert response.status_code == 200 and b"Check it against your letter" in response.content
+    assert response.status_code == 404 and b"You already activated" in response.content
     assert client.get(reverse("invite_landing", args=[code.replace("-", "")])).status_code == 404
 
 
@@ -419,6 +435,38 @@ def test_board_is_told_who_has_not_signed_up(_defer, board):
         "count": 2,
         "days": 14,
     }
+
+
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_the_weekly_email_stops_and_a_new_invitation_starts_it_again(_defer, board):
+    """#655 point 6: a login is optional, so the board isn't emailed for ever."""
+    from core.my_items import items_for
+
+    slow = [_owner(f"Slow {i} (demo)", f"slow{i}@example.com") for i in range(2)]
+    for p in slow:
+        services.create_invitation(person=p, actor=board)
+
+    def invited(days, **who):
+        with system_access("t"):
+            Invitation.objects.filter(**who).update(
+                created_at=timezone.now() - datetime.timedelta(days=days)
+            )
+
+    invited(14 + 7 * rollout.NUDGE_WEEKS - 1)
+    assert rollout.weekly_board_nudge() == 2
+    invited(14 + 7 * rollout.NUDGE_WEEKS + 1)
+    assert rollout.weekly_board_nudge() == 0
+    assert [i for i in items_for(board) if i.title.startswith("Invitations: 2 owners")]
+    # A reminder, or somebody new who waits, and it goes out again.
+    with system_access("t"):
+        Invitation.objects.filter(person=slow[0]).update(reminded_at=timezone.now())
+    assert rollout.weekly_board_nudge() == 2
+    with system_access("t"):  # so does a new link the board sent
+        Invitation.objects.filter(person=slow[0]).update(reminded_at=None)
+    assert rollout.weekly_board_nudge() == 0
+    with system_access("t"):
+        Invitation.objects.filter(person=slow[1]).update(sent_at=timezone.now())
+    assert rollout.weekly_board_nudge() == 2
 
 
 # --- Access ----------------------------------------------------------------------------
@@ -561,3 +609,45 @@ def test_board_invitations_are_counted_apart_from_homeowners(client, board):
         person=person, lot=LotFactory(), start_date=days_ago(30), actor=SYSTEM
     )
     assert "1 invitation waiting" in page().split('data-testid="rollout-others"')[1]
+
+
+def test_the_limit_on_emailed_codes_ends_after_an_hour(client, board, paper_on, monkeypatch):
+    """#401: a person with a slow mailbox could never ask again from that browser."""
+    from accounts import views
+
+    paperless = _owner("Letter Owner Three (demo)", "")
+    client.force_login(board)
+    code = _pdf_code(client.post(reverse("rollout_letters"), {"person": [paperless.pk]}).content)
+    client.logout()
+    client.post(reverse("invite_code"), {"code": code})
+    monkeypatch.setattr(views, "_limited", lambda *a, **k: False)
+    session = client.session  # begun before the update, when a number was kept
+    client.get(reverse("invite_accept"))
+    kept = session.get(views.SESSION_PAPER) or {}
+    session[views.SESSION_PAPER] = {**kept, "sends": 2}
+    session.save()
+
+    def ask():
+        before = len(mail.outbox)
+        client.post(
+            reverse("invite_accept"), {"step": "email", "email": "slow.mailbox@example.com"}
+        )
+        return len(mail.outbox) - before
+
+    assert [ask() for _ in range(views.EMAIL_CODE_SENDS + 1)][-1] == 0
+    later = timezone.now() + datetime.timedelta(seconds=3700)
+    monkeypatch.setattr(timezone, "now", lambda: later)
+    assert ask() == 1
+
+
+def test_the_boards_digest_leaves_out_the_nudge_once_everyone_signed_up(board):
+    """D-STILL-NEEDED."""
+    from core import reminders
+
+    needed = reminders.ref("invitation_board")
+    assert not reminders.needed(needed)
+    p = _owner("Slow 1 (demo)", "slow1@example.com")
+    services.create_invitation(person=p, actor=board)
+    with system_access("t"):
+        Invitation.objects.update(created_at=timezone.now() - datetime.timedelta(days=15))
+    assert reminders.needed(needed)

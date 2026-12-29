@@ -16,9 +16,12 @@ def owner_communication(run, progress):
     """An approved owner notice's emails, one per owner with progress,
     resuming where a restart stopped (owner 2026-12-07). The paper letters
     were queued when it was approved."""
+    from django.urls import reverse
+
     from comms import owner_comms
     from comms.models import OwnerCommunication
     from core.scoping import system_access
+    from documents.mail_attachments import AttachmentError
 
     with system_access("owner communication run"):
         comm = OwnerCommunication.objects.filter(pk=run.params.get("communication_id")).first()
@@ -27,6 +30,9 @@ def owner_communication(run, progress):
     left = run.params.get("left")
     failed = list(run.params.get("failed") or [])
     passed = list(run.params.get("passed") or [])  # no longer get it by email
+    # Taken down, corrected or canceled before their turn. Once recorded they stay "not
+    # emailed", also when the server stopped then and the announcement was put back (#810).
+    stopped: list[int] = list(run.params.get("stopped") or [])
 
     def note(person_id: int) -> None:  # saved at once: a restart never loses one
         failed.append(person_id)
@@ -36,17 +42,42 @@ def owner_communication(run, progress):
         passed.append(person_id)
         _keep(run, dealt_with=True, passed=passed)
 
-    owner_comms.deliver_emails(
-        comm, progress=progress, skip=run.done, only=left, failed=note, passed=pass_over
-    )
+    why = "The email service did not take the email to"
+    if not stopped:
+        done = run.done
+        try:
+            owner_comms.deliver_emails(
+                comm,
+                progress=progress,
+                skip=done,
+                only=left,
+                failed=note,
+                passed=pass_over,
+                stopped=stopped.extend,
+            )
+        except AttachmentError:  # read before the first email: nobody in this run got one
+            why = "The attachment could not be read, so no email went to"
+            people = owner_comms.email_people(comm)
+            if left is not None:
+                people = [p for p in people if p in set(left)]
+            for person_id in people[done:]:
+                note(person_id)
+    if stopped or (failed and owner_comms.withdrawn(comm)):
+        unsent = set(stopped) | set(failed)
+        _keep(run, stopped=sorted(unsent))  # the notice's page says who did not get it
+        sent = len(set(owner_comms.email_people(comm)) - unsent - set(passed))
+        return (
+            f"{owner_comms.over(comm) or 'It was taken down for a while'}: {sent} owner(s) had "
+            f"been emailed, {len(unsent)} were not.",
+            reverse("owner_communication", args=[comm.pk]),
+        )
     if failed:
         waited = int(run.params.get("waited") or 0)
         if waited < len(owner_comms.EMAIL_RETRY_MINUTES):
             # With ``done`` at once: a restart here starts on the ones left.
             _keep(run, start_again=True, left=failed, failed=[], waited=waited + 1)
             raise background.TryLater(
-                f"The email service did not take the email to {len(failed)} owner(s): the "
-                "portal tries them again later.",
+                f"{why} {len(failed)} owner(s): the portal tries them again later.",
                 minutes=owner_comms.EMAIL_RETRY_MINUTES[waited],
             )
         owner_comms.paper_instead(comm, failed)
@@ -54,7 +85,7 @@ def owner_communication(run, progress):
     others = set(failed) | set(passed)
     words = f"Emailed {len(set(owner_comms.email_people(comm)) - others)} owner(s)."
     if failed:
-        words += f" The email service did not take the email to {len(set(failed))} owner(s)."
+        words += f" {why} {len(set(failed))} owner(s)."
     if others:
         by_paper, by_nothing = owner_comms.reached_by_paper(comm, others)
         if by_paper:
@@ -66,8 +97,6 @@ def owner_communication(run, progress):
             f" {st.release.paper_letters} paper letter(s) are queued on Paper mail: print and "
             "mail them, or send them through the print-and-mail service, then mark them mailed."
         )
-    from django.urls import reverse
-
     return words, reverse("owner_communication", args=[comm.pk])
 
 

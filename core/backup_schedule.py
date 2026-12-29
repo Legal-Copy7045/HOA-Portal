@@ -41,7 +41,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
-from core import host_tasks, policy
+from core import host_tasks, policy, restart_window
 from core.models import BackupSchedule, HostTask
 
 MAX_KEEP = 400
@@ -231,6 +231,12 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
     with transaction.atomic():
         s = BackupSchedule.objects.select_for_update().get(pk=BackupSchedule.get().pk)
         s.mode, s.run_at = mode, run_at.replace(second=0, microsecond=0)
+        window = restart_window.locked()  # D-JOB-TIMES: no backup in the restart window
+        if mode == BackupSchedule.Mode.DAILY and window.covers(s.run_at):
+            raise ScheduleError(
+                f"The restart window is {window.words}, and no backup starts in it. Choose a "
+                "time outside it, or move the window first on Scheduled jobs and restarts."
+            )
         now = _current(s)
         lower = lowers_below_defaults(values, now)
         if lower:
@@ -374,7 +380,7 @@ def will_keep() -> dict:
         stamps = [p.stamp for p in points]
         if where == "offsite":
             listed = set(stamps)  # the clean-up reads the older copies too (#590)
-            stamps += [s for s in backup_points.older_offsite() if s not in listed]
+            stamps += [s for s in inv["offsite_older"] if s not in listed]
         # An off-site copy made before 0.174 carries its mark on the server only.
         marked = points if where == "local" else [*points, *inv["local"]]
         kept_marked = frozenset(p.stamp for p in marked if p.kept)
@@ -466,6 +472,16 @@ def _request(kind: str, then=None) -> bool:
         return False
     record_event("system.task_requested", actor=None, metadata={"kind": kind})
     return True
+
+
+def request_again() -> bool:
+    """The scheduled backup failed: ask for it once more (``core.failed_work``). False while
+    another server task runs or the server's agent doesn't answer."""
+    if HostTask.objects.filter(state__in=HostTask.ACTIVE).exists() or not host_tasks.agent_ok(
+        timezone.now()
+    ):
+        return False
+    return _request(HostTask.Kind.BACKUP)
 
 
 # --- The time of day, in words -------------------------------------------------------------

@@ -8,6 +8,7 @@ Exit code 1 if any check fails.
 
 from django.core.management.base import BaseCommand, CommandError
 
+from core import failed_work
 from core.health import alert, run_checks
 
 
@@ -23,5 +24,7 @@ class Command(BaseCommand):
             self.stdout.write(f"{'OK  ' if r.ok else 'FAIL'}  {r.label}: {r.detail}")
         if opts["alert"]:
             alert(results)
+            # D-FAILED-WORK: with no worker, this is the only one left to tell the board.
+            failed_work.checks_only()
         if not all(r.ok for r in results):
             raise CommandError("Some checks failed.")

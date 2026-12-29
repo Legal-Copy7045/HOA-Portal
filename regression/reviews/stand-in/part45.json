@@ -1,0 +1,100 @@
+{
+ "branch": "part45",
+ "reviewed_commit": "0cfdc3404d6a070a71898762cb25bdf51a798bcb",
+ "reviewed_at": "2026-12-25 06:40 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SIR-4829",
+   "severity": "high",
+   "title": "A home one month behind gets a new late fee every month although automatic payments (or the owner) pay each month in full and on time",
+   "file": "ledger/allocation.py",
+   "line": 343,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4830",
+   "severity": "medium",
+   "title": "A special assessment installment paid in full and in time gets a late fee when an older fee took part of the money",
+   "file": "ledger/special_assessments.py",
+   "line": 901,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4831",
+   "severity": "medium",
+   "title": "An owner who paid the year (or months) ahead gets a late fee at the end because an old fee used part of the credit",
+   "file": "ledger/allocation.py",
+   "line": 348,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4832",
+   "severity": "medium",
+   "title": "A cost charged after a payment plan began takes part of each installment, so a kept plan reads missed and can default",
+   "file": "ledger/allocation.py",
+   "line": 139,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4833",
+   "severity": "low",
+   "title": "Paying the month by hand no longer stops that month's automatic payment when a fee is owed",
+   "file": "payments/autopay.py",
+   "line": 1784,
+   "outcome": "catch-up",
+   "note": "Kept on purpose: automatic payments take the rest of the month, because the law put a fee first; the help page says so."
+  },
+  {
+   "id": "SIR-4834",
+   "severity": "low",
+   "title": "Owners are still told that automatic payments never pay late fees",
+   "file": "community/help.py",
+   "line": 375,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4835",
+   "severity": "low",
+   "title": "Interest is charged on dues that were paid in full while a fee took part of the money",
+   "file": "ledger/interest.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "Stated in the decision (D-LAW-ORDER)."
+  },
+  {
+   "id": "SIR-4836",
+   "severity": "low",
+   "title": "'This payment pays' ignores a bank payment already on its way",
+   "file": "payments/hub.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4837",
+   "severity": "low",
+   "title": "Choosing charges says nothing about older months unless a fee is owed",
+   "file": "payments/hub.py",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4838",
+   "severity": "low",
+   "title": "The finance manual still says oldest first, and the rule's help contradicts how 'on' works",
+   "file": "community/rules.py",
+   "line": 1130,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  }
+ ]
+}

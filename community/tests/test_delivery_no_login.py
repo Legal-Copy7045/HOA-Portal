@@ -26,6 +26,7 @@ from community.models import (
     Person,
 )
 from community.tests.factories import LotFactory, days_ago, make_member
+from core import approval_rules
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -303,7 +304,10 @@ def test_email_needs_an_email_on_record_and_a_note(w):
         )
 
 
-def test_not_without_a_fresh_check(w, rf):
+def test_not_without_a_fresh_check_once_the_board_switches_it_on(w, rf):
+    approval_rules._record(
+        "community.delivery_request", approval_rules.FRESH, True, actor=None, how="test"
+    )
     request = rf.post("/")
     request.user = w["board"]
     request.session = {}
@@ -654,7 +658,7 @@ def test_a_failed_statement_email_for_a_past_month_mails_that_month(
         mock.patch("ledger.statement_send.send") as mailed,
         django_capture_on_commit_callbacks(execute=True),
     ):
-        statement_email._mail_after_failed_email(account, year=past.year, month=past.month)
+        statement_email.mail_instead(account, f"{past:%Y-%m}")
     assert mailed.call_args.kwargs["period"] == f"{past.year:04d}-{past.month:02d}"
 
 

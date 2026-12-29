@@ -99,7 +99,8 @@ def test_the_button_follows_phone_and_email(owner):
 
 def test_owner_home_grid_reads_arc_decisions_contact_community_then_help(client, owner):
     """With the balance card shown, the balance button is dropped: the grid is
-    ARC | Board decisions, Phone and email | Our community, Get help wide."""
+    ARC | Board decisions, Find a document | Phone and email, then Our community and Get
+    help wide."""
     client.force_login(owner)
     home = client.get(reverse("home")).context["dash"]["home"]
     if not home["balances"]:
@@ -108,8 +109,9 @@ def test_owner_home_grid_reads_arc_decisions_contact_community_then_help(client,
     assert keys == [
         ("arc", False),
         ("decisions", False),
+        ("documents", False),
         ("contact", False),
-        ("community", False),
+        ("community", True),
         ("help", True),
     ]
 

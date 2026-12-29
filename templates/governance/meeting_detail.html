@@ -52,6 +52,7 @@
   {% include "governance/meeting/_statute.html" %}
   {% if proxy_lots and m.status == "scheduled" %}<section class="card" id="proxy"><h2>Give a proxy</h2>
     <p>Can't attend? A proxy lets someone you trust vote for your home at this meeting.</p>
+    {% if proxies_from and proxies_mine %}<p class="small muted" data-testid="proxies-carried">Proxies given for {{ proxies_from.title }} ({{ proxies_from.starts_at|date:"F j, Y" }}) count here too, until you revoke them.</p>{% endif %}
     {% if proxies_mine %}<ul class="list">{% for p in proxies_mine %}<li><span class="grow">{{ p.lot.label }}: your proxy is held by {{ p.holder.display_name }}.</span><form method="post" action="{% url 'proxy_revoke' p.pk %}" class="inline" data-confirm="Revoke the proxy for {{ p.lot.label }}? {{ p.holder.display_name }} can no longer vote for it.">{% csrf_token %}<button type="submit" class="secondary small">Revoke</button></form></li>{% endfor %}</ul>{% endif %}
     <form method="post" action="{% url 'proxy_grant' m.pk %}" data-confirm="Give your proxy for this meeting? The person you chose can vote for your home. You can revoke it until it is used.">{% csrf_token %}
       {% if proxy_lots|length > 1 %}<p><label for="proxy-lot">For my home<span class="required-mark" aria-hidden="true">*</span></label><select id="proxy-lot" name="lot" required>{% for l in proxy_lots %}<option value="{{ l.pk }}">{{ l.label }}</option>{% endfor %}</select></p>

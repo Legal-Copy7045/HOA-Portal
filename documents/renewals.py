@@ -43,6 +43,7 @@ from audit.services import record_event
 from community.rules import rule
 from core.policy import SYSTEM, require
 from core.scoping import system_access
+from documents import services
 from documents.models import (
     Category,
     ContractTerms,
@@ -367,6 +368,18 @@ def due(today: datetime.date | None = None) -> list[Renewal]:
     return [r for r in tracked(today) if r.due]
 
 
+def _left_for_people(items: list[Renewal], today, *, my_items: bool = False) -> list[Renewal]:
+    """Without the vendors' certificates the portal asks for by itself
+    (D-VENDOR-CHASE); the Renewals page still lists them. ``my_items``: nor those it
+    gave up on, which have their own line there."""
+    if not any(r.kind == VENDOR for r in items):
+        return items
+    from operations import vendor_chase
+
+    asked = vendor_chase.handled_vendors(today, with_unanswered=my_items)
+    return [r for r in items if r.kind != VENDOR or r.obj.pk not in asked]
+
+
 def overdue_count(today: datetime.date | None = None) -> int:
     """Items past their deadline with nothing recorded (a policy not renewed,
     a certificate not replaced, a contract term not decided). For a health
@@ -420,7 +433,8 @@ def my_items(user, today=None) -> list:
     # WD-BOARD-016: a contract's renewal is the board's to decide; staff who
     # record renewals but never decide (the manager) prepare it for the board.
     decides = policy.can(user, "renewals.decide")
-    for r in (r for r in items if r.due):
+    ready = _left_for_people([r for r in items if r.due], today, my_items=True)
+    for r in ready:
         verb = {
             POLICY: "Renew the policy or record the next term",
             VENDOR: "Ask the vendor for a new certificate",
@@ -547,17 +561,30 @@ def _subject(fresh) -> str:
     return f"Renewal due {short_date(first.deadline)}: {first.title}{tail}"[:200]
 
 
+def _reference(r: Renewal) -> str:
+    return f"{r.kind}~{r.obj.pk}~{r.deadline}"
+
+
+def reminder_needed(args, user=None) -> bool:
+    """Whether one of these is still to be renewed by its date (``core.reminders``): not
+    renewed, decided, handled or snoozed since."""
+    today = timezone.localdate()
+    waiting = [r for r in tracked(today) if r.decision is None and not r.handled and not r.snoozed]
+    return bool({_reference(r) for r in _left_for_people(waiting, today)} & set(args))
+
+
 def send_reminders(today: datetime.date | None = None) -> int:
     """Email the board about items that crossed a threshold since the last
     email (one email per run, one reminder per item and threshold)."""
     from django.conf import settings
 
     from comms import board_notice
+    from core import reminders
     from core.dates import short_date
 
     today = today or timezone.localdate()
     fresh = []
-    for r in due(today):
+    for r in _left_for_people(due(today), today):
         crossed = [t for t in thresholds(r.days) if r.days_left <= t]
         if not crossed:
             continue
@@ -572,7 +599,13 @@ def send_reminders(today: datetime.date | None = None) -> int:
         return 0
     lines = "\n".join(
         f"- {r.title}: {r.what.lower()} {short_date(r.deadline)}"
-        + (" (passed)" if r.expired else f" (in {r.days_left} days)" if r.days_left else " (today)")
+        + (
+            " (passed)"
+            if r.expired
+            else f" (in {r.days_left} day{'s' if r.days_left != 1 else ''})"
+            if r.days_left
+            else " (today)"
+        )
         for r, _t in fresh
     )
     body = (
@@ -598,6 +631,7 @@ def send_reminders(today: datetime.date | None = None) -> int:
             body,
             area="Renewals",
             due=min(r.deadline for r, _t in fresh),
+            reminder=reminders.ref("renewals", *(_reference(r) for r, _t in fresh)),
         )
     return len(fresh)
 
@@ -613,8 +647,6 @@ def _attach(*, existing_document, file, title, category, dated_on, note, actor, 
     """The library document holding this file: a new version of the earlier
     document when there is one (so the older file is "superseded"), else a
     new board-only document."""
-    from documents import services
-
     if file is None:
         return existing_document
     if existing_document is not None:
@@ -705,7 +737,7 @@ def record_policy(
     if renews is not None:
         fields["kind"] = renews.kind
     _check_policy(fields)
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         if renews is not None:
             renews = InsurancePolicy.objects.select_for_update().get(pk=renews.pk)
             if InsurancePolicy.objects.filter(renews=renews).exists():
@@ -764,7 +796,7 @@ def update_policy(
     details = _details(fields)
     coverage = _coverage(parts, lines)
     fields = {k: fields[k] for k in POLICY_FIELDS if k in fields}
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         policy = InsurancePolicy.objects.select_for_update().get(pk=policy.pk)
         merged = {k: fields.get(k, getattr(policy, k)) for k in POLICY_FIELDS}
         merged["carrier"] = (merged["carrier"] or "").strip()[:200]
@@ -819,7 +851,7 @@ def record_vendor_certificate(
     require(actor, "renewals.record")
     if expires_on is None:
         raise RenewalError("Enter the date the certificate expires.")
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         earlier = (
             VendorCertificate.objects.filter(vendor=vendor, document__isnull=False)
             .order_by("-recorded_at", "-id")
@@ -882,7 +914,7 @@ def save_contract_terms(
         renews_for_months = None
     elif renews_for_months is not None and not 1 <= renews_for_months <= 120:
         raise RenewalError("Each new term is 1 to 120 months.")
-    with transaction.atomic():
+    with services.keeps_infected(actor, request), transaction.atomic():
         terms = ContractTerms.objects.select_for_update().filter(contract=contract).first()
         document = _attach(
             existing_document=terms.document if terms else None,

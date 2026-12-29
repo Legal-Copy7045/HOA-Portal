@@ -42,9 +42,11 @@ from comms.models import (
     MailingKind,
     MailPiece,
     PaperMailSettings,
+    ProviderMailing,
     WindowStyle,
 )
 from core import imb, pdf
+from core.locks import lock
 from core.policy import SYSTEM, require
 from core.scoping import system_access
 
@@ -69,6 +71,7 @@ MEETING_PLACEHOLDERS = {
     "meeting_when": "Day, date and time",
     "meeting_where": "The place and the join link, as in the notice email",
     "join_link": "The portal's join page for online meetings (blank if in person only)",
+    "meeting_agenda": "The items on the agenda, as owners see them",
     "agenda_link": "The meeting's page online (people sign in to see it)",
 }
 BUDGET_PLACEHOLDERS = {
@@ -96,6 +99,9 @@ CERTIFIED = "certified"
 # return receipt.
 DOCUMENT = "document"
 RECEIPT = "return_receipt"
+# An uploaded PDF that goes behind each letter (D-MAIL-ATTACH): its id only
+# (``documents.mail_attachments``).
+ATTACHMENT = "attachment"
 LABELS_PER_SHEET = 30
 MAX_BODY = 8000
 
@@ -129,6 +135,11 @@ def settings() -> PaperMailSettings:
     return PaperMailSettings.get()
 
 
+def _lines_said(lines: dict) -> str:
+    """Type of mailing and expense line number, for the audit log."""
+    return " ".join(f"{kind}:{pk}" for kind, pk in sorted(lines.items()))
+
+
 def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
     """Window style and positions (inches), duplex, and the Intelligent
     Mail barcode settings. Audited without values."""
@@ -156,6 +167,9 @@ def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
                 )
                 continue
             setattr(current, field, value)
+        lines_changed = values.get("expense_lines", current.expense_lines) != current.expense_lines
+        if lines_changed:
+            current.expense_lines = values["expense_lines"]
         if "duplex" in values:
             current.duplex = bool(values["duplex"])
         if "mailer_id" in values:
@@ -189,7 +203,11 @@ def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
             actor=actor,
             request=request,
             target=current,
-            metadata={"window": current.window, "barcode": current.barcode_on},
+            metadata={
+                "window": current.window,
+                "barcode": current.barcode_on,
+                **({"expense_lines": _lines_said(current.expense_lines)} if lines_changed else {}),
+            },
         )
     return current
 
@@ -239,6 +257,13 @@ def _profile():
     return CommunityProfile.get()
 
 
+def printed_names(letter: dict) -> str:
+    """Who the letter is to, as the PDF fonts can print it."""
+    if pdf.readable_name(letter["owner_names"]) == letter["owner_names"]:
+        return letter["owner_names"]
+    return _names_and([pdf.readable_name(n) for n in letter["names"]])
+
+
 def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str]:
     profile = profile or _profile()
     values = dict(mailing.shared_values or {})
@@ -246,11 +271,12 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
     values.pop(CERTIFIED, None)
     values.pop(DOCUMENT, None)
     values.pop(RECEIPT, None)
+    values.pop(ATTACHMENT, None)
     values.pop("paper_fee", None)  # the statement fee kept on the batch, not a placeholder
     values.update(
         {
-            "owner_names": letter["owner_names"],
-            "salutation": _names_and(letter["names"]),
+            "owner_names": printed_names(letter),
+            "salutation": _names_and([pdf.readable_name(n, "Owner") for n in letter["names"]]),
             "address": letter["lot"].legal_label,
             "mailing_address": ", ".join(
                 " ".join(line.split()) for line in letter["address"].splitlines() if line.strip()
@@ -258,7 +284,7 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
             "account_number": letter.get("account_number", ""),
             "date": _long(mailing.letter_date),
             "association": profile.legal_name,
-            "contact": profile.letter_contact or "the association's management office",
+            "contact": pdf.letter_contact(profile),
         }
     )
     if mailing.kind == MailingKind.TEMPLATE:
@@ -379,14 +405,21 @@ def as_kept(subject: str, body: str) -> tuple[str, str]:
 
 
 def preview(
-    *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
+    *,
+    actor,
+    defaults: dict,
+    subject: str,
+    body: str,
+    everyone: bool,
+    lot_id: int | None,
+    attachment=None,
 ) -> dict:
     """The groups this would go to and the first letter, filled in, as text
     (nothing is recorded). Board and manager."""
     require(actor, "mail.print")
     subject, body = as_kept(subject, body)
     groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
-    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
+    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups, attachment=attachment)
     first = None
     if groups:
         from community.services import paper_mail_letters
@@ -411,6 +444,26 @@ def refuse_unaddressed(groups) -> None:
         )
 
 
+def refuse_unknown_placeholders(mailing: Mailing) -> None:
+    """A placeholder the portal can't fill would print as it was typed, braces
+    and all (#690): the writer corrects it first."""
+    used = set(_TOKEN.findall(f"{mailing.subject}\n{mailing.body}"))
+    if not used:
+        return
+    from community.services import paper_mail_letters
+
+    letters = paper_mail_letters(mailing.groups[:1])
+    unknown = sorted(used - set(letter_values(letters[0], mailing))) if letters else []
+    if unknown:
+        many = len(unknown) != 1
+        raise PaperMailError(
+            f"{', '.join('{' + u + '}' for u in unknown)} "
+            f"{'are not placeholders' if many else 'is not a placeholder'} this letter can "
+            f"fill in, so {'they' if many else 'it'} would print as typed. Correct the spelling "
+            "or write the words instead."
+        )
+
+
 def preview_pdf(
     *,
     actor,
@@ -420,6 +473,7 @@ def preview_pdf(
     everyone: bool,
     lot_id: int | None,
     groups: list[dict] | None = None,
+    attachment=None,
 ) -> tuple[bytes, int]:
     """(PDF, pages) of the letters as they would print, for review before the
     mailing is prepared (owner 2026-11-30): nothing is recorded, no barcodes
@@ -432,10 +486,13 @@ def preview_pdf(
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     refuse_unaddressed(groups)
-    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
+    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups, attachment=attachment)
     conf, profile = settings(), _profile()
     parts: list = []
     total = 0
+    if attachment is not None:
+        each = [_letter_pages(draft, letter, conf, profile, None) for letter in _letters(draft)]
+        return _attached(draft, each, duplex=False)
     for letter in _letters(draft):
         own = _letter_pages(draft, letter, conf, profile, None)
         parts.append(("placed", own))
@@ -461,6 +518,7 @@ def _unsaved(
     certified=False,
     document=None,
     receipt=None,
+    attachment=None,
 ) -> Mailing:
     from community.notices import CONSENT_VERSION
 
@@ -476,7 +534,13 @@ def _unsaved(
         # Which copy it was made for (a resale certificate's number, 0.107.0).
         if isinstance(document.get("revision"), int):
             shared[DOCUMENT]["revision"] = document["revision"]
+    if attachment is not None:
+        from documents import mail_attachments
 
+        if enclosure or document or not takes_attachment(defaults["kind"]):
+            raise PaperMailError("An attachment can't go with this mailing.")
+        shared[ATTACHMENT] = attachment.pk
+        body = f"{body}\n\n{mail_attachments.line(attachment)}"
     return Mailing(
         kind=defaults["kind"],
         subject=subject,
@@ -533,6 +597,7 @@ def create_mailing(
     document: dict | None = None,
     receipt: bool | None = None,
     by_portal: bool = False,
+    attachment=None,
 ) -> Mailing:
     """Record a mailing (append-only) with who it goes to as of now. ``by_portal``: the
     portal makes it by itself in ``actor``'s name, and the audit log says so (#590).
@@ -543,7 +608,9 @@ def create_mailing(
     in the same envelope, made again whenever the letters print
     (``community.services.mailing_enclosure``). ``document``: the ids of a
     document printed as the letter itself (comms/document_send.py);
-    ``receipt``: whether a certified copy asks for a return receipt."""
+    ``receipt``: whether a certified copy asks for a return receipt.
+    ``attachment``: an uploaded PDF behind every letter, which names it
+    (``documents.mail_attachments``, D-MAIL-ATTACH)."""
     require(actor, "mail.print")
     subject, body = as_kept(subject, body)
     if groups is None:
@@ -552,8 +619,20 @@ def create_mailing(
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     refuse_unaddressed(groups)
     mailing = _unsaved(
-        defaults, subject, body, everyone, lot_id, groups, enclosure, certified, document, receipt
+        defaults,
+        subject,
+        body,
+        everyone,
+        lot_id,
+        groups,
+        enclosure,
+        certified,
+        document,
+        receipt,
+        attachment,
     )
+    if actor is not SYSTEM and not by_portal and not document:
+        refuse_unknown_placeholders(mailing)
     mailing.created_by = None if actor is SYSTEM else actor
     with transaction.atomic():
         mailing.save()
@@ -569,6 +648,7 @@ def create_mailing(
                 "homes": mailing.homes_count,
                 "consent_version": mailing.consent_version,
                 **({"enclosure": True} if enclosure else {}),
+                **({"attachment_id": attachment.pk} if attachment is not None else {}),
                 **({"document": str(document["kind"])} if document else {}),
                 **({"certified": True} if certified else {}),
                 **({"in_name_of": actor.pk} if by_portal and actor is not SYSTEM else {}),
@@ -628,11 +708,25 @@ def case_costs_misplaced(case) -> bool:
         ).exists()
 
 
-def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
+def case_copy_state(letter) -> str:
+    """What became of the paper copies of this case letter so far, as
+    ``document_send.mailings_state`` says it: "sent", "sending", "waiting" or ""."""
+    from comms.document_send import mailings_state
+
+    with system_access("collection letter: its paper copies"):
+        return mailings_state(Mailing.objects.filter(pk__in=_copy_ids(letter)))
+
+
+def _copy_ids(letter):
+    return CaseLetterCopy.objects.filter(letter=letter).values("mailing_id")
+
+
+def prepare_case_copy(letter, *, actor, request=None, again: bool = True) -> Mailing:
     """A paper copy of one collection-case letter (WT-006): a mailing for that
     home only, to every owner on the deed (delinquency notices are not a
     consent choice), with the case letter's wording. The caller fetched the
-    letter through its scoping and checked ``collections.manage``."""
+    letter through its scoping and checked ``collections.manage``. ``again``:
+    a second copy is meant; False refuses one that has a copy already."""
     require(actor, "mail.print")
     case = letter.case
     if case.state in ("closed", "referred"):
@@ -640,8 +734,18 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
     if case_account_closed(case):
         # Its letter goes to the owners of today, about their own account.
         raise PaperMailError(CASE_ACCOUNT_CLOSED)
+    from ledger import collection_holds
+
+    if held := collection_holds.refusal(case.lot_id):
+        raise PaperMailError(held)
     defaults = source_defaults(template=letter.kind)
     with transaction.atomic():
+        lock(CaseLetterCopy, letter.pk)  # one press at a time per letter (#689)
+        if not again and case_copy_state(letter):
+            raise PaperMailError(
+                "A paper copy of this letter was already prepared or mailed. This page now shows "
+                "that: prepare another only if a second copy is meant."
+            )
         mailing = create_mailing(
             actor=actor,
             defaults=defaults,
@@ -703,7 +807,6 @@ def record_mailed(
             )
     if not by_service:
         from comms import print_mail
-        from comms.models import ProviderMailing
 
         with system_access("service mailing"):
             sent = ProviderMailing.objects.filter(mailing=mailing).exists()
@@ -731,7 +834,8 @@ def record_mailed(
                 mailing=mailing,
                 kind=MailingEventKind.DISCARDED if discard else MailingEventKind.MAILED,
                 mailed_on=None if discard else mailed_on,
-                recorded_by=sender or actor,
+                # None: sent by the portal under a standing approval (D-STATEMENT-AUTO).
+                recorded_by=sender or (None if actor is SYSTEM else actor),
                 combined=by_combined,
             )
             record_event(
@@ -885,17 +989,33 @@ MARGIN = pdf.HOUSE_MARGIN
 WINDOW_W = 3.9 * IN  # the text width inside a 4.5 inch window, with room
 
 
+def _mailed_at(mailing: Mailing) -> datetime.datetime | None:
+    """When its letters were mailed, or handed to a print-and-mail service: who
+    they were to does not change after."""
+    event = closing_event(mailing) if mailing.pk else None
+    if event is None or event.mailed_on is None:
+        return None
+    end = timezone.make_aware(datetime.datetime.combine(event.mailed_on, datetime.time.max))
+    from comms import print_mail
+
+    with system_access("mailing status"):
+        handed = ProviderMailing.objects.filter(mailing=mailing).values_list("sent_at", flat=True)
+        if handed and print_mail.none_sent(mailing):
+            handed = []  # the service mailed none: a person did, on ``mailed_on``
+        return min(event.recorded_at, end, *handed)
+
+
 def _letters(mailing: Mailing) -> list[dict]:
     from community.services import paper_mail_letters
 
-    letters = paper_mail_letters(mailing.groups)
+    letters = paper_mail_letters(mailing.groups, at=_mailed_at(mailing))
     for i, letter in enumerate(letters):
         letter.setdefault("index", i)
     return letters
 
 
 def _address_lines(letter: dict, width: float, size: float, max_lines: int) -> list[str]:
-    names = pdf.wrap_text(letter["owner_names"], size, width)[:2]
+    names = pdf.wrap_text(printed_names(letter), size, width)[:2]
     address = [
         pdf.fit_text(line, size, width) for line in letter["address"].splitlines() if line.strip()
     ]
@@ -1018,7 +1138,8 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     lines += [
         (line, True) for line in pdf.wrap_text(f"RE: {subject}", BODY_SIZE, W - 2 * MARGIN, True)
     ]
-    lines += [("", False), (f"Dear {values['salutation']}:", False), ("", False)]
+    dear = pdf.wrap_text(f"Dear {values['salutation']}:", BODY_SIZE, W - 2 * MARGIN)
+    lines += [("", False), *[(line, False) for line in dear], ("", False)]
     for para in re.split(r"\n\s*\n", body):
         for raw in para.splitlines():
             lines += [(w, False) for w in pdf.wrap_text(raw, BODY_SIZE, W - 2 * MARGIN)]
@@ -1070,7 +1191,7 @@ def _own_page_part(mailing: Mailing, letter: dict, profile) -> tuple:
         "Board of Directors",
     ]
     paras = pdf.letter_opening(
-        recipient=[letter["owner_names"], *letter["address"].splitlines()],
+        recipient=[printed_names(letter), *letter["address"].splitlines()],
         date=_long(mailing.letter_date),
         before_subject=["CERTIFIED AND REGULAR MAIL"] if certified(mailing) else (),
         subject=pdf.plain(f"RE: {fill(mailing.subject, values)}"),
@@ -1089,7 +1210,7 @@ def _continued(letter: dict, mailing: Mailing):
     return pdf.Text(
         MARGIN,
         H - pdf.TOP_EDGE - 8.5,
-        f"{letter['owner_names']} - {_long(mailing.letter_date)}",
+        f"{printed_names(letter)} - {_long(mailing.letter_date)}",
         size=8.5,
     )
 
@@ -1125,7 +1246,7 @@ def rendered_text(mailing: Mailing, letter: dict) -> dict:
     profile = _profile()
     values = letter_values(letter, mailing, profile)
     return {
-        "recipient": [letter["owner_names"], *letter["address"].splitlines()],
+        "recipient": [printed_names(letter), *letter["address"].splitlines()],
         "date": _long(mailing.letter_date),
         "subject": fill(mailing.subject, values),
         "salutation": values["salutation"],
@@ -1162,6 +1283,12 @@ def letters_pdf(
     bars = {} if first_only else _pieces(mailing, letters)
     if only is not None:
         letters = [x for x in letters if x["index"] in only]
+    if attachment_of(mailing) is not None:
+        each = [
+            _letter_pages(mailing, letter, conf, profile, bars.get(letter["index"]))
+            for letter in letters
+        ]
+        return _attached(mailing, each, duplex=duplex)
     if carries_enclosure(mailing):
         # Each letter, then its enclosure, padded as one piece (one envelope).
         parts: list = []
@@ -1199,6 +1326,43 @@ def letters_pdf(
         if duplex and len(own) % 2:
             pages.append([])
     return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
+
+
+def attachment_of(mailing: Mailing):
+    """The uploaded PDF behind each of its letters (D-MAIL-ATTACH), or None."""
+    from documents import mail_attachments
+
+    pk = (mailing.shared_values or {}).get(ATTACHMENT)
+    if pk is None:
+        return None
+    found = mail_attachments.get(pk)
+    if found is None:  # never a letter without what it says is attached
+        raise PaperMailError("This mailing's attachment can't be found.")
+    return found
+
+
+def takes_attachment(kind: str) -> bool:
+    """A delinquency notice carries the home's statement, which is checked before it
+    is mailed: nothing else goes with it."""
+    return kind != MailingKind.TEMPLATE
+
+
+def _attached(mailing: Mailing, each: list[list], *, duplex: bool) -> tuple[bytes, int]:
+    """(PDF, pages) of the letters (each its placed pages), each followed by the mailing's
+    uploaded PDF."""
+    from core import pdf_pages
+    from documents import mail_attachments
+
+    title = f"Paper mail {mailing.pk}" if mailing.pk else "Paper mail preview"
+    made = [pdf.render_placed(pages, title=title) for pages in each]
+    if not made:
+        return pdf.render_placed([[]], title=title), 1
+    try:
+        sheets = mail_attachments.sheets(attachment_of(mailing))
+    except mail_attachments.AttachmentError as exc:
+        raise PaperMailError(str(exc)) from exc
+    data = pdf_pages.followed_by(made, sheets, duplex=duplex)
+    return data, _pdf_pages(data)
 
 
 def document_spec(mailing: Mailing) -> dict | None:
@@ -1288,7 +1452,16 @@ def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tu
     from core import pdf_pages
 
     data, pages = _one_letter_pdf(mailing, letter, final=final)
-    return pdf_pages.letter_portrait(data), pages
+    data = pdf_pages.letter_portrait(data)
+    if (attachment := attachment_of(mailing)) is not None:
+        from documents import mail_attachments
+
+        try:
+            data = mail_attachments.behind(data, attachment)
+        except mail_attachments.AttachmentError as exc:
+            raise PaperMailError(str(exc)) from exc
+        pages += attachment.pages
+    return data, pages
 
 
 def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tuple[bytes, int]:
@@ -1307,6 +1480,12 @@ def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> t
         data = _document_letter(mailing, letter, final=final)
         if data is None:
             raise PaperMailError("This letter's document can no longer be made.")
+        from comms import document_send
+        from core import pdf_pages
+
+        cover = document_send.cover_letter(document_spec(mailing), letter, mailing.letter_date)
+        if cover is not None:
+            data = pdf_pages.followed_by([cover], data)
         return data, _pdf_pages(data)
     if statement_alone(mailing):
         part = _alone_part(mailing, letter, final=final)
@@ -1344,7 +1523,10 @@ def has_enclosure(mailing: Mailing) -> bool:
     take it."""
     shared = mailing.shared_values or {}
     return bool(
-        shared.get(ENCLOSURE) or shared.get(DOCUMENT) or mailing.kind == MailingKind.COMBINED
+        shared.get(ENCLOSURE)
+        or shared.get(DOCUMENT)
+        or shared.get(ATTACHMENT)
+        or mailing.kind == MailingKind.COMBINED
     )
 
 

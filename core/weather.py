@@ -33,12 +33,13 @@ import datetime as _dt
 import http.client
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 
 from django.utils import timezone
 
-from core.outbound import http_request
+from core.outbound import http_request, read_within
 
 FORECAST = "https://api.pirateweather.net/forecast"
 HISTORIC = "https://timemachine.pirateweather.net/forecast"
@@ -66,6 +67,7 @@ _MAYBE_WORDS = re.compile(r"\b(possible|chance|risk|slight|no)\b", re.I)
 # An alert's link: only a plain https page on a .gov host (the weather service's).
 ALERT_URL_RE = re.compile(r"^https://[a-z0-9.-]+\.gov/[^\s<>\"']{0,300}$")
 TIMEOUT = 20
+ANSWER_SECONDS = 40  # the whole answer, however slowly it comes
 MAX_BYTES = 1024 * 1024
 KEEP_SECONDS = 30 * 60
 
@@ -126,7 +128,7 @@ def _get(base: str, loc: tuple[float, float], query: dict, *, at: int | None = N
     request = http_request(url, headers={"Accept": "application/json", "apikey": key})
     try:
         with _opener().open(request, timeout=TIMEOUT) as response:  # nosec B310 - fixed https hosts
-            data = response.read(MAX_BYTES + 1)
+            data = read_within(response, MAX_BYTES + 1, time.monotonic() + ANSWER_SECONDS)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
             raise WeatherRefused("The weather service refused the key.") from None

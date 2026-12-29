@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load portal signin %}
 {# The same page for every address (D62): never say whether it matched. #}
-{% block title %}Thanks, we've passed it on · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Check your email · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  {% signin_contact as contact %}
-  <h1>Thanks, we've passed it on</h1>
-  <p>If that address belongs to an account that can get a new setup link, the board has been told. A board member checks it's you and sends the link to the email address the association has on file.</p>
-  <p class="small muted">Nothing else happens until then, and we don't email you about this request. Not heard back in a few days? {% if contact %}Contact {{ contact }}.{% else %}Contact a board member.{% endif %}</p>
+  {% signin_contact as contact %}{% enrollment_window as window %}
+  <h1>Check your email</h1>
+  <p>If that address belongs to an account that never finished setting up, a new setup link is on its way to it. Open it on the phone or computer you'll use, and choose how you sign in within {{ window }}. Any earlier link stops working.</p>
+  <p class="small muted">Nothing after a few minutes? Look in your junk mail. Some accounts, like board members' and staff's, need a board member to send the link; the board has been told if yours does. {% if contact %}Questions? Contact {{ contact }}.{% else %}Questions? Contact a board member.{% endif %}</p>
   <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
 {% endblock %}

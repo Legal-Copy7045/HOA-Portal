@@ -237,7 +237,7 @@ def test_a_sensitive_kind_needs_a_fresh_check_on_the_one_clock(w):
         batch_decisions.Decision("seat_nomination", w["seat"].pk, "approve"),
     ]
     # 20 minutes old: past the Medium window (15).
-    out = batch_decisions.record_all(chosen, actor=w["b2"], request=fresh(w["b2"], age=1200))
+    out = batch_decisions.record_all(chosen, actor=w["b2"], request=fresh(w["b2"], age=2400))
     assert [o.ok for o in out] == [False, False]
     assert "passkey or authenticator" in out[0].message
     with system_access("t"):
@@ -335,15 +335,15 @@ def test_dashboard_this_week_my_items_and_the_switch_read_the_decisions_list(cli
 
 def test_rows_show_the_choice_inline_and_submit_stays_in_view(client, w):
     """WD-BOARD-008 (0.68.0): each row shows its facts and the choice without
-    opening it; Submit is in a bar that stays on screen and says nothing is
-    saved until it is pressed."""
+    opening it; the button is in a bar that stays on screen and says nothing is
+    saved yet."""
     client.force_login(w["b2"])
     page = client.get(reverse("decisions")).content.decode()
     row = page.split('data-testid="batch-other"')[1].split("</section>")[0]
     assert 'type="radio"' in row and "<details" not in row
     assert 'data-testid="decision-facts"' in row
     bar = page.split('data-testid="decisions-submit-bar"')[1]
-    assert "Submit my decisions" in bar and "Nothing is saved until you press Submit" in bar
+    assert "Check my decisions" in bar and "Nothing is saved yet" in bar
     assert 'data-testid="decisions-intro"' in page
 
 
@@ -360,7 +360,9 @@ def test_invoice_rows_carry_amount_and_who_entered_it(w):
         entered_by=w["manager"],
         state="pending_approval",
     )
-    (item,) = [i for i in my_items.items_for(w["b2"]) if i.url.endswith(f"/{inv.pk}/")]
+    (item,) = [
+        i for i in my_items.items_for(w["b2"]) if i.url.endswith(f"/finance/invoices/{inv.pk}/")
+    ]
     assert "$180.00" in item.detail
     assert "entered by" in item.detail
     assert item.due == inv.due_date

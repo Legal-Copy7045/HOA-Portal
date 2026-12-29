@@ -40,7 +40,7 @@
   </section>
 
   {% if form %}<section class="card"><h2>Request a booking</h2>
-    <form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Request</button></div></form>
+    {% include "partials/form_errors.html" %}<form method="post" class="form-grid" id="book">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Request</button></div></form>
   </section>{% endif %}
 
   {% if mine %}<section class="card"><h2>My bookings</h2><ul class="list">{% for r in mine %}<li>

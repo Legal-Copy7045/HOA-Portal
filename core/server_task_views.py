@@ -28,6 +28,7 @@ from core import (
     offsite,
     policy,
     release_preview,
+    restart_window,
 )
 from core.models import HostTask
 
@@ -505,8 +506,7 @@ def _update_summary(now=None):
         "behind": bool(s.behind),
         "busy": s.state in ("requested", "running"),
         "scheduled": s.state == "scheduled",
-        "nightly": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
-        f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
+        "nightly": restart_window.start_label(),
     }
 
 
@@ -568,21 +568,32 @@ def _system_restart(request):
     from core import busy
 
     if request.method == "POST":
+        when = request.POST.get("when", "now")
+        if when not in ("now", "window"):
+            raise Http404
+        run_after = restart_window.next_start() if when == "window" else None
         try:
-            if why := busy.refusal(request, "The portal was not restarted"):
+            if request.POST.get("action") == "cancel":
+                host_tasks.cancel_restart(request.user, request=request)
+                messages.success(request, "The restart set for the window was canceled.")
+                return redirect("system_restart")
+            if when == "now" and (why := busy.refusal(request, "The portal was not restarted")):
                 raise host_tasks.HostTaskRefused(why)
-            host_tasks.request_task(
+            task = host_tasks.request_task(
                 request.user,
                 HostTask.Kind.RESTART_APP,
                 request=request,
                 confirmation=request.POST.get("confirm", ""),
+                run_after=run_after,
             )
         except host_tasks.HostTaskRefused as exc:
             messages.error(request, str(exc))
         else:
             messages.success(
                 request,
-                "Restart requested. The server starts it within a minute; the portal is "
+                f"Restart set for {timezone.localtime(task.run_after):%b %-d at %-I:%M %p}."
+                if task.run_after
+                else "Restart requested. The server starts it within a minute; the portal is "
                 "unavailable for up to a minute, then this page shows the result.",
             )
         return redirect("system_restart")
@@ -594,6 +605,9 @@ def _system_restart(request):
         "core/system_restart.html",
         {
             "busy_now": busy.current(request),
+            "scheduled": host_tasks.scheduled_restart(),
+            "next_window": restart_window.next_start(),
+            "running": restart_window.running_words(),
             "confirm_text": host_tasks.RESTART_CONFIRM_TEXT,
             "confirm_value": host_tasks.RESTART_CONFIRM_VALUE,
             "current": HistoryRow(status) if status else None,
@@ -710,6 +724,34 @@ def backup_restore(request):
 
 @fresh_mfa.required
 def _backup_restore(request):
+    from core import restored
+    from payments import restore_catchup
+
+    if request.method == "POST" and request.POST.get("action") == "resume_jobs":
+        # After a restore (core/restored.py): the jobs that charge or chase people.
+        if restored.pending_now() is None:
+            messages.info(request, "The automatic jobs were already running again.")
+            return redirect("backup_restore")
+        found = restore_catchup.resume_by_person(request.user, request)
+        left = found.missing
+        messages.success(
+            request,
+            "Automatic jobs are running again. The board was emailed."
+            + (
+                f" {left} online payment(s) made since the backup are still not recorded, so those "
+                "homes may be charged again or get a statement without them."
+                if left
+                else ""
+            )
+            + (
+                " The payment service could not be asked which payments were made since the "
+                "backup, so check its own list."
+                if left is None
+                else ""
+            )
+            + (restore_catchup.RECORDING_WORDS if found.recording else ""),
+        )
+        return redirect("backup_restore")
     inv = backup_points.inventory()
     points = inv["local"] + inv["offsite"]
     form = RestoreForm(request.POST or None, points=points)
@@ -741,6 +783,9 @@ def _backup_restore(request):
             "form": form,
             "inv": inv,
             "selected": form["backup"].value() if form.is_bound else "",
+            "restored": restore_catchup.status(),
+            "keys_changed_at": backup_points.keys_changed_at(),
+            "keys_lost_words": backup_points.KEYS_LOST_WORDS,
             "installed": backup_points.installed_release(),
             "word": host_tasks.RESTORE_WORD,
             "confirm_text": host_tasks.RESTORE_CONFIRM_TEXT,

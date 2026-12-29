@@ -8,6 +8,7 @@ accepted only for a question asked in this session.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import datetime
 
@@ -22,6 +23,7 @@ from community import assistant, assistant_insights, howtos
 from core import policy
 
 SESSION_KEY = "assistant_asked"
+HELPERS_KEY = "assistant_asked_helpers"  # question id -> the helper that answered
 
 
 def _context(request, **extra) -> dict:
@@ -53,8 +55,9 @@ def _answer_text(answer) -> str:
     for steps in answer.steps:
         lines.append(f"{steps.title}:\n{steps.text}")
     lines += [f"{task}: {who}." for task, who in answer.others]
-    for q in answer.quotes:
-        lines.append(f"{q.label}: {q.text}")
+    lines += [f"{q.label}: {q.text}" for q in answer.given]
+    # Named, not copied out, as in the answer itself (D-ASSISTANT-SOURCES).
+    lines += [f"Source: {q.label}" for q in answer.sources]
     for mine in (answer.mine, answer.budget):
         if mine is not None:
             lines.append(mine.heading)
@@ -74,7 +77,12 @@ def _remember(request, question, answer) -> int | None:
     link then, only Ask the board (Aikido PR 217)."""
     if answer.question_id:
         asked = [i for i in request.session.get(SESSION_KEY, []) if isinstance(i, int)]
-        request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
+        asked = request.session[SESSION_KEY] = [*asked, answer.question_id][-20:]
+        # Who answered, for a rating given after the person chose another helper (#615).
+        helpers = request.session.get(HELPERS_KEY, {})
+        with contextlib.suppress(Exception):  # a count never costs someone their answer
+            helpers[str(answer.question_id)] = assistant_insights.helper_for(request.user, request)
+        request.session[HELPERS_KEY] = {k: v for k, v in helpers.items() if int(k) in asked}
     from community.rules import rule
 
     # The board's "keep no questions" is honoured first (0.132.0 Aikido low): an
@@ -328,7 +336,8 @@ def assistant_feedback(request, pk: int):
     if pk not in request.session.get(SESSION_KEY, []):
         raise Http404
     helpful = request.POST.get("helpful") == "yes"
-    assistant.feedback(pk, helpful, actor=request.user, request=request)
+    helper = request.session.get(HELPERS_KEY, {}).get(str(pk), "")
+    assistant.feedback(pk, helpful, actor=request.user, helper=helper, request=request)
     if request.headers.get("X-Assistant") == "1":
         return render(request, "community/assistant/thanks.html", {})
     return redirect("assistant")

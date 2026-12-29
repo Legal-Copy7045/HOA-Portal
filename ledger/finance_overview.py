@@ -120,7 +120,7 @@ def _resales(ctx) -> str:
         .filter(state__in=["submitted", "in_progress"])
         .count()
     )
-    return f"{_n(n, 'certificate')} being prepared." if n else "No certificates in progress."
+    return f"{_n(n, 'request')} being prepared." if n else "No requests in progress."
 
 
 def _accounting(ctx) -> str:
@@ -323,6 +323,8 @@ def _interest(ctx) -> str:
     policy = interest.current_policy()
     if not policy.rate_bp:
         return "No rate recorded: nothing is charged."
+    if policy.problem:
+        return f"Nothing is charged. {policy.problem}"
     return f"{interest.monthly_rate_text(policy.rate_bp)}% a month on balances past due."
 
 
@@ -828,13 +830,22 @@ class _Context:
         self.user = request.user
         self.today = timezone.localdate()
         self._balances = None
+        self._account_balances = None
 
     def balances(self):
         if self._balances is None:
-            from ledger.services import balances
-
-            self._balances = balances()
+            self._balances = {}
+            for home, cents_ in self.account_balances():
+                self._balances[home] = self._balances.get(home, 0) + cents_
         return self._balances
+
+    def account_balances(self) -> list[tuple[int, int]]:
+        """(home, balance) of every ownership account, and of what is on no account."""
+        if self._account_balances is None:
+            from ledger.services import balances_by_account
+
+            self._account_balances = balances_by_account()
+        return self._account_balances
 
 
 def build(request) -> dict:
@@ -906,7 +917,10 @@ def build(request) -> dict:
         sec["fig_cols"] = n if n <= 4 else (4 if n % 4 == 0 else 3)
     for sec in sections:
         sec["waiting"] = sum(c["count"] for c in sec["cards"])
+    # "Find a page" (issue 695): each page once, by name.
+    found = {c["label"]: c for sec in sections for c in sec["cards"]}
     return {
+        "find_pages": [found[label] for label in sorted(found, key=str.lower)],
         "decide": decide_this_month(request, cards),
         "we_owe_shown": any(sec["title"] == WE_OWE for sec in sections),
         **fund,
@@ -989,11 +1003,12 @@ def _owed_to_us(ctx) -> dict:
         return {}
     from ledger.models import CollectionCase
 
-    bal = ctx.balances()
-    owed = sum(v for v in bal.values() if v > 0)
-    behind = sum(1 for v in bal.values() if v > 0)
-    ahead = -sum(v for v in bal.values() if v < 0)
-    ahead_homes = sum(1 for v in bal.values() if v < 0)
+    # By account: a former owner's credit never hides what the buyers owe.
+    bal = ctx.account_balances()
+    owed = sum(cents_ for _home, cents_ in bal if cents_ > 0)
+    behind = len({home for home, cents_ in bal if cents_ > 0})
+    ahead = -sum(cents_ for _home, cents_ in bal if cents_ < 0)
+    ahead_homes = len({home for home, cents_ in bal if cents_ < 0})
     cases = CollectionCase.objects.for_user(ctx.user).exclude(state="closed").count()
     if owed:
         sentence = f"Owners owe {cents(owed)} across {_n(behind, 'home')}."

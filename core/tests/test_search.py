@@ -252,7 +252,9 @@ OWNER_B_OR_BOARD_ONLY = [
 # checked in community/tests/test_owner_help.py.
 # Pages (0.48.0) reads no records: each person finds only their own menu's pages
 # (core/tests/test_server_tasks_reach.py).
-COMMUNITY_WIDE = {"resolutions", "help", "pages"}
+# How-tos read no records either: each person finds only tasks they may take
+# (community/tests/test_howto_search.py).
+COMMUNITY_WIDE = {"resolutions", "help", "howtos", "pages"}
 
 
 def test_every_provider_is_covered_here():

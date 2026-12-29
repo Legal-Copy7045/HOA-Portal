@@ -76,6 +76,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.CredentialValue", "keys_and_connections"),
     ("core.CredentialReseal", "keys_and_connections"),
     ("core.CredentialDecision", "keys_and_connections"),
+    # Whether the kept Gemini key is on a paid plan: the answer is about that key (#591).
+    ("core.AIKeyPlan", "keys_and_connections"),
     ("core.DelayedAction", "security_and_setup_mode"),
     ("core.DelayedActionEvent", "security_and_setup_mode"),
     ("core.SecurityLevelChange", "security_and_setup_mode"),
@@ -85,6 +87,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.SoleBoardAcknowledgement", "security_and_setup_mode"),
     ("core.FeatureSetting", "features"),
     ("core.BackupSchedule", "server_settings"),
+    ("core.JobTime", "server_settings"),
+    ("core.RestartWindow", "server_settings"),
     ("core.EnvironmentAppearance", "server_settings"),  # D182: read only on its own server
     ("core.UpdateStatus", "server_settings"),
     ("core.FileStoreSwitch", "server_settings"),
@@ -191,9 +195,9 @@ _RESET = {
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
         AIPlanWarning
-        AIKeyPlan DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
-        EmergencySheetEvent
-        BackgroundRun AIUsage AIUsageNotice ServiceBill ServiceBillRead
+        DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
+        EmergencySheetEvent EmergencySheetAnswer
+        BackgroundRun FailedWork AIUsage AIUsageNotice ServiceBill ServiceBillRead
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """
@@ -217,7 +221,8 @@ _RESET = {
         PersonMergeProposal DeliveryRequest DeliveryRequestDecision
     """,
     "comms": """
-        Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
+        Announcement AnnouncementRead AnnouncementDismissal
+        AnnouncementChange Event ThreadMessage FaqEntry
         DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp EventRsvpHousehold
         TextMessage
         VolunteerSlot
@@ -225,9 +230,10 @@ _RESET = {
         MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         SentEmailDetail EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing
-        ProviderPiece ProviderPieceEvent HeldStatement HeldStatementMark EmailSendFailure
+        ProviderPiece ProviderPieceEvent MailPrice HeldStatement HeldStatementMark EmailSendFailure
         AfterCommitSend AfterCommitSendAttempt BoardNotice ProviderSettlement CaseLetterCopy
-        PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
+        PrintMailState PostGridTrueUp PostGridBillPiece ServiceSend ServiceSendStep
+        StatementRun NoticeAutoRun SavedDraft
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd
@@ -244,11 +250,15 @@ _RESET = {
         ComplianceItem CapitalProject CapitalProjectEvent CapitalProjectApproval ChangeOrder
         ChangeOrderDecision CapitalProjectLink InsuranceClaim InsuranceClaimEvent
         SettlementOffer SettlementApproval InsuranceMoney ReimbursementClaim
-        ReimbursementDecision ReimbursementInvoice VendorCheck VendorCheckEvent VendorProfile
-        OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
-        OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
-        WorkOrderSend DeclarationsReading BillReading DisbursementRegisterSignature
-        ServiceInvoiceRule ServiceInvoice
+        ReimbursementRequest ReimbursementDecision ReimbursementInvoice RequestPayout
+        RequestPayoutItem ClaimCreditChoice ClaimCredit ClaimCreditUndo VendorCheck
+        VendorCheckEvent VendorProfile OnboardingRound OnboardingLink VendorFile
+        VendorFileScan OnboardingSubmission OnboardingDecision VendorConflict
+        VendorRequirement VendorTerms VendorFileDisposal WorkOrderSend DeclarationsReading
+        BillReading DisbursementRegisterSignature ServiceInvoiceRule ServiceInvoice
+        ServiceBilling ServiceTopUpRule ServiceTopUpStep ServiceTopUp CertificateCheck
+        StandingApproval StandingApprovalStep StandingAct RoutineBillApproval
+        ExpenseLineChange SpendAuthorization VendorCharge VendorChargeBill
         VolunteerActivity VolunteerTurn VolunteerTurnChange VolunteerSwap VolunteerDone
         VolunteerBackup VolunteerTermsAcceptance VolunteerNotice
         VolunteerShift VolunteerShiftPlace VolunteerCall VolunteerCallAnswer
@@ -258,7 +268,7 @@ _RESET = {
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope
-        SignerSlot SignatureEvent SignedDocument StandingAcknowledgement InsurancePolicy
+        SignerSlot SignatureEvent SignedDocument SignedCopy StandingAcknowledgement InsurancePolicy
         VendorCertificate ContractTerms RenewalDecision RenewalReminder RenewalSetAside LegalHold
         InsuranceCoveragePart InsuranceCoverageLine InsuranceLapseNotice
         RecordsRequestDocument
@@ -266,6 +276,7 @@ _RESET = {
         RetentionScan DisposalCertificate
         SigningDraft SigningDraftPage
         AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
+        MailAttachment
         AddedDocument
     """,
     "governance": """
@@ -307,7 +318,8 @@ _RESET = {
         DepositBatch DepositItem BankReconciliation ReconciledItem
         CourtesyReminder StatementEmail CollectionLetter FormerOwnerNotice ReserveComponent
         ReservePlanSettings ReserveStudySnapshot BankTransaction BankBalance
-        BankMatch ChargeNumber PaymentApplication AssessmentPostingCheck DisbursementBatch
+        BankMatch BankSettlement BankSettlementItem ChargeNumber PaymentApplication
+        AssessmentPostingCheck DisbursementBatch
         DisbursementLine DisbursementDecision DisbursementEntry DisbursementCheck
         DisbursementCheckEvent BankFeedFetch StatementImport
         StatementImportLine ImportBatch ImportReversalRequest ImportReversal
@@ -336,7 +348,7 @@ _RESET = {
         InvestmentDecision InvestmentEvent InvestmentBankLink LegalEvent ChargeReversalRequest
         ChargeReversalDecision WriteOff WriteOffCharge WriteOffDecision WriteOffPosting
         WriteOffRecovery YearEndProposal ReserveSweep ExpectedTransferLine ExpectedTransferMatch
-        YearEndOutcome StatementSend ReserveDue
+        YearEndOutcome StatementSend ReserveDue CollectionHold CollectionAutoStep
     """,
     "payments": """
         PendingCheckout StripePayment StripeEvent PaymentAlert StripeBalanceTransaction

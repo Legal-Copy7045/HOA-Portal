@@ -283,6 +283,8 @@ urlpatterns = [
         help_views.guide_picture,
         name="guide_picture",
     ),
+    # One how-to on its own page: where Search opens it.
+    path("help/how-to/<slug:key>/", help_views.howto, name="howto"),
     # The Community guide (D-COMMUNITY-GUIDE): before help/<slug>/.
     path("help/community/", guide_views.community_guide, name="community_guide"),
     path(
@@ -387,6 +389,7 @@ urlpatterns = [
     path(
         "lots/<int:pk>/transfer/done/", transfer_views.lot_transfer_done, name="lot_transfer_done"
     ),
+    path("lots/<int:pk>/transfer/change/", transfer_views.lot_sale_change, name="lot_sale_change"),
     path(
         "lots/<int:pk>/transfer/statement.pdf",
         transfer_views.lot_transfer_statement,

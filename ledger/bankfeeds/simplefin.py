@@ -29,6 +29,7 @@ import base64
 import binascii
 import contextlib
 import datetime
+import http.client
 import json
 import logging
 import re
@@ -233,7 +234,7 @@ def _transport(method: str, url: str, headers: dict, data: bytes | None) -> tupl
         with contextlib.suppress(Exception):
             exc.close()
         return status, b""
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (OSError, http.client.HTTPException):
         return 0, b""
 
 

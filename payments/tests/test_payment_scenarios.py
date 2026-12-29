@@ -247,8 +247,7 @@ def test_bank_payment_returned_after_recording_is_reversed_and_the_board_told(cl
     _pi, ch_id = w["fake"].pay(checkout.session_id, bank=True)
     _return(client, checkout)
     assert allocation.charge_status(w["c2"]) == "paid"
-    w["fake"].charges[ch_id]["status"] = "failed"
-    _bt(w["fake"], "payment_failure_refund", ch_id, -5_000)
+    w["fake"].take_back(ch_id)
     sync.poll_recorded()
     sync.poll_recorded()
     (payment,) = _payments()

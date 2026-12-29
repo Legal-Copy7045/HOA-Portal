@@ -80,14 +80,18 @@ def _set_rule(key, value):
     services.set_rule(key=key, value=value, citation="Board resolution (persona)", actor=SYSTEM)
 
 
-# --- One approval, by a board member who did not write it ---------------------------------------
+# --- Who sends a notice ------------------------------------------------------------------------
 
 
 @pytest.mark.scenario("comms.approval")
 @pytest.mark.parametrize("who", P.BOARD)
 def test_the_writer_never_approves_their_own_notice(world, effects, who):
+    """Where the board asks for a second person (D-ASK made one the start)."""
     from comms import owner_comms
+    from core import approval_rules as ar
 
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     _sa, comm = _drafted(world, by=who)
     assert owner_comms.approval_refusal(comm, world.user(who))
     with pytest.raises(owner_comms.CommunicationError):
@@ -95,6 +99,26 @@ def test_the_writer_never_approves_their_own_notice(world, effects, who):
     assert owner_comms.status(comm).state == owner_comms.WAITING
     assert not effects.mailings and not effects.emails
     assert effects.audit("owner_comm.drafted")
+
+
+@pytest.mark.scenario("comms.approval")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_sends_their_own_assessment_notice(
+    world, as_, effects, background_worker, who
+):
+    """D-ASK (owner 2026-12-25): no second approval; the page asks with the counts first."""
+    from comms import owner_comms
+
+    _sa, comm = _drafted(world, by=who)
+    client = as_(who)
+    page = client.get(reverse("owner_communication", args=[comm.pk])).content.decode()
+    assert 'data-send-word="SEND"' in page and "by printed mail" in page
+    assert not effects.mailings and not effects.emails
+    with background_worker():
+        client.post(reverse("owner_communication_approve", args=[comm.pk]), {"send_check": "yes"})
+    assert owner_comms.status(comm).state == owner_comms.SENT
+    assert effects.audit("owner_comm.approved")[-1].actor_id == world.user(who).pk
+    assert effects.letters_for("paper_no_login")
 
 
 @pytest.mark.scenario("comms.approval")
@@ -162,6 +186,7 @@ def test_the_manager_drafts_the_meeting_notice_and_a_board_member_sends_it(
         kind="annual",
         location="Clubhouse",
         starts_at=timezone.now() + datetime.timedelta(days=40),
+        agenda="1. Budget for next year",
         actor=world.user("secretary"),
     )
     comm = governance.draft_notice(meeting, actor=world.user("manager"))
@@ -251,9 +276,9 @@ def _owe(world, key, cents=7_500):
 
     ledger.post_charge(
         lot=world[key].lot,
-        kind=EntryKind.LATE_FEE,
+        kind=EntryKind.OTHER_CHARGE,
         amount_cents=cents,
-        description="Late fee (persona)",
+        description="Key fob (persona)",
         actor=SYSTEM,
     )
 
@@ -423,6 +448,34 @@ def test_the_portal_offers_the_mailed_announcement_as_a_pdf(world, as_, backgrou
         title="Trash day (persona)", body="Trash moves to Tuesday.", actor=world.user("director")
     )
     assert client.get(reverse("announcement_pdf", args=[plain.pk])).status_code == 404
+
+
+@pytest.mark.scenario("comms.approval")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_sends_their_own_announcement_after_seeing_the_letters(
+    world, as_, effects, background_worker, who
+):
+    """D-SIMPLER (owner 2026-12-25): the writer sends it; the page counts the letters first."""
+    from comms.models import OwnerCommunication
+    from core.scoping import system_access
+
+    client = as_(who)
+    form = {
+        "title": "Trail closed (persona)",
+        "body": "The trail is closed on Monday.",
+        "audience": "members",
+        "also_mail": "on",
+    }
+    page = client.post(reverse("announcements"), form, follow=True).content
+    assert b'data-testid="announcement-cost"' in page and b"Send it" in page
+    assert not effects.mailings
+    with system_access("persona announcement"):
+        comm = OwnerCommunication.objects.get(subject=form["title"])
+    with background_worker():
+        client.post(reverse("owner_communication_approve", args=[comm.pk]))
+    approved = effects.audit("owner_comm.approved")
+    assert approved and approved[-1].actor_id == world.user(who).pk
+    assert effects.letters_for("paper_no_login")
 
 
 # --- One owner by email is enough (D174) -------------------------------------------------------

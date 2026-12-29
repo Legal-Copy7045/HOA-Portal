@@ -21,8 +21,8 @@ Steps:
 * **Draft** (``owner_comms.draft``: the manager or a board member, through
   the source's own page and its own checks). One live draft per source.
 * **Approve** (``owner_comms.approve``: board only, the manager never
-  decides). Never the person who drafted it ("the writer can't approve"),
-  never one's own home's matter (D65, ``conflict_of_interest``), two board
+  decides). The person who drafted it may (D-ASK), unless the Approval rules
+  ask for a second person; never one's own home's matter (D65, ``conflict_of_interest``), two board
   members at the High security level and one at Medium and Low (D111); in
   initial setup mode one board member with a fresh second factor completes
   it alone, recorded as approved alone (D112). No fresh check otherwise
@@ -49,6 +49,7 @@ from __future__ import annotations
 import datetime
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cached_property
 
 from django.conf import settings
 from django.db import transaction
@@ -60,6 +61,7 @@ from comms.models import (
     CommunicationDecision,
     CommunicationDecisionKind,
     CommunicationDelivery,
+    CommunicationKind,
     CommunicationRelease,
     CommunicationReminder,
     DeliveryChannel,
@@ -68,6 +70,7 @@ from comms.models import (
     MailingEvent,
     MailingEventKind,
     OwnerCommunication,
+    ProviderPiece,
 )
 from core import policy
 from core.policy import SYSTEM, require
@@ -109,6 +112,10 @@ class CommunicationError(ValueError):
     """A refusal whose words are safe to show."""
 
 
+class SendsNow(CommunicationError):
+    """The page said the notice still waits for somebody else; this approval would send it."""
+
+
 # --- Sources ------------------------------------------------------------------------------
 
 
@@ -126,7 +133,8 @@ class Source:
     ``mail_by`` the last day the paper may be mailed (a meeting's notice
     rule); ``deadline_words`` what missing it means; ``email_link`` a
     portal address the email adds under the text (an announcement's page),
-    or "" for none."""
+    or "" for none; ``over`` why nobody needs it any more (its meeting was
+    canceled), a sentence without its period, or "" (D-NOTICE-OVER)."""
 
     label: str
     title: Callable[[OwnerCommunication], str]
@@ -137,6 +145,7 @@ class Source:
     mail_by: Callable = _none
     deadline_words: str = ""
     email_link: Callable | None = None
+    over: Callable | None = None
 
 
 _SOURCES: dict[str, Source] = {}
@@ -192,6 +201,10 @@ def email_text(comm: OwnerCommunication) -> tuple[str, str]:
     from core.site_name import short_name
 
     body = comm.body
+    if (attachment := attachment_of(comm)) is not None:
+        from documents import mail_attachments
+
+        body += f"\n\n{mail_attachments.line(attachment)}"
     src = source_of(comm)
     link = ""
     # A pre-launch send: owners can't sign in yet, so no portal link.
@@ -203,6 +216,19 @@ def email_text(comm: OwnerCommunication) -> tuple[str, str]:
     if link:
         body += f"\n\nRead it online (sign in first): {link}"
     return f"[{short_name()}] {comm.subject}", f"{body}\n\n-- \n{settings.SITE_NAME}"
+
+
+def attachment_of(comm: OwnerCommunication):
+    """The uploaded PDF that goes with it by email and on paper (D-MAIL-ATTACH), or None."""
+    from documents import mail_attachments
+
+    pk = (comm.options or {}).get("attachment")
+    if not pk:
+        return None
+    found = mail_attachments.get(pk)
+    if found is None:  # never a notice without what it says is attached
+        raise CommunicationError("This notice's attachment can't be found.")
+    return found
 
 
 def letter_text(comm: OwnerCommunication) -> tuple[str, str]:
@@ -222,8 +248,15 @@ def letter_pdf(comm: OwnerCommunication) -> bytes:
     on = st.released_on or timezone.localdate(comm.drafted_at)
     parts = pdf.letter_opening(recipient=None, date=on, subject=pdf.plain(subject))
     parts += pdf.paragraphs(pdf.plain(body))
+    attachment = attachment_of(comm)
+    if attachment is None:
+        parts += [("space", ""), *pdf.letter_closing()]
+        return pdf.render(parts, title=subject)
+    from documents import mail_attachments
+
+    parts += pdf.paragraphs(pdf.plain(mail_attachments.line(attachment)))
     parts += [("space", ""), *pdf.letter_closing()]
-    return pdf.render(parts, title=subject)
+    return mail_attachments.behind(pdf.render(parts, title=subject), attachment)
 
 
 # --- Drafting -----------------------------------------------------------------------------
@@ -350,6 +383,10 @@ class Status:
     def paper_waiting(self) -> bool:
         return self.state == SENT and self.paper == PAPER_OPEN
 
+    @cached_property
+    def over(self) -> str:
+        return over(self.comm)
+
     @property
     def mail_by(self) -> datetime.date | None:
         """Day 3 after release: the first reminder; earlier when the
@@ -399,10 +436,12 @@ def paper_state(mailing_id: int | None) -> str:
     return PAPER_OPEN
 
 
-RULE = "owner_comms.approve"  # its approval rule (D181, core.approval_rules)
-# A pre-launch send (D-PRELAUNCH): its own row, fixed at two board members.
+RULE = "owner_comms.approve"  # a legal notice's approval rule (D181, core.approval_rules)
+# D-SIMPLER (owner 2026-12-25): an announcement has its own, where one board
+# member, its writer included, sends it by default.
+ANNOUNCEMENT_RULE = "owner_comms.announcement"
+# A pre-launch send (D-PRELAUNCH): its own row, always with a fresh check.
 PRELAUNCH_RULE = "owner_comms.prelaunch"
-PRELAUNCH_APPROVALS = 2
 
 
 # --- Pre-launch sends (D-PRELAUNCH) --------------------------------------------------------
@@ -411,9 +450,11 @@ PRELAUNCH_APPROVALS = 2
 # "it has to be a nuclear button though - 2 approvals before anything goes
 # out ... so no one sends something by mistake". While the pre-launch message
 # hold is on (D173), a board-approved announcement may be drafted as a
-# pre-launch send. It goes out only after two different board members, neither
-# of them its drafter, approve it, each with a fresh passkey or authenticator
-# check; no setup-mode, sole-board-member or approval-rule shortcut applies.
+# pre-launch send. Owner 2026-12-25 (D-ASK): "Anything that is a communication
+# doesn't need a second approval", so by default the board member who wrote it
+# sends it, with a fresh passkey or authenticator check and the typed SEND
+# (core.send_confirm) against a slip; the board can ask for one or two others on
+# Approval rules. No setup-mode or sole-board-member shortcut applies.
 # Released, only that communication passes the hold: its emails to the owners'
 # addresses on file (owner's card 2026-12-18: "Everyone with an email on
 # file"; paper only for owners with none) and its paper mailing through the
@@ -424,14 +465,67 @@ def is_prelaunch(comm: OwnerCommunication) -> bool:
     return bool((comm.options or {}).get("prelaunch"))
 
 
+def rule_of(comm: OwnerCommunication) -> str:
+    """The approval rule this send follows."""
+    if is_prelaunch(comm):
+        return PRELAUNCH_RULE
+    return ANNOUNCEMENT_RULE if comm.kind == CommunicationKind.ANNOUNCEMENT else RULE
+
+
+def sending_cost(comm: OwnerCommunication) -> dict:
+    """What sending this notice now would mail and cost, shown before it
+    goes out: people by email, letters, pages in each and, when the chosen
+    mail service has a price, the estimated total in cents (else None)."""
+    from comms import papermail, print_mail
+
+    plan, _one_owner, _citation = _release_plan(is_prelaunch(comm))
+    groups = _paper_groups(plan, is_prelaunch(comm))
+    out = {
+        "homes": len({lot for row in plan for lot in row["lot_ids"]}),
+        "email": sum(1 for row in plan if row["channel"] == "email"),
+        "letters": len(groups),
+        "pages": 0,
+        "cents": None,
+        "service": "",
+    }
+    if not groups:
+        return out
+    subject, body = letter_text(comm)
+    try:
+        # Every letter has the same words, so one is laid out to count its pages.
+        _data, out["pages"] = papermail.preview_pdf(
+            actor=SYSTEM,
+            defaults=_mailing_defaults(comm),
+            subject=subject,
+            body=body,
+            everyone=False,
+            lot_id=None,
+            groups=groups[:1],
+            attachment=attachment_of(comm),
+        )
+    except papermail.PaperMailError:
+        return out  # an address to fix: said when it is sent
+    if print_mail.service_ready()[0] and print_mail.provider() != print_mail.SELF:
+        each = print_mail.price(
+            out["pages"],
+            ProviderPiece.REGULAR,
+            receipt=False,
+            address_page=print_mail.adds_page(),
+        )
+        out["cents"], out["service"] = each * len(groups), print_mail.provider_name()
+    return out
+
+
 def prelaunch_plan() -> list[dict]:
     """``owner_notice_plan`` with every owner who has an email address on
     file moved to email (reason ``on_file``); paper only for the rest."""
+    from comms.bounces import Blocked
     from community.models import Person
     from community.services import notice_emails, owner_notice_plan
 
     plan = owner_notice_plan()
     waiting = [row["person_id"] for row in plan if row["channel"] == "paper"]
+    blocked = Blocked()  # a letter stays a letter when none of their addresses accepts mail
     with system_access("pre-launch send recipients"):
         people = {p.pk: p for p in Person.objects.filter(pk__in=waiting).select_related("user")}
     out = []
@@ -439,7 +533,11 @@ def prelaunch_plan() -> list[dict]:
         person = people.get(row["person_id"])
         if row["channel"] == "paper" and person is not None:
             first = (person.user.email if person.user_id else "") or person.email or ""
-            emails = list(dict.fromkeys(e for e in [first, *notice_emails(person)] if e))
+            emails = [
+                e
+                for e in dict.fromkeys([first, *notice_emails(person)])
+                if e and not blocked(person.pk, e)
+            ]
             if emails:
                 row = {**row, "emails": emails, "channel": "email", "reason": "on_file"}
         out.append(row)
@@ -485,7 +583,16 @@ def prelaunch_mailing(mailing_id) -> bool:
         return False
     with system_access("pre-launch send"):
         release = CommunicationRelease.objects.filter(mailing_id=mailing_id).first()
-    return release is not None and _released_prelaunch(release.communication_id) is not None
+        # Also the letter made afterwards for an owner whose email of that send
+        # bounced or was refused (``_paper_copy``): the same approved send (C6).
+        copies = set(
+            CommunicationDelivery.objects.filter(
+                mailing_id=mailing_id, channel=DeliveryChannel.PAPER
+            ).values_list("communication_id", flat=True)
+        )
+    if release is not None:
+        copies.add(release.communication_id)
+    return any(_released_prelaunch(comm_id) is not None for comm_id in sorted(copies))
 
 
 def prelaunch_preview() -> dict:
@@ -500,11 +607,7 @@ def status(comm: OwnerCommunication) -> Status:
     from core import approval_rules
 
     prelaunch = is_prelaunch(comm)
-    need = (
-        max(PRELAUNCH_APPROVALS, approval_rules.approvals_needed(PRELAUNCH_RULE))
-        if prelaunch
-        else approval_rules.approvals_needed(RULE)
-    )
+    need = approval_rules.approvals_needed(rule_of(comm))
     with system_access("owner communication"):
         decisions = list(
             CommunicationDecision.objects.filter(communication=comm).order_by("decided_at", "id")
@@ -525,7 +628,7 @@ def status(comm: OwnerCommunication) -> Status:
             approvers, completed = set(), None
         else:
             approvers.add(d.decided_by_id)
-            # A pre-launch send never completes alone (D-PRELAUNCH).
+            # A pre-launch send has no setup-mode fallback (D-PRELAUNCH).
             if completed is None and ((d.alone and not prelaunch) or len(approvers) >= need):
                 completed = d
     if release is not None:
@@ -568,10 +671,43 @@ def _alone_needed(st: Status, actor) -> bool:
     from core import approval_rules
 
     return (
-        (st.comm.drafted_by_id == actor.pk and approval_rules.needs_second(RULE))
-        or actor.pk in st.approvers
+        (st.comm.drafted_by_id == actor.pk and approval_rules.needs_second(rule_of(st.comm)))
+        or (actor.pk in st.approvers and len(st.approvers) < st.need)
         or len(st.approvers | {actor.pk}) < st.need
     )
+
+
+def this_one_sends(st: Status, actor) -> bool:
+    """Whether ``actor``'s approval would send it at once, for the page's question: the last
+    one needed, or one person finishing alone (setup mode, a sole board member, the wait)."""
+    from core import approval_rules
+
+    if len(st.approvers | {actor.pk}) >= st.need:
+        return True
+    return not is_prelaunch(st.comm) and approval_rules.could_fall_back(
+        rule_of(st.comm), actor, started_at=st.comm.drafted_at
+    )
+
+
+def who_approves(rule: str = RULE) -> str:
+    """Who has to approve an owner notice under today's approval rule, as the pages and messages
+    say it: "another board member approves", "two other board members approve" (issue 698: they
+    said one while the High level asks for two)."""
+    from core import approval_rules
+
+    need = approval_rules.approvals_needed(rule)
+    if not approval_rules.needs_second(rule):
+        return "a board member (the one who wrote it too) sends"
+    if need < 2:
+        return "another board member approves"
+    count = {2: "two", 3: "three", 4: "four"}.get(need, str(need))
+    return f"{count} other board members approve"
+
+
+def approvers_line(rule: str = RULE) -> str:
+    """As a sentence: "Two other board members approve it"."""
+    words = who_approves(rule)
+    return f"{words[0].upper()}{words[1:]} it"
 
 
 def approval_refusal(
@@ -589,7 +725,7 @@ def approval_refusal(
     if conflicts.own_matter(actor, comm):
         return conflicts.NOTE
     if is_prelaunch(comm):
-        # D-PRELAUNCH: two board members other than the drafter, always.
+        # D-PRELAUNCH: only while the hold is on, and no fallback.
         from comms import mailhold
 
         if not mailhold.active():
@@ -598,33 +734,52 @@ def approval_refusal(
                 "The pre-launch message hold is off, so this pre-launch send can't go out; "
                 "send it as a usual announcement."
             )
-        if comm.drafted_by_id == actor.pk:
-            return "You drafted this pre-launch send; two other board members approve it."
-        if actor.pk in st.approvers:
+        if comm.drafted_by_id == actor.pk and approval_rules.needs_second(PRELAUNCH_RULE):
+            return f"You drafted this pre-launch send; {who_approves(PRELAUNCH_RULE)} it."
+        if actor.pk in st.approvers and len(st.approvers) < st.need:
             return (
                 "You have approved this pre-launch send; a different board member approves it too."
             )
         return None
+    rule = rule_of(comm)
     alone = (
-        approval_rules.could_fall_back(RULE, actor, started_at=comm.drafted_at)
+        approval_rules.could_fall_back(rule, actor, started_at=comm.drafted_at)
         if shown
-        else approval_rules.fallback(RULE, actor, request, started_at=comm.drafted_at)
+        else approval_rules.fallback(rule, actor, request, started_at=comm.drafted_at)
     )
-    if comm.drafted_by_id == actor.pk and approval_rules.needs_second(RULE) and not alone:
-        who = "two other board members approve" if st.need > 1 else "another board member approves"
-        return approval_rules.refusal(RULE, f"You drafted this notice; {who} it.")
-    if actor.pk in st.approvers and not alone:
+    if comm.drafted_by_id == actor.pk and approval_rules.needs_second(rule) and not alone:
+        return approval_rules.refusal(rule, f"You drafted this notice; {who_approves(rule)} it.")
+    # Fewer approvals are needed than when they gave theirs: they may finish it.
+    if actor.pk in st.approvers and len(st.approvers) < st.need and not alone:
         return approval_rules.refusal(
-            RULE,
+            rule,
             "You have approved this notice; a different board member gives the second approval.",
         )
     return None
 
 
-def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) -> Status:
+def check_first(comm: OwnerCommunication, actor, request) -> bool:
+    """Whether ``actor`` could send it alone (setup mode, the only board member) but for a
+    recent passkey or authenticator check: asked for before anything is recorded."""
+    from core import approval_rules
+
+    st = status(comm)
+    if st.state != WAITING or not policy.can(actor, APPROVE) or not _alone_needed(st, actor):
+        return False
+    rule = rule_of(comm)
+    return approval_rules.could_fall_back(
+        rule, actor, started_at=comm.drafted_at
+    ) and not approval_rules.fallback(rule, actor, request, started_at=comm.drafted_at)
+
+
+def approve(
+    comm: OwnerCommunication, *, actor, note: str = "", waits: bool = False, request=None
+) -> Status:
     """A board member approves. Once the security level's number of board
     members approved (or one alone in setup mode), it goes out at once:
-    :func:`_release`, in the same transaction."""
+    :func:`_release`, in the same transaction. ``waits``: the page said another
+    approval is still needed, so nothing may go out on this one (D-ASK): when it
+    would, nothing is recorded and ``SendsNow`` asks them to read the page again."""
     from core import approval_rules, conflicts, locks
 
     before = status(comm)
@@ -639,6 +794,7 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         request=request,
         error=CommunicationError,
     )
+    rule = rule_of(comm)
     prelaunch = is_prelaunch(comm)
     if prelaunch:
         # D-PRELAUNCH: every approval with a fresh passkey or authenticator
@@ -648,30 +804,29 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         fresh_mfa.require(request, error=CommunicationError)
     else:
         # Its approval rule's fresh check (D181; off unless the board sets it).
-        approval_rules.require_fresh(RULE, request, error=CommunicationError)
+        approval_rules.require_fresh(rule, request, error=CommunicationError)
     with transaction.atomic():
         locks.lock(OwnerCommunication, comm.pk)
         problem = approval_refusal(comm, actor, request)
         if problem:
             raise CommunicationError(problem)
         st = status(comm)
-        if prelaunch:
-            alone = by_rule = ""
-        else:
-            alone = _alone_needed(st, actor) and approval_rules.fallback(
-                RULE, actor, request, started_at=comm.drafted_at
-            )
-            # The row set to one board member: its drafter approves alone, with
-            # a fresh check, recorded by name and emailed (B4).
-            by_rule = approval_rules.starter_alone(
-                RULE,
-                actor,
-                request,
-                is_starter=comm.drafted_by_id == actor.pk and not alone,
-                started_at=comm.drafted_at,
-                error=CommunicationError,
-                words="You drafted this notice; another board member approves it.",
-            )
+        alone = (
+            not prelaunch  # no fallback (D-PRELAUNCH)
+            and _alone_needed(st, actor)
+            and approval_rules.fallback(rule, actor, request, started_at=comm.drafted_at)
+        )
+        # The row set to one board member: its drafter approves alone, with
+        # a fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            rule,
+            actor,
+            request,
+            is_starter=comm.drafted_by_id == actor.pk and not alone,
+            started_at=comm.drafted_at,
+            error=CommunicationError,
+            words="You drafted this notice; another board member approves it.",
+        )
         CommunicationDecision.objects.create(
             communication=comm,
             kind=CommunicationDecisionKind.APPROVE,
@@ -681,6 +836,11 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         )
         after = status(comm)
         complete = after.decision is not None
+        if waits and complete:  # decided under the lock: undoes the approval above
+            raise SendsNow(
+                "No other approval is needed since you opened this page, so yours sends it now. "
+                "Read who gets it, then approve and send it."
+            )
         record_event(
             "owner_comm.approved",
             actor=actor,
@@ -697,9 +857,9 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
             },
         )
         if alone:
-            approval_rules.record_alone(RULE, actor, request, APPROVE, comm, basis=alone)
+            approval_rules.record_alone(rule, actor, request, APPROVE, comm, basis=alone)
         elif by_rule and complete:
-            approval_rules.record_alone(RULE, actor, request, APPROVE, comm, basis=by_rule)
+            approval_rules.record_alone(rule, actor, request, APPROVE, comm, basis=by_rule)
         if complete:
             _release(comm, actor=actor, request=request)
     return status(comm)
@@ -882,7 +1042,13 @@ def _paper_groups(plan: list[dict], prelaunch: bool) -> list[dict]:
 
 
 def preview_letters(
-    *, actor, subject: str, body: str, prelaunch: bool = False, defaults: dict | None = None
+    *,
+    actor,
+    subject: str,
+    body: str,
+    prelaunch: bool = False,
+    defaults: dict | None = None,
+    attachment=None,
 ) -> bytes:
     """The PDF of the paper letters a notice with this text would send if it
     were released now: the same homes, layout and words as the mailing the
@@ -900,6 +1066,7 @@ def preview_letters(
             everyone=False,
             lot_id=None,
             groups=_paper_groups(plan, prelaunch),
+            attachment=attachment,
         )
     except papermail.PaperMailError as exc:
         raise CommunicationError(str(exc)) from exc
@@ -907,7 +1074,7 @@ def preview_letters(
 
 
 def _release(
-    comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None
+    comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None, standing=None
 ) -> CommunicationRelease:
     """Record who gets it how, queue the paper letters as one mailing and the
     emails on the worker, and let the source record its marker. Inside the
@@ -915,7 +1082,8 @@ def _release(
     (the monthly statements); ``paper`` False: no letters here; ``plan``:
     who gets it how when the source decides that itself (rows as
     ``owner_notice_plan`` gives them; statements follow each owner's
-    statement choice, not notice consent)."""
+    statement choice, not notice consent); ``standing``: the board's standing
+    approval it goes out under when no person released it."""
     from comms import papermail
 
     if release_of(comm) is not None:
@@ -941,6 +1109,7 @@ def _release(
                     body=body,
                     groups=groups,
                     request=request,
+                    attachment=attachment_of(comm),
                 )
             except papermail.PaperMailError as exc:
                 raise CommunicationError(f"The paper letters could not be prepared: {exc}") from exc
@@ -981,6 +1150,7 @@ def _release(
     release = CommunicationRelease.objects.create(
         communication=comm,
         released_by=None if who is SYSTEM else who,
+        standing=standing,
         email_people=email_people,
         email_addresses=addresses,
         paper_people=paper_people,
@@ -991,12 +1161,12 @@ def _release(
     )
     CommunicationDelivery.objects.bulk_create(rows)
     src = source_of(comm)
-    if src is not None and src.emails and email_people and who is not SYSTEM:
+    if src is not None and src.emails and email_people and (who is not SYSTEM or standing):
         from core import background
 
         background.start(
             RUN,
-            actor=who,
+            actor=None if who is SYSTEM else who,
             key=str(comm.pk),
             params={"communication_id": comm.pk},
             page=reverse("owner_communication", args=[comm.pk]),
@@ -1041,6 +1211,22 @@ def release_routine(
         return _release(
             comm, actor=SYSTEM, request=request, mailing=mailing, paper=paper, plan=plan
         )
+
+
+def release_standing(comm: OwnerCommunication, *, standing) -> CommunicationRelease:
+    """Send a standard notice the portal drafted itself, under the board's standing
+    approval in force (``comms.notice_auto``, D-NOTICE-AUTO). Never one a person
+    drafted: the board approves that."""
+    from core import locks
+    from operations import standing as approvals
+
+    if comm.drafted_by_id is not None:
+        raise CommunicationError("This notice needs the board's approval.")
+    with transaction.atomic():
+        locks.lock(OwnerCommunication, comm.pk)
+        if not approvals.still(standing.pk) or status(comm).state != WAITING:
+            raise CommunicationError("This notice is no longer the portal's to send.")
+        return _release(comm, actor=SYSTEM, standing=standing)
 
 
 def recorded_elsewhere(comm: OwnerCommunication, mailing_id: int) -> bool:
@@ -1093,6 +1279,45 @@ def email_people(comm: OwnerCommunication) -> list[int]:
 EMAIL_RETRY_MINUTES = (15, 60, 240)
 
 
+def withdrawn(comm: OwnerCommunication) -> bool:
+    """Whether nobody needs it any more (``over``): what still waits to be emailed is not
+    sent (#785); a correction is sent as its own."""
+    return bool(over(comm))
+
+
+def over(comm: OwnerCommunication) -> str:
+    """Why nobody needs it any more, a sentence without its period: the announcement it
+    carries was taken down or corrected, or its meeting was canceled. Else ""."""
+    from comms.models import Announcement
+
+    src = source_of(comm)
+    if src is not None and src.over is not None:
+        return src.over(comm)
+    mine = Announcement.objects.filter(communication=comm).first()
+    if mine is not None and not Announcement.objects.current().filter(pk=mine.pk).exists():
+        return "The announcement was taken down or corrected"
+    return ""
+
+
+def _email_file(comm: OwnerCommunication):
+    from documents import mail_attachments
+
+    attachment = attachment_of(comm)
+    return mail_attachments.email_file(attachment) if attachment is not None else None
+
+
+def send_text(subject: str, body: str, to: list[str], file=None, *, fail_silently=False) -> int:
+    """One plain email, with ``file`` (``mail_attachments.email_file``) attached if there
+    is one."""
+    from django.core.mail import EmailMessage, send_mail
+
+    if file is None:
+        return send_mail(subject, body, None, to, fail_silently=fail_silently)
+    return EmailMessage(subject, body, None, to, attachments=[file]).send(
+        fail_silently=fail_silently
+    )
+
+
 def deliver_emails(
     comm: OwnerCommunication,
     *,
@@ -1101,6 +1326,7 @@ def deliver_emails(
     only=None,
     failed=None,
     passed=None,
+    stopped=None,
 ) -> int:
     """One email per person to their notice addresses now, marked as an
     official notice (a hard bounce sends a paper copy, D74) and as about
@@ -1109,15 +1335,15 @@ def deliver_emails(
     earlier try did not reach; ``failed`` is told each person whose email
     the service did not take. An owner who withdrew consent or removed the
     address since the notice was released gets it on paper; ``passed`` is
-    told each person it no longer emails (they or a seller). Returns how many
+    told each person it no longer emails (they or a seller), and ``stopped``
+    the people left when the announcement was withdrawn. Returns how many
     people were emailed (held on purpose counts, D173)."""
-    from django.core.mail import send_mail
-
     from comms import mailhold
     from community.services import owner_notice_plan
     from core.email import NOTICE, mail_about, mail_kind
 
     subject, body = email_text(comm)
+    file = _email_file(comm)
     people = email_people(comm)
     if only is not None:
         people = [p for p in people if p in set(only)]
@@ -1125,11 +1351,19 @@ def deliver_emails(
     rows = {row["person_id"]: row for row in plan}
     total = len(people)
     reached = min(skip, total)
+    # One email per address, also for co-owners who share it (#689). Only what this run
+    # sent counts: after a stop, today's addresses don't say where the earlier emails went,
+    # and a second copy does less harm than a notice that never came.
+    had: set[str] = set()
     if progress:
         progress(skip, total, f"Emailing {total} owner(s)…")
     for index, person_id in enumerate(people):
         if index < skip:
             continue
+        if withdrawn(comm):  # before or while these go out
+            if stopped is not None:
+                stopped(people[index:])
+            return reached
         if progress:
             progress(index, total, f"Emailing owner {index + 1} of {total}")
         row = rows.get(person_id)
@@ -1143,10 +1377,15 @@ def deliver_emails(
             continue
         # A home of theirs sold since: its other owners were counting on this email.
         paper_instead(comm, [person_id], reason=DeliveryReason.NO_EMAIL, still=row["lot_ids"])
+        to = [a for a in to if a.lower() not in had]
+        if not to:  # someone they share every address with was just emailed
+            reached += 1
+            continue
         with mail_kind(NOTICE), mail_about(ABOUT, comm.pk):
-            taken = send_mail(subject, body, None, to, fail_silently=True)
+            taken = send_text(subject, body, to, file, fail_silently=True)
         if taken or all(mailhold.held_on_purpose(a) for a in to):
             reached += 1
+            had |= {a.lower() for a in to}
         elif failed is not None:
             failed(person_id)
     if progress:
@@ -1178,33 +1417,70 @@ def deliver_now(comm: OwnerCommunication) -> int:
 # --- A bounced email gets the same communication on paper (D74) --------------------------
 
 
-def on_bounce(person_id: int | None, about: str) -> list[int]:
+def _about_id(about: str) -> int | None:
+    """The owner communication an email's ``about`` names, if it names one."""
+    kind, _sep, number = (about or "").partition(":")
+    return int(number) if kind == ABOUT and number.isdigit() else None
+
+
+def emailed(about: str) -> set[int]:
+    """The people emailed the owner communication ``about`` names."""
+    comm_id = _about_id(about)
+    if comm_id is None:
+        return set()
+    with system_access("owner communication bounce"):
+        return set(
+            CommunicationDelivery.objects.filter(
+                communication_id=comm_id, channel=DeliveryChannel.EMAIL
+            ).values_list("person_id", flat=True)
+        )
+
+
+def released_at(about: str):
+    """When the owner communication ``about`` names went out (None: it has not)."""
+    comm_id = _about_id(about)
+    if comm_id is None:
+        return None
+    with system_access("owner communication bounce"):
+        return (
+            CommunicationRelease.objects.filter(communication_id=comm_id)
+            .values_list("released_at", flat=True)
+            .first()
+        )
+
+
+def on_bounce(person_id: int | None, about: str, *, skip=()) -> list[int]:
     """An official-notice email about one communication bounced: queue that
     communication's letter for the person's homes (one mailing per home,
-    once), unless a letter to them already carries it. Returns the mailing
-    ids made."""
-    if not person_id or not (about or "").startswith(f"{ABOUT}:"):
-        return []
-    try:
-        comm_id = int(about.split(":", 1)[1])
-    except ValueError:
+    once), unless a letter to them already carries it. ``skip``: not for these
+    homes. Returns the mailing ids made."""
+    comm_id = _about_id(about)
+    if not person_id or comm_id is None:
         return []
     with system_access("owner communication bounce"):
         comm = OwnerCommunication.objects.filter(pk=comm_id).first()
     if comm is None or release_of(comm) is None:
         return []
-    return paper_instead(comm, [person_id])
+    src = source_of(comm)
+    if src is not None and src.over is not None and src.over(comm):
+        return []  # its meeting was canceled (an announcement taken down can be put back)
+    return paper_instead(comm, [person_id], skip=skip)
 
 
 def paper_instead(
-    comm: OwnerCommunication, person_ids, *, reason: str = DeliveryReason.BOUNCED, still=None
+    comm: OwnerCommunication,
+    person_ids,
+    *,
+    reason: str = DeliveryReason.BOUNCED,
+    still=None,
+    skip=(),
 ) -> list[int]:
     """Each person's paper copy of a released communication their email did
     not carry: bounced, never taken by the email service, or no longer
     agreed to. Made by the portal on the board's approval of the notice (its
     release names who gave it), never as that board member, who may have
     left the board since. ``still``: the homes they own now, so only for the
-    others. Returns the mailing ids made."""
+    others. ``skip``: not for these homes. Returns the mailing ids made."""
     made = []
     for person_id in person_ids:
         with system_access("owner communication: paper copy"):
@@ -1214,7 +1490,7 @@ def paper_instead(
                 ).values_list("lot_id", flat=True)
             )
         for lot_id in lots:
-            if still is not None and lot_id in still:
+            if (still is not None and lot_id in still) or lot_id in skip:
                 continue
             mailing_id = _paper_copy(comm, person_id, lot_id, reason)
             if mailing_id is not None:
@@ -1306,6 +1582,7 @@ def _paper_copy(comm, person_id: int, lot_id: int, reason: str) -> int | None:
                     everyone=True,
                     lot_id=lot_id,
                     groups=groups,
+                    attachment=attachment_of(comm),
                 )
             except papermail.PaperMailError:
                 if person_id in named_in:
@@ -1374,9 +1651,10 @@ def _remind(st: Status, number: int) -> int:
         )
     else:
         subject = f"[{short_name()}] Reminder: paper letters not mailed yet"
-        lead = (
-            f"The board approved {title(comm)} on {short_date(st.released_on)}. The emails "
-            "have gone out, but the paper letters are not marked mailed yet."
+        lead = f"The board approved {title(comm)} on {short_date(st.released_on)}. " + (
+            "The emails have gone out, but the paper letters are not marked mailed yet."
+            if st.release.email_people
+            else "The paper letters are not marked mailed yet."
         )
     body = (
         f"{lead}{_deadline_note(st)}\n\n"
@@ -1396,7 +1674,7 @@ def _remind(st: Status, number: int) -> int:
 
 
 def _due_reminder(st: Status, today: datetime.date) -> int | None:
-    if not st.paper_waiting:
+    if not st.paper_waiting or st.over:  # canceled or taken down: nothing left to mail
         return None
     deadline = deadline_of(st.comm)
     if deadline is not None and not st.warned and today >= deadline - datetime.timedelta(days=1):
@@ -1465,7 +1743,7 @@ def my_items(user) -> list:
     """Board: notices waiting for their approval. Board and manager: paper
     letters of sent notices not marked mailed (overdue from day 3, or from
     a meeting's notice-rule date when earlier)."""
-    from core import conflicts, setup_mode
+    from core import approval_rules, conflicts, setup_mode
     from core.dates import short_date
     from core.my_items import Item
 
@@ -1483,33 +1761,68 @@ def my_items(user) -> list:
                 continue
             if conflicts.own_matter(user, comm):
                 continue
-            mine = comm.drafted_by_id == user.pk or user.pk in st.approvers
-            if mine and not setup_mode.on():
+            wrote = comm.drafted_by_id == user.pk
+            mine = wrote or user.pk in st.approvers
+            # The writer may send it alone (D-SIMPLER); one who approved it when more
+            # were needed may finish it.
+            send = (
+                approval_rules.starter_may_approve(rule_of(comm))
+                if wrote
+                else mine and len(st.approvers) >= st.need
+            )
+            if mine and not send and not setup_mode.on():
                 continue
             out.append(
                 Item(
                     "Paper mail",
-                    f"Approve {title(comm)}",
+                    f"Send {title(comm)}" if send else f"Approve {title(comm)}",
                     f"Drafted {short_date(timezone.localdate(comm.drafted_at))}; email and paper "
-                    "go out together once approved",
+                    f"go out together once {'sent' if send else 'approved'}",
                     reverse("owner_communication", args=[comm.pk]),
                     "warning",
+                    # The last day a meeting notice may still be mailed.
+                    due=deadline_of(comm),
+                    decision=("owner_notice", comm.pk),
                 )
             )
     if may_print:
+        from comms import statement_autosend
+
+        # The portal's to mail (D-STATEMENT-AUTO).
+        batches = any(s.paper_waiting and s.comm.kind == "statement" for s in statuses)
+        spoken_for = statement_autosend.spoken_for() if batches else None
         for st in statuses:
             comm = st.comm
-            if not st.paper_waiting:
+            if not st.paper_waiting or st.release.mailing_id == spoken_for:
+                continue
+            if st.over:
+                out.append(
+                    Item(
+                        "Paper mail",
+                        f"Stop the paper letters for {title(comm)}",
+                        f"{st.over}: mark the letters not sent, or mail them if owners should "
+                        "still get them",
+                        reverse("paper_mail_detail", args=[st.release.mailing_id]),
+                        "warning",
+                    )
+                )
                 continue
             due = st.mail_by
             letters = st.release.paper_letters
+            # #655: no email went out when every owner gets it on paper.
+            emailed = (
+                f"the emails went out {short_date(st.released_on)}; "
+                if st.release.email_people
+                else ""  # its emails, if any, went on their own; nobody approves it
+                if comm.kind == "statement"
+                else f"approved {short_date(st.released_on)}, no emails to send; "
+            )
             out.append(
                 Item(
                     "Paper mail",
                     f"Mail the paper letters for {title(comm)}",
-                    f"{letters} letter{'s' if letters != 1 else ''}; the emails went out "
-                    f"{short_date(st.released_on)}; print and mail them or send them through the "
-                    "print-and-mail service, then mark them mailed",
+                    f"{letters} letter{'s' if letters != 1 else ''}; {emailed}print and mail "
+                    "them or send them through the print-and-mail service, then mark them mailed",
                     reverse("paper_mail_detail", args=[st.release.mailing_id]),
                     "danger" if due and today >= due else "warning",
                     due=due,
@@ -1567,6 +1880,18 @@ def bounce_copy_items() -> list:
 
     out = []
     for comm, mailing, former in _bounce_copies():
+        ended = over(comm)
+        if ended:
+            out.append(
+                Item(
+                    "Paper mail",
+                    f"Stop the paper copy of {title(comm)}",
+                    f"{ended}: mark it not sent, or mail it if they should still get it",
+                    reverse("paper_mail_detail", args=[mailing.pk]),
+                    "warning",
+                )
+            )
+            continue
         out.append(
             Item(
                 "Paper mail",
@@ -1596,6 +1921,33 @@ def held_mailing_ids() -> set[int]:
         return set(released.union(copies))
 
 
+def given(kind: str, source_id=None, source_key: str = "") -> list[dict]:
+    """Every released communication of this source, oldest first, with its
+    ``facts`` and when it had been given to everyone it goes to: ``given_at``
+    is its release, or the day its letters were mailed if that is later; None
+    while they are not recorded as mailed (or were closed as not sent:
+    ``not_sent``). A
+    letter that later replaces a bounced email moves nothing: the email was
+    the notice."""
+    found = []
+    for comm in reversed(_of_source(kind, source_id, source_key)):
+        release = release_of(comm)
+        if release is None:
+            continue
+        given_at, not_sent = release.released_at, False
+        if release.mailing_id is not None:
+            with system_access("owner communication mailing"):
+                event = MailingEvent.objects.filter(mailing_id=release.mailing_id).first()
+            if event is None or event.kind != MailingEventKind.MAILED or event.mailed_on is None:
+                given_at = None
+                not_sent = event is not None and event.kind == MailingEventKind.DISCARDED
+            else:
+                mailed = datetime.datetime.combine(event.mailed_on, datetime.time.min)
+                given_at = max(given_at, timezone.make_aware(mailed))
+        found.append({"facts": comm.facts or {}, "given_at": given_at, "not_sent": not_sent})
+    return found
+
+
 def source_status(kind: str, source_id=None, source_key: str = "") -> dict | None:
     comm = latest(kind, source_id, source_key)
     if comm is None:
@@ -1619,17 +1971,33 @@ def one_owner_words(release: CommunicationRelease) -> str:
     return f"Emailed to one owner (rule {citation})" if citation else "Emailed to one owner (rule)"
 
 
+def emails_left(comm: OwnerCommunication) -> str:
+    """For a mailed announcement put back: "waiting" while its emails are still being
+    sent or tried again, "stopped" when some were stopped, else ""."""
+    from core.models import BackgroundRun
+
+    run = _email_run(comm)
+    if run is None:
+        return ""
+    if run.params.get("stopped"):  # recorded a moment before the run ends (#810)
+        return "stopped"
+    waiting = run.state in (BackgroundRun.State.QUEUED, BackgroundRun.State.RUNNING)
+    return "waiting" if waiting else ""
+
+
+def _email_run(comm: OwnerCommunication):
+    from core.models import BackgroundRun
+
+    return BackgroundRun.objects.filter(key=f"{RUN}:{comm.pk}").order_by("-pk").first()
+
+
 def _not_emailed_yet(comm: OwnerCommunication) -> set[int]:
     """The people the notice's unfinished run has not emailed: the ones the
     email service did not take are tried again for some hours."""
     from core.models import BackgroundRun
 
-    run = (
-        BackgroundRun.objects.filter(key=f"{RUN}:{comm.pk}")
-        .exclude(state=BackgroundRun.State.DONE)
-        .first()
-    )
-    if run is None:
+    run = _email_run(comm)
+    if run is None or run.state == BackgroundRun.State.DONE:
         return set()
     people = email_people(comm)
     left = run.params.get("left")
@@ -1664,6 +2032,8 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
             ).values_list("person_id", flat=True)
         )
     unsent = _not_emailed_yet(comm)
+    run = _email_run(comm)
+    stopped = set(run.params.get("stopped") or []) if run is not None else set()
     states: dict[int, str] = {}
     homes: dict[int, dict] = {}
     on_paper = {
@@ -1683,6 +2053,8 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
                 words = "not reached by email"
                 if on_paper[r.lot_id, r.person_id]:
                     words += ": on paper instead"
+            elif r.person_id in stopped:
+                words = f"not emailed: {(over(comm) or 'It was taken down').lower()} first"
             elif r.person_id in unsent:
                 words = "not emailed yet"
             else:

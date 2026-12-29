@@ -108,30 +108,32 @@ host_task_command() {
     reseed_demo)
       TASK_MINUTES=25; TASK_NEEDS_DATASET=1; TASK_CMD=(bash "$APP_DIR/infra/poc/reseed-demo.sh") ;;
     restart_app)
-      TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
+      # Up to 20 minutes for the jobs that are running (lib.sh drain_worker).
+      TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
     restore_backup)
       TASK_MINUTES=30; TASK_GRACE_MINUTES=25; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
     # Server set-up from the browser (D136): fixed scripts, fixed actions. A
-    # move stopped by its 28-minute limit (the agent's service allows 30) is
-    # simply asked for again: files already copied and checked are kept.
+    # move stopped by its 50-minute limit (the agent's service allows 75) is
+    # simply asked for again: files already copied and checked are kept. The limits of what
+    # restarts the portal hold the 20 minutes running jobs may take (D-JOB-TIMES).
     rotate_secret_key)
-      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-secret-key) ;;
+      TASK_MINUTES=32; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-secret-key) ;;
     rotate_db_password)
-      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-db-password) ;;
+      TASK_MINUTES=32; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-db-password) ;;
     rotate_kek)
-      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-kek) ;;
+      TASK_MINUTES=32; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-kek) ;;
     replace_tunnel_token)
       TASK_MINUTES=6; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1
       TASK_CMD=(bash "$secrets" replace-tunnel-token) ;;
     restore_secret_key)
-      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_SEALED=2
+      TASK_MINUTES=32; TASK_NEEDS_APPROVAL=1; TASK_SEALED=2
       TASK_CMD=(bash "$secrets" restore-secret-key) ;;
     tunnel_orphans)
       TASK_MINUTES=5; TASK_CMD=(bash "$secrets" tunnel-orphans) ;;
     files_to_r2)
-      TASK_MINUTES=28; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-r2) ;;
+      TASK_MINUTES=50; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-r2) ;;
     files_to_local)
-      TASK_MINUTES=28; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-local) ;;
+      TASK_MINUTES=50; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-local) ;;
     files_remove_local)
       TASK_MINUTES=28; TASK_NEEDS_APPROVAL=1; TASK_PASS_ID=1; TASK_CMD=(bash "$files" remove-local) ;;
     repair_agent)
@@ -176,14 +178,14 @@ host_task_command() {
     # fixed script, no arguments; it changes only its own .env keys and puts
     # them back when the portal does not come up healthy.
     make_production)
-      TASK_MINUTES=10; TASK_IDLE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/make-production.sh") ;;
+      TASK_MINUTES=32; TASK_IDLE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/make-production.sh") ;;
     # D198: a preview of the next release on a test system (never the
     # production stage). The update script with a checked tag; within the
-    # agent's 30-minute limit, never alongside a backup or a restore.
+    # agent's 75-minute limit, never alongside a backup or a restore.
     install_preview)
       # Aikido #22: the agent checks the approval decision too (the portal
       # always writes one, alone=True when no second person is needed).
-      TASK_MINUTES=28; TASK_IDLE=1; TASK_NEEDS_PREVIEW=1; TASK_NEEDS_APPROVAL=1
+      TASK_MINUTES=50; TASK_IDLE=1; TASK_NEEDS_PREVIEW=1; TASK_NEEDS_APPROVAL=1
       TASK_CMD=(bash "$APP_DIR/infra/poc/update-portal.sh") ;;
     *)
       return 1 ;;
@@ -648,12 +650,17 @@ process_host_task() {
 SELECT 1 FROM core_hosttask LIMIT 1;
 SQL
   # A server restart asked for here (D136): record when it was back, then
-  # turn a restart scheduled for tonight into a request when it is due.
+  # turn a restart scheduled for tonight into a request when it is due. One whose
+  # window has closed is left: the portal moves it to the next one (D-JOB-TIMES).
   host_task_after_reboot
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_hosttask SET state = 'requested'
  WHERE id = (SELECT id FROM core_hosttask WHERE state = 'scheduled' AND run_after <= now()
+                AND COALESCE((SELECT (floor(extract(epoch FROM (now() AT TIME ZONE zone)::time - start_at) / 60)::int + 1440) % 1440
+                      < ((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440
+                      FROM core_restartwindow WHERE id = 1 AND zone <> ''), run_after > now() - interval '1 hour')
               ORDER BY run_after, id LIMIT 1)
+   AND state = 'scheduled'
    AND NOT EXISTS (SELECT 1 FROM core_hosttask WHERE state IN ('requested', 'running'));
 SQL
   # The agent holds its lock, so a task still marked running was cut off

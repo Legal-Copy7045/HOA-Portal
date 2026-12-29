@@ -34,7 +34,7 @@ from audit.services import record_event
 from core.needs import Need
 from core.policy import can, require
 from core.scoping import system_access
-from core.text import single_line
+from core.text import ended, single_line
 from governance.models import (
     OWNER_MEETING_KINDS,
     Ballot,
@@ -595,18 +595,86 @@ def teller_choices() -> list[dict]:
 
 def name_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> AmendmentBallot:
     """The independent teller for the whole ballot (owner's choice
-    2026-12-18): a current owner, never a board member or the manager."""
+    2026-12-18): a current owner, never a board member or the manager. Once
+    the ballot is open another is named only when the present one can't finish
+    the count (``teller_problem``, D-AMEND-TELLER)."""
+    require(actor, "vote.manage")
+    if ballot.status != AmendmentBallotStatus.DRAFT:
+        return _replace_teller(ballot, person=person, actor=actor, request=request)
+    if why := _teller_refused(person):
+        raise AmendmentError(why)
+    drafts = AmendmentBallot.objects.filter(pk=ballot.pk, status=AmendmentBallotStatus.DRAFT)
+    if not drafts.update(teller=person):  # opened a moment ago
+        return _replace_teller(ballot, person=person, actor=actor, request=request)
+    record_event("amendment.teller_named", actor=actor, request=request, target=ballot)
+    ballot.refresh_from_db()
+    return ballot
+
+
+def _teller_refused(person) -> str:
+    """Why this person can't be a ballot's teller, or ""."""
     from governance import statute_rules
 
-    require(actor, "vote.manage")
-    _draft(ballot)
-    why = statute_rules._not_independent(person)
-    if why:
-        raise AmendmentError(why.replace("reviewer", "teller"))
+    if why := statute_rules._not_independent(person):
+        return why.replace("reviewer", "teller")
     if person.pk not in {r["pk"] for r in teller_choices()}:
-        raise AmendmentError("Choose a current owner who is neither on the board nor the manager.")
-    AmendmentBallot.objects.filter(pk=ballot.pk).update(teller=person)
-    record_event("amendment.teller_named", actor=actor, request=request, target=ballot)
+        return "Choose a current owner who is neither on the board nor the manager."
+    return ""
+
+
+def teller_problem(ballot: AmendmentBallot) -> str:
+    """Why the teller of an open ballot can't finish its count, or "". Then, and only
+    then, the board may name another: never because it would like a different count."""
+    from community.models import Person
+    from governance import amendment_paper
+
+    if ballot.status != AmendmentBallotStatus.OPEN or certified(ballot):
+        return ""
+    with system_access("amendment teller"):
+        teller = Person.objects.filter(pk=ballot.teller_id).first()
+    if teller is None:
+        return "The ballot has no teller."
+    if _teller_refused(teller):
+        return (
+            f"{teller.display_name} can no longer be the teller: a teller is a current owner "
+            "who is neither on the board nor the manager."
+        )
+    if amendment_paper.waits_for_another(ballot, teller):
+        return (
+            f"A paper ballot waits that {teller.display_name} can't check: it is from their own "
+            "home, they sent it in, or they have no portal login."
+        )
+    return ""
+
+
+def _replace_teller(ballot: AmendmentBallot, *, person, actor, request=None) -> AmendmentBallot:
+    from governance import amendment_paper
+
+    with transaction.atomic():
+        # Nothing is checked or certified while the teller changes.
+        ballot = amendment_paper._hold_ballot(ballot.pk)
+        if ballot.status != AmendmentBallotStatus.OPEN or certified(ballot):
+            raise AmendmentError("The count is already certified: the teller stays.")
+        if not teller_problem(ballot):
+            raise AmendmentError(
+                "The ballot is open and its teller can finish the count, so the teller stays."
+            )
+        if why := _teller_refused(person):
+            raise AmendmentError(why)
+        if person.pk == ballot.teller_id or amendment_paper.waits_for_another(ballot, person):
+            raise AmendmentError(
+                "A paper ballot waits that this person can't check: it is from their own home, "
+                "they sent it in, or they have no portal login. Choose another owner."
+            )
+        was = ballot.teller_id
+        AmendmentBallot.objects.filter(pk=ballot.pk).update(teller=person)
+        record_event(
+            "amendment.teller_replaced",
+            actor=actor,
+            request=request,
+            target=ballot,
+            metadata={"old_person_id": was, "person_id": person.pk},
+        )
     ballot.refresh_from_db()
     return ballot
 
@@ -667,7 +735,11 @@ def open_ballot(ballot: AmendmentBallot, *, closes_at=None, actor, request=None)
         deadline = closes_at or ballot.closes_at or meeting.starts_at
         try:
             statute_rules.check_amendment_meeting(
-                meeting, deadline, noun="amendment ballot", short="amendment ballot"
+                meeting,
+                deadline,
+                noun="amendment ballot",
+                short="amendment ballot",
+                matters=[f"amendment:{a.pk}" for a in rows],
             )
         except statute_rules.NoticeNotSentYet as exc:
             raise AmendmentNotYet(str(exc)) from exc
@@ -768,7 +840,7 @@ def link_email(ballot: AmendmentBallot, link: str) -> tuple[str, str]:
     listing = "\n".join(f"{a.position}. {a.label}: {a.kind_title}" for a in rows)
     return (
         f"[{short_name()}] Vote on proposed amendments: {ballot.title}"[:200],
-        f"The board proposes amendments to our governing documents: {ballot.title}.\n\n"
+        f"The board proposes amendments to our governing documents: {ended(ballot.title)}\n\n"
         f"{ballot.purpose}\n\n"
         f"There {'are' if len(rows) != 1 else 'is'} {len(rows)} "
         f"amendment{'s' if len(rows) != 1 else ''}, each voted on "
@@ -810,8 +882,10 @@ def ballot_page(ballot: AmendmentBallot, user) -> dict:
 
     on_paper = amendment_paper.waiting_lot_ids(ballot) & set(lots)
     paper_lots = sorted((lots.pop(i) for i in on_paper), key=lambda lot: lot.label)
+    if amendment_paper.is_teller(user, ballot):  # never for another home (``cast``)
+        lots = {pk: lot for pk, lot in lots.items() if not lot.by_proxy}
     for entry in rows:
-        entry["lot_ids"] = entry.get("lot_ids", set()) - on_paper
+        entry["lot_ids"] = entry.get("lot_ids", set()) & set(lots)
         entry["can_vote"] = bool(entry["can_vote"] and entry["lot_ids"])
     lot_list = sorted(lots.values(), key=lambda lot: lot.label)
     gov.mark_shared_homes(lot_list)
@@ -829,9 +903,11 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
     question left blank stays open for that home until voting closes."""
     from governance import services as gov
 
-    require(actor, "vote.cast")
     if ballot.status != AmendmentBallotStatus.OPEN:
+        require(actor, "vote.cast")
         raise AmendmentError("This ballot is not open.")
+    if not any(gov.ballot_choices_for(vote, actor)["lots"] for vote in votes(ballot)):
+        require(actor, "vote.cast")  # a proxy holder without a home may, for any question left
     picked = {}
     for a in amendments(ballot):
         answer = (choices.get(a.pk) or "").strip().lower()
@@ -843,11 +919,21 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
     # the home is said (review SEC-002: no hint whether another home's paper
     # ballot waits).
     own = {
-        lot.pk for a in picked if a.vote_id for lot in gov.ballot_choices_for(a.vote, actor)["lots"]
+        lot.pk: lot.by_proxy
+        for a in picked
+        if a.vote_id
+        for lot in gov.ballot_choices_for(a.vote, actor)["lots"]
     }
     if int(lot_id or 0) not in own:
         raise AmendmentError("Choose which of your homes this ballot is for.")
     from governance import amendment_paper
+
+    if own[int(lot_id)] and amendment_paper.is_teller(actor, ballot):
+        # They read and may refuse the home's paper ballot (0.191.0 review).
+        raise AmendmentError(
+            "You count this ballot's paper votes, so you can't vote by proxy for another home. "
+            "Its owner can vote, or give the proxy to someone else."
+        )
 
     try:
         with transaction.atomic():
@@ -880,7 +966,7 @@ def cast(ballot: AmendmentBallot, *, lot_id: int, choices: dict, actor, request=
         target=ballot,
         metadata={"lot_id": lot_id, "questions": len(picked)},
     )
-    gov.tell_co_owners(ballot, lot_id=lot_id, actor=actor)
+    gov.tell_co_owners(ballot, lot_id=lot_id, actor=actor, by_proxy=own[int(lot_id)])
     # The signed copy of the ballot as recorded, emailed and kept (owner
     # 2026-12-19); never stands in the way of the vote.
     from governance import amendment_copies
@@ -907,7 +993,9 @@ def turnout(ballot: AmendmentBallot) -> dict:
             if vote_ids
             else 0
         )
-    return {"voted": voted, "eligible": first.eligible_lots if first else None}
+    from governance.services import homes_counted
+
+    return {"voted": voted, "eligible": homes_counted(first) or None if first else None}
 
 
 def certify(ballot: AmendmentBallot, *, actor, on_paper: bool = False, request=None) -> int:
@@ -976,7 +1064,7 @@ def results(ballot: AmendmentBallot) -> list[dict]:
         by_label = {r["option"].label: r["count"] for r in counted["rows"]}
         yes, no = by_label.get(FOR, 0), by_label.get(AGAINST, 0)
         total = counted["total"]
-        eligible = v.eligible_lots or 0
+        eligible = gov.homes_counted(v)
         quorum_met = total * 100 >= (v.quorum_percent or 0) * eligible if eligible else False
 
         def need(percent, basis, eligible=eligible, total=total):
@@ -985,7 +1073,9 @@ def results(ballot: AmendmentBallot) -> list[dict]:
             base = eligible if basis == vote_types.ALL else total
             return vote_types.needed(int(percent), base)
 
-        needed = need(v.pass_percent, v.threshold_basis)
+        needed = None
+        if v.pass_percent is not None:
+            needed = v.votes_needed(eligible if v.threshold_basis == vote_types.ALL else total)
         also_needed = (
             need(a.also_pass_percent, a.also_basis) if a.also_pass_percent is not None else None
         )

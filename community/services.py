@@ -16,6 +16,7 @@ import contextlib
 import datetime
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -177,9 +178,10 @@ def name_key(name: str) -> str:
     mark: the rule for finding the same person by name (Add a person's
     duplicate warning; the register import's email fill-in, D54 addendum)."""
     import re as _re
+    import unicodedata as _unicode
 
-    name = _re.sub(r"\(demo\)", "", (name or "").lower())
-    return " ".join(_re.sub(r"[^a-z0-9 ]+", " ", name).split())
+    name = _re.sub(r"\(demo\)", "", _unicode.normalize("NFKC", name or "").lower())
+    return " ".join(_re.sub(r"[\W_]+", " ", name).split())  # letters of every alphabet
 
 
 def similar_people(*, display_name: str, email: str = "", actor) -> list:
@@ -313,7 +315,12 @@ def record_ownership(
     ownership_type: str = OwnershipType.SOLE,
     actor,
     request: HttpRequest | None = None,
+    stays: bool = False,
 ) -> Ownership:
+    """``stays``: a transfer re-records an owner who was on the deed the day
+    before (adding a spouse, a trust). They never stopped owning, so their
+    delivery choice is kept and no welcome-after-sale letter goes to them or anyone
+    recorded with them that way (#706)."""
     _authorize(actor, "ownership.manage")
     _refuse_own_account(actor, lot, "record_ownership", request)
     if ownership_type not in OwnershipType.values:
@@ -325,7 +332,8 @@ def record_ownership(
             system_access("record_ownership"),
             _periods_change(lot.pk, actor=actor, request=request),
         ):
-            _reset_delivery_on_becoming_owner(person, actor=actor, request=request)
+            if not stays:
+                _reset_delivery_on_becoming_owner(person, actor=actor, request=request)
             account = _account_for(lot, start_date)
             _refuse_before_sale(account)
             ownership = Ownership.objects.create(
@@ -352,7 +360,8 @@ def record_ownership(
             )
     except IntegrityError as exc:
         raise CommunityError("That person already owns this home during that period.") from exc
-    _welcome_after_sale(ownership)
+    if not stays:
+        _welcome_after_sale(ownership)
     # D175 addendum: a first owner arriving after this month was posted gets
     # this month's prorated charge now (never an earlier month's).
     from ledger import services as ledger_services
@@ -407,33 +416,77 @@ def _reset_delivery_on_becoming_owner(person: Person, *, actor, request=None) ->
     )
 
 
-def _welcome_after_sale(ownership: Ownership) -> None:
-    """After a sale (the home had an earlier owner who isn't on the deed now),
-    email the welcome letter to the new owner who already has a login, when the
-    board switched ``welcome.after_sale`` on (D157). Sent after commit;
-    a mail failure never undoes the ownership."""
+def letter_after_sale(ownership: Ownership) -> bool:
+    """Whether recording this ownership emails the welcome letter (``welcome.after_sale``).
+    Not a sale when nobody owned the home before, or when someone who did is on the deed
+    with the new owner (a spouse or a trust added by a transfer that keeps the owner, #706)."""
     from community import welcome_letter
 
     if not welcome_letter.after_sale_enabled():
-        return
+        return False
     with system_access("welcome after sale"):
-        earlier = (
-            Ownership.objects.filter(lot_id=ownership.lot_id, start_date__lt=ownership.start_date)
-            .exclude(person_id=ownership.person_id)
+        others = Ownership.objects.filter(lot_id=ownership.lot_id).exclude(
+            person_id=ownership.person_id
+        )
+        before = set(
+            others.filter(start_date__lt=ownership.start_date).values_list("person_id", flat=True)
+        )
+        stays = others.filter(start_date=ownership.start_date, person_id__in=before).exists()
+        # On the deed until this very day themselves: the owner who stays (#746).
+        theirs = (
+            Ownership.objects.filter(
+                lot_id=ownership.lot_id,
+                person_id=ownership.person_id,
+                start_date__lt=ownership.start_date,
+            )
+            .filter(Q(end_date__isnull=True) | Q(end_date__gte=ownership.start_date))
             .exists()
         )
+    return bool(before) and not stays and not theirs
+
+
+def _welcome_after_sale(ownership: Ownership) -> None:
+    """After a sale, email the welcome letter to the new owner who already has a login,
+    when the board switched ``welcome.after_sale`` on (D157). Sent after commit, when
+    everyone on the deed is recorded; a mail failure never undoes the ownership, but the
+    transfer page says it (``ownership.letter_failed``)."""
+    from community import welcome_letter
+
+    ownership.letter_failed = False
+    if not welcome_letter.after_sale_enabled():
+        return
+    with system_access("welcome after sale"):
         person = Person.objects.select_related("user").get(pk=ownership.person_id)
         lot = Lot.objects.get(pk=ownership.lot_id)
-    if not earlier:
-        return
 
     def send():
+        if not letter_after_sale(ownership):
+            return
         try:
-            welcome_letter.send_after_sale(person, lot)
+            ownership.letter_failed = not welcome_letter.send_after_sale(person, lot)
         except Exception as exc:  # mail trouble never undoes the sale
+            ownership.letter_failed = True
             logger.warning("welcome.after_sale_failed", extra={"exc_type": type(exc).__name__})
 
     transaction.on_commit(send)
+
+
+def _open_turns_of_leavers() -> None:
+    """After a sale is saved: volunteer turns held by someone who can no
+    longer take part open again and the committee is told (#706). Never
+    undoes the sale; the daily volunteering run does the same."""
+    from core import features
+
+    if not features.enabled("volunteering"):
+        return
+    try:
+        from operations.volunteering import release_departed
+
+        release_departed()
+    except Exception as exc:
+        logger.warning(
+            "volunteer.release_after_sale_failed", extra={"exc_type": type(exc).__name__}
+        )
 
 
 def end_ownership(
@@ -472,7 +525,13 @@ def end_ownership(
         _invalidate_roles()
         _sync_account_closing(ownership.account_id)
         if leaves and end_date <= today():
+            from accounts.services import close_letters_of_ended_owner
+
+            close_letters_of_ended_owner(
+                ownership.person_id, ownership.lot_id, actor=actor, request=request
+            )
             _revoke_pay_codes(ownership.account_id, "owner_left", actor, request)
+            transaction.on_commit(_open_turns_of_leavers)
         _audit(
             "ownership.ended",
             actor=actor,
@@ -542,7 +601,25 @@ def transfer_lot(
                 raise CommunityError(str(exc)) from exc
             # 0.88.0: the owners' "Sale to a new owner" request closes.
             close_transfer_requests(lot, actor=actor, request=request)
+            # Dated ahead, the sellers own it until then: the daily pass closes them that day.
+            if current and transfer_date <= today():
+                _close_sellers_requests(current[0].account_id, actor=actor, request=request)
+            # Review 12-25 (#706): the sellers' open ARC requests close, and an
+            # open violation notice waits for a notice of the buyer's own.
+            _close_sellers_matters(lot, transfer_date)
     return created
+
+
+def _close_sellers_matters(lot: Lot, transfer_date: datetime.date) -> None:
+    """What a sale leaves behind in architectural review and violations, taken
+    care of by the portal itself (each audited as a workflow step, with ids
+    only): nothing is approved for a former owner, and the buyer is never held
+    to a notice in the seller's name."""
+    from arc import services as arc_services
+    from compliance import services as compliance_services
+
+    arc_services.close_for_sale(lot, sold_on=transfer_date)
+    compliance_services.home_sold(lot)
 
 
 def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request):
@@ -554,6 +631,19 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
         Lot.objects.select_for_update().get(pk=lot.pk)
         current = list(Ownership.objects.select_for_update().filter(lot=lot).active(transfer_date))
         continuing = {o.person_id for o in current} & {p.pk for p in new_owners}
+        if (
+            continuing
+            and all(o.end_date is None for o in current)
+            and {(o.person_id, o.ownership_type) for o in current}
+            == {(p.pk, ownership_type) for p in new_owners}
+        ):
+            # A sale recorded ahead reads so on a later day: nothing would change
+            # (D-SALE-MOVED). One whose end is planned may be kept on this way.
+            raise CommunityError(
+                f"These people already own the home on {_long_date(transfer_date)}, so nothing "
+                "would change. To move a sale to another day, use Change this sale on the "
+                "home's page."
+            )
         old_account = Account.objects.get(pk=current[0].account_id) if current else None
         if old_account is not None and continuing:
             _refuse_before_sale(old_account)
@@ -607,6 +697,7 @@ def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request)
                 ownership_type=ownership_type,
                 actor=actor,
                 request=request,
+                stays=person.pk in continuing,
             )
             for person in new_owners
         ]
@@ -847,6 +938,14 @@ def refresh_account_closings(account_ids, *, actor, request=None) -> None:
 def _reopen_account(account_id: int | None) -> None:
     if account_id is not None:
         Account.objects.filter(pk=account_id).update(closed_on=None, closed_recorded_at=None)
+
+
+@internal("community accounts")
+def _close_account(account_id: int, on: datetime.date) -> None:
+    """A sale that fell through: its account ends the day it began (never held)."""
+    Account.objects.filter(pk=account_id).update(
+        opened_on=on, closed_on=on, closed_recorded_at=timezone.now()
+    )
 
 
 def set_account_number(account: Account, number: str, *, actor, request=None) -> Account:
@@ -1259,6 +1358,7 @@ def _refuse_after_own_reset(actor, person, request) -> None:
 STAFF_CHANGE_WORDS = {
     (ContactMethodKind.EMAIL, "added"): "an email address was added to your record",
     (ContactMethodKind.EMAIL, "removed"): "an email address was removed from your record",
+    (ContactMethodKind.EMAIL, "signin"): "the email address you sign in with was changed",
     (ContactMethodKind.PHONE, "added"): "a phone number was added to your record",
     (ContactMethodKind.PHONE, "removed"): "a phone number was removed from your record",
     ("name", "changed"): "your name on the association's records was changed",
@@ -1267,7 +1367,7 @@ STAFF_CHANGE_WORDS = {
 
 
 def _staff_change_notice(
-    person: Person, kind: str, change: str, *, old: str = "", actor, request, extra=None
+    person: Person, kind: str, change: str, *, old: str = "", also=(), actor, request, extra=None
 ) -> int:
     """0.59.0: someone other than the person changed their email addresses
     or phones. Every email on file (the new one included) and a removed
@@ -1292,6 +1392,7 @@ def _staff_change_notice(
             text_number, signin_number = "", ""
     if kind == ContactMethodKind.EMAIL and old and "@" in old:
         emails = sorted(set(emails) | {old.strip().lower()})
+    emails = sorted(set(emails) | set(also))
     words = STAFF_CHANGE_WORDS.get((kind, change), "your contact details were changed")
     by = _person_name(actor)
     when = timezone.localtime().strftime("%B %-d, %Y at %-I:%M %p")
@@ -1837,7 +1938,7 @@ _UNREAD = object()
 
 
 def postal_address(
-    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None
+    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None, past=False
 ) -> tuple[str, str]:
     """(address, source) for paper notices and letters to this person.
 
@@ -1846,7 +1947,8 @@ def postal_address(
     home's address. ``source`` is "structured", "home", "old" or "none".
     A caller listing many people passes what it read for all of them at once
     (``profile``, ``old`` the address typed before D44, ``left`` whether they
-    left ``lot``), so the list costs no query per person (0.88.0)."""
+    left ``lot``), so the list costs no query per person (0.88.0). ``past``: a letter
+    already mailed, whose typed address stays as it was then."""
     from community.models import ContactProfile
 
     with system_access("postal address"):
@@ -1864,11 +1966,25 @@ def postal_address(
             # A household member's home (0.86.0): they own none.
             lot = next(iter(current_homes(person)), None)
     home = home_mailing_address(lot) if lot else ""
-    if profile and profile.mail_to_home is False and profile.mail_street:
-        return structured_address(profile), "structured"
 
     def gone() -> bool:
         return _left_home(person, lot) if left is None else left
+
+    def sold(address: str) -> bool:
+        """They typed the home's address as their own, then sold or left it (D-RIGHT-HOME)."""
+        from community.right_home import at_home
+
+        return (
+            not past
+            and lot is not None
+            and at_home(address, lot.street_address)
+            and gone()
+            and all(h.pk != lot.pk for h in current_homes(person))
+        )
+
+    if profile and profile.mail_to_home is False and profile.mail_street:
+        typed = structured_address(profile)
+        return ("", "none") if sold(typed) else (typed, "structured")
 
     if not (profile and profile.mail_to_home):
         if old is _UNREAD or (profile is not None and profile.mailing_address.strip()):
@@ -1884,7 +2000,7 @@ def postal_address(
             # with the homes' town, state and ZIP (Community settings).
             return home, "home"
         if old:
-            return old, "old"
+            return ("", "none") if sold(old) else (old, "old")
     if home and gone():
         # Never post to a home they sold or left (D167, 0.58 addendum): a
         # former owner with no address of their own has none.
@@ -1957,12 +2073,21 @@ def _left_home(person: Person, lot: Lot) -> bool:
         return rows.exists() and not rows.active().exists()
 
 
+def own_profile(person_id: int):
+    """The person's contact profile, or None: read once per page, for reading only."""
+    from community.models import ContactProfile
+    from core import request_cache
+
+    def read():
+        with system_access("own contact profile"):
+            return ContactProfile.objects.filter(person_id=person_id).first()
+
+    return request_cache.remember(f"own_profile:{person_id}", read)
+
+
 def needs_address_check(person_id: int) -> bool:
     """An address typed before D44 that the person has not re-entered."""
-    from community.models import ContactProfile
-
-    with system_access("address check"):
-        profile = ContactProfile.objects.filter(person_id=person_id).first()
+    profile = own_profile(person_id)
     if profile is not None and profile.mail_to_home is not None:
         return False
     return bool(old_address(person_id, profile))
@@ -2062,6 +2187,19 @@ def notice_emails(person: Person) -> list[str]:
 def has_board_seat(person: Person) -> bool:
     with system_access("has board seat"):
         return BoardSeat.objects.filter(person=person).active().exists()
+
+
+def positions_held(person: Person) -> list[str]:
+    """The board seat, offices and roles a person holds today, in words: a sale of
+    their home ends none of them by itself (#706)."""
+    with system_access("positions held"):
+        seated = BoardSeat.objects.filter(person=person).active().exists()
+        out = ["a board seat"] if seated else []
+        out += [
+            h.get_office_display() for h in OfficeHolding.objects.filter(person=person).active()
+        ]
+        out += [r.get_role_display() for r in RoleAssignment.objects.filter(person=person).active()]
+    return out
 
 
 def lots_by_ids(ids) -> list[Lot]:
@@ -2240,6 +2378,8 @@ def record_board_seat(
         with transaction.atomic(), system_access("record_board_seat"):
             sole_board.serialize()  # Aikido #16
             before = sole_board.board_people_now()
+            if _elected or _second_approval:
+                _close_term_before(person, term_start, actor=actor, request=request)
             seat = BoardSeat.objects.create(
                 person=person,
                 seat_type=seat_type,
@@ -2263,18 +2403,76 @@ def record_board_seat(
             # D177: a second board member seated ends the sole-board rule.
             sole_board.seat_recorded(before, actor=actor, request=request)
     except IntegrityError as exc:
-        raise CommunityError("That person already holds a seat during that period.") from exc
+        raise CommunityError(
+            "That person already holds a seat during that period. End that seat first, "
+            "on the person's page, or choose a start day after it."
+        ) from exc
     # D121: a newly seated board member is sent the standing acknowledgements
     # (code of conduct, confidentiality...) once the seat starts; the daily
     # sweep catches future-dated seats and logins made later.
     from documents.services import send_standing_acknowledgements
 
     transaction.on_commit(lambda: send_standing_acknowledgements(seat))
+    transaction.on_commit(lambda: _ask_new_director(seat.person))
     if actor is not SYSTEM:
         # Review A3: one member recording a seat could create a second board
         # login for themselves; the whole board now hears about every seat.
         _board_notice("board_seat_recorded")
     return seat
+
+
+def term_before(person: Person, term_start: datetime.date) -> BoardSeat | None:
+    """The open seat a new term from ``term_start`` follows: the person is on the board
+    already, with no end recorded (re-elected, or appointed again; #655)."""
+    with system_access("the seat a new term follows"):
+        return (
+            BoardSeat.objects.active(term_start)
+            .filter(person=person, ended_on__isnull=True, term_start__lt=term_start)
+            .first()
+        )
+
+
+def seat_follows(nomination) -> str:
+    """For whoever approves a proposed seat: that it ends the member's present term."""
+    if term_before(nomination.person, nomination.term_start) is None:
+        return ""
+    day = nomination.term_start
+    return (
+        f". Already on the board: approving it ends the present term on {day:%B} {day.day}, "
+        f"{day.year} and starts the new one that day"
+    )
+
+
+def _close_term_before(person: Person, term_start: datetime.date, *, actor, request) -> None:
+    """End the seat the new term follows on the day it starts, so the member keeps their
+    access and offices without a gap. Only with the owners' vote or a second board
+    member's approval behind the new term."""
+    seat = term_before(person, term_start)
+    if seat is None:
+        return
+    seat = BoardSeat.objects.select_for_update().get(pk=seat.pk)
+    if seat.ended_on is not None:  # a resignation saved meanwhile is never written over
+        raise CommunityError("That person's present seat was just ended. Look again, then decide.")
+    seat.ended_on, seat.end_reason = term_start, SeatEndReason.TERM_EXPIRED
+    seat.save(update_fields=["ended_on", "end_reason"])
+    _audit(
+        "seat.ended",
+        actor=actor,
+        request=request,
+        target=seat,
+        metadata={
+            "person_id": person.pk,
+            "ended_on": _iso(term_start),
+            "reason": SeatEndReason.TERM_EXPIRED.value,
+            "new_term": True,  # not a removal (core.sole_board)
+        },
+    )
+
+
+def _ask_new_director(person) -> None:
+    from governance import agenda
+
+    agenda.ask_new_director(person)
 
 
 def end_board_seat(
@@ -2324,6 +2522,17 @@ def end_board_seat(
             )
             for holding in holdings:
                 _end_office(holding, end_date=ended_on, actor=actor, request=request)
+            # One that would begin after the seat's new end never begins (#590, #683),
+            # unless another seat covers its first day.
+            later = (
+                OfficeHolding.objects.select_for_update()
+                .filter(person_id=seat.person_id, start_date__gt=ended_on)
+                .filter(Q(end_date__isnull=True) | Q(end_date__gt=F("start_date")))
+            )
+            seats = BoardSeat.objects.filter(person_id=seat.person_id)
+            for holding in later:
+                if not seats.active(holding.start_date).exists():
+                    _end_office(holding, end_date=holding.start_date, actor=actor, request=request)
     return seat
 
 
@@ -2565,7 +2774,11 @@ def set_email_from_signup(person: Person, email: str, *, request: HttpRequest | 
 # --- The email on record, set by the board (D54 addendum, owner 2026-12-07) ---
 
 
-SIGNED_UP_EMAIL = "This owner has signed up; their email is theirs to change."
+SIGNED_UP_EMAIL = (
+    "This owner has signed up; their email is theirs to change, on My profile under "
+    "Contact details."
+)
+EMAIL_TAKEN = "That email belongs to someone else in the portal."
 
 
 def email_in_use(email: str, *, person_id: int | None = None) -> bool:
@@ -2609,7 +2822,7 @@ def set_email_by_board(
     """The person page's "Email on record" (owner 2026-12-07): the board
     sets or changes the email of someone who has not signed up, so they can
     be invited. Board only (``person.manage``). Once someone has a login the
-    email is theirs to change (the board can never redirect a sign-in).
+    email is theirs to change; ``set_signin_email_by_board`` is for a lost mailbox.
     Never one's own record or a household member's (D65: My profile is for
     one's own; another board member does a household member's). Refuses an
     email someone else in the portal has. Any open emailed invitation stops
@@ -2684,6 +2897,144 @@ def set_email_by_board(
             # change, whatever the choice, so nobody is moved quietly.
             _tell_old_address_email_changed(old_email, choice_reset=choice_reset)
     return {"changed": True, "invitations_cancelled": cancelled, "email_choice_reset": choice_reset}
+
+
+STAFF_OWN_EMAIL = (
+    "Board members, officers and staff change their own sign-in email, on My profile under "
+    "Contact details."
+)
+
+
+def signin_email_refusal(actor, person: Person) -> str:
+    """Why the board may not change this person's sign-in email, "" if it may
+    (D-SIGNIN-EMAIL): never one's own or a household member's (D65), never a
+    login with a board seat, office or staff role now or in the last 30 days,
+    never one that is switched off."""
+    from accounts.phone_signin import elevated
+    from core import conflicts
+
+    if conflicts.own_matter(actor, person):
+        return "Change your own email on My profile."
+    if conflicts.shares_a_home(actor, person):
+        return "This person shares a home with you: another board member changes their email."
+    if person.user_id is None:
+        return "This person has no login."
+    with system_access("sign-in email: the person's login"):
+        user = person.user
+    if not user.is_active:
+        return "This login is switched off."
+    if elevated(user):
+        return STAFF_OWN_EMAIL
+    return ""
+
+
+def set_signin_email_by_board(
+    person: Person, email: str, *, actor, request: HttpRequest | None = None
+) -> dict:
+    """D-SIGNIN-EMAIL: an owner who lost their mailbox can't get the code that
+    changes it themselves, so a board member does (``person.manage``, a fresh
+    passkey or app check). It lets nobody in by itself: signing in still takes
+    the person's own passkey, app or phone code, and
+    ``accounts.signin_email.changed_by_board_lately`` keeps recovery by email
+    and a reset by the same board member off for a week. The person, at every
+    address and the earlier one, and the whole board are told. Returns
+    {"changed"}."""
+    from accounts import signin_email
+    from core import conflicts
+
+    _authorize(actor, "person.manage")
+    _refuse_real_login(person.pk)
+    why = signin_email_refusal(actor, person)
+    if why:
+        if conflicts.own_matter(actor, person) or conflicts.shares_a_home(actor, person):
+            conflicts.audit_refusal(
+                actor, person, area="person", action="signin_email", request=request
+            )
+        raise CommunityError(why)
+    email = clean_email(email)
+    _refuse_staff_change_without_fresh(actor, person.pk, request)
+    _refuse_after_own_reset(actor, person, request)
+    with system_access("sign-in email: the person's login"):
+        current = person.user.email
+    if current == email:
+        return {"changed": False}
+    try:
+        with transaction.atomic(), system_access("board changes a sign-in email"):
+            earlier = signin_email.write_by_board(
+                person.user_id, email, actor=actor, request=request, person_id=person.pk
+            )
+            _revoke_codes_sent_to(person, actor, request)
+            _staff_change_notice(
+                person,
+                ContactMethodKind.EMAIL,
+                "signin",
+                also=earlier,
+                actor=actor,
+                request=request,
+            )
+            _tell_board_signin_email(person, actor)
+    except signin_email.SigninEmailError as exc:
+        raise CommunityError(str(exc)) from exc
+    return {"changed": True}
+
+
+def _tell_board_signin_email(person: Person, actor) -> None:
+    from django.urls import reverse
+
+    from comms.notify import send_now
+
+    link = settings.PORTAL_BASE_URL + reverse("person_detail", args=[person.pk])
+    send_now(
+        board_emails(),
+        subject="An owner's sign-in email was changed",
+        body=(
+            f"{_person_name(actor)} changed the email address {person.display_name} signs in "
+            "with. They were told at every address on file.\n\n"
+            "If you didn't expect this, ask them about it, by phone or in person.\n\n"
+            f"{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+        board=True,
+        urgent=True,
+        area="People and roles",
+    )
+
+
+def person_id_of(user) -> int | None:
+    """The person this login belongs to. For other apps."""
+    return _person_of(user)
+
+
+def refuse_read_only(actor) -> None:
+    """A former owner's login changes nothing (PermissionDenied). For other apps."""
+    _refuse_read_only(actor)
+
+
+def record_signin_email(user, email: str) -> set[str]:
+    """D-SIGNIN-EMAIL: the address a login signs in with changed, so the email
+    on the person's record is the same one again. Called by
+    ``accounts.signin_email`` inside its transaction, which audits it, tells the
+    person and refuses everyone else. Refuses an address someone else in the
+    portal has. The same address among their other emails goes, so nothing is
+    sent twice. Returns the email that was on record."""
+    from core.locks import lock
+
+    email = clean_email(email)
+    with system_access("sign-in email: the login's own person"):
+        person_id = Person.objects.filter(user=user).values_list("pk", flat=True).first()
+        if email_in_use(email, person_id=person_id):
+            raise CommunityError(EMAIL_TAKEN)
+        if person_id is None:
+            return set()
+        lock(Person, person_id)
+        person = Person.objects.select_for_update().get(pk=person_id)
+        earlier = {(person.email or "").strip().lower()} - {""}
+        person.email = email
+        person.save(update_fields=["email"])
+        for row in ContactMethod.objects.filter(
+            person=person, kind=ContactMethodKind.EMAIL, value__iexact=email
+        ):
+            row.delete()  # through the model, so the change history keeps a copy
+    return earlier
 
 
 def _reset_email_choice_on_new_address(person: Person) -> bool:
@@ -2966,13 +3317,14 @@ def set_rule(
     effective_month=None,
     expected=None,
     _agreed: bool = False,
+    _reason: str | None = None,
 ):
     """Record a rule's value and citation. The monthly {term} amount
     (``dues.monthly_cents``) is also scheduled (D149): from
     ``effective_month`` (the 1st of a month, this month or later; this month
     when not given), read by ``ledger.services.dues_amount_for``."""
     from community.models import GoverningRule
-    from community.rules import REGISTRY, citation_problem, validate_value
+    from community.rules import LOWERED_LIMITS, REGISTRY, citation_problem, validate_value
 
     _authorize(actor, "community.manage_rules")
     if key not in REGISTRY:
@@ -2982,11 +3334,21 @@ def set_rule(
         # privacy setting: a fresh passkey or app check (as its approval rule
         # "requests.household_private" says, D181), and the board told.
         _require_fresh(actor, request, "requests.household_private")
+    over_limit = ""
     try:
         value = validate_value(key, value)
     except ValueError as exc:
-        raise CommunityError(str(exc)) from exc
+        # A value saved before its limit was lowered stays while its citation changes.
+        kept = key in LOWERED_LIMITS and value
+        if not (kept and GoverningRule.objects.filter(key=key, value=value).exists()):
+            raise CommunityError(str(exc)) from exc
+        over_limit = str(exc)
     problem = citation_problem(key, value, citation)
+    none_to_load = key == "golive.no_opening_balances" and value.lower() in ("true", "yes", "1")
+    if not problem and none_to_load:
+        from payments.opening_hold import refuse_none
+
+        problem = refuse_none(actor)
     if problem:
         raise CommunityError(problem)
     with transaction.atomic():
@@ -2994,9 +3356,17 @@ def set_rule(
         # as it stands under the lock, and ``expected`` (the workbook's
         # preview) refuses a change someone made since.
         locked = GoverningRule.objects.select_for_update().filter(key=key).first()
+        if none_to_load:  # not while a file is being sent (``opening_import.send``)
+            from core.locks import lock
+
+            lock("ledger.opening_import", 1)
+            if problem := refuse_none(actor):
+                raise CommunityError(problem)
         now = [locked.value, locked.citation] if locked is not None else ["", ""]
         if expected is not None and now != list(expected):
             raise CommunityError("Changed by someone since the preview: upload the workbook again.")
+        if over_limit and value != now[0]:  # changed since the look above (#796)
+            raise CommunityError(over_limit)
         if not _agreed:
             # Control thresholds and the confirm window (owner 2026-12-02, D168
             # addendum, core.rule_guard): tightening is one board member's at
@@ -3020,6 +3390,7 @@ def set_rule(
         row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
         row.updated_by = _user(actor)
+        row._change_reason = _reason  # kept in the change history
         row.save()
         if key == "dues.monthly_cents":
             # Blank or 0 records "no amount" from that month (posting stops).
@@ -3045,11 +3416,91 @@ def set_rule(
             target=row,
             metadata={"key": key, "has_citation": bool(row.citation)},
         )
+        if (
+            key == "golive.first_charge_on"
+            and value
+            and _auto_post_with_first_charge(citation=row.citation, actor=actor, request=request)
+        ):
+            # The first charge posts itself, unless the board chose otherwise
+            # (D-GOLIVE-FIXES): nobody has to remember a second setting.
+            row.auto_post_note = AUTO_POST_ON
+        if key == "golive.first_charge_on" and not value and now[0]:
+            row.auto_post_note = _auto_post_without_first_charge(actor=actor, request=request)
         if key == "dues.prorate_first_month" and actor is not SYSTEM:
             _board_notice("prorate_changed")  # D175 addendum: the board is told
         if key == "requests.household_staff_see_private" and actor is not SYSTEM:
             _board_notice("household_private_changed")  # D184 follow-up
+        if none_to_load and actor is not SYSTEM and now[0] != value:
+            from payments.opening_hold import tell_none_recorded
+
+            tell_none_recorded()  # #744
     return row
+
+
+# Said when the first charge date turned automatic posting on (D-GOLIVE-FIXES).
+AUTO_POST_ON = (
+    "Automatic monthly posting is on too, so the charge goes onto every home on the 1st "
+    "(on the date you saved, if the 1st of that month has already passed). "
+    "If you would rather post by hand, change Post the monthly charge automatically."
+)
+# Said when the date is cleared again before anybody was charged.
+AUTO_POST_OFF = (
+    "Automatic monthly posting, which came on with that date, is off again, so nobody is "
+    "charged. It comes back on when you save a new date."
+)
+AUTO_POST_STAYS = (
+    "Automatic monthly posting is still on, so the charge goes onto every home on the next "
+    "1st. To stop it, change Post the monthly charge automatically to No."
+)
+AUTO_POST_WAITS = (
+    "Automatic monthly posting is still on, but nobody is charged until you record a first "
+    "charge date again or post a month by hand."
+)
+
+
+# In the change history of automatic posting: the date switched it on, nobody chose it.
+WITH_FIRST_CHARGE = "With the first charge date"
+
+
+def _auto_post_with_first_charge(*, citation: str, actor, request) -> bool:
+    """Turn on automatic monthly posting with the first charge date, under the same
+    resolution. A yes or no the board has recorded stays. True when it was turned on."""
+    from community.models import GoverningRule
+
+    # Under the row's lock, so a "no" saved at the same moment is never replaced.
+    row, _new = GoverningRule.objects.select_for_update().get_or_create(key="dues.auto_post")
+    if row.value != "":
+        return False
+    set_rule(
+        key="dues.auto_post",
+        value="true",
+        citation=citation,
+        actor=actor,
+        request=request,
+        _reason=WITH_FIRST_CHARGE,
+    )
+    return True
+
+
+def _auto_post_without_first_charge(*, actor, request) -> str:
+    """The first charge date was cleared: only the date held the posting back, so the
+    yes that came with it goes back to not decided, before any charge. A yes the board
+    recorded itself stays (before or since, under the same resolution or another), and
+    the words to show say so ("" when automatic posting is off)."""
+    from community.models import GoverningRule
+    from ledger import go_live
+    from ledger.services import charges_began
+
+    row = GoverningRule.objects.select_for_update().filter(key="dues.auto_post").first()
+    if row is None or row.value != "true":
+        return ""
+    last = row.history.first()
+    came_with_it = last is not None and last.history_change_reason == WITH_FIRST_CHARGE
+    if not came_with_it or charges_began() is not None:
+        waits = go_live.posting_waits(timezone.localdate().replace(day=1))
+        return AUTO_POST_WAITS if waits else AUTO_POST_STAYS
+    set_rule(key="dues.auto_post", value="", actor=actor, request=request)
+    return AUTO_POST_OFF
 
 
 EMAIL_LIMIT_KEYS = ("email.daily_limit", "email.monthly_limit")
@@ -3140,7 +3591,19 @@ def update_profile(
             )
             profile.home_town_line = home_town_line
         profile.legal_name = legal_name.strip()[:200] or profile.legal_name
-        profile.fiscal_year_start_month = int(fiscal_year_start_month)
+        start_month = int(fiscal_year_start_month)
+        if start_month != profile.fiscal_year_start_month:
+            from ledger.services import refuse_new_fiscal_year_start
+
+            refuse_new_fiscal_year_start(error=CommunityError)
+            _audit(
+                "community.fiscal_year_start_changed",
+                actor=actor,
+                request=request,
+                target=profile,
+                metadata={"from": profile.fiscal_year_start_month, "to": start_month},
+            )
+        profile.fiscal_year_start_month = start_month
         if welcome_message is not None:
             profile.welcome_message = welcome_message.strip()[:2000]
         if arc_form_return_to is not None:
@@ -3181,6 +3644,10 @@ def save_common_area(
     _authorize(actor, "community.manage_rules")
     if kind not in CommonAreaKind.values or not name.strip():
         raise CommunityError("Give the area a name and a type.")
+    # As saved, whatever the form put on ``area``: one already put away can be edited.
+    saved = CommonArea.objects.filter(pk=area.pk, active=True) if area is not None else None
+    if saved is not None and not active and saved.exists():
+        _refuse_booked(area)
     with transaction.atomic():
         area = area or CommonArea()
         area.name, area.kind, area.notes, area.active = name.strip()[:120], kind, notes, active
@@ -3195,25 +3662,30 @@ def save_common_area(
     return area
 
 
+def _refuse_booked(area) -> None:
+    """An area with upcoming bookings stays in use until they are canceled."""
+    from community.models import OPEN_RESERVATION_STATES, Reservation
+
+    with system_access("common area bookings check"):
+        upcoming = Reservation.objects.filter(
+            area=area, state__in=OPEN_RESERVATION_STATES, ends_at__gt=timezone.now()
+        ).count()
+    if upcoming:
+        raise CommunityError(
+            f"{area.name} has {upcoming} upcoming booking{'s' if upcoming != 1 else ''} "
+            "waiting or confirmed. Cancel or decline them on Reservations first; the area "
+            "is kept until then."
+        )
+
+
 def set_common_area_in_use(*, area, in_use: bool, actor, request: HttpRequest | None = None):
     """Take a common area out of use (the setup wizard's "Remove") or put it
     back. Areas are never deleted (NeverDeleteMixin): their bookings and
     history stay. Refused while the area has upcoming bookings that are
     waiting or confirmed: those are cancelled first, on Reservations."""
-    from community.models import OPEN_RESERVATION_STATES, Reservation
-
     _authorize(actor, "community.manage_rules")
     if not in_use:
-        with system_access("common area bookings check"):
-            upcoming = Reservation.objects.filter(
-                area=area, state__in=OPEN_RESERVATION_STATES, ends_at__gt=timezone.now()
-            ).count()
-        if upcoming:
-            raise CommunityError(
-                f"{area.name} has {upcoming} upcoming booking{'s' if upcoming != 1 else ''} "
-                "waiting or confirmed. Cancel or decline them on Reservations first; the area "
-                "is kept until then."
-            )
+        _refuse_booked(area)
     if area.active == in_use:
         return area
     return save_common_area(
@@ -3433,21 +3905,59 @@ TEXT_CHOICES = {"urgent": "sms_opt_in", "dues": "sms_dues", "payments": "sms_pay
 TEXT_CHOICES_VERSION = "2026-12"
 
 
+def text_kinds(user) -> tuple[str, ...]:
+    """The kinds of text this login may choose: reminders and payment
+    messages only for those who can pay (owner 2026-12-24)."""
+    from core import policy
+
+    if not policy.can(user, "sms.opt_in"):
+        return ()
+    if policy.can(user, "sms.payment_texts"):
+        return tuple(TEXT_CHOICES)
+    return ("urgent",)
+
+
+def _text_people(kind: str):
+    """Who may get this kind of text today, as a filter on ``person_id``: the
+    people ``text_kinds`` offers it to. Read again at every send, so texts stop
+    when someone's link to the home, or their role, ends, or their login is
+    switched off."""
+    on = today()
+    contacts = AccountContact.objects.active(on).filter(open_account_q(on=on))
+    active = Q(person__user__is_active=True)  # never a login that is switched off
+    if kind != "urgent":
+        contacts = contacts.filter(kind=ContactKind.AUTHORIZED)
+    people = Q(person__in=Ownership.objects.active(on).values("person_id")) | Q(
+        person__in=contacts.values("person_id")
+    )
+    if kind == "urgent":
+        people |= Q(person__in=BoardSeat.objects.active(on).values("person_id"))
+        people |= Q(
+            person__in=RoleAssignment.objects.active(on)
+            .filter(role=Role.MANAGER)
+            .values("person_id")
+        )
+    return active & people
+
+
 def text_choices(user) -> dict | None:
     """This login's own switches ({"urgent": bool, ...}), or None while no
-    cell number is confirmed."""
+    cell number is confirmed. One left on from before for a kind it may not
+    get now is off."""
     from community.models import ContactProfile
 
     with system_access("own text choices"):
         profile = ContactProfile.objects.filter(person__user=user).first()
     if profile is None or not profile.sms_number or not profile.sms_verified_at:
         return None
-    return {kind: getattr(profile, field) for kind, field in TEXT_CHOICES.items()}
+    offered = text_kinds(user)
+    return {kind: kind in offered and getattr(profile, f) for kind, f in TEXT_CHOICES.items()}
 
 
 def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[str, bool]:
-    """Save which texts the signed-in owner wants. Only for a number they
-    already proved; the number stays on file with every switch off."""
+    """Save which texts the signed-in person wants. Only for a number they
+    already proved; the number stays on file with every switch off. A kind they
+    may not choose is always off."""
     from community.models import ContactProfile
     from core import policy
 
@@ -3459,7 +3969,8 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
         if profile is None or not profile.sms_number or not profile.sms_verified_at:
             raise CommunityError("Confirm your cell number first, then choose your texts.")
         before = {k: getattr(profile, f) for k, f in TEXT_CHOICES.items()}
-        after = {k: bool(choices.get(k)) for k in TEXT_CHOICES}
+        offered = text_kinds(user)
+        after = {k: k in offered and bool(choices.get(k)) for k in TEXT_CHOICES}
         if after != before:
             for kind, field in TEXT_CHOICES.items():
                 setattr(profile, field, after[kind])
@@ -3476,12 +3987,13 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
 
 def text_numbers(kind: str, user_ids) -> dict[int, str]:
     """{login id: number} of those among ``user_ids`` who switched this kind
-    of text on, have a proved number and an active login."""
+    of text on, may still get it, have a proved number and an active login."""
     from community.models import ContactProfile
 
     with system_access("text recipients"):
         return dict(
             ContactProfile.objects.filter(
+                _text_people(kind),
                 **{TEXT_CHOICES[kind]: True},
                 sms_verified_at__isnull=False,
                 person__user_id__in=list(user_ids),
@@ -3493,28 +4005,35 @@ def text_numbers(kind: str, user_ids) -> dict[int, str]:
 
 
 def text_choice_counts() -> dict[str, int]:
-    """How many current owners have each kind of text on (counts only)."""
+    """How many people have each kind of text on and may get it (counts only)."""
     from community.models import ContactProfile
 
     with system_access("text choice counts"):
-        rows = ContactProfile.objects.filter(
-            sms_verified_at__isnull=False,
-            person__in=Ownership.objects.active().values("person_id"),
-        ).exclude(sms_number="")
-        return {kind: rows.filter(**{f: True}).count() for kind, f in TEXT_CHOICES.items()}
+        rows = ContactProfile.objects.filter(sms_verified_at__isnull=False).exclude(sms_number="")
+        return {
+            kind: rows.filter(_text_people(kind), **{field: True}).count()
+            for kind, field in TEXT_CHOICES.items()
+        }
 
 
 def sms_recipients() -> list[str]:
-    """Verified numbers of current owners who opted in to urgent texts."""
+    """Verified numbers of those who opted in to urgent texts and may get them."""
     from community.models import ContactProfile
 
     with system_access("urgent text recipients"):
         numbers = ContactProfile.objects.filter(
-            sms_opt_in=True,
-            sms_verified_at__isnull=False,
-            person__in=Ownership.objects.active().values("person_id"),
+            _text_people("urgent"), sms_opt_in=True, sms_verified_at__isnull=False
         ).exclude(sms_number="")
         return sorted(set(numbers.values_list("sms_number", flat=True)))
+
+
+def gets_urgent_texts(person) -> bool:
+    """This person may still be texted urgent notices (their link to a home,
+    or their role, has not ended)."""
+    from community.models import ContactProfile
+
+    with system_access("urgent text recipient"):
+        return ContactProfile.objects.filter(_text_people("urgent"), person=person).exists()
 
 
 def board_roster_public():
@@ -3831,6 +4350,10 @@ def request_account_change(
     owner_change = action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER)
     if owner_change and deed is None:
         raise CommunityError("Attach a copy of the recorded deed.")
+    if owner_change:
+        from documents.validation import convert_ahead
+
+        convert_ahead(deed)  # before the account is locked
     with transaction.atomic(), system_access("request account change"):
         Account.objects.select_for_update().filter(pk=account.pk).exists()
         pending = AccountChangeRequest.objects.filter(account=account, state="pending")
@@ -4022,6 +4545,53 @@ def set_ownership_type(
     return ownership
 
 
+def _person_for_change(change, *, actor, request) -> Person:
+    """The person an approved request adds: the one already on record with
+    this email and name (a spouse who signs in as a household member, say),
+    else a new record. Without this a second record held the ownership and
+    their login never became an owner (review 2026-12-25, issue 705). Only
+    when exactly one such person exists; the requester is told nothing about
+    whose address it is."""
+    from community.register_import import same_person_name
+
+    email = (change.email or "").strip()
+    if email:
+        found = [
+            p
+            for p in Person.objects.filter(
+                Q(email__iexact=email) | Q(user__email__iexact=email), merged_into__isnull=True
+            ).distinct()
+            if same_person_name(change.name, p.display_name)
+            or same_person_name(change.name, p.legal_name)
+        ]
+        if len(found) == 1:
+            return found[0]
+    return record_person(display_name=change.name, email=change.email, actor=actor, request=request)
+
+
+def _signs_in_already(person: Person) -> bool:
+    """A person already on record who finished setting up their login needs no
+    invitation (one would be refused, and the board told to send it)."""
+    from accounts.services import setup_again_refusal
+
+    with system_access("account change: does the person sign in"):
+        person = Person.objects.select_related("user").get(pk=person.pk)
+    user = person.user
+    return user is not None and user.is_active and setup_again_refusal(person) is not None
+
+
+def needs_sign_in_reset(person: Person) -> bool:
+    """They have a login, set up before, with nothing left to sign in with: the
+    two-person sign-in reset lets them back in, never an invitation."""
+    from accounts.auth import has_second_factor
+
+    if not _signs_in_already(person):
+        return False
+    with system_access("account change: can the person sign in"):
+        user = Person.objects.select_related("user").get(pk=person.pk).user
+        return not has_second_factor(user)
+
+
 def _approve_owner_change(change, account: Account, *, actor, request):
     """Make an approved deed change through the ownership services. Returns
     the person added, if any."""
@@ -4035,9 +4605,13 @@ def _approve_owner_change(change, account: Account, *, actor, request):
                 "The deed is dated before this account began: record this owner from the"
                 " home's page (Owners), where an earlier date is handled."
             )
-        person = record_person(
-            display_name=change.name, email=change.email, actor=actor, request=request
-        )
+        person = _person_for_change(change, actor=actor, request=request)
+        # Someone who becomes an owner is not kept as this home's contact
+        # (as a transfer does): their access now comes from the ownership.
+        for contact in AccountContact.objects.filter(
+            account=account, person=person, end_date__isnull=True
+        ):
+            end_account_contact(contact, actor=actor, request=request)
         added = record_ownership(
             person=person,
             lot=account.lot,
@@ -4112,6 +4686,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
         )
     person = None
     with transaction.atomic(), system_access("decide account change"):
+        hold_home(Account.objects.values_list("lot_id", flat=True).get(pk=change.account_id))
         change = AccountChangeRequest.objects.select_for_update().get(pk=change.pk)
         if change.state != "pending":
             raise CommunityError(decided)
@@ -4154,9 +4729,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
                 )
             elif change.action == AccountChangeAction.ADD:
                 _refuse_own_owner_change(change, actor)
-                person = record_person(
-                    display_name=change.name, email=change.email, actor=actor, request=request
-                )
+                person = _person_for_change(change, actor=actor, request=request)
                 add_account_contact(
                     account, person=person, kind=change.kind, actor=actor, request=request
                 )
@@ -4177,7 +4750,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             target=change.account,
             metadata={"action": change.action, "decision": "approved" if approve else "declined"},
         )
-    if approve and person is not None and change.will_invite:
+    if approve and person is not None and change.will_invite and not _signs_in_already(person):
         # After the approval is saved: a failed invitation never undoes it.
         from accounts.services import InvitationError, create_invitation
 
@@ -4201,18 +4774,19 @@ TRANSFER_APPROVE_MESSAGE = (
 TRANSFER_RECORDED_NOTE = "The board recorded the transfer to the new owners."
 
 
-def close_transfer_requests(lot, *, actor, request=None) -> int:
+def close_transfer_requests(lot, *, actor, account_id=None, request=None) -> int:
     """Called inside ``transfer_lot``'s transaction: the owners' waiting
     "Sale to a new owner" requests for this home close as approved, by the
-    board member who recorded the transfer (0.88.0)."""
+    board member who recorded the transfer (0.88.0). ``account_id``: only that account's."""
     from community.models import AccountChangeAction, AccountChangeRequest
 
     with system_access("close the owners' transfer requests"):
-        ids = list(
-            AccountChangeRequest.objects.filter(
-                account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending"
-            ).values_list("pk", flat=True)
+        waiting = AccountChangeRequest.objects.filter(
+            account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending"
         )
+        if account_id is not None:
+            waiting = waiting.filter(account_id=account_id)
+        ids = list(waiting.values_list("pk", flat=True))
         if not ids:
             return 0
         AccountChangeRequest.objects.filter(pk__in=ids).update(
@@ -4235,6 +4809,83 @@ def close_transfer_requests(lot, *, actor, request=None) -> int:
             },
         )
     return len(ids)
+
+
+HOME_SOLD_NOTE = "The home changed hands, so the account this was asked for is closed."
+
+
+def close_sold_account_requests() -> int:
+    """Daily: the same for a sale dated ahead or entered step by step, once the sellers'
+    account has closed and somebody else has the home (SIR-001). Returns how many."""
+    from community.models import AccountChangeRequest
+
+    with system_access("account requests of sold homes"):
+        accounts = list(
+            Account.objects.filter(
+                pk__in=AccountChangeRequest.objects.filter(state="pending").values("account_id"),
+                closed_on__lte=today(),
+            ).select_related("lot")
+        )
+        sold = [
+            a
+            for a in accounts
+            if Ownership.objects.filter(lot_id=a.lot_id)
+            .active(today())
+            .exclude(account_id=a.pk)
+            .exists()
+        ]
+    count = 0
+    for account in sold:
+        with transaction.atomic():
+            hold_home(account.lot_id)
+            # Their own "Sale to a new owner" was done, not declined.
+            count += close_transfer_requests(account.lot, actor=SYSTEM, account_id=account.pk)
+            count += _close_sellers_requests(account.pk, actor=SYSTEM)
+    return count
+
+
+def hold_home(lot_id: int) -> None:
+    """The home's row, taken before a request about its account: a sale takes them in that
+    order, so two board members never wait for each other (SIR-505)."""
+    with system_access("one change of a home's owners at a time"):
+        Lot.objects.select_for_update(of=("self",)).filter(pk=lot_id).first()
+
+
+def _close_sellers_requests(account_id: int, *, actor, request=None) -> int:
+    """Called inside ``transfer_lot``'s transaction, for a sale: the sellers' waiting requests
+    to add, remove or rename someone close as declined. Their account is closed, so the board
+    could only have declined each by hand (#706)."""
+    from community.models import AccountChangeRequest
+
+    with system_access("close the sellers' account requests"):
+        waiting = list(
+            AccountChangeRequest.objects.select_for_update()
+            .filter(account_id=account_id, state="pending")
+            .order_by("pk")
+        )
+    for change in waiting:
+        with system_access("close the sellers' account requests"):
+            AccountChangeRequest.objects.filter(pk=change.pk).update(
+                state="declined",
+                decided_by=None if actor is SYSTEM else actor,
+                decided_at=timezone.now(),
+                decision_note=HOME_SOLD_NOTE,
+            )
+        change.refresh_from_db()
+        _audit(
+            "account.change_decided",
+            actor=actor,
+            request=request,
+            target=change.account,
+            metadata={
+                "action": change.action,
+                "decision": "declined",
+                "change_id": change.pk,
+                "how": "transfer_recorded",
+            },
+        )
+        transaction.on_commit(lambda change=change: _tell_change_requester(change))
+    return len(waiting)
 
 
 def _tell_change_requester(change) -> None:
@@ -4382,7 +5033,8 @@ def propose_board_seat(
     _authorize(actor, "seat.manage")
     if not elected:  # an owners' election is its own authority
         _require_fresh(actor, request, SEAT_RULE)
-    if not seat_needs_second_approval(actor, elected=elected):
+    own = elected and actor is not SYSTEM and person.user_id == _user(actor).pk
+    if not own and not seat_needs_second_approval(actor, elected=elected):
         return "recorded", record_board_seat(
             _elected=elected,
             person=person,
@@ -4397,7 +5049,10 @@ def propose_board_seat(
         raise CommunityError("Unknown seat type.")
     if term_end is not None and term_end < term_start:
         raise CommunityError("A term cannot end before it starts.")
-    _refuse_self_grant(actor, person, "a board seat")
+    if not elected:  # an elected certifier's own seat: another member approves it below
+        _refuse_self_grant(actor, person, "a board seat")
+    elif actor is not SYSTEM:
+        _refuse_real_login(person.pk)
     with transaction.atomic(), system_access("propose board seat"):
         if BoardSeatNomination.objects.filter(person=person, outcome="").exists():
             raise CommunityError("There is already a proposed seat for this person.")
@@ -4484,9 +5139,22 @@ def decide_seat_nomination(nomination, *, approve: bool, actor, request=None):
     return nomination
 
 
+def _working_notice_emails(person: Person, address: str, blocked) -> list[str]:
+    """Where official notices go for someone who chose email (``address``:
+    ``email_on_file``): that address and the extra ones they gave, without
+    any known not to accept mail (``comms.bounces.Blocked``). None left: the
+    notice goes on paper."""
+    if not address:
+        return []
+    return [
+        e for e in dict.fromkeys([address, *notice_emails(person)]) if not blocked(person.pk, e)
+    ]
+
+
 def owner_notice_recipients() -> tuple[list[str], list[Person]]:
     """Official notices: (emails of current owners who consented to electronic
     notice, plus their consented extra addresses; owners who need paper)."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("notice recipients"):
@@ -4501,14 +5169,82 @@ def owner_notice_recipients() -> tuple[list[str], list[Person]]:
             )
         )
     emails, paper = [], []
+    blocked = Blocked()
     for person in owners:
         address = email_on_file(person)  # BUG-004: a switched-off login gets paper
-        if person.pk in consent and address:
-            emails.append(address)
-            emails.extend(e for e in notice_emails(person) if e not in emails)
+        to = _working_notice_emails(person, address, blocked) if person.pk in consent else []
+        if to:
+            emails.extend(to)
         else:
             paper.append(person)
     return sorted(set(emails)), paper
+
+
+@dataclass(frozen=True)
+class LetterWay:
+    """How one owner gets a letter written to them (D-LETTER-WAYS)."""
+
+    name: str
+    address: str  # their postal address, as letter lines
+    emails: list[str]  # where it is emailed; empty: it goes by mail
+    why: str  # their choice in words, or why mail
+
+
+def letter_owners() -> list[tuple[int, int, str, str]]:
+    """(person id, home id, name, street) of every owner on a deed today, by
+    name. Internal: the caller checks ``letters.write``."""
+    with system_access("board letter: the owners it can be to"):
+        rows = {
+            (own.person_id, own.lot_id): (own.person.display_name, own.lot.label)
+            for own in Ownership.objects.active().select_related("person", "lot")
+        }
+    out = [(person_id, lot_id, *words) for (person_id, lot_id), words in rows.items()]
+    return sorted(out, key=lambda r: (r[2].casefold(), r[3]))
+
+
+def kept_person_id(person_id: int) -> int:
+    """The record kept when ``person_id`` was merged into another (D-MERGE), else itself."""
+    with system_access("the record kept after a merge"):
+        kept = Person.objects.filter(pk=person_id).values_list("merged_into_id", flat=True).first()
+    return kept or person_id
+
+
+def letter_way(person_id: int, lot_id: int) -> LetterWay | None:
+    """The way an owner chose, by the rule of ``owner_notice_plan``: email with
+    their consent and an address that accepts mail, else paper. None when they
+    are not on the home's deed today. Internal: the caller checks its action."""
+    from comms.bounces import Blocked
+    from community.models import ContactProfile
+
+    with system_access("board letter: the owner's own choice"):
+        own = (
+            Ownership.objects.active()
+            .filter(person_id=kept_person_id(person_id), lot_id=lot_id)
+            .select_related("person__user", "lot")
+            .first()
+        )
+        if own is None:
+            return None
+        person = own.person
+        profile = ContactProfile.objects.filter(person=person).first()
+    name = person.display_name
+    address = email_on_file(person)  # BUG-004: a switched-off login gets paper
+    emails: list[str] = []
+    if delivery_choice(profile) == EMAIL:
+        emails = _working_notice_emails(person, address, Blocked())
+        if emails:
+            why = f"{name} chose email."
+        elif address:
+            why = f"{name} chose email, but their address does not accept mail."
+        elif person.user_id and not person.user.is_active:
+            why = f"{name} chose email, but their login is switched off."
+        else:
+            why = f"{name} chose email, but has no email address on file."
+    elif delivery_choice(profile) == POST:
+        why = f"{name} chose mail."
+    else:
+        why = f"{name} has not chosen email, so letters go by mail."
+    return LetterWay(name, postal_address(person, own.lot)[0], emails, why)
 
 
 def owner_notice_plan() -> list[dict]:
@@ -4516,9 +5252,10 @@ def owner_notice_plan() -> list[dict]:
     rule for every owner communication): each current owner on the deed,
     their homes, and how they get notices: ``"email"`` with their addresses
     when they agreed to electronic notice and have one (reason
-    ``"consent"``), otherwise ``"paper"`` (reason ``"no_consent"``, or
-    ``"no_email"`` when they agreed but have no address). The same rule as
-    ``owner_notice_recipients``."""
+    ``"consent"``), otherwise ``"paper"`` (reason ``"no_consent"``, or when
+    they agreed ``"no_email"`` with no address and ``"bounced"`` when none of
+    theirs accepts mail). The same rule as ``owner_notice_recipients``."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("notice recipients"):
@@ -4536,19 +5273,22 @@ def owner_notice_plan() -> list[dict]:
         for person_id, lot_id in Ownership.objects.active().values_list("person_id", "lot_id"):
             lots.setdefault(person_id, set()).add(lot_id)
     out = []
+    blocked = Blocked()
     for person in sorted(owners, key=lambda p: p.pk):
         address = email_on_file(person)  # BUG-004: a switched-off login gets paper
-        if person.pk in consent and address:
-            emails = [address] + [e for e in notice_emails(person) if e != address]
+        agreed = person.pk in consent
+        emails = _working_notice_emails(person, address, blocked) if agreed else []
+        if emails:
             channel, reason = "email", "consent"
+        elif agreed:
+            channel, reason = "paper", "bounced" if address else "no_email"
         else:
-            emails = []
-            channel, reason = "paper", "no_email" if person.pk in consent else "no_consent"
+            channel, reason = "paper", "no_consent"
         out.append(
             {
                 "person_id": person.pk,
                 "lot_ids": sorted(lots.get(person.pk, ())),
-                "emails": list(dict.fromkeys(emails)),
+                "emails": emails,
                 "channel": channel,
                 "reason": reason,
             }
@@ -4586,13 +5326,14 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
 
     Current owners on the deed only (tenants, contacts and former owners
     never). Unless ``everyone``, an owner who agreed to official notices by
-    email and has an email address is left out, exactly as the notice emails
+    email and has an email address that accepts mail is left out, exactly as the notice emails
     decide (governance.services.send_notice, owner_notice_recipients);
     everyone else, including owners who withdrew their consent or never
     answered, gets paper. Owners of one home who share a postal address are
     named on one letter; a different address gets its own letter.
     ``lot_id`` limits it to one home. Internal: the caller checks
     ``mail.print``. Returns dicts with lot, people (ids), names, address."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper mail recipients"):
@@ -4618,13 +5359,22 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
             olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
+    blocked = None if everyone else Blocked()
     for own in ownerships:
         person, lot = own.person, own.lot
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
         email = email_on_file(person)  # BUG-004: a switched-off login gets paper
-        if not everyone and person.pk in consent and email:
+        if (
+            blocked is not None
+            and person.pk in consent
+            and email
+            and (
+                not blocked(person.pk, email)  # their extra addresses are read only if needed
+                or _working_notice_emails(person, email, blocked)
+            )
+        ):
             continue
         address, _source = postal_address(
             person, lot, profile=profiles.get(person.pk), old=olds.get(person.pk, ""), left=False
@@ -4642,14 +5392,35 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
     return out
 
 
-def paper_mail_letters(groups: list[dict]) -> list[dict]:
+def _on_deed_at(rows, at: datetime.datetime) -> set[tuple[int, int]]:
+    """(person, lot) of ``rows`` on the deed at ``at``, from what was recorded
+    by then: a sale entered later, whatever its date, changes nothing."""
+    day = timezone.localdate(at)
+    was = {(r.person_id, r.lot_id, r.pk): r for r in rows}
+    for r in Ownership.history.filter(
+        id__in=[pk for _p, _l, pk in was], history_date__lte=at
+    ).order_by("history_date", "history_id"):
+        was[(r.person_id, r.lot_id, r.id)] = r
+    return {
+        (person_id, lot_id)
+        for (person_id, lot_id, _pk), r in was.items()
+        if r.start_date <= day and (r.end_date is None or r.end_date > day)
+    }
+
+
+def paper_mail_letters(groups: list[dict], *, at: datetime.datetime | None = None) -> list[dict]:
     """The letters of a saved mailing, from its ``[{"lot", "people"}]``:
     names and the postal address as they are now (the first person's
-    address), plus the home and its current account number. Internal.
+    address), plus the home and its current account number. Someone who has
+    left the deed since is left out while another of them is still on it
+    (``at``: as the records stood then, for letters already mailed). One still to
+    be mailed has no address when it would go to a home all its people left
+    (``left_home``, D-RIGHT-HOME). Internal.
     0.89.0: each letter's address inputs (``postal_address``'s ``profile``,
     ``old`` and ``left``) are read for every letter at once, so the Paper
     mail page of a mailing costs no query per home."""
     from community.models import Account, ContactProfile
+    from community.right_home import left_home_at
 
     lot_ids = {int(g["lot"]) for g in groups}
     person_ids = {int(p) for g in groups for p in g["people"]}
@@ -4673,9 +5444,16 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
             .values_list("person_id", "value")
         ):
             olds.setdefault(pid, value)
-        rows = Ownership.objects.filter(person_id__in=person_ids, lot_id__in=lot_ids)
-        on_deed = set(rows.values_list("person_id", "lot_id"))
+        rows = Ownership.objects.filter(person_id__in=person_ids)
+        streets = {
+            (person_id, lot_id): street
+            for person_id, lot_id, street in rows.values_list(
+                "person_id", "lot_id", "lot__street_address"
+            )
+        }
+        on_deed = set(streets)
         on_deed_now = set(rows.active().values_list("person_id", "lot_id"))
+        on_deed_then = _on_deed_at(rows, at) if at else on_deed_now
     out = []
     for index, g in enumerate(groups):
         lot = lots.get(int(g["lot"]))
@@ -4685,6 +5463,12 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         if g.get("address"):
             address = str(g["address"])  # a forwarding address kept with the letter
         else:
+            if any((p.pk, lot.pk) in on_deed_then for p in members):
+                members = [
+                    p
+                    for p in members
+                    if (p.pk, lot.pk) in on_deed_then or (p.pk, lot.pk) not in on_deed
+                ]
             first = members[0]
             pair = (first.pk, lot.pk)
             address, _source = postal_address(
@@ -4693,12 +5477,22 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 profile=profiles.get(first.pk),
                 old=olds.get(first.pk, ""),
                 left=pair in on_deed and pair not in on_deed_now,
+                past=at is not None,
             )
+        left_home = ""
+        if at is None:  # still to be mailed: never to a home they sold (D-RIGHT-HOME)
+            left_home = left_home_at(
+                address,
+                [p.pk for p in members],
+                rows=[(*pair, street, pair in on_deed_now) for pair, street in streets.items()],
+            )
+            address = "" if left_home else address
         names = [p.display_name for p in members]
         out.append(
             {
                 "index": index,
                 "lot": lot,
+                "left_home": left_home,
                 "names": names,
                 "owner_names": _names(names),
                 "address": address.strip(),
@@ -4762,11 +5556,11 @@ def delivery_choice(profile) -> str:
     return POST if profile.consent_changed_at else ""
 
 
-def statement_by_post(person, profile) -> bool:
+def statement_by_post(person, profile, blocked=None) -> bool:
     """Whether an owner on the deed gets the periodic statement on paper:
     exactly when they get no statement email (``statement_by_email``). One
     channel per person, never both (0.86.0)."""
-    return not statement_by_email(person, profile)
+    return not statement_by_email(person, profile, blocked)
 
 
 def email_on_file(person) -> str:
@@ -4785,7 +5579,7 @@ def email_on_file(person) -> str:
     return (person.email or "").strip().lower()
 
 
-def statement_by_email(person, profile) -> bool:
+def statement_by_email(person, profile, blocked=None) -> bool:
     """Whether someone gets the periodic statement email: the delivery
     choice email (D44 consent) and an email on file (``email_on_file``),
     login or not (D-NOLOGIN, owner 2026-12-17: send as little as possible by
@@ -4793,14 +5587,22 @@ def statement_by_email(person, profile) -> bool:
     HO hasn't opted into email, then we should mail everything, including
     statements": an owner who chose mail or never answered gets the
     statement on paper; 0.86.0's "keep emailing until the association mails
-    statements" and D42's "email until they answer" are gone."""
-    return delivery_choice(profile) == EMAIL and bool(email_on_file(person))
+    statements" and D42's "email until they answer" are gone. While that
+    email does not accept mail (``comms.bounces.Blocked``, passed as
+    ``blocked`` where the caller loops) it comes on paper (D-REACH)."""
+    from comms.bounces import Blocked
+
+    email = email_on_file(person)
+    if delivery_choice(profile) != EMAIL or not email:
+        return False
+    return not (Blocked() if blocked is None else blocked)(person.pk, email)
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:
     """Of ``lot_ids``, the homes where at least one current owner on the deed
     gets the statement email (the rule "one owner by email is enough",
     owner 2026-12-07). Internal: the caller checks ``mail.print``."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper statement recipients"):
@@ -4813,10 +5615,11 @@ def statement_emailed_lots(lot_ids) -> set[int]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
+    blocked = Blocked()
     return {
         own.lot_id
         for own in ownerships
-        if statement_by_email(own.person, profiles.get(own.person_id))
+        if statement_by_email(own.person, profiles.get(own.person_id), blocked)
     }
 
 
@@ -4827,6 +5630,7 @@ def paper_statement_lots() -> tuple[set[int], set[int], set[int]]:
     asks on every board page, and since 0.88.0 every owner without the email
     choice gets paper, so building each letter's address there grew with the
     community. Internal: the caller checks ``mail.print``."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper statement recipients"):
@@ -4836,14 +5640,15 @@ def paper_statement_lots() -> tuple[set[int], set[int], set[int]]:
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
     paper, emailed, asked = set(), set(), set()
+    blocked = Blocked()
     for o in ownerships:
         profile = profiles.get(o.person_id)
-        if statement_by_post(o.person, profile):
+        if statement_by_post(o.person, profile, blocked):
             paper.add(o.lot_id)
             # D-PAPERFEE: this owner asked for a statement every period.
             if profile is not None and profile.statement_every_month:
                 asked.add(o.lot_id)
-        if statement_by_email(o.person, profile):
+        if statement_by_email(o.person, profile, blocked):
             emailed.add(o.lot_id)
     return paper, emailed, asked
 
@@ -4855,6 +5660,7 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
     former owners never).
     ``lot_ids`` limits it to those homes. Internal: the caller checks
     ``mail.print``. Returns dicts with lot, people (ids), names, address."""
+    from comms.bounces import Blocked
     from community.models import ContactProfile
 
     with system_access("paper statement recipients"):
@@ -4874,12 +5680,13 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
             olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
+    blocked = Blocked()
     for own in ownerships:
         person, lot = own.person, own.lot
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
-        if not statement_by_post(person, profiles.get(person.pk)):
+        if not statement_by_post(person, profiles.get(person.pk), blocked):
             continue
         # Read for everyone above; a current owner of ``lot`` has not left it.
         address, _source = postal_address(
@@ -4984,8 +5791,14 @@ def _owners_on(lot: Lot, day: datetime.date, at: datetime.datetime | None) -> li
     ``at`` (split where ``owner_era_q`` splits it: once the sale is recorded)."""
     from core.policy import sale_day_split
 
-    split = sale_day_split(lot.pk, day) if at is not None else None
     rows = Ownership.objects.filter(lot=lot).select_related("person")
+    if at is not None and home_deeds(lot.pk).changed_at(at) is not None:
+        # Before the sale was changed, others were on record than the dates now say.
+        ids = [d.pk for d in home_deeds(lot.pk).on_record(at)]
+        # Once each: a household recorded again has two rows for whoever stayed.
+        then = {o.person_id: o for o in rows.filter(pk__in=ids).order_by("start_date", "pk")}
+        return list(then.values())
+    split = sale_day_split(lot.pk, day) if at is not None else None
     if split is not None and at < split:
         # Still the sellers': in force the day before, or ended by this sale.
         rows = rows.filter(start_date__lt=day).filter(
@@ -5008,6 +5821,168 @@ def letter_owner_ids(lot: Lot, at: datetime.datetime) -> list[int]:
         return list(dict.fromkeys(o.person_id for o in _owners_on(lot, timezone.localdate(at), at)))
 
 
+@dataclass(frozen=True)
+class _Deed:
+    pk: int
+    person_id: int  # whoever a merged record is now
+    start: datetime.date
+    end: datetime.date | None
+    recorded: datetime.datetime
+    account_id: int | None = None
+
+
+@dataclass(frozen=True)
+class HomeDeeds:
+    """Every ownership of a home, and what the portal knew of each at a moment: a sale
+    recorded later, also one with an earlier deed date, was not known yet."""
+
+    deeds: tuple[_Deed, ...]
+    ends: tuple[tuple[datetime.datetime, int, datetime.date | None], ...]  # oldest first
+    # (account, from, until): who was on record before the sale was changed.
+    spans: tuple[tuple[int, datetime.datetime, datetime.datetime], ...] = ()
+
+    def changed_at(self, at: datetime.datetime) -> tuple | None:
+        """The ``Lot.record_spans`` entry the moment ``at`` falls in, if any."""
+        return next((s for s in self.spans if s[1] <= at < s[2]), None)
+
+    def on_record(self, at: datetime.datetime) -> list[_Deed]:
+        """The ownerships in force at the moment ``at``, as the portal knew them then."""
+        day = timezone.localdate(at)
+        # Each one's last day as it stood then: an end recorded since, also one
+        # dated earlier, was not known yet.
+        ends = {pk: end for made, pk, end in self.ends if made <= at}
+        known = [d for d in self.deeds if d.recorded <= at]
+        if (span := self.changed_at(at)) is not None:
+            # The sale's day was another then; a co-owner who had left was gone all the same.
+            return [
+                d
+                for d in known
+                if d.account_id == span[0]
+                and ((then := ends.get(d.pk, d.end)) is None or then > day)
+            ]
+        # A record entered after the moment (a first import): the dates alone tell.
+        return [
+            d
+            for d in (known or self.deeds)
+            if d.start <= day and ((then := ends.get(d.pk, d.end)) is None or then >= day)
+        ]
+
+    def another_owners(self, person_id, at: datetime.datetime) -> bool:
+        """What was sent at ``at`` went to earlier owners, who had sold by the dates but were
+        still the ones on record, and not to this person, who was not recorded yet."""
+        day = timezone.localdate(at)
+        people = {d.person_id for d in self.on_record(at)}
+        return (
+            bool(people)
+            and person_id not in people
+            and not any(
+                d.person_id in people and d.start <= day and (d.end is None or d.end > day)
+                for d in self.deeds
+            )
+        )
+
+    def still_on_record(self, person_id, start, end, at: datetime.datetime) -> bool:
+        """At ``at`` nobody had recorded yet that this ownership had ended by that day."""
+        day = timezone.localdate(at)
+        ends = {pk: known for made, pk, known in self.ends if made <= at}
+        return any(
+            (d.person_id, d.start, d.end) == (person_id, start, end)
+            and d.recorded <= at
+            and ((then := ends.get(d.pk, d.end)) is None or then > day)
+            for d in self.deeds
+        )
+
+
+def home_deeds(lot_id: int) -> HomeDeeds:
+    from core import request_cache
+
+    def read():
+        from core.policy import read_spans
+
+        with system_access("the home's deeds, as recorded"):
+            rows = list(
+                Ownership.objects.filter(lot_id=lot_id).values_list(
+                    "pk",
+                    "person_id",
+                    "person__merged_into_id",
+                    "start_date",
+                    "end_date",
+                    "created_at",
+                    "account_id",
+                    "lot__record_spans",
+                )
+            )
+            return HomeDeeds(
+                tuple(
+                    _Deed(pk, merged or person, start, end, made, account)
+                    for pk, person, merged, start, end, made, account, _spans in rows
+                ),
+                tuple(
+                    Ownership.history.filter(lot_id=lot_id)
+                    .order_by("history_date", "history_id")
+                    .values_list("history_date", "id", "end_date")
+                ),
+                tuple(read_spans(rows[0][-1])) if rows else (),
+            )
+
+    return request_cache.remember(f"home_deeds.{lot_id}", read)
+
+
+def former_period_at(roles, lot_id: int, at: datetime.datetime):
+    """(start, end) of the former ownership of this person that ``at`` belongs to, or None:
+    the one rule for what a former owner still reads of a notice, its steps, files, messages
+    and letters. By the dates, a sale day split where the transfer was recorded, but
+
+    * never what went to an owner before them who was still the one on record (their own
+      purchase was recorded later), and
+    * also the days after the deed's date until anybody recorded the sale: the portal still
+      dealt with them as the owner."""
+    periods = [(start, end) for lot, start, end in roles.former_periods if lot == lot_id]
+    if not periods:
+        return None
+    from core.scoping import on_record_then
+
+    theirs = on_record_then(roles, lot_id, at)
+    if theirs is not None:  # the home's sale was changed since
+        return max(periods) if theirs else None
+    day, who, deeds = timezone.localdate(at), roles.filer_person_id, home_deeds(lot_id)
+    if deeds.another_owners(who, at):
+        return None
+    moments = {period[:3]: period[3:] for period in roles.former_moments}
+    late = None
+    for start, end in periods:
+        began, ended = moments.get((lot_id, start, end), (None, None))
+        if day < start or (day == start and began is not None and at < began):
+            continue  # their own seller's, that morning
+        if day < end or (day == end and ended is not None and at < ended):
+            return start, end
+        if deeds.still_on_record(who, start, end, at):
+            late = (start, end)
+    return late
+
+
+def owners_all_left(lot_id: int, at: datetime.datetime) -> datetime.date | None:
+    """The day the last of the owners on record at the moment ``at`` left the
+    deed, or None while one of them still owns the home (a co-owner who stays,
+    an owner re-recorded by a transfer, or one whose record was merged into
+    another) and when nobody is known to have owned it then. "On record" is
+    what the portal knew at that moment: a sale recorded later, also one with
+    an earlier deed date, does not make the buyers its owners (0.189.2 review)."""
+    from community.models import today as _today
+
+    now, home = _today(), home_deeds(lot_id)
+    people = {d.person_id for d in home.on_record(at)}
+    theirs = [d for d in home.deeds if d.person_id in people]
+    # A start still ahead (they buy the home back next month) owns nothing yet.
+    if any(d.start <= now and (d.end is None or d.end > now) for d in theirs):
+        return None
+    left = [d.end for d in theirs if d.end is not None and d.end <= now]
+    if (span := home.changed_at(at)) is not None and theirs:
+        # The day their sale was changed, or a later one on which they sold after all.
+        left.append(timezone.localdate(span[2]))
+    return max(left, default=None)
+
+
 def lot_letter_recipient(
     lot: Lot, on: datetime.date | None = None, *, at: datetime.datetime | None = None
 ) -> tuple[str, str, list[str]]:
@@ -5021,16 +5996,37 @@ def lot_letter_recipient(
     owners have since left the deed, the home's address is printed rather
     than anyone's current mailing address (data from after their ownership)."""
     from community.models import today as _today
+    from core import pdf
 
     day = on or (timezone.localdate(at) if at is not None else _today())
     with system_access("letter recipient"):
         owners = _owners_on(lot, day, at)
     people = [o.person for o in owners]
-    names = " & ".join(p.display_name for p in people) or "The Owner"
-    salutation = people[0].display_name if people else "Owner"
+    names = " & ".join(pdf.readable_name(p.display_name) for p in people) or "The Owner"
+    salutation = pdf.readable_name(people[0].display_name, "Owner") if people else "Owner"
     ended = any(o.end_date is not None and o.end_date <= _today() for o in owners)
     if people and not ended:
         address = postal_address(people[0], lot)[0]
     else:
         address = home_mailing_address(lot)
     return names, salutation, [x.strip() for x in address.splitlines() if x.strip()]
+
+
+def address_has_login(address: str) -> bool:
+    """Whether mail to this address reaches someone with an active login: their
+    sign-in email, or another address they asked to get notices at."""
+    from accounts.models import User
+
+    address = (address or "").strip()
+    if not address:
+        return False
+    with system_access("email footer: the reader's account"):
+        return (
+            User.objects.filter(email__iexact=address, is_active=True).exists()
+            or ContactMethod.objects.filter(
+                value__iexact=address,
+                kind=ContactMethodKind.EMAIL,
+                notices=True,
+                person__user__is_active=True,
+            ).exists()
+        )

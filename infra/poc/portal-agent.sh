@@ -31,6 +31,10 @@ image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
 exec 9>/run/hoa-portal-agent.lock
 flock -n 9 || exit 0  # a previous run (e.g. an update) is still going
 
+# D-JOB-TIMES: a worker stopped for a restart that did not get to start it again (the server's
+# own restart, a failure). A script still at it, started by hand, is left alone.
+resume_left_worker || true
+
 # D-TUNNEL-GUARD, D-UPDATES: watch the pinned service images (the tunnel
 # connector first) before anything that needs the database, so a stuck or
 # failed cloudflared is restarted or put back to the last image that worked
@@ -161,6 +165,22 @@ if [ -n "$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)" ] \
    && [ ! -e /etc/hoa-portal/host-updates-paused ] \
    && ! systemctl is-enabled --quiet hoa-host-updates.timer 2>/dev/null; then
   bash "$APP_DIR/infra/poc/host-updates.sh" install-timer >>"$LOG" 2>&1 || true
+fi
+# Halfway through the restart window (D-JOB-TIMES): restarts begin with it, and one would cut
+# the update off. A window over midnight can put that on the next day. Tolerant of a database without the table;
+# host-updates.sh checks each value again.
+WINDOW="$(psql_run 2>/dev/null <<'SQL' || true
+SELECT (ARRAY['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])
+         [(software_day + CASE WHEN middle < start_at THEN 1 ELSE 0 END) % 7 + 1]
+       || ' ' || to_char(middle, 'HH24:MI') || ' ' || zone
+  FROM (SELECT *, start_at + make_interval(mins =>
+                 (((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440) / 2) AS middle
+          FROM core_restartwindow WHERE id = 1 AND zone <> '') w;
+SQL
+)"
+if [ -n "$WINDOW" ]; then
+  read -r WINDOW_DAY WINDOW_AT WINDOW_ZONE <<<"$WINDOW"
+  bash "$APP_DIR/infra/poc/host-updates.sh" window "$WINDOW_DAY" "$WINDOW_AT" "$WINDOW_ZONE" >>"$LOG" 2>&1 || true
 fi
 HOSTPKG_LINES="$(timeout 60 bash "$APP_DIR/infra/poc/host-updates.sh" report 2>/dev/null \
   | grep -E '^component=[a-z]+ ' | head -10)" || HOSTPKG_LINES=""
@@ -535,12 +555,16 @@ SQL
 
 UPDATED=0
 # "Install tonight" (D38): at the scheduled time a scheduled update becomes a
-# request, installed below. Tolerant of a database not yet migrated (the
+# request, installed below, while the restart window is open (D-JOB-TIMES; the portal
+# moves one whose window has closed to the next). Tolerant of a database not yet migrated (the
 # column arrives with the release that brings this line).
 psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
    SET state = 'requested', state_changed_at = now(), scheduled_for = NULL
- WHERE id = 1 AND state = 'scheduled' AND scheduled_for <= now();
+ WHERE id = 1 AND state = 'scheduled' AND scheduled_for <= now()
+   AND COALESCE((SELECT (floor(extract(epoch FROM (now() AT TIME ZONE zone)::time - start_at) / 60)::int + 1440) % 1440
+                      < ((extract(epoch FROM end_at - start_at) / 60)::int + 1440) % 1440
+                      FROM core_restartwindow WHERE id = 1 AND zone <> ''), scheduled_for > now() - interval '1 hour');
 SQL
 
 read -r STATE DUE <<<"$(psql_run <<'SQL' | tr '|' ' '
@@ -702,9 +726,33 @@ elif [ "$DUE" = "t" ]; then
   publish_offsite_points
 fi
 
+# An update or start cut off before the portal's containers were started: nothing else would
+# start them, and the portal would stay down until someone came to the console (#728).
+if [ "$UPDATED" -eq 0 ] && [ -n "$(left_unstarted)" ]; then
+  echo "=== $(date -u +%FT%TZ) the portal was left stopped by a start that was cut off: starting it" >>"$LOG"
+  # Before the worker starts and emails the update's result.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET message = 'The last update was cut off, for example by a power failure. The server started the portal again by itself. Check the version shown here, and install the release again if it is not the one you meant.'
+ WHERE id = 1 AND state = 'failed' AND message LIKE 'The last update did not record its result%';
+SQL
+  if bash "$APP_DIR/infra/poc/start-portal.sh" >>"$LOG" 2>&1; then
+    TL_STATE=info; TL_TEXT="The portal was down after a start that was cut off. The server started it again by itself."
+  else
+    TL_STATE=problem; TL_TEXT="The portal was down after a start that was cut off, and starting it again failed. The server tries three times."
+  fi
+  echo "=== $(date -u +%FT%TZ) $TL_TEXT" >>"$LOG"
+  psql_run -v state="$TL_STATE" -v text="$TL_TEXT" >/dev/null 2>&1 <<'SQL' || true
+INSERT INTO core_opsevent (at, kind, key, state, message, count)
+VALUES (now(), 'updates', 'update', :'state', :'text', 0);
+SQL
+  UPDATED=1  # server tasks wait for the next minute, as after an update
+fi
+
 # Server tasks (D36). Not in the same run as an update (which restarts the
 # portal and can use most of the service's time limit): next minute instead.
-# Before the migration that adds them, process_host_task does nothing.
-if [ "$UPDATED" -eq 0 ]; then
+# Before the migration that adds them, process_host_task does nothing. Never one
+# found in a half-restored database: it may be an old request (#606).
+if [ "$UPDATED" -eq 0 ] && ! half_restored; then
   process_host_task
 fi

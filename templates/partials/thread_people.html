@@ -13,6 +13,7 @@
       {% if people.outside_count %}<p class="small muted">Every public message on this thread, yours included, also goes to the people outside the portal by plain email, each in an email of their own.</p>{% endif %}
     </div>
   {% endif %}
+  {% if people.earlier_owners %}<p class="small" data-testid="earlier-owners">{{ people.earlier_owners }} {{ people.earlier_owners|pluralize:"person,people" }} added for the home's earlier owners {{ people.earlier_owners|pluralize:"is,are" }} no longer in this conversation and {{ people.earlier_owners|pluralize:"gets,get" }} nothing from it.{% if people.manage %} Add anyone who is still needed under "Reply to several people".{% endif %}</p>{% endif %}
   {% if people.can_anonymous %}
     <form method="post" action="{% url 'thread_anonymous' kind obj.pk %}" class="inline-form">{% csrf_token %}
       {% if people.anonymous %}

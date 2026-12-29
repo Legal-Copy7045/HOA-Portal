@@ -909,4 +909,4 @@ def test_signing_works_with_a_place_and_no_picture(client, board, signer1, libra
     assert sign_via_page(client, signer1, envelope).status_code == 302
     assert esign.state(envelope).status == esign.COMPLETED
     detail = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
-    assert "signature on the certificate page" in detail
+    assert "typed name on page 3" in detail and "certificate page" not in detail

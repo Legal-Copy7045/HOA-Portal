@@ -1,0 +1,5 @@
+# Neighbors' objections stand out on ARC requests, owner 2026-12-24. `match` runs over "<stage>:<check>".
+- feature: "A neighbor's objection on an ARC request: a red Objects label with an icon, first on the card and counted, paper objections included; a notice, queue mark and My items words for reviewers who are not recused"
+  since: "0.183.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_neighbor_objections\\.py::test_"]

@@ -7,7 +7,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from accounts import enrollment, services
+from accounts import enrollment, invite_reasons, services
 from accounts.models import Invitation
 from community import clarity
 from core import policy
@@ -101,13 +101,13 @@ def invite_who(request):
     ]
     if not owners:
         request.session.pop(SESSION_WHO, None)
-        return render(request, INVALID, status=404)
+        return render(request, INVALID, invite_reasons.why(state.get("hash", "")), status=404)
     error = ""
     if request.method == "POST":
         chosen = next((inv for inv in owners if str(inv.pk) == request.POST.get("owner", "")), None)
         if chosen is not None:
             return _start_session_hashed(request, chosen, state["hash"])
-        error = "Pick your name."
+        error = "Pick your name to go on."
     clarity.allow_signup(request)  # the letter's code stays in the session
     return render(
         request,
@@ -160,7 +160,7 @@ def invite_landing(request, token):
         return render(request, INVALID, status=429)
     invitation = services.find_open_invitation(code or token)
     if invitation is None or not services.matches_record(invitation):
-        return render(request, INVALID, status=404)
+        return render(request, INVALID, invite_reasons.why_token(code or token), status=404)
     if code:
         return _start_letter(request, invitation, code)
     return _start_session(request, invitation, token)
@@ -171,26 +171,32 @@ def invite_landing(request, token):
 def invite_code(request):
     """Printed invitation letters (feature ``paper_invitations``; off: 404 by
     the feature switch): type the letter's activation code. A sign-in step,
-    limited per client; every wrong or used code gets the same answer."""
-    from accounts.rollout import normalize_code
+    limited per client. A code that was real says what happened to it (used,
+    replaced, expired); every other one gets the same general answer. What was
+    typed is shown back on the page only, never logged or audited."""
+    from accounts.rollout import code_problem, normalize_code
 
     if request.user.is_authenticated:
         return render(request, INVALID, {"signed_in": True}, status=400)
-    error = ""
+    error = typed = ""
     if request.method == "POST":
         if _limited("code_ip", request):
             return render(request, "accounts/invite_code.html", {"limited": True}, status=429)
-        code = normalize_code(request.POST.get("code", ""))
+        typed = request.POST.get("code", "")[:40]
+        code = normalize_code(typed)
         invitation = services.find_open_invitation(code) if code else None
         if invitation is not None and services.matches_record(invitation):
             return _start_letter(request, invitation, code)
+        reason = invite_reasons.why_token(code)
+        if reason:
+            return render(request, INVALID, reason, status=404)
         from audit.services import record_event
 
         record_event("invite.code_refused", request=request, metadata={"reason": "letter_code"})
-        error = (
+        error = code_problem(typed) or (
             "That code doesn't work. Check it against your letter, or ask the board for a new one."
         )
-    return render(request, "accounts/invite_code.html", {"error": error})
+    return render(request, "accounts/invite_code.html", {"error": error, "typed": typed})
 
 
 @never_cache
@@ -213,22 +219,30 @@ def invite_accept(request):
     ):
         request.session.pop(SESSION_KEY, None)
         request.session.pop(SESSION_TOKEN_KEY, None)
-        return render(request, INVALID, status=404)
+        reason = {} if request.user.is_authenticated else invite_reasons.why(token_hash)
+        return render(request, INVALID, reason, status=404)
 
-    confirmed_email = ""
+    confirmed_email, just_confirmed = "", False
     if invitation.channel == "paper":
         confirmed_email, response = _paper_email_step(request, invitation)
         if response is not None:
             return response
+        just_confirmed = request.POST.get("step") == "code"
+
+    # Two owners on one inbox, the other already activated: said at once, with what to do
+    # (D-SHARED-INBOX). Only whoever holds the link emailed to that address sees this.
+    if invitation.channel != "paper" and services.email_taken(invitation):
+        return render(request, INVALID, {"why": "email_taken", "email": invitation.email})
 
     # Passwordless for everyone (D-OWNER-SETUP, owner 2026-12-19; owners 2026-12-20;
     # board, staff and the first sysadmin 2026-12-21, "make the initial sign up of the
     # sysadmin passwordless too"): Continue creates the login with no password; the
     # next steps add a passkey or app and recovery codes. A password can be set later
-    # on My profile. Only Continue creates the login: any other POST (an older tab's
-    # "use a different address", a double tap) shows the page again.
+    # on My profile. Only Continue, or the right code from the email (#670: a letter's
+    # sign-up has nothing more to confirm), creates the login: any other POST (an older
+    # tab's "use a different address", a double tap) shows the page again.
     error = ""
-    if request.method == "POST" and request.POST.get("step") == "passwordless":
+    if request.method == "POST" and (request.POST.get("step") == "passwordless" or just_confirmed):
         try:
             user = services.accept_invitation(
                 invitation,
@@ -299,6 +313,20 @@ def _code_hash(code: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
 
 
+def _signups_closed_for(invitation, email: str) -> bool:
+    """Whether the message hold would stop the emailed code (owner sign-ups are closed).
+    Only a board member's or sysadmin's own address on record passes; any other address
+    gets the same answer, so nobody learns whose it is."""
+    from accounts import rollout
+    from comms import mailhold
+
+    if not rollout.signups_closed():
+        return False
+    with system_access("sign-up: address on record"):
+        on_record = (invitation.person.email or "").strip().lower()
+    return email.lower() != on_record or mailhold.invitation_held(email)
+
+
 def _paper_email_step(request, invitation):
     """A printed letter's sign-up: the owner gives an email address of their
     own and types the 6-digit number emailed to it, before choosing a
@@ -322,6 +350,10 @@ def _paper_email_step(request, invitation):
     error = ""
     step = request.POST.get("step", "") if request.method == "POST" else ""
     now = timezone.now().timestamp()
+    # When the codes of the last hour were sent; older ones are forgotten.
+    sent = state.get("sends")
+    # (A number before 0.190, in a session begun then.)
+    sent = [at for at in sent if at > now - 3600] if isinstance(sent, list) else []
     if step == "email":
         field = dj_forms.EmailField(max_length=254)
         try:
@@ -330,8 +362,14 @@ def _paper_email_step(request, invitation):
             email = ""
         if not email:
             error = "Enter a valid email address."
-        elif state.get("sends", 0) >= EMAIL_CODE_SENDS or _limited("email_ip", request):
+        elif len(sent) >= EMAIL_CODE_SENDS or _limited("email_ip", request):
             error = "Too many codes were sent. Wait an hour, or ask the board for help."
+        elif _signups_closed_for(invitation, email):
+            error = (
+                "Sign-ups aren't open yet, so no code was sent. Keep your letter and try again "
+                "once the board says they are open. If the letter's code has expired by then, ask "
+                "the board for a new letter."
+            )
         else:
             code = f"{secrets.randbelow(10**6):06d}"
             # SEC-003 (0.55.0 full check): the page answers the same whether
@@ -376,7 +414,7 @@ def _paper_email_step(request, invitation):
                     code=_code_hash(code if not taken else secrets.token_hex(16)),
                     expires=now + EMAIL_CODE_MINUTES * 60,
                     tries=0,
-                    sends=state.get("sends", 0) + 1,
+                    sends=[*sent, now],
                 )
                 record_event(
                     "invite.email_code_sent",
@@ -393,7 +431,7 @@ def _paper_email_step(request, invitation):
             state["confirmed"] = state["email"]
             state.pop("code", None)
             request.session[SESSION_PAPER] = state
-            return "", redirect("invite_accept")
+            return state["confirmed"], None
         else:
             state["tries"] = state.get("tries", 0) + 1
             if state["tries"] >= EMAIL_CODE_TRIES:
@@ -418,6 +456,7 @@ def _paper_email_step(request, invitation):
             "email": state.get("email", ""),
             "error": error,
             "setting_up_for": _setting_up_for(invitation),
+            "phone_codes": _phone_codes_offered(),
         },
         status=200,
     )
@@ -450,7 +489,12 @@ def enroll_with_code(request):
 @never_cache
 @require_GET
 def account_setup_expired(request):
-    return render(request, "accounts/setup_expired.html", status=403)
+    return render(
+        request,
+        "accounts/setup_expired.html",
+        {"known": bool(enrollment.remembered(request))},
+        status=403,
+    )
 
 
 @never_cache
@@ -467,8 +511,23 @@ def account_setup_done(request):
 
     if not has_second_factor(request.user):
         return redirect("mfa_index")
-    how = "passkey or password" if request.user.has_usable_password() else "passkey or emailed code"
-    return finish_setup(request, f"You're all set. Next time, sign in with your {how}.")
+    return finish_setup(request, f"You're all set. Next time, {next_sign_in(request.user)}.")
+
+
+def next_sign_in(user) -> str:
+    """How this person signs in next time, by what they really set up (#673)."""
+    from allauth.mfa.models import Authenticator
+
+    kinds = set(Authenticator.objects.filter(user=user).values_list("type", flat=True))
+    first = "your password" if user.has_usable_password() else "the code we email you"
+    if Authenticator.Type.WEBAUTHN in kinds:
+        return "sign in with your passkey"
+    if Authenticator.Type.TOTP in kinds:
+        return f"sign in with {first}, then the code from your authenticator app"
+    return f"sign in with {first}, then the code we text you"
+
+
+SETUP_STEPS_DONE = "setup_steps_done"
 
 
 def finish_setup(request, done_message: str):
@@ -483,6 +542,8 @@ def finish_setup(request, done_message: str):
     from community import owner_setup
 
     if owner_setup.due(request.user):
+        # Their steps count on from the three just done (#670).
+        request.session[SETUP_STEPS_DONE] = 3
         return redirect("owner_setup")
     # D44: owners on the deed who have not chosen yet are asked once how they
     # want official notices (only now, with the authenticator in place).
@@ -533,6 +594,30 @@ def console_signin(request, token):
             return render(request, "accounts/console_signin.html", {"error": str(exc)}, status=404)
         return redirect("mfa_index")
     return render(request, "accounts/console_signin.html", {})
+
+
+@login_required
+@require_POST
+def sign_out_others(request):
+    """A lost or sold phone (#676): every other device this login is signed in on is
+    signed out, and every remembered one is forgotten. This one stays signed in."""
+    from django.contrib.auth import update_session_auth_hash
+    from django.db.models import F
+
+    from accounts.models import User
+    from audit.services import record_event
+
+    user = request.user
+    User.objects.filter(pk=user.pk).update(session_generation=F("session_generation") + 1)
+    user.refresh_from_db(fields=["session_generation"])
+    update_session_auth_hash(request, user)
+    record_event("auth.other_devices_signed_out", actor=user, request=request, target=user)
+    messages.success(
+        request,
+        "Your other devices are signed out. If a lost phone has a passkey for this portal, "
+        "remove that passkey here too.",
+    )
+    return redirect("mfa_index")
 
 
 @login_required

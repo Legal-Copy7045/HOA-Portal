@@ -15,7 +15,7 @@
     <div class="field{% if error %} has-error{% endif %}">
       <label for="id_code">Pay code</label>
       <input type="text" name="code" id="id_code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required{% if error %} aria-invalid="true" aria-describedby="id_code_errors"{% endif %}>
-      {% if error %}<ul class="errorlist" id="id_code_errors" role="alert"><li>{{ error }}</li></ul>{% endif %}
+      {% if error %}<div id="id_code_errors" role="alert"><ul class="errorlist"><li>{{ error }}</li></ul></div>{% endif %}
     </div>
     <div class="form-actions"><button type="submit" class="block">Continue</button></div>
   </form>

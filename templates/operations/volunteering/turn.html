@@ -34,7 +34,7 @@
     {% elif mine %}<section class="card"><h2>When your turn comes</h2><p>You'll get a reminder a week before and the day before. Mark it done here with a photo when you finish.</p></section>{% endif %}
 
     {% if offer %}<section class="card"><h2>{% if offer.target_turn_id %}Swap request{% else %}Offered for a swap{% endif %}</h2>
-      <p>{% if offer_mine %}You {% if offer.target_turn_id %}asked to trade it for {{ offer.target_turn.starts_on|date:"M j" }}{% else %}offered it to anyone{% endif %}. It stays yours until someone accepts. Ends {{ offer.ends_at|date:"M j, g:i A" }}.{% else %}This turn is offered for a swap.{% endif %}</p>
+      <p>{% if offer_mine %}You {% if offer.target_turn_id %}asked to trade it for {{ offer.target_turn.starts_on|date:"M j" }}{% else %}offered it to anyone{% endif %}. It stays yours until someone accepts. It ends at {{ offer.ends_at|deadline }}.{% else %}This turn is offered for a swap.{% endif %}</p>
       {% if offer_link %}<a class="btn secondary small" href="{% url 'volunteer_swap' offer.pk %}">See the request</a>{% endif %}</section>{% endif %}
 
     {% if not mine and my_others and swappable and row.state == "taken" %}<section class="card" id="swap"><h2>Ask to swap for this turn</h2>
@@ -46,7 +46,7 @@
 
     <aside>
       {% if mine and not done %}<section class="card" id="swap"><h2>Can't do it?</h2>
-        {% if can_back_out %}<p>You can back out until {{ back_out_until|date:"D M j, g:i A" }}. The turn opens again and the backup list is told.</p>
+        {% if can_back_out %}<p>You can back out until {{ back_out_until|deadline }}. The turn opens again and the backup list is told.</p>
           <form method="post" action="{% url 'volunteer_back_out' turn.pk %}">{% csrf_token %}<button type="submit" class="secondary">Back out</button></form>
         {% else %}<div class="alert warning" role="note">{% icon "alert" %}<p>Your turn starts within {{ activity.back_out_hours }} hours, so backing out needs a swap or {% if activity.committee %}the committee's{% else %}the board's{% endif %} OK.</p></div>{% endif %}
         {% if can_swap and not offer %}<h3>Offer a swap</h3>
@@ -55,7 +55,7 @@
             <select name="target_turn" id="target_turn"><option value="">Anyone who takes it</option>{% for r in trade_targets %}<option value="{{ r.turn.pk }}">{{ r.turn.starts_on|date:"M j" }} ({{ r.who }})</option>{% endfor %}</select>
             <label for="offer-note">Note (optional)</label><input type="text" name="note" id="offer-note" maxlength="200">
             <div class="form-actions"><button type="submit" class="secondary">{% icon "refresh" %} Ask</button></div>
-          </form><p class="small muted">Requests end {{ swap_until|date:"D M j, g:i A" }}.</p>
+          </form><p class="small muted">You can ask until {{ swap_until|deadline }}.</p>
         {% elif not can_swap %}<p class="small muted">Swap requests have closed for this turn. Ask {% if activity.committee %}the committee{% else %}the board{% endif %} to cover it.</p>{% endif %}
       </section>{% endif %}
       {% if can_take_offer %}<section class="card"><h2>Take this turn</h2><p>It's offered to anyone. Take it and it's yours.</p>

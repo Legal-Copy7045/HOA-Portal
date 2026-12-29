@@ -1,0 +1,34 @@
+# Catch-up part 41 (D-SWEEP-PART-41): #590, #595, #606, #615, #618, #622, #635, #643.
+- feature: "Undoing a merge gives back the seat and office endings as they stand now, and the assistant's ratings, names and key checks count for the right helper"
+  since: "0.194.0"
+  match: ["^unit:community/tests/test_catch_up_part41\\.py::"]
+- feature: "The emergency sheet's first lines ask for a fresh sign-in check and refuse a safe's combination in any wording; logs hide a quoted secret whole; off-site clean-up keeps whole backups"
+  since: "0.194.0"
+  match: ["^unit:core/tests/test_catch_up_part41\\.py::"]
+- feature: "A restore, restart or clean-up stopped at a bad moment leaves no marker behind and never touches another server"
+  since: "0.194.0"
+  match: ["^unit:core/tests/test_catch_up_part41_scripts\\.py::"]
+- feature: "Going back over Skip to content stays on the page"
+  since: "0.194.0"
+  match: ["^unit:core/tests/test_catch_up_part41_browser\\.py::"]
+- feature: "A flagged file stays in the audit log whoever files it, photos behind the ARC form keep their colors, and exchanged pages are named"
+  since: "0.194.0"
+  match: ["^unit:documents/tests/test_catch_up_part41\\.py::"]
+- feature: "Board packets and filed minutes keep a private matter from the member it is about, also in older builds and in minutes filed before"
+  since: "0.194.0"
+  match: ["^unit:governance/tests/test_catch_up_part41_records\\.py::test_(an_item_made|a_packet_drawn|a_change_while|an_owners_packet|the_owners_packet|a_rebuild|an_older_build|minutes_withheld|minutes_filed|the_last_correction|matters_of)"]
+- feature: "Certified copies and vote records say who was there, when the meeting was held and which file was approved"
+  since: "0.194.0"
+  match: ["^unit:governance/tests/test_catch_up_part41_records\\.py::test_(someone|an_officer|the_first_copy|a_vote_record|a_record_made|the_minutes_say|minutes_approved|the_note_about|a_total|the_approved_file)"]
+- feature: "Interest on late balances is never above the 15% a year the law and the Declaration allow"
+  since: "0.194.0"
+  match: ["^unit:ledger/tests/test_finance_options\\.py::test_no_rate_above"]
+- feature: "A reserve purchase its recorder may finish alone is in their My items; a vendor login removed for good no longer counts"
+  since: "0.194.0"
+  match: ["^unit:ledger/tests/test_catch_up_part41_investments\\.py::", "^unit:operations/tests/test_catch_up_part41_vendors\\.py::"]
+- feature: "The cell number of a former manager or board member who never had a home here is cleared 90 days after their last role ends"
+  since: "0.194.0"
+  match: ["^unit:community/tests/test_retention\\.py::test_(a_former_staff|a_cell_number|people_who_had|the_nightly)"]
+- feature: "A failed look at who uses the portal says so and is never in the way, a test email to the admins alone counts, and an inspection plan starts within ten years"
+  since: "0.194.0"
+  match: ["^unit:core/tests/test_catch_up_part40_checks\\.py::"]

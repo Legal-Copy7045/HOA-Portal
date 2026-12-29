@@ -1,0 +1,218 @@
+{
+ "branch": "claude/project-thread-k2xvph",
+ "reviewed_commit": "e1d6ddb56ad703aa897ba4d4c1113f383c669d93",
+ "reviewed_at": "2026-12-26 05:49 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Charge again bills the seller for the buyer's month when the charge had been moved after a late-recorded sale",
+   "file": "ledger/services.py",
+   "line": 867,
+   "outcome": "fixed",
+   "note": "The month goes on the account of whoever owned the home then, moved copies included (tested)."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Charge again skips the go-live check, so a month before the portal's first charge can be billed",
+   "file": "ledger/services.py",
+   "line": 854,
+   "outcome": "fixed",
+   "note": "Months before the portal's first charge are never offered or posted (tested)."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A meeting held on another day than planned still shows the planned day in the owners' archive, the approval note and the packet",
+   "file": "governance/agenda.py",
+   "line": 3342,
+   "outcome": "fixed",
+   "note": "The published record, the approval note and the packet row use the day held too (archive tested)."
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A director whose seat starts on a later day is never emailed about an open unanimous consent",
+   "file": "community/services.py",
+   "line": 2352,
+   "outcome": "fixed",
+   "note": "A daily step asks a director whose seat was recorded ahead on the morning it starts (tested)."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "medium",
+   "title": "Charge again can post a month on the former owner's account",
+   "file": "ledger/services.py",
+   "line": 867,
+   "outcome": "fixed",
+   "note": "The month goes on the account of whoever owned the home then, moved copies included (tested)."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A written consent that can't close logs the exception's message",
+   "file": "governance/agenda.py",
+   "line": 2297,
+   "outcome": "fixed",
+   "note": "Only the error's type is logged; the older line in comms/paper_fee.py is in #775."
+  },
+  {
+   "id": "SEC-003",
+   "severity": "low",
+   "title": "A director whose seat starts later is not emailed about an open unanimous consent",
+   "file": "community/services.py",
+   "line": 2352,
+   "outcome": "fixed",
+   "note": "A daily step asks a director whose seat was recorded ahead on the morning it starts (tested)."
+  },
+  {
+   "id": "SEC-004",
+   "severity": "low",
+   "title": "The privacy policy's new keeping periods don't match what is kept",
+   "file": "community/privacy_policy.py",
+   "line": 264,
+   "outcome": "fixed",
+   "note": "Both rows say what is removed and what stays (tested)."
+  },
+  {
+   "id": "SEC-005",
+   "severity": "low",
+   "title": "Public Verify now tells of a newer signing, also one not finished, beyond the approved answer",
+   "file": "documents/esign.py",
+   "line": 2142,
+   "outcome": "fixed",
+   "note": "The public page only tells of a replacement that was signed (tested)."
+  },
+  {
+   "id": "SEC-006",
+   "severity": "low",
+   "title": "The owners' minutes archive still shows the planned day",
+   "file": "governance/agenda.py",
+   "line": 3342,
+   "outcome": "fixed",
+   "note": "The published record, the approval note and the packet row use the day held too (archive tested)."
+  },
+  {
+   "id": "SEC-007",
+   "severity": "info",
+   "title": "The photo part of the violation-notice sentence is not new in 0.196.0",
+   "file": "CHANGELOG.md",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "The release note says what is new here."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "One board member can get a unanimous written consent adopted by ending the other directors' seats",
+   "file": "governance/agenda.py",
+   "line": 2021,
+   "outcome": "fixed",
+   "note": "Adopted without a missing signer only when a majority of the directors first asked approved it; else it goes to a meeting (tested)."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Charge again bills the former owner when the month's charge had been moved to the buyer",
+   "file": "ledger/services.py",
+   "line": 867,
+   "outcome": "fixed",
+   "note": "The month goes on the account of whoever owned the home then, moved copies included (tested)."
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A sale recorded later moves a charged-again month to the buyer",
+   "file": "ledger/accounts.py",
+   "line": 245,
+   "outcome": "fixed",
+   "note": "A month charged again is placed by its month, not the day posted (tested)."
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "A recused member can read a private written consent in live minutes once an earlier meeting is marked held",
+   "file": "governance/live_minutes.py",
+   "line": 1581,
+   "outcome": "catch-up",
+   "note": "Needs an earlier meeting marked held afterward and a recused director who looks; the filed PDF stays withheld.",
+   "issue": "#775"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "low",
+   "title": "One unexpected error stops settle_decisions, and later requests can still be approved by the clock against their votes",
+   "file": "arc/services.py",
+   "line": 2734,
+   "outcome": "fixed",
+   "note": "Each request on its own, and one its votes deny is never deemed approved (tested)."
+  },
+  {
+   "id": "EXP-006",
+   "severity": "info",
+   "title": "The signed-in Verify upload still tells when an executive session's document was replaced",
+   "file": "documents/esign_views.py",
+   "line": 615,
+   "outcome": "fixed",
+   "note": "The replacement shows only to those who may see the details."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A consent stuck because too few of the first-asked directors remain shows no way to a meeting",
+   "file": "governance/agenda_views.py",
+   "line": 572,
+   "outcome": "fixed",
+   "note": "The page has its own flag, its own words and the button (tested)."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Votes tied at the needed number are neither settled nor deemed approved, and nobody is told",
+   "file": "arc/services.py",
+   "line": 3158,
+   "outcome": "fixed",
+   "note": "Only a single denial holds the clock (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Public Verify hides a signed replacement once that replacement is itself being corrected",
+   "file": "documents/esign.py",
+   "line": 2155,
+   "outcome": "fixed",
+   "note": "The newest signed replacement is told (tested)."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A new director is never emailed when that one morning's job fails or is missed",
+   "file": "governance/tasks.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "Both steps run on their own (tested); a whole missed morning still has the reminder before the deadline."
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Charge again still bills a former owner for a month no account covers on its due day",
+   "file": "ledger/services.py",
+   "line": 873,
+   "outcome": "fixed",
+   "note": "No fallback: a month nobody's account covers stays on none (tested)."
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A vote record lists two signatures for a merged director beside a count of one",
+   "file": "governance/vote_record.py",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "The record lists each director once when merged records counted once (tested)."
+  }
+ ]
+}

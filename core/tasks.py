@@ -3,7 +3,7 @@
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
-from core import schedule
+from core import restart_window, schedule
 
 
 @app.periodic(cron="*/5 * * * *")
@@ -12,13 +12,22 @@ def worker_heartbeat(timestamp: int) -> None:
     from core.models import Heartbeat
 
     Heartbeat.objects.update_or_create(name="worker", defaults={"at": timezone.now()})
-    # The scheduler reads the daily jobs' clock times in the community's
-    # zone (0.48.0): a zone saved on Community settings reaches it here.
-    schedule.apply_zone()
+    # The scheduler reads the daily jobs' clock times in the community's zone (0.48.0), as
+    # a sysadmin set them on Scheduled jobs (D-JOB-TIMES): a change reaches it here.
+    schedule.apply()
+    restart_window.keep_zone()
     # The outside heartbeat (0.119.0): a monitor alerts when these pings stop.
     from core import heartbeat_ping
 
     heartbeat_ping.ping()
+
+
+@app.periodic(cron="*/5 * * * *")
+@app.task(queue="maintenance", queueing_lock="restart_when_needed")
+def restart_when_needed(timestamp: int) -> str:
+    """D-JOB-TIMES: the restart the server or the portal needs, in the restart window
+    (off until a sysadmin turns it on)."""
+    return restart_window.run_if_needed()
 
 
 @app.periodic(cron="*/10 * * * *")
@@ -336,6 +345,16 @@ def background_resume(timestamp: int) -> int:
     from core import background
 
     return background.resume_stalled()
+
+
+@app.periodic(cron="*/5 * * * *")
+@app.task(queue="maintenance", queueing_lock="failed_work_sweep")
+def failed_work_sweep(timestamp: int) -> bool:
+    """D-FAILED-WORK: what failed, was cut off or never started is run again where that is
+    safe; the board is told of the rest."""
+    from core import failed_work
+
+    return failed_work.sweep()
 
 
 @app.periodic(cron="*/10 * * * *")

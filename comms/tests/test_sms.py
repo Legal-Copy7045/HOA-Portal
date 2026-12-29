@@ -193,9 +193,9 @@ def test_one_login_cannot_confirm_with_another_logins_code(w, fake, sms_on):
     assert SmsVerification.objects.for_user(w["owner"]).count() == 0
 
 
-def test_only_owners_opt_in_and_former_owners_cannot(w, fake, sms_on):
+def test_nobody_opts_in_without_a_home_or_role_nor_a_former_owner(w, fake, sms_on):
     with pytest.raises(PermissionDenied):
-        sms.start_verification(user=w["board"], number="215-555-0123")  # no lot
+        sms.start_verification(user=make_member(), number="215-555-0123")  # no home or role
     with system_access("t"):
         ownership = Ownership.objects.get(person__user=w["owner"])
     community.end_ownership(ownership, actor=SYSTEM)
@@ -267,7 +267,7 @@ def test_board_sends_an_urgent_text_to_current_owners_who_opted_in(
 
     client.force_login(w["board"])
     page = client.get(reverse("urgent_notice"))
-    assert page.status_code == 200 and b"1 owner opted in" in page.content
+    assert page.status_code == 200 and b"1 person opted in" in page.content
     with (
         mock.patch("comms.tasks.send_urgent_sms.defer") as defer,
         django_capture_on_commit_callbacks(execute=True),
@@ -334,7 +334,7 @@ def test_urgent_text_wording_is_checked(w, fake, sms_on, message, error):
 
 
 def test_urgent_text_needs_a_provider_and_someone_opted_in(w, sms_on, fake):
-    with pytest.raises(sms.SmsError, match="No owners"):
+    with pytest.raises(sms.SmsError, match="Nobody has opted in"):
         sms.send_urgent_notice(actor=w["board"], message="Road closed", link="home")
     with (
         mock.patch("comms.sms.provider", return_value=sms.SmsProvider()),
@@ -569,5 +569,5 @@ def test_no_one_opted_in_refuses_the_text_before_publishing(client, w, fake, sms
 
     client.force_login(w["board"])
     page = _announce(client, send_text="on").content.decode()
-    assert "No owners have opted in" in page
+    assert "Nobody has opted in" in page
     assert not Announcement.objects.exists()

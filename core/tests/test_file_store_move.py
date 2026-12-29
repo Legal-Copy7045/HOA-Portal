@@ -284,7 +284,7 @@ def test_a_deleted_file_leaves_no_copy_in_the_other_store(running):
 def _stopped_move(monkeypatch, r2) -> HostTask:
     """A first move that copied everything and stopped before the switch."""
     task = HostTask.objects.create(
-        kind="files_to_r2", requested_by=make_member(roles=[Role.SYSADMIN])
+        kind="files_to_r2", state="running", requested_by=make_member(roles=[Role.SYSADMIN])
     )
     with monkeypatch.context() as patch:
         patch.setattr(file_store, "verify", mock.Mock(side_effect=file_store.MoveError("stop")))

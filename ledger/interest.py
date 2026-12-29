@@ -115,6 +115,12 @@ class Policy:
             return "Record the yearly interest rate from the Declaration in Community settings."
         if not self.citation.strip():
             return "The interest rate needs its citation (the Declaration section)."
+        from community.rules import INTEREST_MAX_BP
+
+        if self.rate_bp > INTEREST_MAX_BP:  # saved before the portal knew the limit
+            return (
+                "The interest rate is above the 15% a year the law allows (68 Pa.C.S. § 5314(b))."
+            )
         if self.max_bp is not None and self.rate_bp > self.max_bp:
             return "The interest rate is above the highest rate the Declaration allows."
         return ""
@@ -129,7 +135,9 @@ def current_policy() -> Policy:
         grace_days=rule("interest.grace_days") or 0,
         min_cents=rule("interest.min_balance_cents") or 0,
         include_fees=bool(rule("interest.include_fees")),
-        posting_day=min(max(rule("interest.posting_day") or 1, 1), 28),
+        # 27 at the latest, also one saved before that limit: posted the day after, on the 28th
+        # of February it would find the month closed (#744).
+        posting_day=min(max(rule("interest.posting_day") or 1, 1), 27),
         suspend_on_plan=bool(rule("interest.suspend_on_payment_plan")),
     )
 
@@ -183,14 +191,21 @@ def posting_date(year: int, month: int, policy: Policy | None = None) -> datetim
 def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Policy) -> int:
     """The past-due principal of one account on ``on``. Charges held by the
     go-live grace period (posted before its first day, while it runs) carry
-    no interest."""
+    no interest, nor does what a raise left for the yearly automatic payment
+    (``autopay.yearly_collects``), nor what a bank payment pays that the owner sent by
+    ``on``, though the bank is still working on it: one that fails counts again, and
+    the next daily run that month posts the interest."""
     from ledger import allocation, go_live
+    from payments import autopay, bank_status
 
     state = allocation.state_as_of(lot_id, on, account=account_id)
+    waiting = autopay.yearly_collects(lot_id, account_id) if state.open else ()
     kinds = principal_kinds(policy.include_fees)
     disputed = disputed_charge_ids(lot_id)
     cutoff = on - datetime.timedelta(days=policy.grace_days)
     held_before = go_live.held_before(on)
+    sent = bank_status.sent_by(lot_id, account_id, before=on + datetime.timedelta(days=1), on=on)
+    left = allocation.open_after(lot_id, on, sent, account=account_id) if sent else {}
     total = 0
     for pk, open_cents in state.open.items():
         entry = state.entries[pk]
@@ -199,10 +214,11 @@ def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Polic
             and entry.kind in kinds
             and entry.posted_on < cutoff
             and pk not in disputed
+            and pk not in waiting  # the yearly automatic payment takes what a raise left
             and entry.reverses_id is None
             and (held_before is None or entry.posted_on >= held_before)
         ):
-            total += open_cents
+            total += min(open_cents, left.get(pk, open_cents))
     return total
 
 
@@ -265,6 +281,12 @@ def post_interest(*, year: int, month: int, actor, request=None) -> int:
     on = posting_date(year, month, policy)
     if on > timezone.localdate():
         raise InterestError(f"This month's interest is posted on {on:%B} {on.day}, not before.")
+    if on == timezone.localdate() and actor is not SYSTEM:
+        # As the daily task: a payment sent later today still counts in time.
+        raise InterestError(
+            "Payments made today still count. This month's interest can be posted from tomorrow, "
+            "and the portal posts it by itself then."
+        )
     period = f"{year:04d}-{month:02d}"
     created, total, own = 0, 0, 0
     rows = candidates(year=year, month=month, policy=policy)
@@ -312,8 +334,10 @@ def post_interest(*, year: int, month: int, actor, request=None) -> int:
 
 
 def run_monthly(today: datetime.date | None = None) -> int:
-    """The daily task: on or after the posting day, post this month's interest."""
-    today = today or timezone.localdate()
+    """The daily task: from the day after the posting day, post that month's interest,
+    dated the posting day. Not on the day itself: a bank payment sent later that day
+    still counts in time (``principal_for``)."""
+    today = (today or timezone.localdate()) - datetime.timedelta(days=1)
     if not features.enabled(FEATURE):
         return 0
     policy = current_policy()

@@ -46,7 +46,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from core import policy
+from core import policy, reminders
 from core.policy import SYSTEM
 from core.scoping import system_access
 from operations.volunteering_models import (
@@ -685,16 +685,27 @@ def my_turns(user) -> list[VolunteerTurn]:
     )
 
 
+def answer_until(swap) -> datetime.datetime:
+    """Until when a swap can be accepted: the request's own end, or earlier when
+    the turn of the person asked comes first."""
+    if swap.target_turn_id is None:
+        return swap.ends_at
+    return min(swap.ends_at, swap_until(swap.target_turn, swap.turn.activity))
+
+
 def swaps_waiting_for(user) -> list[VolunteerSwap]:
     """Trade requests waiting for ``user``'s answer."""
     pid = person_id(user)
     if pid is None:
         return []
-    return list(
+    swaps = list(
         VolunteerSwap.objects.for_user(user)
         .filter(target_person_id=pid, state=SwapState.WAITING, ends_at__gt=timezone.now())
         .select_related("turn", "target_turn", "asker", "turn__activity")
     )
+    for s in swaps:
+        s.answer_by = answer_until(s)
+    return swaps
 
 
 def changes(activity, limit=12) -> list[VolunteerTurnChange]:
@@ -958,6 +969,91 @@ def assignable_people(activity) -> list:
         people = list(Person.objects.filter(pk__in=list(ids)).select_related("user"))
     return sorted(
         (p for p in people if _person_takes_part(p)), key=lambda p: p.display_name.lower()
+    )
+
+
+LEFT_NOTE = "No longer takes part (home sold or login off)"
+
+
+def release_departed(today=None, *, daily: bool = False) -> int:
+    """Open again every coming or running turn whose holder can no longer take
+    part (they sold their home, or their login is off): the seller can't back
+    out or mark it done, so the week would sit "Taken" until it was missed
+    (#706). The backup list is asked as for a back-out and the people who run
+    the activity get one line. Called when an ownership ends and by the daily
+    run (``daily``), so a sale recorded for a later day is picked up on that day.
+    The daily run goes on to say that a turn starting soon is open, so here it
+    is not told twice."""
+    today = today or timezone.localdate()
+    with system_access("volunteering: turns held by people who left"):
+        held = list(
+            VolunteerTurn.objects.filter(
+                holder__isnull=False,
+                ends_on__gte=today,
+                activity__kind=ActivityKind.TURNS,
+                activity__state__in=(ActivityState.OPEN, ActivityState.CLOSED),
+            )
+            .exclude(pk__in=VolunteerDone.objects.values_list("turn_id", flat=True))
+            .select_related("holder__user")
+        )
+    opened = 0
+    for row in held:
+        if _person_takes_part(row.holder):
+            continue
+        with transaction.atomic(), system_access("volunteering: open a turn its holder left"):
+            turn = _locked_turn(row)
+            if turn.holder_id != row.holder_id:
+                continue
+            if VolunteerDone.objects.filter(turn_id=turn.pk).exists():
+                continue  # marked done at the same moment
+            left_user = row.holder.user
+            if left_user is not None:
+                # The record's "by" is the person whose leaving opened it.
+                _change(
+                    turn,
+                    action=TurnAction.CLEARED,
+                    holder_id=None,
+                    actor=left_user,
+                    note=LEFT_NOTE,
+                )
+            else:
+                turn.holder_id = None
+                turn.save(update_fields=["holder"])
+            _end_swaps_for(turn, SwapState.WITHDRAWN, SYSTEM)
+            soon = 0 <= (turn.starts_on - today).days <= turn.activity.open_alert_days
+            asked_next = (  # the daily run goes on to tell about it, unless it once did
+                daily
+                and soon
+                and turn.activity.state == ActivityState.OPEN
+                and not VolunteerNotice.objects.filter(
+                    activity=turn.activity, turn=turn, kind="open_soon"
+                ).exists()
+            )
+            if not asked_next:
+                transaction.on_commit(lambda turn=turn: _tell_holder_left(turn))
+        _audit_turn("volunteer.turn_opened_holder_left", turn, None, None)
+        opened += 1
+    return opened
+
+
+def _tell_holder_left(turn) -> None:
+    activity = turn.activity
+    if activity.state == ActivityState.OPEN:
+        _tell_backups_open(turn)
+    url = link("volunteer_manage", activity.pk)
+    _send(
+        runner_emails(activity),
+        f"A turn is open again: {activity.title}, {_when(turn)}",
+        "The volunteer who had this turn no longer takes part (their home was sold or "
+        "their login is off), so the turn is open again."
+        + (" The backup list was asked." if activity.state == ActivityState.OPEN else "")
+        + (
+            " If nobody takes it, a committee member covers it."
+            if activity.state == ActivityState.OPEN
+            else " Sign-up is closed, so assign someone or cover it."
+        ),
+        url,
+        {url: "See the turn"},
     )
 
 
@@ -1482,11 +1578,9 @@ def runner_emails(activity) -> list[str]:
         from community.services import board_emails
 
         return board_emails()
-    from governance.models import CommitteeMembership
-
     with system_access("volunteering: the committee members who run it"):
-        ids = CommitteeMembership.objects.active().filter(committee_id=activity.committee_id)
-        return _emails_of(ids.values_list("person_id", flat=True))
+        # Only members who still own a home or sit on the board (#706).
+        return _emails_of(policy.serving_committee_people(activity.committee_id))
 
 
 def _when(turn) -> str:
@@ -1496,7 +1590,12 @@ def _when(turn) -> str:
     return f"{a:%b} {a.day} to {b:%b} {b.day}"
 
 
-def _send(emails, subject, body, url, buttons=None, *, time_bound=False):
+def _moment(at) -> str:
+    at = timezone.localtime(at)
+    return f"{at:%a} {at:%b} {at.day}, {at:%-I:%M %p}"
+
+
+def _send(emails, subject, body, url, buttons=None, *, time_bound=False, reminder=""):
     from comms.notify import send_update
     from core.site_name import short_name as site
 
@@ -1507,8 +1606,51 @@ def _send(emails, subject, body, url, buttons=None, *, time_bound=False):
         body="\n\n".join(p for p in parts if p),
         link=url,
         buttons=buttons,
-        time_bound=time_bound,
+        # Reminders, and notices of a turn missed or overdue, never wait for a weekly summary.
+        time_bound=time_bound or bool(reminder),
+        reminder=reminder,
     )
+
+
+def turn_reminder_needed(args, user=None) -> bool:
+    """Whether the turn is still this holder's to do (``core.reminders``): (turn, person)."""
+    turn = _turn_to_do(args[0])
+    return bool(turn and turn.holder_id == int(args[1]) and turn.ends_on >= timezone.localdate())
+
+
+def gap_reminder_needed(args, user=None) -> bool:
+    """Whether something is still missing (``core.reminders``): ("open", turn) nobody has
+    the coming turn, ("missed", turn) it ended and is not marked done, ("quiet", activity,
+    day) nothing was marked done since that day."""
+    what = args[0]
+    if what == "quiet":
+        activity = VolunteerActivity.objects.filter(pk=args[1], state__in=RUNNING).first()
+        since = datetime.date.fromisoformat(args[2])
+        return activity is not None and not any(
+            d.done_on > since for d in done_by_turn(activity).values()
+        )
+    turn = _turn_to_do(args[1])
+    if turn is None or what == "missed":
+        return turn is not None
+    return (
+        turn.holder_id is None
+        and turn.activity.state == ActivityState.OPEN
+        and turn.ends_on >= timezone.localdate()
+    )
+
+
+RUNNING = (ActivityState.OPEN, ActivityState.CLOSED)
+
+
+def _turn_to_do(turn_id):
+    """The turn as it is now, or None: done, gone, or its activity over."""
+    with system_access("volunteering: reminder still needed"):
+        turn = (
+            VolunteerTurn.objects.select_related("activity")
+            .filter(pk=turn_id, activity__state__in=RUNNING)
+            .first()
+        )
+    return None if turn is None or turn.pk in done_by_turn(turn.activity) else turn
 
 
 def _tell_backups_open(turn) -> None:
@@ -1524,6 +1666,7 @@ def _tell_backups_open(turn) -> None:
         f"{turn.activity.title}: if you can take it, sign in and choose Take this turn.",
         url,
         {url: "See the open turn"},
+        reminder=reminders.ref("volunteer_gap", "open", turn.pk),
     )
 
 
@@ -1541,6 +1684,7 @@ def _tell_backups_missed(turn) -> None:
         "do the same work.",
         url,
         {url: "See the activity"},
+        reminder=reminders.ref("volunteer_gap", "missed", turn.pk),
     )
 
 
@@ -1562,7 +1706,7 @@ def _tell_swap_asked(swap) -> None:
         _emails_of([swap.target_person_id]),
         "A neighbor asks to swap turns",
         f"A neighbor asks to swap their {_when(swap.turn)} for your {_when(swap.target_turn)}. "
-        "Nothing changes unless you accept.",
+        f"Accept by {_moment(answer_until(swap))}. Nothing changes unless you do.",
         url,
         {url: "Answer the request"},
     )
@@ -1601,10 +1745,11 @@ class _Run:
     ``_once`` calls belongs to the first."""
 
     def __init__(self):
-        self.notice, self.before, self.lost = None, (0, 0), 0
+        self.notice, self.before, self.lost, self.reminder = None, (0, 0), 0, ""
 
-    def start(self, notice, counts) -> None:
+    def start(self, notice, counts, reminder="") -> None:
         self.notice, self.before = notice, (counts.sent, counts.failed)
+        self.reminder = reminder
 
     def settle(self, counts, *, stopped: bool = False) -> None:
         """``stopped``: an error ended the run in the middle of this notice, so it counts
@@ -1617,16 +1762,21 @@ class _Run:
             return
         if failed and not sent:
             self.lost += 1
-        else:
+        elif sent or reminders.still(self.reminder):
+            # Not when it stopped being needed just before it went: if the gap opens again,
+            # it is sent then (#818).
             _record_notice(*notice)
 
 
 _run: ContextVar = ContextVar("volunteer_run", default=None)
 
 
-def _once(activity, turn, kind) -> bool:
-    """Whether this notice goes now: False when it was already sent. Recorded here, or
-    by the daily run once its emails went."""
+def _once(activity, turn, kind, reminder="") -> bool:
+    """Whether this notice goes now: False when it was already sent, or when the
+    ``reminder`` is not needed any more. Recorded here, or by the daily run once its emails
+    went."""
+    if not reminders.still(reminder):
+        return False
     current = _run.get()
     if current is None:
         return _record_notice(activity, turn, kind)
@@ -1634,8 +1784,14 @@ def _once(activity, turn, kind) -> bool:
     run.settle(counts)
     if VolunteerNotice.objects.filter(activity=activity, turn=turn, kind=kind).exists():
         return False
-    run.start((activity, turn, kind), counts)
+    run.start((activity, turn, kind), counts, reminder)
     return True
+
+
+def _told_together(turn) -> bool:
+    """The missed turn was told before the backup list and the committee each had
+    a record of their own: both were told."""
+    return VolunteerNotice.objects.filter(turn=turn, kind="not_done").exists()
 
 
 def _record_notice(activity, turn, kind) -> bool:
@@ -1648,10 +1804,41 @@ def _record_notice(activity, turn, kind) -> bool:
         return False
 
 
+# A reminder missed on its morning (the server was off or restarting when the
+# daily run was due) still goes on the next run, once, while it is of use: the
+# week-ahead one for two more days, the day-ahead one on the day itself.
+REMINDER_WINDOWS = ((7, 5), (1, 0))
+
+
+def reminder_due(days_to: int) -> int | None:
+    """Which reminder (7 or 1 days ahead) fits ``days_to`` days before the day."""
+    for ahead, last in REMINDER_WINDOWS:
+        if last <= days_to <= ahead:
+            return ahead
+    return None
+
+
+def starts_words(days_to: int) -> str:
+    """When it starts in words (today, tomorrow, in a week, in 6 days), by the real distance."""
+    if days_to <= 0:
+        return "today"
+    if days_to == 1:
+        return "tomorrow"
+    return "in a week" if days_to == 7 else f"in {days_to} days"
+
+
 def send_reminders(today=None, *, again: bool = False) -> int:
     """The daily run (``again``: a later try the same morning). Raises
     ``MailNotSent`` at its end when the mail service failed for some: those are not
     recorded, so the next try sends only them."""
+    from core import locks
+
+    # Two runs at once would both find a notice unsent (#619): the second one stops.
+    with locks.held_alone(VolunteerNotice, 0) as mine:
+        return _reminder_run(today, again) if mine else 0
+
+
+def _reminder_run(today, again: bool) -> int:
     from core.email import mail_tried
 
     run = _Run()
@@ -1679,6 +1866,7 @@ def _send_reminders(today=None) -> int:
     today = today or timezone.localdate()
     sent = 0
     expire_swaps()
+    release_departed(today, daily=True)
     # Closed sign-up still has its holders' turns to remind about; only open
     # activities invite people to take an open turn.
     for activity in VolunteerActivity.objects.filter(
@@ -1690,14 +1878,16 @@ def _send_reminders(today=None) -> int:
                 continue
             days_to = (turn.starts_on - today).days
             url = link("volunteer_turn", turn.pk)
+            open_turn = reminders.ref("volunteer_gap", "open", turn.pk)
+            missed_turn = reminders.ref("volunteer_gap", "missed", turn.pk)
             if turn.holder_id is not None:
+                theirs = reminders.ref("volunteer_turn", turn.pk, turn.holder_id)
                 for ahead, kind in ((7, "week_before"), (1, "day_before")):
-                    if days_to == ahead and _once(activity, turn, kind):
-                        when = "a week" if ahead == 7 else "tomorrow"
+                    if reminder_due(days_to) == ahead and _once(activity, turn, kind, theirs):
                         _send(
                             _emails_of([turn.holder_id]),
                             f"Your turn: {activity.title}, {_when(turn)}",
-                            f"Your turn starts {'in ' if ahead == 7 else ''}{when}. Mark it "
+                            f"Your turn starts {starts_words(days_to)}. Mark it "
                             "done with a photo when you finish. "
                             + (
                                 "Can't do it? Offer a swap."
@@ -1706,21 +1896,23 @@ def _send_reminders(today=None) -> int:
                             ),
                             url,
                             {url: "See your turn"},
+                            reminder=theirs,
                         )
                         sent += 1
-                if turn.ends_on == today and _once(activity, turn, "last_day"):
+                if turn.ends_on == today and _once(activity, turn, "last_day", theirs):
                     _send(
                         _emails_of([turn.holder_id]),
                         f"Last day: {activity.title}",
                         "Today is the last day of your turn. If it's done, mark it done "
                         "with a photo.",
                         link("volunteer_done", turn.pk),
+                        reminder=theirs,
                     )
                     sent += 1
             elif (
                 activity.state == ActivityState.OPEN
                 and 0 <= days_to <= activity.open_alert_days
-                and _once(activity, turn, "open_soon")
+                and _once(activity, turn, "open_soon", open_turn)
             ):
                 _tell_backups_open(turn)
                 _send(
@@ -1729,17 +1921,22 @@ def _send_reminders(today=None) -> int:
                     "This turn is still open and starts soon. The backup list was asked. "
                     "If nobody takes it, a committee member covers it.",
                     link("volunteer_manage", activity.pk),
+                    reminder=open_turn,
                 )
                 sent += 1
             late = (today - turn.ends_on).days
             # Never on the last day itself, when the holder still has it.
-            if late >= max(activity.late_days, 1) and _once(activity, turn, "not_done"):
+            missed = late >= max(activity.late_days, 1) and not _told_together(turn)
+            # Each its own record, so one that failed is tried again.
+            if missed and _once(activity, turn, "not_done_backups", missed_turn):
                 _tell_backups_missed(turn)
+            if missed and _once(activity, turn, "not_done_committee", missed_turn):
                 _send(
                     runner_emails(activity),
                     f"Not marked done: {activity.title}, {_when(turn)}",
                     "This turn has ended and isn't marked done. Check it and cover it if needed.",
                     link("volunteer_manage", activity.pk),
+                    reminder=missed_turn,
                 )
                 sent += 1
         # Closed sign-up still runs its season: missed turns and long gaps are told too.
@@ -1761,7 +1958,10 @@ def _safety_net(activity, today, done) -> int:
     if last is not None and (today - last).days < days:
         return 0
     kind = f"safety_net:{(last or activity.season_start).isoformat()}"
-    if not _once(activity, None, kind):
+    quiet = reminders.ref(
+        "volunteer_gap", "quiet", activity.pk, (last or activity.season_start).isoformat()
+    )
+    if not _once(activity, None, kind, quiet):
         return 0
     from community.services import board_emails
 
@@ -1772,6 +1972,7 @@ def _safety_net(activity, today, done) -> int:
         f"Nothing has been marked done {since}. The committee running it was told about "
         "each missed turn.",
         link("volunteer_manage", activity.pk),
+        reminder=quiet,
     )
     return 1
 

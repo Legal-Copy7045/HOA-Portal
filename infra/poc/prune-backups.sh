@@ -100,6 +100,9 @@ fi
 if [ -e "$BACKUP_ROOT/HOLD" ]; then
   echo "Off-site: a HOLD file exists in $BACKUP_ROOT, nothing removed."
 else
-  "${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups
+  "${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups || {
+    echo "ERROR: the old off-site backups could not be checked: the off-site storage or the portal did not answer. None is lost; the clean-up runs again after the next backup." >&2
+    exit 1
+  }
 fi
 "${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true

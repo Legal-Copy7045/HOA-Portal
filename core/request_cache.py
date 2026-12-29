@@ -8,18 +8,20 @@ for that request (a context variable set by ``RequestCacheMiddleware``), so
 
 * nothing is kept between requests: the next page reads the database again,
   and a change takes effect on the very next request;
-* nothing is shared between people: each request has its own dict, and only
-  community-wide values (the same for every reader) are stored here; a
-  person's roles stay on their own login object (core.policy.roles_for);
+* nothing is shared between people: each request has its own dict. What is
+  stored is the same for every reader, or its key names the home, record or
+  login it belongs to; a person's roles stay on their own login object
+  (core.policy.roles_for);
 * only pages being read (GET and HEAD) remember anything: a form sent
   (POST), where a service checks a rule or the security level before acting,
   always reads the database;
 * outside a request (the worker, management commands, tests calling a
   service directly) nothing is remembered at all.
 
-Any write in the request (a model saved or deleted, signals in core.apps)
-drops everything remembered, so a page never shows a value older than its
-own change.
+Any model saved or deleted in the request (signals in core.apps) drops
+everything remembered, so a page never shows a value older than its own
+change. ``QuerySet.update()``, ``bulk_create()`` and plain SQL send no signal:
+a page read that writes so calls ``forget_all()`` afterwards.
 """
 
 from __future__ import annotations

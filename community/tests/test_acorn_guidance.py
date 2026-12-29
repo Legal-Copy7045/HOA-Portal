@@ -811,6 +811,7 @@ def _passage(text, source="document"):
         url="",
         source=source,
         kind="declaration",
+        document=None,
         document_id=None,
     )
 

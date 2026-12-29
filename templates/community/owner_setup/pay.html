@@ -29,6 +29,6 @@
   {% else %}
     <p>The board will tell you how to pay.</p>
   {% endif %}
-  {% if not checks %}<p class="small muted">The association no longer accepts checks.</p>{% endif %}
+  {% if no_checks_line %}<p class="small muted">The association no longer accepts checks.</p>{% endif %}
   {% if grace %}<p class="small muted" data-testid="wizard-grace">{{ grace }}</p>{% endif %}
 {% endblock %}

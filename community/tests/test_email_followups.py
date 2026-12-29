@@ -271,7 +271,7 @@ def test_the_mailed_fallback_names_the_account_and_its_month(django_capture_on_c
         mock.patch("ledger.statement_send.send") as mailed,
         django_capture_on_commit_callbacks(execute=True),
     ):
-        statement_email._mail_after_failed_email(account, year=long_ago.year, month=long_ago.month)
+        statement_email.mail_instead(account, f"{long_ago:%Y-%m}")
     kwargs = mailed.call_args.kwargs
     assert kwargs["account"] == account and kwargs["actor"] is SYSTEM
     # More than a year back, still that month (Aikido PR 224 round 3).

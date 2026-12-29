@@ -51,6 +51,7 @@ from community.models import (
     AccountChangeState,
     AccountContact,
     BoardSeat,
+    BoardSeatNomination,
     ContactMethod,
     ContactMethodKind,
     ContactProfile,
@@ -218,6 +219,23 @@ def structural_refusal(dup: Person, keeper: Person) -> str:
             Q(duplicate=dup) | Q(keeper=dup) | Q(duplicate=keeper), outcome=""
         ).exists():
             return "A merge of one of these records is already waiting for a second board member."
+    return _elected_refusal(dup)
+
+
+def _elected_refusal(dup: Person) -> str:
+    """A candidate keeps their record until the seat is recorded: merged away, the seat would
+    go to the hidden record and the person elected would get no board access."""
+    from governance import services as governance
+
+    with system_access("merge: election"):
+        stands = governance.stands_in_open_election(dup.pk)
+        waiting = BoardSeatNomination.objects.filter(person=dup, outcome="").exists()
+    if stands or waiting:
+        return (
+            "The record to merge away is a candidate in an election, or waits for a board seat. "
+            "Merge once the results are certified and the seat is recorded, or keep this record "
+            "and merge the other one into it."
+        )
     return ""
 
 
@@ -719,7 +737,8 @@ def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
     _sync_profile_phone(keeper.pk)
     dp = ContactProfile.objects.filter(person=dup).first()
     kp = ContactProfile.objects.filter(person=keeper).first()
-    if _mailing(dp) and not _mailing(kp):
+    # "Mail to my home" is a choice of the record kept, as much as a typed address.
+    if _mailing(dp) and not _mailing(kp) and not (kp and kp.mail_to_home):
         if kp is None:
             kp = ContactProfile.objects.create(person=keeper)
         before, before_lot = kp.mail_to_home, kp.mail_lot_id
@@ -804,13 +823,21 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
         elif kind == "seat":
             s = BoardSeat.objects.get(pk=old)
             seat = {"first": "term_start", "last": "ended_on"}
+            last_made = (item.get("more") or [new])[-1]
+            why_now = (
+                BoardSeat.objects.filter(pk=last_made, ended_on=item.get("until"))
+                .values_list("end_reason", flat=True)
+                .first()
+            )
             for changed, begins in _take_back(
                 BoardSeat, item, on, **seat, end_reason=SeatEndReason.MERGED
             ):
                 # Never before the seat's own start, and with the ending the keeper's
                 # record carries (one recorded since the merge included).
                 start = max(begins, s.term_start)
-                ended, why = _until(item, start), item.get("why", "")
+                # So does a reason the board changed since, the day being the same (#590):
+                # the reason of another day is not this ending's.
+                ended, why = _until(item, start), why_now or item.get("why", "")
                 if changed:
                     ended, why = changed.ended_on, changed.end_reason
                 restored = _create(
@@ -874,6 +901,11 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
             ).update(person=dup)
             if n:
                 back.append({"kind": kind, "from": old, "to": old})
+        elif kind == "invitation":
+            from accounts.services import close_moved_for_unmerge
+
+            if close_moved_for_unmerge(old, keeper, actor=actor):
+                back.append({"kind": kind, "from": old})
         elif kind == "person_email":
             n = Person.objects.filter(pk=keeper.pk, email=dup.email).update(email="")
             if n:
@@ -957,6 +989,10 @@ def _do_merge(dup_pk, keeper_pk, *, actor, request, how, proposal=None) -> Perso
                 "the merge."
             )
         moved = _move_items(dup, keeper, actor)
+        # Full review 1228 A1: no open invitation stays on the record merged away.
+        from accounts.services import move_or_close_for_merge
+
+        moved.extend(move_or_close_for_merge(dup, keeper, actor=actor, request=request))
         _refresh_closings(dup, keeper, actor, request)
         Person.objects.filter(pk=dup.pk).update(merged_into=keeper, merged_at=timezone.now())
         row = PersonMerge.objects.create(
@@ -999,7 +1035,7 @@ def _refusal_for_approval(dup, keeper, proposal) -> str:
             return "Other records were merged into this one since: decline and merge the other way."
     if _has_active_login(dup):
         return "The record merged away now has a sign-in: decline, and merge the other way."
-    return ""
+    return _elected_refusal(dup)
 
 
 def _do_unmerge(merge_pk, *, actor, request, how, proposal=None) -> PersonMerge:

@@ -110,8 +110,13 @@ def test_the_blank_dataset_starts_it_and_the_full_demo_ends_it():
     assert not setup_mode.on()
 
 
-def test_it_ends_by_itself_when_every_step_is_complete(on, b1, django_capture_on_commit_callbacks):
-    # Every step, not only the required path (B5, 0.104.0, owner 2026-12-12).
+def test_it_ends_by_itself_when_every_step_is_complete(
+    on, b1, django_capture_on_commit_callbacks, monkeypatch
+):
+    # Every step, not only the required path (B5, 0.104.0, owner 2026-12-12). A step
+    # counts by its data too (0.220.0): an owned home is loaded and email can be sent.
+    make_member(lots=[LotFactory()])
+    monkeypatch.setattr(setup, "_email_set_up", lambda: True)
     every = [k for k in setup.step_keys() if not setup.BY_KEY[k].optional]
     for key in setup.WORK_STEPS:
         setup.record_step(key, actor=b1)

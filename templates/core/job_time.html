@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load portal static %}
+{% block title %}{{ row.title }} · Scheduled jobs · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'scheduled_jobs' %}">Scheduled jobs and restarts</a> / Change a time</div>
+  <div class="page-head"><div><h1>{{ row.title }}</h1><p class="subtitle">{{ row.when }}.{% if row.coming %} {{ row.coming }}.{% endif %}</p></div></div>
+  <section class="card"><h2>Change the time</h2>
+    <form method="post" data-job-time="{{ request.path }}">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form.non_field_errors }}
+      {{ form.run_at.as_field_group }}
+      {% if job.why %}<p class="small">{{ job.why }}</p>{% endif %}
+      {% for first in after %}<p class="small">It has to come after “{{ first.title }}” ({{ first.when }}).</p>{% endfor %}
+      <p class="small muted">The day stays the same, and the new time counts from tomorrow. No job runs in the restart window ({{ window.words }}).</p>
+      <div id="job-check" role="status">{% include "core/partials/job_check.html" %}</div>
+      <div class="form-actions"><button type="submit">Save</button><a class="btn secondary" href="{% url 'scheduled_jobs' %}">Cancel</a></div>
+    </form>
+    {% if row.usual %}<form method="post">{% csrf_token %}<input type="hidden" name="do" value="usual"><button type="submit" class="secondary small">Back to the usual time, {{ usual }}</button></form>{% endif %}
+  </section>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/job-time.js' %}"></script>{% endblock %}

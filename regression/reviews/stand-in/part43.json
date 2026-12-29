@@ -1,0 +1,102 @@
+{
+ "branch": "part43",
+ "reviewed_commit": "e87da0c728ef913ab4584ddb6172b878a647a31e",
+ "reviewed_at": "2026-12-25 05:55 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4805",
+   "severity": "low",
+   "title": "The guidance cites the Act's two-thirds for a 67% figure that is stricter than two-thirds",
+   "file": "community/pa_law.py",
+   "line": 1974,
+   "outcome": "catch-up",
+   "issue": "#679",
+   "note": "The two-thirds count is fixed with the hearings and votes."
+  },
+  {
+   "id": "SIR-4806",
+   "severity": "high",
+   "title": "Adopting a public written consent from the periodic task crashes, and the consent then lapses",
+   "file": "governance/agenda.py",
+   "line": 2261,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4807",
+   "severity": "medium",
+   "title": "A missing permit stops the whole nightly ARC job: settle_decisions catches the wrong exception",
+   "file": "arc/services.py",
+   "line": 2652,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4808",
+   "severity": "medium",
+   "title": "An appeal can reuse the review's old agenda item when that was adopted, failed or lapsed",
+   "file": "governance/agenda.py",
+   "line": 2739,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4809",
+   "severity": "low",
+   "title": "Verify misses the replacement when the first corrected version was itself corrected before signing",
+   "file": "documents/esign.py",
+   "line": 2140,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4810",
+   "severity": "low",
+   "title": "A signer who left the board but is on a committee is still asked, and nobody is told if the sender left",
+   "file": "documents/esign.py",
+   "line": 927,
+   "outcome": "catch-up",
+   "issue": "#685",
+   "note": "Unlikely in a board this small; the sender or a new board member can replace the signer."
+  },
+  {
+   "id": "SIR-4811",
+   "severity": "low",
+   "title": "A director seated while a consent is open is not emailed, and after the reminder went out never is",
+   "file": "governance/agenda.py",
+   "line": 2000,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4812",
+   "severity": "low",
+   "title": "The minutes' day differs between the document's name, the approval motion and the text",
+   "file": "governance/agenda.py",
+   "line": 3652,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4813",
+   "severity": "low",
+   "title": "Mark held is still offered for a meeting to come, then refused",
+   "file": "templates/governance/meeting/_workspace.html",
+   "line": 119,
+   "outcome": "fixed",
+   "note": "The refusal itself is taken out again: the owner decided on 2026-11-26 that Mark held is available at any time."
+  },
+  {
+   "id": "SIR-4814",
+   "severity": "low",
+   "title": "Marking a project complete warns about conditions that don't exist, and the manual still says staff may do it any time",
+   "file": "arc/services.py",
+   "line": 861,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  }
+ ]
+}

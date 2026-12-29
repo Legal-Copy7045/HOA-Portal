@@ -168,11 +168,14 @@ def _owner_side_may_post(kind: str, obj, user) -> bool:
     return False
 
 
+OWN_MATTER_KINDS = ("request", "arc", "violation")
+
+
 def _recused(kind: str, obj, user) -> bool:
     """A recused ARC reviewer, and since D65 anyone on their own matter (a
     request, ARC request or notice about their own home, or one they
     raised), reads and posts on the owner side only: no internal notes."""
-    if kind not in ("request", "arc", "violation"):
+    if kind not in OWN_MATTER_KINDS:
         return False
     from core import conflicts
 
@@ -226,40 +229,35 @@ def messages_for(kind: str, obj, user):
         rows = list(qs)
     if acc.read_internal or kind != "violation":
         return rows
-    return [m for m in rows if _in_owners_era(obj.lot_id, m.created_at, user)]
+    return [m for m in rows if in_owners_era(obj.lot_id, m.created_at, user)]
 
 
-def _in_owners_era(lot_id, at, user) -> bool:
+def in_owners_era(lot_id, at, user) -> bool:
     """A buyer reads a notice that carried over from the seller, but not the
     seller's earlier messages on it (CodeRabbit sweep; security review
     2026-11 A4): only what came once their ownership began, the sale day
-    split at the moment the transfer was recorded (EXP-002)."""
+    split at the moment the transfer was recorded (EXP-002), and never what an
+    earlier owner still on record wrote or got before the sale was recorded.
+    A former owner: ``community.services.former_period_at``."""
+    from community.services import former_period_at, home_deeds
+    from core.scoping import on_record_then
+
     roles = policy.roles_for(user)
-    moments = {(lot, day): when for lot, day, when in roles.era_moments}
-    day = timezone.localdate(at)
     since = roles.lot_since.get(lot_id)
-    if since is not None:
-        moment = moments.get((lot_id, since))
-        if moment is None or day != since:
-            if day >= since:
-                return True
-        elif at >= moment:
-            return True
-    periods = [(start, end) for lot, start, end in roles.former_periods if lot == lot_id]
-    if since is None and not periods:
-        return True  # not an owner-side reader of this home (handled by access)
-    # A seller who can still open a carried notice reads only what came in
-    # their own time, never the buyer's messages after the sale (SIR-001).
-    ends = {period[:3]: period[3:] for period in roles.former_moments}
-    for start, end in periods:
-        began, moment = ends.get((lot_id, start, end), (None, None))
-        if day == start and began is not None and at < began:
-            continue  # their own seller's, that morning
-        if start <= day < end:
-            return True
-        if day == end and moment is not None and at < moment:
-            return True
-    return False
+    if since is None:
+        if not any(lot == lot_id for lot, _start, _end in roles.former_periods):
+            return True  # not an owner-side reader of this home (handled by access)
+        # A seller who can still open a carried notice reads only what came in
+        # their own time, never the buyer's messages after the sale (SIR-001).
+        return former_period_at(roles, lot_id, at) is not None
+    theirs = on_record_then(roles, lot_id, at)
+    if theirs is not None:
+        return theirs  # the home's sale was changed since
+    day = timezone.localdate(at)
+    moment = {(lot, on): when for lot, on, when in roles.era_moments}.get((lot_id, since))
+    if day < since or (day == since and moment is not None and at < moment):
+        return False
+    return not home_deeds(lot_id).another_owners(roles.filer_person_id, at)
 
 
 def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=None):
@@ -616,7 +614,21 @@ OWNER_EVENTS = {
         "does not match your approved plans.",
         "Read the committee's reasons on the request's page and upload another permit.",
     ),
+    # A violation's hearing and the board's decision (#682): sent at once.
+    "hearing": (
+        "hearing set",
+        "The board set a hearing on {name}.",
+        "Read the hearing's date and place on the page. You may come and tell the board your "
+        "side, or answer in writing before it.",
+    ),
+    "decision": (
+        "the board decided",
+        "The board decided {name}.",
+        "Read the decision and the board's words on the page.",
+    ),
 }
+# Never held for the weekly summary.
+OWNER_EVENTS_AT_ONCE = {"hearing", "decision"}
 STAFF_EVENTS = {
     "message": (
         "new message",
@@ -638,10 +650,33 @@ STAFF_EVENTS = {
         "The homeowner sent the township permit for {name}.",
         "Check the permit against the approved plans on the request's page.",
     ),
+    "permit_to_check": (
+        "township permit to check",
+        "The review time for {name} ran out with the township permit already uploaded.",
+        "Check the permit against the approved plans on the request's page.",
+    ),
     "late_acknowledgement": (
         "late neighbor answer",
         "A neighbor answered after the deadline on {name}.",
-        "Read the late answer on the request's page before the committee decides.",
+        "Read the late answer on the request's page before the request is decided.",
+    ),
+    "late_objection": (
+        "late neighbor objection",
+        "A neighbor objected after the deadline on {name}.",
+        "Read the objection on the request's page before the request is decided.",
+    ),
+    "new_objection": (
+        "neighbor objection",
+        "A neighbor objected on {name}.",
+        "Read the objection on the request's page before the request is decided.",
+    ),
+    # Review 12-25 (#706): a home sold with an open ARC request or notice.
+    "home_sold": (
+        "home sold",
+        "The home was sold, so the portal changed {name}.",
+        "An architectural request was closed as withdrawn: nothing to do. A violation "
+        "notice went back to Reported: send the new owner a notice of their own, or "
+        "withdraw it, on its page.",
     ),
 }
 COMMITTEE_EVENT = (
@@ -709,6 +744,10 @@ def describe(kind: str, obj, *, yours: bool = False, board: bool = False) -> tup
             details += f" Asked by {asker}."
     if status:
         details += f" Status: {status}."
+    if kind == "violation" and obj.state == "hearing" and obj.hearing_at:
+        from compliance.services import hearing_words
+
+        details += f" Hearing: {hearing_words(obj)}."
     return name, details
 
 
@@ -807,6 +846,7 @@ def _send(
         area="Requests and discussions",
         reply_to=_reply_addresses(kind, obj, emails),
         about=(thread_about(kind), obj.pk),
+        time_bound=not board and event in OWNER_EVENTS_AT_ONCE,
     )
 
 
@@ -912,11 +952,16 @@ def _staff_emails(kind: str, obj) -> set[str]:
 
 
 def notify_owner_side(
-    kind: str, obj, exclude=None, *, event: str = "message", message=None
+    kind: str, obj, exclude=None, *, event: str = "message", message=None, only=None
 ) -> None:
     """``event``: a key of OWNER_EVENTS (what the email says happened);
-    ``message``: the board reply the email's button opens."""
+    ``message``: the board reply the email's button opens; ``only``: the one
+    address, by its keyed hash (``owner_side_hashes``)."""
     emails = _owner_side_emails(kind, obj)
+    if only is not None:
+        from comms.bounces import address_hash
+
+        emails = {e for e in emails if address_hash(e) == only}
     if exclude is not None:
         emails.discard(exclude.email)
     emails = _who_can_open(kind, obj, emails)
@@ -938,6 +983,14 @@ def notify_owner_side(
             greeting=known_name(user),
             follower=user.pk != obj.requested_by_id,
         )
+
+
+def owner_side_hashes(kind: str, obj) -> list[str]:
+    """The keyed hash of each address ``notify_owner_side`` writes to."""
+    from comms.bounces import address_hash
+
+    emails = _who_can_open(kind, obj, _owner_side_emails(kind, obj))
+    return [address_hash(e) for e in sorted(emails)]
 
 
 def _who_can_open(kind: str, obj, emails: set[str]) -> set[str]:

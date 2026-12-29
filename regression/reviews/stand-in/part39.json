@@ -1,0 +1,199 @@
+{
+ "branch": "part39",
+ "reviewed_commit": "444cddc0d11d4955880267b61075a157c604a1e4",
+ "reviewed_at": "2026-12-24 06:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-4725",
+   "severity": "medium",
+   "title": "The new link from ballot links to their send makes every masked copy of production fail",
+   "file": "governance/models.py",
+   "line": 1027,
+   "outcome": "fixed",
+   "note": "The link keeps the send's number, not a foreign key, so the masker can empty the sends."
+  },
+  {
+   "id": "SIR-4726",
+   "severity": "low",
+   "title": "The packet's retention list still names the signed copy of a withheld record",
+   "file": "documents/retention.py",
+   "line": 476,
+   "outcome": "fixed",
+   "note": "Signed copies of withheld records are left unnamed too; tested."
+  },
+  {
+   "id": "SIR-4727",
+   "severity": "low",
+   "title": "An approved vendor's review page shows 0 approvals once its record is edited",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1879,
+   "outcome": "fixed",
+   "note": "Versions are compared only while the request waits; a finished one keeps its approvals; tested."
+  },
+  {
+   "id": "SIR-4728",
+   "severity": "low",
+   "title": "On a half-restored server unchecked new keys replace working ones and the old ones are discarded",
+   "file": "infra/poc/setup-offsite-backups.sh",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "The earlier keys stay in a root-only copy, named on screen; tested."
+  },
+  {
+   "id": "SIR-4729",
+   "severity": "medium",
+   "title": "The new ballot link foreign key stops the masked test copy once a voting link was emailed",
+   "file": "governance/models.py",
+   "line": 1027,
+   "outcome": "fixed",
+   "note": "Same as SIR-4725."
+  },
+  {
+   "id": "SIR-4730",
+   "severity": "medium",
+   "title": "catch_up_part39.yaml is not in catalogue_map.yaml, so the catalogue guard fails",
+   "file": "regression/catalogue/catch_up_part39.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Added to the map."
+  },
+  {
+   "id": "SIR-4731",
+   "severity": "low",
+   "title": "Keys typed on a half-restored server replace the earlier working ones for good, unchecked",
+   "file": "infra/poc/setup-offsite-backups.sh",
+   "line": 100,
+   "outcome": "fixed",
+   "note": "Same as SIR-4728."
+  },
+  {
+   "id": "SIR-4732",
+   "severity": "low",
+   "title": "An approved vendor's page can fall back to '0 of N approvals'",
+   "file": "operations/vendor_onboarding.py",
+   "line": 1883,
+   "outcome": "fixed",
+   "note": "Same as SIR-4727."
+  },
+  {
+   "id": "SIR-4733",
+   "severity": "low",
+   "title": "'Approve the minutes' is still hidden behind the permission to decide agenda items",
+   "file": "core/my_items.py",
+   "line": 869,
+   "outcome": "fixed",
+   "note": "Moved beside the other line; tested."
+  },
+  {
+   "id": "SIR-4734",
+   "severity": "low",
+   "title": "A send half done when the update installs emails everybody again",
+   "file": "governance/ballot_links.py",
+   "line": 156,
+   "outcome": "fixed",
+   "note": "Links without a send count by the old time rule, up to the reminder; tested."
+  },
+  {
+   "id": "SIR-4735",
+   "severity": "info",
+   "title": "A comment still says deliver() tells reminder links by their time",
+   "file": "governance/window.py",
+   "line": 570,
+   "outcome": "fixed",
+   "note": "Comment corrected."
+  },
+  {
+   "id": "SIR-4736",
+   "severity": "low",
+   "title": "The packet's retention list still names a record withheld from the manager",
+   "file": "documents/retention.py",
+   "line": 482,
+   "outcome": "fixed",
+   "note": "The manager's withheld records are left unnamed too; tested."
+  },
+  {
+   "id": "SIR-4737",
+   "severity": "low",
+   "title": "The packet's retention list still names a record withheld from the manager as their own matter",
+   "file": "documents/retention.py",
+   "line": 476,
+   "outcome": "fixed",
+   "note": "Same as SIR-4736."
+  },
+  {
+   "id": "SIR-4738",
+   "severity": "low",
+   "title": "A sole board member still can't open the full board packets withheld while there were others",
+   "file": "governance/minutes_withheld.py",
+   "line": 112,
+   "outcome": "fixed",
+   "note": "The whole packets open for the sole board member too; tested."
+  },
+  {
+   "id": "SIR-4739",
+   "severity": "low",
+   "title": "The vendor review page lists a lapsed approval as given, beside '0 of 2 approvals'",
+   "file": "templates/operations/onboarding/review.html",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "The history marks an approval that no longer counts; tested."
+  },
+  {
+   "id": "SIR-4740",
+   "severity": "info",
+   "title": "host-updates.sh --help prints a line of code after the help",
+   "file": "infra/poc/host-updates.sh",
+   "line": 428,
+   "outcome": "fixed",
+   "note": "The help ends at the help text."
+  },
+  {
+   "id": "SIR-4741",
+   "severity": "low",
+   "title": "The nightly rebuild never works for a packet whose builder left office or whose attachment was archived since",
+   "file": "governance/packets.py",
+   "line": 1003,
+   "outcome": "fixed",
+   "note": "A board member who may build it takes over when the builder has left, and a paper archived since is left out; tested."
+  },
+  {
+   "id": "SIR-4742",
+   "severity": "low",
+   "title": "A record named only in the packet's retention list is not noticed by the nightly rebuild",
+   "file": "governance/packets.py",
+   "line": 973,
+   "outcome": "fixed",
+   "note": "The decision now says papers the packet holds. A title in the records list of a packet already built goes at its next build."
+  },
+  {
+   "id": "SIR-4743",
+   "severity": "low",
+   "title": "The nightly rebuild is recorded as an act of the board member who built the packet first",
+   "file": "governance/packets.py",
+   "line": 980,
+   "outcome": "fixed",
+   "note": "The portal's own rebuild has its own line in the activity log, with no person's name."
+  },
+  {
+   "id": "SIR-4744",
+   "severity": "info",
+   "title": "One meeting whose rebuild fails unexpectedly stops the rest for the night",
+   "file": "governance/packets.py",
+   "line": 1003,
+   "outcome": "fixed",
+   "note": "One meeting's failure no longer stops the others."
+  },
+  {
+   "id": "SIR-4745",
+   "severity": "low",
+   "title": "Two new tests are matched by no catalogue feature, the nightly packet rebuild's among them",
+   "file": "regression/catalogue/catch_up_part39.yaml",
+   "line": 7,
+   "outcome": "fixed",
+   "note": "The patterns match the tests now."
+  }
+ ]
+}

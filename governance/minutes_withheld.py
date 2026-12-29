@@ -33,6 +33,36 @@ def withhold_from_recused(meeting, *documents) -> None:
     )
 
 
+def withhold_filed() -> None:
+    """Nightly: the board-only minutes already in the library, also from someone whose own
+    matter an item became since, and those filed before they were withheld (#615). A file
+    attached as a meeting's minutes only for an executive session, as when it is attached."""
+    from core.scoping import system_access
+    from documents.models import Visibility
+    from governance.models import LiveMinutes, Meeting, MeetingKind
+    from governance.models_agenda import MeetingPublication
+
+    with system_access("filed minutes withheld from recused members"):
+        found: dict[int, dict] = {}
+        for model, name in (
+            (Meeting, "minutes_document"),
+            (LiveMinutes, "document"),
+            (LiveMinutes, "private_document"),
+            (MeetingPublication, "private_document"),
+        ):
+            rows = model.objects.filter(**{f"{name}__visibility": Visibility.BOARD})
+            if model is Meeting:
+                rows = rows.filter(kind=MeetingKind.EXECUTIVE)
+            rows = rows.select_related(name)
+            for row in rows:
+                meeting_id = row.pk if model is Meeting else row.meeting_id
+                document = getattr(row, name)
+                found.setdefault(meeting_id, {})[document.pk] = document
+        meetings = list(Meeting.objects.filter(pk__in=found))
+    for meeting in meetings:
+        withhold_from_recused(meeting, *found[meeting.pk].values())
+
+
 def withhold_vote_record(record) -> None:
     """The PDF record of a private decision, from each member, or the manager, whose own
     matter it is now (#576). Idempotent."""
@@ -67,7 +97,7 @@ def own_item_document_ids(user) -> set[int]:
     from core.scoping import system_access
     from documents.models import Visibility
     from governance import agenda
-    from governance.models_agenda import AgendaItem, AgendaState
+    from governance.models_agenda import AgendaItem, AgendaState, BoardDecisionRecord
 
     if getattr(user, "pk", None) is None:
         return set()
@@ -83,6 +113,12 @@ def own_item_document_ids(user) -> set[int]:
                 .filter(document__visibility=Visibility.BOARD)
                 .exclude(document_id__in=public.values("document_id"))
                 .values_list("agendaitem_id", "document_id")
+                # The PDF record of a private decision too, also from a manager (#606).
+                .union(
+                    BoardDecisionRecord.objects.filter(
+                        result__decision__item__private=True
+                    ).values_list("result__decision__item_id", "document_id")
+                )
             )
             if not pairs:
                 return set()
@@ -100,7 +136,11 @@ def own_item_document_ids(user) -> set[int]:
 
 
 def withheld_document_ids(user):
-    """The documents withheld from ``user`` (a subquery)."""
+    """The documents withheld from ``user`` (a subquery). None from the sole board member,
+    who reads all (D177), also what was withheld while there were others (#606)."""
+    from core import sole_board
     from governance.models_live import MinutesWithheld
 
+    if sole_board.applies(user):
+        return MinutesWithheld.objects.none().values("document_id")
     return MinutesWithheld.objects.filter(member_id=getattr(user, "pk", None)).values("document_id")

@@ -81,8 +81,8 @@ def test_what_became_of_the_emails_is_counted(mail_up):
     assert not counts.lost  # nobody to tell is not a failure
 
 
-@pytest.mark.parametrize("again", [False, True])
-def test_a_second_try_adds_no_second_digest_line(mail_up, again):
+@pytest.mark.parametrize("tried", [False, True])
+def test_a_second_try_adds_no_second_digest_line(mail_up, tried):
     from comms.models import BoardDigestItem
     from comms.notify import mail_board
 
@@ -91,11 +91,12 @@ def test_a_second_try_adds_no_second_digest_line(mail_up, again):
         ContactProfile.objects.update_or_create(
             person=digest.person, defaults={"board_email_mode": "daily"}
         )
-    with mail_tried(again) as counts:
-        mail_board([now.email, digest.email], subject="Turn open", body="x", area="Volunteers")
-    assert counts.lost  # the one emailed at once was not reached
+    for again in (False, True) if tried else (True,):  # new since the first try: told (#592)
+        with mail_tried(again) as counts:
+            mail_board([now.email, digest.email], subject="Turn open", body="x", area="Volunteers")
+        assert counts.lost  # the one emailed at once was not reached
     with system_access("t"):
-        assert BoardDigestItem.objects.count() == (0 if again else 1)
+        assert BoardDigestItem.objects.count() == 1
 
 
 def test_deadline_reminders_go_the_next_day_when_the_mail_failed(mail_up):

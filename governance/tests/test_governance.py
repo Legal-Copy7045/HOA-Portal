@@ -36,7 +36,12 @@ def test_notice_emails_consenting_owners_and_lists_the_rest(board):
     community.update_my_profile(user=consenting, electronic_notice_consent=True)
     make_member(lots=[LotFactory()], email="no@example.com")
     meeting = services.create_meeting(
-        title="Annual meeting", kind="annual", location="Clubhouse", starts_at=soon(), actor=board
+        title="Annual meeting",
+        kind="annual",
+        location="Clubhouse",
+        starts_at=soon(),
+        agenda="1. Budget for next year",
+        actor=board,
     )
     mail.outbox = []
     result = send_meeting_notice(meeting, actor=board)

@@ -43,7 +43,17 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # 0.165.0 board +1: My items reads the newest printed emergency sheet (D-EMERGENCY-SHEET).
 # D-BILL-READER both +1: the Invoices count includes uploaded bills not yet entered.
 # D-SERVICE-INVOICES board +1: My items asks whether the board chose to enter a service's bills.
-BUDGET = {"board": 219, "manager": 98}
+# D-SERVICE-TOPUPS and D-AUTOMATIONS board +1 each: My items reads the top-up rules and the
+# automations waiting for another board member, once per request.
+# D-MEETING-PREP manager +1: which automations are on. D-NOTICE-AUTO +1: whether the board
+# ever let the portal send its standard notices.
+# D-SWEEP-MONEY board +1: My items asks whether opening balances are still to be recorded.
+# D-REACH both +1: whether the mailing was mailed, so that a mailed letter keeps its names.
+# D-FAILED-WORK board +1: My items asks for work the portal could not finish.
+# Part 40 manager +1: My items asks which quotes wait (#592).
+# 0.220.0 +1: My items reads the letters the board mails itself (a denial or a notice of a
+# transfer that could not be emailed).
+BUDGET = {"board": 225, "manager": 104}
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,263 @@
+{
+ "branch": "claude/project-thread-8q1zg5",
+ "reviewed_commit": "09d4bd20bf5e2b88eb6bbcb0038d3a128ef8fc43",
+ "reviewed_at": "2026-12-25 19:17 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A one-line mailing address that isn't exactly 'street, town, ST 12345' is not recognized as the rented home, so the letter goes to the tenant unasked",
+   "file": "accounts/rollout.py",
+   "line": 766,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Closing a leaving co-owner's letter clears its hash, so the home's mailed letter is no longer tracked for the owner who stays",
+   "file": "accounts/services.py",
+   "line": 339,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A letter waiting in Paper mail is still printed with a dead code after a planned sale takes effect",
+   "file": "accounts/rollout.py",
+   "line": 995,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An unfinished account's used invitation says 'You're done with this invitation. Just sign in.'",
+   "file": "templates/accounts/invite_invalid.html",
+   "line": 11,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An expired home letter says 'An owner of your home has activated an account with it' when nobody used it",
+   "file": "accounts/invite_reasons.py",
+   "line": 50,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Which owner are you?' still gives the general refusal when the code was just used, replaced or expired",
+   "file": "accounts/views.py",
+   "line": 102,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The release notes say open invitation links stop working when the ownership ends; emailed invitations don't",
+   "file": "CHANGELOG.md",
+   "line": 40,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "'Invitation letters mailed to a home with a tenant' is audited before any letter is made, and stays when none is",
+   "file": "accounts/rollout.py",
+   "line": 1091,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "A setup link that an owner sends itself is audited as made from the command line",
+   "file": "accounts/setup_requests.py",
+   "line": 100,
+   "outcome": "catch-up",
+   "note": "A label only",
+   "issue": "#753"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "info",
+   "title": "A passkey made on an iPad is named 'Mac'",
+   "file": "accounts/mfa_adapter.py",
+   "line": 19,
+   "outcome": "catch-up",
+   "note": "A label only",
+   "issue": "#753"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A first email filled in by the register import is not told to the board when a login is made at it",
+   "file": "accounts/services.py",
+   "line": 670,
+   "outcome": "not-real",
+   "note": "By design (D-LETTER-TENANT): the import is recorded by the sysadmin and tested to tell nobody (44 notices at go-live), and a merge already tells the board. The docs and release notes now say so."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A letter waiting in Paper mail is still printed or mailed with a dead code, or an ex-owner's name, after a planned sale takes effect",
+   "file": "accounts/rollout.py",
+   "line": 978,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The release notes say invitation links stop working when the ownership ends, but emailed invitations do not",
+   "file": "accounts/services.py",
+   "line": 424,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Setup links owners send themselves use up the board's daily invitation limit",
+   "file": "accounts/setup_requests.py",
+   "line": 100,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "info",
+   "title": "Two pages still say only the board can send a new setup link",
+   "file": "templates/mfa/index.html",
+   "line": 33,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The whole-board notice for a first email is skipped when the email came by a merge or the register import",
+   "file": "accounts/services.py",
+   "line": 670,
+   "outcome": "not-real",
+   "note": "By design (D-LETTER-TENANT): the import is recorded by the sysadmin and tested to tell nobody (44 notices at go-live), and a merge already tells the board. The docs and release notes now say so."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "CLM-017 still not held: matching a bank line clears a check with no own-payment check",
+   "file": "ledger/bankfeeds/matching.py",
+   "line": 387,
+   "outcome": "catch-up",
+   "note": "Known from 0.189.3, not changed here",
+   "issue": "#751"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "CLM-003 still not held in full: one history read of a scoped model is outside the guard test's list",
+   "file": "ledger/statement_email.py",
+   "line": 395,
+   "outcome": "catch-up",
+   "note": "Known from 0.189.3, not changed here",
+   "issue": "#751"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "Release notes say links stop working when the ownership ends; an emailed invitation still works",
+   "file": "accounts/services.py",
+   "line": 424,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "After a co-owner leaves the deed, the home's shared letter code can sign its holder up as the remaining owner even when that owner has a board seat, office, role or another home",
+   "file": "accounts/home_signup.py",
+   "line": 104,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "The whole-board notice for a login made at a first email recorded by one board member is skipped when the email arrives through the register import or a person merge",
+   "file": "accounts/services.py",
+   "line": 670,
+   "outcome": "not-real",
+   "note": "By design (D-LETTER-TENANT): the import is recorded by the sysadmin and tested to tell nobody (44 notices at go-live), and a merge already tells the board. The docs and release notes now say so."
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The release note says open invitation links stop when the ownership ends, but the board's emailed links do not",
+   "file": "accounts/services.py",
+   "line": 324,
+   "outcome": "fixed"
+  },
+  {
+   "id": "FIX-001",
+   "severity": "low",
+   "title": "A waiting home letter becomes unprintable when its first-named owner leaves, and the owner who stays is skipped until the letter is discarded",
+   "file": "accounts/rollout.py",
+   "line": 1002,
+   "outcome": "fixed"
+  },
+  {
+   "id": "FIX-002",
+   "severity": "low",
+   "title": "A home letter posted after its first-named owner left is not marked as mailed for the owner who stays",
+   "file": "accounts/rollout.py",
+   "line": 1343,
+   "outcome": "fixed"
+  },
+  {
+   "id": "FIX-003",
+   "severity": "low",
+   "title": "A rented home's street is still missed, or matched on a unit number alone, for some spellings",
+   "file": "accounts/rollout.py",
+   "line": 765,
+   "outcome": "fixed"
+  },
+  {
+   "id": "FIX-004",
+   "severity": "low",
+   "title": "An expired home letter can tell an owner with no account that their account is there",
+   "file": "accounts/invite_reasons.py",
+   "line": 47,
+   "outcome": "fixed"
+  },
+  {
+   "id": "FIX-005",
+   "severity": "low",
+   "title": "The password reset page sends owners who use phone codes, or who lost their app, to a setup link they cannot get",
+   "file": "templates/account/password_reset_no_mfa.html",
+   "line": 5,
+   "outcome": "fixed"
+  },
+  {
+   "id": "LST-001",
+   "severity": "low",
+   "title": "A rented home typed without commas is still missed when the owner's mailing line adds a unit without a comma",
+   "file": "accounts/rollout.py",
+   "line": 781,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, an unusual spelling or a wrong click; a person can still correct it"
+   ],
+   "note": "Low, an unusual spelling or a wrong click; a person can still correct it",
+   "issue": "#753"
+  },
+  {
+   "id": "LST-002",
+   "severity": "info",
+   "title": "Marking a never-printed letter of an owner who left as mailed now also marks the owner who stays",
+   "file": "accounts/rollout.py",
+   "line": 1357,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up: Low, an unusual spelling or a wrong click; a person can still correct it"
+   ],
+   "note": "Low, an unusual spelling or a wrong click; a person can still correct it",
+   "issue": "#753"
+  }
+ ]
+}

@@ -102,6 +102,12 @@ DEFAULT_VALUES: dict[tuple[str, str], tuple[str, str]] = {
     ("community.WelcomeLetterVersion", "body"): ("community.welcome_letter", "DEFAULT_BODY"),
 }
 
+# The portal's own sentence a page goes by, kept as it is in a ``TEXT`` field:
+# (model label, field) -> (module, constant). Anything else there is masked.
+OWN_WORDS: dict[tuple[str, str], tuple[str, str]] = {
+    ("arc.Decision", "conditions"): ("arc.services", "PERMIT_TO_CHECK"),
+}
+
 # Tables emptied in the copy: sign-in secrets, sessions, devices, queues,
 # every Keys-and-connections credential, source addresses, and the sealed
 # pool of secret choices (sealed under production's key; D68).
@@ -163,10 +169,13 @@ DROPPED: frozenset[str] = frozenset(
         # Catch-up #290: production's board notices not sent yet must never go out from the
         # test box; their words may name owners.
         "comms.BoardNotice",
+        # D-FAILED-WORK: production's jobs, runs and server tasks, not the test box's.
+        "core.FailedWork",
         # D-EMERGENCY-SHEET: production's paper; the test box has its own address, people
         # and keys, so production's rows would call its sheet out of date.
         "core.EmergencySheet",
         "core.EmergencySheetEvent",
+        "core.EmergencySheetAnswer",
         # D-AI-PAID-KEY: said about production's Gemini key; the test box has its own.
         "core.AIKeyPlan",
         "core.AIPlanWarning",
@@ -216,8 +225,10 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.AfterCommitSendAttempt",
     "comms.AfterCommitSend",
     "comms.BoardNotice",
+    "core.FailedWork",
     "core.EmergencySheetEvent",
     "core.EmergencySheet",
+    "core.EmergencySheetAnswer",
     "core.AIKeyPlan",
     "core.AIPlanWarning",
 )
@@ -327,7 +338,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "temp_unit": K,  # D-WEATHER-WIDGET: a display choice
         "wind_unit": K,
     },
-    "accounts.Invitation": {"email": EMAIL, "token_hash": HASH},
+    "accounts.Invitation": {"email": EMAIL, "token_hash": HASH, "past_hashes": CLEAR},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
     "accounts.AccountRecovery": {"cancel_reason": K},
     "accounts.RecoveryLink": {"purpose": K, "token_hash": HASH},
@@ -349,7 +360,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "metadata": K,
     },
     # --- community -----------------------------------------------------------------------
-    "community.Lot": {"street_address": STREET},
+    "community.Lot": {"street_address": STREET, "record_spans": K},
     "community.Person": {"display_name": NAME, "legal_name": NAME, "email": EMAIL},
     "community.PersonNameChange": {
         "old_display_name": NAME,
@@ -478,7 +489,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.ThreadMessage": {"subject_kind": K, "body": TEXT},
     # Board-written FAQ text may name an outside contact (CodeRabbit sweep).
     "comms.FaqEntry": {"question": TEXT, "answer": TEXT, "category": TEXT},
-    "comms.DigestItem": {"subject": TEXT, "link": K},
+    "comms.DigestItem": {"subject": TEXT, "link": K, "reminder": K},
+    "comms.SavedDraft": {"kind": K, "key": K, "data": JSON_TEXT},
     "comms.UrgentNotice": {"message": TEXT, "link_path": K},
     "comms.EventRsvp": {"answer": K},
     # A household's counts of people not in the portal (0.77.0): numbers only.
@@ -489,7 +501,13 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.BringItem": {"item": TEXT, "note": TEXT, "assignment": KEEP},
     # Items the committee wants brought (0.73.0): its own words.
     "comms.BringWant": {"item": TEXT},
-    "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},
+    "comms.PaperMailSettings": {
+        "window": K,
+        "mailer_id": K,
+        "barcode_id": K,
+        "service_type": K,
+        "expense_lines": K,
+    },
     "comms.Mailing": {
         "kind": K,
         "subject": TEXT,
@@ -677,6 +695,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "weather": TEXT,
         "checklist": JSON_TEXT,
         "places": K,
+        "place_ids": K,
         "answers": JSON_TEXT,
         "rating": K,
         "summary": TEXT,
@@ -771,14 +790,24 @@ FIELDS: dict[str, dict[str, str]] = {
         "model_name": K,
         "message": K,
         "flags": K,
+        "held": TEXT,
     },
     "operations.ServiceInvoiceRule": {"service": K, "trouble": K},
     "operations.ServiceInvoice": {"service": K, "state": K, "matched": K},
+    "operations.ServiceBilling": {"service": K, "how": K},
+    "operations.ServiceTopUpRule": {"service": K, "contains": REF},
+    "operations.ServiceTopUpStep": {"step": K, "note": TEXT},
+    "operations.ServiceTopUp": {"note": TEXT},
+    "operations.StandingApproval": {"kind": K, "limits": K},
+    "operations.StandingAct": {"kind": K, "key": K, "detail": K},
+    "operations.StandingApprovalStep": {"step": K, "how": K, "note": TEXT, "values": K},
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
     "operations.InsuranceMoney": {"kind": K, "reference": REF},
     "operations.ReimbursementClaim": {"payee": NAME, "description": TEXT},
     "operations.ReimbursementDecision": {"decision": K, "note": TEXT},
+    "operations.ClaimCreditChoice": {"wish": K, "agreed_words": TEXT},
+    "operations.ClaimCreditUndo": {"reason": TEXT},
     "operations.VendorCheck": {"number": K, "payee_name": ORG, "mail_to": ADDRESS, "memo": TEXT},
     "operations.VendorCheckEvent": {"kind": K, "reason": TEXT},
     "operations.VendorProfile": {
@@ -817,7 +846,11 @@ FIELDS: dict[str, dict[str, str]] = {
         "files": JSON_TEXT,
         "terms_sha256": K,
     },
-    "operations.OnboardingDecision": {"decision": K, "reason": TEXT},
+    # The version is a hash of the vendor's record. It never matches the masked one, so a vendor
+    # waiting for its second approval starts again there; emptied, two approvals of one person
+    # would clash (#615).
+    "operations.OnboardingDecision": {"decision": K, "reason": TEXT, "version": HASH},
+    "operations.CertificateCheck": {"points": K, "model_name": K},
     "operations.VendorConflict": {"note": TEXT},
     "operations.VendorRequirement": {"vendor_type": K, "item": K, "citation": K},
     "operations.VendorTerms": {"text": K, "citation": K},
@@ -1050,7 +1083,11 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.Candidate": {"statement": TEXT},
     "governance.ConsentRequest": {"title": K, "text": TEXT, "citation": K, "state": K},
     "governance.BallotLink": {"token_hash": HASH},
-    "governance.MeetingPacket": {"variant": K, "item_files": JSON_TEXT},
+    "governance.MeetingPacket": {
+        "variant": K,
+        "item_files": JSON_TEXT,
+        "agenda_items": JSON_TEXT,
+    },
     "governance.MeetingPacketItem": {"role": K, "skipped_reason": K},
     "governance.MinutesApproval": {"note": TEXT},
     "governance.Survey": {"title": K, "intro": TEXT, "audience": K, "status": K},
@@ -1144,7 +1181,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "arc.DecisionNotice": {"text": K},
     "arc.ApprovalReminder": {"channel": K},
     # --- compliance ----------------------------------------------------------------------
-    "compliance.Violation": {"category": K, "description": TEXT, "state": K},
+    "compliance.Violation": {
+        "category": K,
+        "description": TEXT,
+        "state": K,
+        "notice_citation": K,
+        "hearing_citation": K,
+        "hearing_place": TEXT,
+    },
     "compliance.OwnerResponse": {"text": TEXT},
     # --- ledger: amounts, periods and states kept; what people typed masked --------------
     "ledger.LedgerEntry": {"kind": K, "description": TEXT, "reference": REF, "period": K},
@@ -1164,6 +1208,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.CarriedCollectionStage": {"stage": K, "citation": TEXT, "source": K, "reason": TEXT},
     "ledger.DoublePaymentCheck": {"month": K, "note": TEXT},
     "ledger.ResaleRequest": {
+        "purpose": K,
         "requester_name": NAME,
         "requester_email": EMAIL,
         "state": K,
@@ -1212,6 +1257,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.CourtesyReminder": {"period": K},
     "ledger.StatementEmail": {"period": K},
     "ledger.CollectionLetter": {"kind": K},
+    "ledger.CollectionHold": {"reason": K, "note": TEXT},
+    "ledger.CollectionAutoStep": {"step": K, "outcome": K, "reason": K},
     "ledger.ReserveComponent": {"name": K, "category": K, "quantity": K, "notes": TEXT},
     "ledger.ReservePlanSettings": {},
     "ledger.ReserveStudySnapshot": {"components": K, "next_items": K},
@@ -1232,6 +1279,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "ledger.BankBalance": {"source": K},
     "ledger.BankMatch": {"kind": K},
+    "ledger.BankSettlement": {"note": TEXT},
     "ledger.PaymentApplication": {"kind": K},
     "ledger.AssessmentPostingCheck": {"period": K, "reason": K},
     "ledger.DisbursementBatch": {
@@ -1253,7 +1301,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.DisbursementCheckEvent": {"kind": K, "reason": TEXT},
     "ledger.BankAccountSetup": {"fund": K, "gl_account": K},
     "ledger.GLCategory": {"key": K, "name": K, "account": K, "kind": K, "fund": K},
-    "ledger.CodingRule": {"name": K, "contains": TEXT, "sign": K},
+    "ledger.CodingRule": {"name": K, "contains": REF, "sign": K},
     "ledger.GLEntry": {
         "fund": K,
         "cash_fund": K,
@@ -1409,7 +1457,7 @@ FIELDS: dict[str, dict[str, str]] = {
     # 0.88.0: a vote reminder's stage is a code; a removal has no text.
     "arc.VoteReminder": {"stage": K},
     "arc.ArcFileRemoval": {},
-    "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
+    "comms.BoardDigestItem": {"area": K, "link": K, "reminder": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},
     # The lot map (owner 2026-12-10): street names typed by the board.
     "community.LotMapSettings": {"street_names": JSON_TEXT},
@@ -1447,6 +1495,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.VendorReview": {"state": K},
     "community.VendorTrade": {"name": K},
     "core.BackupSchedule": {"mode": K},
+    "core.JobTime": {"name": K, "earlier": K},
+    "core.RestartWindow": {"zone": K},
     "core.DelayedAction": {
         "kind": K,
         "payload": JSON_TEXT,
@@ -1546,6 +1596,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "reason": TEXT,
         "typed_name": NAME,
     },
+    "documents.SignedCopy": {"seal_certificate_sha256": K, "sha256": K},
     "documents.SignedDocument": {"seal_certificate_sha256": K, "sha256": K},
     "documents.SignerSlot": {"chosen_as": K, "office": K, "reason": TEXT},
     # D-ESIGN-PLACE: a signing being prepared; the page pictures show the real
@@ -1561,7 +1612,7 @@ FIELDS: dict[str, dict[str, str]] = {
     # D-ESIGN-ART: a signature picture is personal data: the picture is
     # cleared in the copy (the signing page then offers the styles again).
     "documents.AdoptedSignature": {"style": K, "name_text": NAME, "png": CLEAR, "sha256": HASH},
-    # D-LETTERS: letters to people outside the owner list.
+    # D-LETTERS: letters to one person or company.
     "documents.BoardLetter": {"ref": K},
     "documents.BoardLetterVersion": {
         "recipient_name": ORG,
@@ -1573,6 +1624,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "signers": K,
         "sha256": K,
     },
+    # D-MAIL-ATTACH: its file is an Attachment, masked as every other. One person's
+    # rows differ in the upload's checksum or in the title, so both masked values stay distinct.
+    "documents.MailAttachment": {"title": REF, "sha256": HASH},
     "documents.BoardLetterEvent": {
         "kind": K,
         "text": TEXT,
@@ -1603,6 +1657,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "eligible": JSON_TEXT,
         "excluded": JSON_TEXT,
         "path": K,
+        "record_outcome": K,
         "rule": K,
         "rule_citation": K,
         "text": TEXT,
@@ -1787,7 +1842,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "name": TEXT,
         "org_name": K,
     },
-    "ledger.StatementImport": {"kind": K, "mapping": K, "missing_note": TEXT, "status": K},
+    "ledger.StatementImport": {"kind": K, "mapping": JSON_TEXT, "missing_note": TEXT, "status": K},
     "ledger.StatementImportLine": {
         "bank_id": REF,
         "check_number": K,
@@ -1824,7 +1879,7 @@ _LATER: dict[str, dict[str, str]] = {
     },
     "ledger.CapitalContributionDecision": {"note": TEXT},
     "ledger.CapitalContributionEntry": {"role": K},
-    "ledger.ChargeBack": {"citation": K, "citation_kind": K, "description": TEXT},
+    "ledger.ChargeBack": {"citation": K, "citation_kind": K, "description": TEXT, "form_key": K},
     "ledger.ChargeBackDecision": {"note": TEXT, "outcome": K},
     "ledger.ChargeReversalDecision": {"note": TEXT, "outcome": K},
     "ledger.ChargeReversalRequest": {"kind": K, "reason": TEXT},
@@ -1882,9 +1937,10 @@ _LATER: dict[str, dict[str, str]] = {
     "operations.WorkOrderEstimate": {"note": TEXT},
     "operations.WorkOrderEstimateApproval": {"note": TEXT},
     # Print and mail (D155), collection mailing costs, work order sends.
-    "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT},
+    "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT, "bill_number": TEXT},
     "comms.PrintMailState": {"last_failure": TEXT},
-    "comms.ProviderMailing": {"provider": K},
+    "comms.ProviderMailing": {"provider": K, "priced": K},
+    "comms.MailPrice": {"key": K},
     # Send pressed on a mailing, followed by the worker (owner 2026-12-04).
     "comms.ServiceSend": {"provider": K, "token": REF},
     "comms.ServiceSendStep": {
@@ -1896,6 +1952,8 @@ _LATER: dict[str, dict[str, str]] = {
         "result": JSON_TEXT,
     },
     "comms.HeldStatement": {"reason": TEXT},
+    "comms.StatementRun": {"period": K, "outcome": K, "reason": TEXT},
+    "comms.NoticeAutoRun": {"kind": K, "outcome": K, "reason": TEXT},
     "comms.ProviderPiece": {
         "copy": K,
         "idempotency_key": K,

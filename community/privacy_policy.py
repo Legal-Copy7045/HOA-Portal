@@ -192,8 +192,9 @@ def services() -> list[tuple[str, str]]:
             credentials.is_set("GEMINI_API_KEY"),
             "Google Gemini (AI)",
             "Reads some papers the board or manager files, such as letters to the association, "
-            "contracts, vendors' bills, scanned documents, signed forms (with their names, homes "
-            "and signatures) and bank statements, and helps the board word motions and letters. "
+            "contracts, vendors' bills and insurance certificates, scanned documents, signed forms "
+            "(with their names, homes and signatures) and bank statements, "
+            "and helps the board word motions and letters. "
             "People check what matters most." + _emails_read() + helper,
         ),
         (
@@ -215,10 +216,12 @@ def services() -> list[tuple[str, str]]:
 def _emails_read() -> str:
     """Email to the association that the AI reads (D-EMAIL-DOC)."""
     from comms import inbox_reader
-    from comms.models import InboxTopicAddress, InboxTopicKind
+    from comms.models import InboundEmail, InboxTopicAddress, InboxTopicKind
 
-    if not inbox_reader.active():
-        return ""
+    if not inbox_reader.active():  # no new mail comes in; a person can still ask for older mail
+        kept = InboundEmail.objects.unscoped("privacy policy: older email").exists()
+        older = " It reads an email you sent to the association, and its files, when the board"
+        return f"{older} asks it to." if kept else ""
     topics = InboxTopicAddress.objects.filter(active=True, read_since__isnull=False)
     names = [f"{t.local_part}@" for t in topics if t.kind != InboxTopicKind.BILLS]
     if any(t.kind == InboxTopicKind.BILLS for t in topics):  # owners aren't given that one
@@ -242,7 +245,9 @@ def edit_context(text: str | None = None, error: str = "") -> dict:
 def periods() -> list[tuple[str, str]]:
     """(what, how long) for the periods the settings hold today."""
     from analytics.services import KEEP_MONTHS, WORD_KEEP_DAYS
+    from comms import sent_detail
     from community import assistant, retention
+    from community.models import CommunityProfile
     from community.rules import rule
     from core import features
 
@@ -254,6 +259,25 @@ def periods() -> list[tuple[str, str]]:
             "days. Your name, sign-in email and sign-in phone stay with your login."
             if after
             else "Kept with the association's records.",
+        ),
+        (
+            "The cell number of a manager or board member who never had a home here, nor was a "
+            "contact for one",
+            f"Cleared {retention.STAFF_CELL_DAYS} days after their last role ends.",
+        ),
+        (
+            "The email address of a former owner",
+            "Kept with the association's records of who owned each home.",
+        ),
+        (
+            "The list of email the portal sent",
+            f"Subjects and shortened addresses for {sent_detail.KEEP_DAYS // 365} years. That an "
+            "email was sent to you, and when, stays in the association's records.",
+        ),
+        (
+            "Email you send to the association",
+            f"The original for {CommunityProfile.get().inbox_keep_originals_months} months. "
+            "What it says stays with the association's records, unless it is junk.",
         ),
         (
             "Network addresses in the security log",

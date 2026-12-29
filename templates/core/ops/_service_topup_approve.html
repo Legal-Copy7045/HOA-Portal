@@ -1,0 +1,6 @@
+{% load portal %}{# D-SERVICE-TOPUPS: a top-up rule waiting for this board member, at the top of the page. #}
+<section class="card tone-warning" data-testid="sc-rule-waiting-{{ s.service }}"><h2>Approve the {{ s.name }} top-up rule?</h2>
+  <p>Bank lines with "{{ s.waiting.rule.contains }}" go to {{ s.waiting.rule.category }}, up to {{ s.waiting.rule.limit_cents|cents }} each and {{ s.waiting.rule.month_limit_cents|cents }} a month. The portal then books them by itself and asks only about exceptions. Proposed by {{ s.waiting.rule.proposed_by|person_name }}.</p>
+  <div class="actions"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="topup-approve"><input type="hidden" name="rule" value="{{ s.waiting.rule.pk }}"><button type="submit">Approve the rule</button></form>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="topup-stop"><input type="hidden" name="rule" value="{{ s.waiting.rule.pk }}"><button type="submit" class="secondary">Decline</button></form></div>
+</section>

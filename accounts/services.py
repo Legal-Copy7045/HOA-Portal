@@ -12,6 +12,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
+from django.db.models import F, Q
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
@@ -59,6 +60,13 @@ def setup_again_refusal(person: Person) -> str | None:
             return "This login is switched off."
         if has_strong_authenticator(user):
             return "This person already has a passkey or authenticator app."
+        from accounts.signin_email import BOARD_DAYS, changed_by_board_lately
+
+        if changed_by_board_lately(user):  # D-SIGNIN-EMAIL: one person never does both
+            return (
+                f"The board changed this login's sign-in email in the last {BOARD_DAYS} days. "
+                "Start a sign-in reset instead; another board member approves it."
+            )
         from accounts.models import PhoneSignIn
 
         if PhoneSignIn.objects.unscoped("setup link check").filter(user=user).exists():
@@ -70,14 +78,10 @@ def setup_again_refusal(person: Person) -> str | None:
                 action__in=("mfa.authenticator_added", "phone_signin.number_set"), actor=user
             ).exists()
         ):
-            return (
-                "This login has had a passkey or app before. Start a sign-in reset "
-                "instead (two board members)."
-            )
+            return "This login has had a passkey or app before. Start a sign-in reset instead."
         if normalize_email_address(person.email or "") != user.email:
             return (
-                "The login's email differs from the person's record. Start a sign-in "
-                "reset instead (two board members)."
+                "The login's email differs from the person's record. Start a sign-in reset instead."
             )
     return None
 
@@ -92,7 +96,8 @@ def stuck_logins(older_than_days: int = STUCK_WITHOUT_AUTHENTICATOR_DAYS) -> lis
 
     from accounts.models import MfaReset
 
-    cutoff = timezone.now() - timedelta(days=older_than_days)
+    now = timezone.now()
+    cutoff = now - timedelta(days=older_than_days)
     with system_access("stuck logins"):
         enrolled = Authenticator.objects.filter(
             type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
@@ -104,6 +109,11 @@ def stuck_logins(older_than_days: int = STUCK_WITHOUT_AUTHENTICATOR_DAYS) -> lis
         open_resets = (
             MfaReset.objects.unscoped("stuck logins")
             .filter(cancelled_at__isnull=True, code_used_at__isnull=True)
+            # One that ran out unused helps nobody: still waiting, or its code still works.
+            .filter(
+                Q(code_expires_at__gt=now)
+                | Q(code_expires_at__isnull=True, request_expires_at__gt=now)
+            )
             .values("subject_id")
         )
         found = list(
@@ -143,6 +153,37 @@ def _enqueue_send(invitation: Invitation, *, reminder: bool = False) -> None:
         transaction.on_commit(lambda: send_invitation.defer(invitation_id=invitation_id))
 
 
+SIGNUPS_CLOSED_WHY = (
+    "Owner sign-ups are still closed, so invitations to owners can't go out. Open sign-ups "
+    "first (Settings, Pre-launch message hold), then send them."
+)
+SIGNUPS_CLOSED = f"Nothing was sent. {SIGNUPS_CLOSED_WHY}"
+
+
+class SignupsClosed(InvitationError):
+    """The pre-launch message hold would stop this invitation's email."""
+
+
+def _refuse_while_closed(email: str) -> None:
+    from comms import mailhold
+
+    if mailhold.invitation_held(email):
+        raise SignupsClosed(SIGNUPS_CLOSED)
+
+
+def enqueue_reminder(invitation: Invitation) -> None:
+    """Send a reminder's email again: the first try failed, so nobody has its link. Audited,
+    so it counts toward the day's cap (``rollout.sent_today``, #760)."""
+    record_event(
+        "invite.resent",
+        target=invitation,
+        channel=Channel.WORKER,
+        metadata={"person_id": invitation.person_id, "reminder": True},
+    )
+    _enqueue_send(invitation, reminder=True)
+
+
+MERGED_AWAY = "This record was merged into another one. Open the kept record and invite it there."
 PENDING_KEPT = "An invitation is already waiting for you. Use it, or ask the board for a new one."
 
 
@@ -154,6 +195,7 @@ def create_invitation(
     send_email: bool = True,
     channel: str = InvitationChannel.EMAIL,
     keep_pending: bool = False,
+    by_worker: bool = False,
 ) -> Invitation:
     """A new invitation for ``person``; it cancels their pending ones, unless
     ``keep_pending``: then a pending one refuses the new one (checked under the
@@ -168,6 +210,9 @@ def create_invitation(
     from core.demo_mode import refuse_real_target
 
     refuse_real_target(person_id=person.pk, error=InvitationError)
+    if person.merged_into_id:
+        # Full review 1228 A1: a login on a merged-away record would own nothing.
+        raise InvitationError(MERGED_AWAY)
     # Always the address on the person's record: an invitation can never be
     # pointed at someone else's mailbox (security review 2026-11, finding A1).
     # A printed letter (roll-out, feature paper_invitations) goes to the
@@ -193,6 +238,8 @@ def create_invitation(
             raise InvitationError(refusal)
     elif User.objects.filter(email=email).exists():
         raise InvitationError("That email address already belongs to a login.")
+    if send_email and not paper:
+        _refuse_while_closed(email)
     now = timezone.now()
     with transaction.atomic(), system_access("create_invitation"):
         from core.locks import lock
@@ -223,7 +270,7 @@ def create_invitation(
             request=request,
             target=invitation,
             metadata={"person_id": person.pk, "setup_again": setup_again, "channel": channel},
-            channel=Channel.WEB if request else Channel.CLI,
+            channel=Channel.WORKER if by_worker else Channel.WEB if request else Channel.CLI,
         )
         if send_email and not paper:
             _enqueue_send(invitation)
@@ -249,17 +296,20 @@ def resend_invitation(
                 "This invitation is not for the address on the person's record. "
                 "Revoke it and invite again."
             )
+        if email_taken(invitation):
+            raise InvitationError(EMAIL_TAKEN)
+        _refuse_while_closed(invitation.email)
         invitation.expires_at = timezone.now() + timedelta(hours=settings.INVITE_TTL_HOURS)
         # The old link stops working now, not when the worker sends the new one.
-        invitation.token_hash = ""  # nosec B105
-        fields = ["expires_at", "token_hash"]
+        invitation.set_token_hash("")
+        fields = ["expires_at", "token_hash", "past_hashes"]
         if reminder:
             invitation.reminded_at = timezone.now()
             fields.append("reminded_at")
         invitation.save(update_fields=fields)
         record_event(
             "invite.resent",
-            actor=actor,
+            actor=_actor_user(actor),
             request=request,
             target=invitation,
             metadata={"person_id": invitation.person_id, "reminder": reminder},
@@ -276,8 +326,8 @@ def revoke_invitation(invitation: Invitation, *, actor, request=None) -> Invitat
             raise InvitationError("This invitation is already closed.")
         invitation.revoked_at = timezone.now()
         invitation.revoked_by = actor
-        invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-        invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash"])
+        invitation.set_token_hash("")
+        invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash", "past_hashes"])
         record_event(
             "invite.revoked",
             actor=actor,
@@ -308,14 +358,173 @@ def revoke_for_new_address(person: Person, *, actor, request=None) -> int:
         for invitation in open_:
             invitation.revoked_at = now
             invitation.revoked_by = _actor_user(actor)
-            invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash"])
+            invitation.set_token_hash("")
+            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash", "past_hashes"])
             record_event(
                 "invite.revoked",
                 actor=_actor_user(actor),
                 request=request,
                 target=invitation,
                 metadata={"person_id": person.pk, "reason": "email_changed"},
+            )
+            count += 1
+    return count
+
+
+def move_or_close_for_merge(dup: Person, keeper: Person, *, actor, request=None) -> list[dict]:
+    """Two records of one person were merged (full review 1228 A1): no open invitation
+    stays on the record merged away, where a sign-up would make a login that owns
+    nothing and block the kept record's address. Every channel (emailed, a home's
+    letter code, a co-owner's). The newest one follows the kept record when that
+    record has no login and no open invitation of its own and the invitation is good
+    for it (an emailed one: the same address, on no login); every other one is closed.
+    Called by ``community.merges`` inside its transaction, after the contact details
+    were copied. Returns the moved ones for the merge's list (``kind`` "invitation")."""
+    now = timezone.now()
+    moved: list[dict] = []
+    with transaction.atomic(), system_access("invitations: two records merged"):
+        keeper = Person.objects.get(pk=keeper.pk)
+        on_file = normalize_email_address(keeper.email or "")
+        free = (
+            keeper.user_id is None
+            and not Invitation.objects.filter(person=keeper).pending().exists()
+        )
+        open_ = Invitation.objects.select_for_update().filter(person=dup).pending()
+        for invitation in open_.order_by("-created_at", "-pk"):
+            if invitation.channel == InvitationChannel.PAPER:
+                good = invitation.letter_lot_id is None or _owns(
+                    keeper.pk, invitation.letter_lot_id
+                )
+            elif invitation.channel == InvitationChannel.COOWNER:
+                good = on_file in ("", invitation.email)
+            else:
+                good = on_file == invitation.email
+            if invitation.channel != InvitationChannel.PAPER and good:
+                good = not User.objects.filter(email=invitation.email).exists()
+            if free and good:
+                invitation.person = keeper
+                invitation.save(update_fields=["person"])
+                record_event(
+                    "invite.moved",
+                    actor=_actor_user(actor),
+                    request=request,
+                    target=invitation,
+                    metadata={"person_id": keeper.pk, "from_person_id": dup.pk},
+                )
+                moved.append({"kind": "invitation", "from": invitation.pk, "to": invitation.pk})
+                free = False
+                continue
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            fields = ["revoked_at", "revoked_by"]
+            if invitation.channel != InvitationChannel.PAPER:
+                # A letter's hash stays: it ties one mailed letter's owners together.
+                invitation.set_token_hash("")
+                fields += ["token_hash", "past_hashes"]
+            invitation.save(update_fields=fields)
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": dup.pk, "reason": "merged"},
+            )
+    return moved
+
+
+def close_moved_for_unmerge(invitation_id: int, keeper: Person, *, actor, request=None) -> bool:
+    """The merge that moved this invitation to the kept record is undone: if it is
+    still open there it is closed (the board invites again from the right record)."""
+    with transaction.atomic(), system_access("invitations: a merge undone"):
+        invitation = (
+            Invitation.objects.select_for_update()
+            .filter(pk=invitation_id, person=keeper)
+            .pending()
+            .first()
+        )
+        if invitation is None:
+            return False
+        invitation.revoked_at = timezone.now()
+        invitation.revoked_by = _actor_user(actor)
+        fields = ["revoked_at", "revoked_by"]
+        if invitation.channel != InvitationChannel.PAPER:
+            invitation.set_token_hash("")
+            fields += ["token_hash", "past_hashes"]
+        invitation.save(update_fields=fields)
+        record_event(
+            "invite.revoked",
+            actor=_actor_user(actor),
+            request=request,
+            target=invitation,
+            metadata={"person_id": keeper.pk, "reason": "merge_undone"},
+        )
+    return True
+
+
+def close_letters_of_ended_owner(person_id: int, lot_id: int, *, actor, request=None) -> int:
+    """The person is off the deed of ``lot_id`` (issue #676 1b): the printed letters
+    made for that home stop working for them. Called by ``community.services
+    .end_ownership`` inside its transaction. Returns how many were closed."""
+    now = timezone.now()
+    count = 0
+    with transaction.atomic(), system_access("printed invitations: the ownership ended"):
+        open_ = (
+            Invitation.objects.select_for_update()
+            .filter(person_id=person_id, channel=InvitationChannel.PAPER, letter_lot_id=lot_id)
+            .pending()
+        )
+        for invitation in open_:
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            # The hash stays: it ties one mailed letter's owners together, and a
+            # closed invitation opens nothing (accounts.rollout._letter_under_way).
+            invitation.save(update_fields=["revoked_at", "revoked_by"])
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": person_id, "reason": "ownership_ended"},
+            )
+            count += 1
+    return count
+
+
+def close_invitations_of_called_off_sale(person_id: int, *, actor, request=None) -> int:
+    """The sale to this person was called off (``community.sale_change``): their
+    emailed invitation stops working, unless they have another home or role."""
+    from community.models import AccountContact, Ownership
+    from community.services import positions_held
+
+    now = timezone.now()
+    count = 0
+    with transaction.atomic(), system_access("invitations: the sale was called off"):
+        person = Person.objects.get(pk=person_id)
+        others = (
+            Ownership.objects.filter(person=person)
+            .exclude(end_date=F("start_date"))
+            .exclude(end_date__lte=timezone.localdate())
+            .exists()
+            or AccountContact.objects.filter(person=person).active().exists()
+            or positions_held(person)
+        )
+        if others:
+            return 0
+        for invitation in (
+            Invitation.objects.select_for_update()
+            .filter(person=person, channel=InvitationChannel.EMAIL)
+            .pending()
+        ):
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            invitation.set_token_hash("")
+            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash", "past_hashes"])
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": person_id, "reason": "sale_called_off"},
             )
             count += 1
     return count
@@ -347,10 +556,31 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
             return False
         if invitation.channel not in (InvitationChannel.EMAIL, InvitationChannel.COOWNER):
             return False
-        invitation.token_hash = _hash(token)
+        if invitation.token_hash:
+            # Every send first clears the old link, so this one went meanwhile (queued twice,
+            # or the board sent it again after a failed try): that link stays good (#766).
+            return False
+        if reminder and email_taken(invitation):
+            return False  # its link could never be used (D-SHARED-INBOX, #822)
+        from comms import mailhold
+
+        if mailhold.invitation_held(invitation.email):
+            # Sign-ups closed since it was queued: canceled, so the person shows as not
+            # invited and is invited again later, instead of a lost email shown as sent.
+            invitation.revoked_at = timezone.now()
+            invitation.set_token_hash("")
+            invitation.save(update_fields=["revoked_at", "token_hash", "past_hashes"])
+            record_event(
+                "invite.revoked",
+                target=invitation,
+                channel=Channel.WORKER,
+                metadata={"person_id": invitation.person_id, "reason": "signups_closed"},
+            )
+            return False
+        invitation.set_token_hash(_hash(token))
         invitation.sent_at = timezone.now()
         invitation.send_count += 1
-        invitation.save(update_fields=["token_hash", "sent_at", "send_count"])
+        invitation.save(update_fields=["token_hash", "past_hashes", "sent_at", "send_count"])
         link = settings.PORTAL_BASE_URL + reverse("invite_landing", args=[token])
         # The invitation (owner 2026-12-08, B084, D157 amended): the welcome
         # letter for an owner, the household letter for someone at a home, a
@@ -362,12 +592,21 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
 
         with system_access("invitation email: the invitee's record"):
             person = Person.objects.filter(pk=invitation.person_id).first()
+            # The co-owner who asked for it (D-OWNER-SETUP), so it isn't taken for spam (#668).
+            invited_by = (
+                Person.objects.filter(user_id=invitation.invited_by_id)
+                .values_list("display_name", flat=True)
+                .first()
+                if invitation.invited_by_id
+                else ""
+            )
         message = invite_email.message(
             person=person,
             to=invitation.email,
             link=link,
             expires_at=invitation.expires_at,
             reminder=reminder,
+            invited_by=invited_by or "",
         )
         with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
             message.send()
@@ -386,15 +625,24 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
 
 def _matches_record(invitation: Invitation) -> bool:
     with system_access("invitation address check"):
-        person = Person.objects.filter(pk=invitation.person_id).only("email", "user_id").first()
-    if person is None:
+        person = (
+            Person.objects.filter(pk=invitation.person_id)
+            .only("email", "user_id", "merged_into_id")
+            .first()
+        )
+    # A record merged into another never signs up (full review 1228 A1).
+    if person is None or person.merged_into_id:
         return False
     if invitation.channel == InvitationChannel.PAPER:
         # A printed letter went to the postal address on the record; it is
         # good for a first sign-up only, while the feature is on.
         from core import features
 
-        return person.user_id is None and features.enabled("paper_invitations")
+        if person.user_id is not None or not features.enabled("paper_invitations"):
+            return False
+        # Good for the home it was made for only while they own it (#676 1b): a
+        # sale planned for a later day, or two records merged, ends it as well.
+        return invitation.letter_lot_id is None or _owns(person.pk, invitation.letter_lot_id)
     if invitation.channel == InvitationChannel.COOWNER:
         # D-OWNER-SETUP: typed by a co-owner because the record had no email;
         # good for a first sign-up while the record still has none (or this one).
@@ -404,9 +652,30 @@ def _matches_record(invitation: Invitation) -> bool:
     return bool(on_file) and invitation.email == on_file
 
 
+def _owns(person_id: int, lot_id: int) -> bool:
+    from community.models import Ownership
+
+    with system_access("invitation: still an owner"):
+        return Ownership.objects.active().filter(person_id=person_id, lot_id=lot_id).exists()
+
+
 def matches_record(invitation: Invitation) -> bool:
     """Still addressed to the email on the person's record (not changed since)."""
     return _matches_record(invitation)
+
+
+EMAIL_TAKEN = (
+    "This email already signs in to another account. Add the owner's own email to their "
+    "record, or send them a printed letter."
+)
+
+
+def email_taken(invitation: Invitation) -> bool:
+    """A first sign-up whose address already signs in to someone else's account: it can
+    never be accepted (D-SHARED-INBOX)."""
+    with system_access("invitation: address in use"):
+        person = invitation.person
+        return person.user_id is None and User.objects.filter(email=invitation.email).exists()
 
 
 def token_hash(token: str) -> str:
@@ -417,8 +686,10 @@ def find_open_invitation(token: str) -> Invitation | None:
     if not token or len(token) > 100:
         return None
     with system_access("find_open_invitation"):
-        invitation = Invitation.objects.filter(token_hash=_hash(token)).pending().first()
-    return invitation
+        rows = list(Invitation.objects.filter(token_hash=_hash(token)).pending())
+    # A home's owners share one letter's code: one of them who has left the deed must not
+    # stop it for the owner who stays (#676 1b).
+    return next((inv for inv in rows if _matches_record(inv)), rows[0] if rows else None)
 
 
 def mark_opened(invitation: Invitation, request=None) -> None:
@@ -557,8 +828,10 @@ def accept_invitation(
         home_signup.close_letter_siblings(invitation, request=request)
         invitation.accepted_at = timezone.now()
         invitation.accepted_user = user
-        invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-        invitation.save(update_fields=["accepted_at", "accepted_user", "token_hash", "email"])
+        invitation.set_token_hash("")
+        invitation.save(
+            update_fields=["accepted_at", "accepted_user", "token_hash", "past_hashes", "email"]
+        )
         record_event(
             "invite.accepted",
             actor=user,
@@ -577,6 +850,8 @@ def accept_invitation(
             _tell_board_paper_signup(invitation)
         if coowner:
             _tell_board_coowner_signup(invitation)
+        if not (paper or coowner or setup_again):
+            _tell_board_first_email_signup(invitation)
         if not setup_again:
             # "Your account was activated", with "This wasn't me" (D-OWNER-SETUP);
             # also to an older address on the record that this sign-up replaced.
@@ -604,6 +879,56 @@ def _tell_board_coowner_signup(invitation: Invitation) -> None:
         "address the co-owner typed (the board had none on record). It is now the email on "
         "their record. Please check with the owner that it was them; if it wasn't, end the "
         "login on the person's page.",
+        reverse("person_detail", args=[invitation.person_id]),
+    )
+
+
+# How long after a board member records an owner's first email its sign-up is told
+# to the whole board (issue #676 point 2).
+FIRST_EMAIL_WINDOW = timedelta(days=30)
+
+
+def _first_email_set_by(person_id: int):
+    """When a board member recorded an email in the last 30 days for someone who had
+    none: the login of whoever recorded the one on record now, else None. An email that
+    replaced an owner's own isn't meant: the older address is told of the sign-up. Nor is
+    one from the register import or a merge of two records: by design (D-LETTER-TENANT)."""
+    from audit.models import AuditEvent
+
+    events = list(
+        AuditEvent.objects.filter(
+            action="person.email_set_by_board",
+            target_type=Person._meta.label_lower,
+            target_id=str(person_id),
+            occurred_at__gte=timezone.now() - FIRST_EMAIL_WINDOW,
+            actor__isnull=False,
+        )
+        .select_related("actor")
+        .order_by("-occurred_at", "-pk")
+    )
+    first = any(not e.metadata.get("replaced", True) for e in events)
+    return events[0].actor if first else None
+
+
+def _tell_board_first_email_signup(invitation: Invitation) -> None:
+    """One board member gave a paper-only owner their first email and the login was
+    made there: nobody at an older address can object, so the whole board hears of it
+    and who recorded the email (issue #676 point 2). No step for the owner."""
+    from django.urls import reverse
+
+    from core.delayed import tell_board
+    from core.people import display_name
+
+    setter = _first_email_set_by(invitation.person_id)
+    if setter is None:
+        return
+    with system_access("invitation: who recorded the email"):
+        name = display_name(setter)
+    tell_board(
+        "A login was set up at an email address the board recorded",
+        "An owner who had no email on record set up their login at an email address "
+        f"{name} recorded in the last 30 days. Please check with the owner that it was "
+        "them; if it wasn't, end the login on the person's page.",
         reverse("person_detail", args=[invitation.person_id]),
     )
 
@@ -642,10 +967,10 @@ def issue_invitation_link(invitation: Invitation) -> str:
             raise InvitationError("This invitation is closed.")
         if invitation.channel != InvitationChannel.EMAIL:
             raise InvitationError("This invitation is a printed letter.")
-        invitation.token_hash = _hash(token)
+        invitation.set_token_hash(_hash(token))
         invitation.sent_at = timezone.now()
         invitation.send_count += 1
-        invitation.save(update_fields=["token_hash", "sent_at", "send_count"])
+        invitation.save(update_fields=["token_hash", "past_hashes", "sent_at", "send_count"])
         record_event(
             "invite.link_issued",
             target=invitation,
@@ -730,11 +1055,12 @@ ONBOARDING_LABELS = {
 
 def invite_everyone(*, actor, request=None) -> int:
     """Invite every owner with an email who has no login and no live invitation
-    (expired ones get a fresh invitation)."""
+    (expired ones get a fresh one, and so does an owner whose printed letter was never
+    mailed): those the page counts."""
     require(actor, "invite.send")
     from accounts import rollout
 
-    people = [r["person"] for r in onboarding_rows() if r["status"] in ("not_invited", "expired")]
+    people = [e["person"] for e in rollout.overview().owners if e["can_email"]]
     return rollout.send_capped(people, actor=actor, request=request, reminder=False).sent
 
 
@@ -863,7 +1189,8 @@ def email_request_letters_pdf(rows) -> bytes:
             *pdf.letter_closing(),
             ("gap", ""),
             ("small", "Your address is used only for association business."),
-            *pdf.prefer_email_box("email_request"),
+            # They have no email on record, so no account: the box says to write.
+            *pdf.prefer_email_box("email_request", audience=pdf.PE_NO_ACCOUNT),
         ]
     return pdf.render(
         paras or [("normal", "Everyone has an email on record.")], title="Portal letters"

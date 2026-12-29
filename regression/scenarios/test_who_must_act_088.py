@@ -165,9 +165,17 @@ def _topic(world, settings):
 
 
 def _setup_link(world, settings):
+    from allauth.account.models import EmailAddress
+
     from accounts.setup_requests import record_request
 
-    assert record_request(world.user("unenrolled").pk) == "recorded"
+    # Confirmed when they activated, as every sign-up does.
+    user = world.user("unenrolled")
+    EmailAddress.objects.update_or_create(user=user, email=user.email, defaults={"verified": True})
+    # An owner gets the link by email, three times a day; after that the board is asked
+    # (D59 as amended 2026-12-25).
+    asked = [record_request(world.user("unenrolled").pk) for _ in range(4)]
+    assert asked == ["sent", "sent", "sent", "recorded"]
     return (
         reverse("person_detail", args=[world["unenrolled"].person.pk]),
         "asked for a new setup link",
@@ -289,13 +297,13 @@ CASES = (
         frozenset(BOARD),
         frozenset(BOARD),
     ),
-    # Board members approve a vendor; the one who sent the link is not asked.
+    # Any board member approves a vendor, the one who sent the link too (D-SIMPLER).
     Case(
         "vendor_onboarding_form",
         "vendors.onboarding_submit",
         _vendor_onboarding,
-        frozenset(BOARD - {"president"}),
-        frozenset(BOARD - {"president"}),
+        frozenset(BOARD),
+        frozenset(BOARD),
     ),
     Case(
         "expense_claim",
@@ -355,6 +363,7 @@ NOTHING_WAITS = {
     "payments.pay": "a payment; failures and reviews reach the board through Stripe's own items",
     "reimbursement.menu": "reads one's own claims",
     "sms.opt_in": "one's own text-message choice",
+    "sms.payment_texts": "one's own text-message choice",
     "social.announce": "a committee announcement; sent by the committee itself",
     "social.event_manage": "the committee's own events",
     "social.rsvp_names": "reads the RSVP list",

@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import copy
 import datetime
+import logging
+import re
+from contextvars import ContextVar
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -22,7 +25,7 @@ from arc.models import (
 from audit.services import record_event
 from community.models import CommunityProfile, Lot, Person
 from community.rules import rule, rule_with_citation
-from core import pdf
+from core import pdf, request_cache
 from core.models import WorkflowEvent
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
@@ -37,6 +40,8 @@ from core.workflow import (
     stage,
     you_or,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ArcError(ValueError):
@@ -62,7 +67,60 @@ def letter_shows_mailing_address(user, req: ArcRequest) -> bool:
 
 def recusal_lots(req: ArcRequest) -> set[int]:
     """The homes whose people are recused from ``req``: its own, the affected
-    and the neighboring ones, and those the committee or the board asked."""
+    and the neighboring ones, and those the committee or the board asked. While a page is
+    only read they are worked out once: My items asks for the same request several times.
+    A form that is sent always reads them again (core.request_cache)."""
+    if request_cache.pinned(_MANY):
+        together = request_cache.remember("arc.recusal_lots_of_open", _recusal_lots_of_open)
+        if req.pk in together:
+            return set(together[req.pk])
+    return set(request_cache.remember(f"arc.recusal_lots:{req.pk}", lambda: _recusal_lots(req)))
+
+
+_MANY = "arc.recusal_many"
+
+
+def expect_many_recusal_checks() -> None:
+    """For My items, which asks about every open request: the first ``recusal_lots`` of
+    this page reads those of all open requests, three reads in all instead of three a
+    request (D-SPEED-SHARED). Only while a page is read."""
+    request_cache.pin(_MANY, True)
+
+
+def _recusal_lots_of_open() -> dict[int, set[int]]:
+    from arc.models import OPEN_STATES, LotNeighbor, SignoffRequest, SignoffState
+
+    with system_access("recusal check: open requests"):
+        own: dict[int, int] = {}
+        affected: dict[int, set[int]] = {}
+        # One row for each affected home, or a single one without any.
+        for pk, lot_id, other_id in ArcRequest.objects.filter(state__in=OPEN_STATES).values_list(
+            "pk", "lot_id", "affected_lots"
+        ):
+            own[pk] = lot_id
+            affected.setdefault(pk, set()).update({other_id} - {None})
+        if not own:
+            return {}
+        neighbors: dict[int, set[int]] = {}
+        for lot_id, neighbor_id in LotNeighbor.objects.unscoped(
+            "is recused: neighbors"
+        ).values_list("lot_id", "neighbor_id"):
+            neighbors.setdefault(lot_id, set()).add(neighbor_id)
+        lots = {
+            pk: {lot_id} | neighbors.get(lot_id, set()) | affected[pk] for pk, lot_id in own.items()
+        }
+        for pk, lot_id in (
+            SignoffRequest.objects.filter(
+                arc_request_id__in=lots, lot__isnull=False, committee_added=True
+            )
+            .exclude(state=SignoffState.WITHDRAWN)
+            .values_list("arc_request_id", "lot_id")
+        ):
+            lots[pk].add(lot_id)
+    return lots
+
+
+def _recusal_lots(req: ArcRequest) -> frozenset[int]:
     from arc.models import LotNeighbor
 
     with system_access("recusal check"):
@@ -90,7 +148,7 @@ def recusal_lots(req: ArcRequest) -> set[int]:
             .exclude(state=SignoffState.WITHDRAWN)
             .values_list("lot_id", flat=True)
         )
-    return lots
+    return frozenset(lots)
 
 
 def is_recused(user, req: ArcRequest, *, lots: set[int] | None = None) -> bool:
@@ -166,6 +224,16 @@ def _may_complete(obj, actor):
         latest = obj.decisions.order_by("-decided_at", "-id").first()
         if latest is None or latest.outcome == ArcState.DENIED:
             return "A denied project cannot be marked complete."
+    if (
+        obj.state == ArcState.APPROVED_WITH_CONDITIONS
+        and obj.appeal_due_on
+        and timezone.localdate() <= obj.appeal_due_on
+    ):
+        # Closing it would end the owner's right to appeal the conditions (#684).
+        return (
+            f"The owner can appeal the conditions until {long_date(obj.appeal_due_on)}: mark it "
+            "complete after that. The owner can mark it complete themselves any time."
+        )
     return None
 
 
@@ -188,12 +256,29 @@ def _automatic_complete(obj, actor):
     return None
 
 
+def _after_appeal(obj, viewer) -> str:
+    """The "Next:" line once an appeal is decided: a denial is final, an
+    approval is marked complete by the owner (D-ARC-COMPLETE)."""
+    from core.policy import can
+
+    latest = obj.decisions.order_by("-decided_at", "-id").first()
+    if latest is None or latest.outcome == ArcState.DENIED:
+        return "Nobody: the board's decision is final"
+    if viewer is not None and can(viewer, "arc.view_all"):
+        return "The owner: mark it complete once the work is done"
+    return "You: mark your project complete once the work is done"
+
+
 def _within_appeal_window(obj, actor):
     problem = _lot_owner(obj, actor)
     if problem:
         return problem
     if obj.appeal_due_on and timezone.localdate() > obj.appeal_due_on:
         return "The appeal period has ended."
+    # Owner 2026-12-24: one appeal for each request (its states already allow
+    # no second one; this holds whatever they become).
+    if obj.decisions.filter(is_appeal=True).exists():
+        return "The board already decided an appeal of this request. That decision is final."
     return None
 
 
@@ -202,6 +287,14 @@ def _start_clock(obj, actor):
     obj.complete_at = timezone.now()
     obj.review_due_on = (timezone.localdate() + datetime.timedelta(days=days)) if days else None
     obj.save(update_fields=["complete_at", "review_due_on"])
+    _tell_reviewers(obj)
+
+
+def _tell_reviewers(obj) -> None:
+    """The people who may vote are emailed that a review started (#655)."""
+    from arc.review_emails import tell_started
+
+    tell_started(obj)
 
 
 def _may_accept(obj, actor):
@@ -212,8 +305,7 @@ def _may_accept(obj, actor):
     why = _not_recused(obj, actor)
     if why or actor is SYSTEM:
         return why
-    roles = roles_for(actor)
-    if roles.has("board") or roles.has("arc_reviewer"):
+    if _reviews(actor):
         return None
     from comms.inbox_ui import made_from_email
 
@@ -286,7 +378,7 @@ def _permit_uploaded(obj, actor):
     """D119, D172: the owner submits only once a permit that counts is on file
     (not one the committee returned, not one whose scan did not pass) for
     every kind the board requires one for."""
-    if not owns_lot(actor, obj):
+    if actor is not SYSTEM and not owns_lot(actor, obj):
         return "Only an owner of this home can submit the permit."
     if not permit_files(obj):
         return "Upload the township permit first."
@@ -299,17 +391,22 @@ def _permit_uploaded(obj, actor):
 def _permit_submitted(obj, actor):
     from arc.notify import notify_permit_submitted
 
-    notify_permit_submitted(obj)
+    # The portal itself sends it on when the review time ran out (apply_deemed_approvals).
+    notify_permit_submitted(obj, time_ran_out=actor is SYSTEM)
+
+
+# True while the clock approves a request (apply_deemed_approvals).
+_deeming: ContextVar[bool] = ContextVar("arc_deeming", default=False)
 
 
 def _ask_for_permit(obj, actor):
     """Owner 2026-12-14: the owner is emailed that the committee needs the
-    township permit(s) before it can approve (no decision letter). A deemed
-    approval pending the permit (SYSTEM) has its own decision letter and
-    email, so nothing more is sent (0.108 review BUG-003)."""
+    township permit(s) before it can approve (no decision letter), also when the
+    portal settles the vote. A deemed approval pending the permit has its own
+    decision letter and email, so nothing more is sent (0.108 review BUG-003)."""
     from arc.notify import notify_permit_requested
 
-    if actor is SYSTEM:
+    if _deeming.get():
         return
 
     notify_permit_requested(obj)
@@ -357,6 +454,15 @@ def _refer_appeal_if_short(obj, actor):
     refer_if_short(obj, VoteStage.APPEAL)
 
 
+def _appeal_filed(obj, actor):
+    """The board is told of the appeal (D-APPEAL-CLEAR), after it is known
+    whether it goes to a board meeting."""
+    from arc.appeals import tell_board
+
+    _refer_appeal_if_short(obj, actor)
+    tell_board(obj)
+
+
 def _may_resubmit_neighbors(obj, actor):
     problem = _lot_owner(obj, actor)
     if problem:
@@ -400,6 +506,7 @@ def _resume_clock(obj, actor):
     obj.paused_days_left = None
     obj.save(update_fields=["review_due_on", "complete_at", "paused_days_left"])
     _new_round(obj)
+    _tell_reviewers(obj)
 
 
 def _resubmit_to_neighbors(obj, actor):
@@ -417,6 +524,27 @@ def _resubmit_to_neighbors(obj, actor):
 
 def _automatic(obj, actor):
     return None if actor is SYSTEM else "This happens when the last acknowledgment is in."
+
+
+def _portal_only(obj, actor):
+    """Never a person's step, so never shown to anyone, not even disabled."""
+    return None if actor is SYSTEM else NotForYou("The portal does this when the home is sold.")
+
+
+# What a sale closes: everything the seller could still have withdrawn (an
+# approval pending a township permit is not an approval yet), and an appeal
+# still under review (review 12-28, S1: it would be decided for someone who
+# has left; the decision appealed stays on record). A decided request stays decided.
+SALE_CLOSES = {
+    ArcState.APPEAL,
+    ArcState.DRAFT,
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.APPROVED_PENDING_PERMIT,
+    ArcState.PERMIT_REVIEW,
+    ArcState.CHANGES_REQUESTED,
+}
 
 
 # --- Who does the completeness check, and the review period (WD-BOARD-029, WD-BOARD-011) ---
@@ -447,13 +575,29 @@ INTAKE_WORDS = {"manager": "The manager", "arc_reviewer": "The committee", "boar
 INTAKE_STEP = "confirm the application has everything"
 
 
+def _made_by_staff(req) -> bool:
+    """The board or the manager made it from an email or a paper (``_may_accept``)."""
+    from comms.inbox_ui import made_from_email
+    from documents.add_document import made
+
+    return request_cache.remember(
+        f"arc.made_by_staff:{req.pk}",
+        lambda: made_from_email("arc", req.pk) or made("arc.arcrequest", req.pk),
+    )
+
+
+def _reviews(user) -> bool:
+    roles = roles_for(user)
+    return roles.has("board") or roles.has("arc_reviewer")
+
+
 def intake_role(req: ArcRequest | None = None) -> str:
     """The role (core.policy group) whose to-do the completeness check is.
     For one request, a role every holder of which is recused on it is passed
     over (the manager, then the board, then the committee), so the step never
     waits on someone who may not take it (D65)."""
     from community.models import BoardSeat, RoleAssignment
-    from core import policy, request_cache
+    from core import policy
 
     def holders():
         with system_access("arc: who checks completeness"):
@@ -483,6 +627,10 @@ def intake_role(req: ArcRequest | None = None) -> str:
         users = held.get(role, [])
         if req is not None:
             users = [u for u in users if not is_recused(u, req)]
+            # Nor one who may never take it: a request made from a paper or an email
+            # is marked complete by the board or a reviewer only (#616).
+            if users and role == policy.MANAGER and _made_by_staff(req):
+                users = [u for u in users if _reviews(u)]
         if users:
             return role
     return policy.BOARD
@@ -757,6 +905,17 @@ ARC = Workflow(
             "Closed: not resubmitted in time",
             guard=_automatic,
         ),
+        # Review 12-25 (#706): the home was sold while the request was open. The
+        # portal closes it itself (the seller can no longer withdraw, the buyer
+        # never sees it), so nothing is approved for someone who has left.
+        Transition(
+            "sold",
+            SALE_CLOSES,
+            ArcState.WITHDRAWN,
+            "arc.submit",
+            "Closed: the home was sold",
+            guard=_portal_only,
+        ),
         Transition(
             "appeal",
             APPEALABLE,
@@ -765,10 +924,11 @@ ARC = Workflow(
             "Appeal to the board",
             guard=_within_appeal_window,
             confirm=(
-                "Appeal this decision to the board? The board reviews it and sends a new decision."
+                "Appeal this decision to the board? You can appeal once: the board's new decision "
+                "is final."
             ),
             note_required=True,
-            after=_refer_appeal_if_short,
+            after=_appeal_filed,
         ),
         Transition(
             "decide_appeal",
@@ -797,7 +957,10 @@ ARC = Workflow(
             "arc.submit",
             "Mark my project complete",
             guard=_owner_may_complete,
-            confirm="Is the work finished? Marking it complete closes the request.",
+            confirm=(
+                "Is the work finished? Marking it complete closes the request. If it was "
+                "approved with conditions, they can't be appealed after that."
+            ),
         ),
         Transition(
             "auto_complete",
@@ -875,12 +1038,7 @@ ARC = Workflow(
                 "Appeal decided",
                 ArcState.APPEAL_DECIDED,
                 branch=True,
-                # Owner 2026-12-14 (D-ARC-COMPLETE): the owner marks it complete.
-                who=you_or(
-                    "arc.view_all",
-                    "The owner: mark it complete once the work is done",
-                    "You: mark your project complete once the work is done",
-                ),
+                who=_after_appeal,
             ),
             stage("Completed", ArcState.COMPLETED),
         ],
@@ -922,6 +1080,7 @@ DECISION_ACTIONS = {
     "resubmit",
     "resubmit_neighbors",
     "lapse",
+    "sold",
 }
 # D119: the owner's permit uploads carry this label.
 PERMIT_LABEL = "Township permit"
@@ -1136,7 +1295,7 @@ def paper_application_for_email(email) -> dict | None:
     reference (0.71.0): the reference, the home and the person it was printed
     for, to prefill "Make it a new item". Nothing is filed until staff save
     it, confirming the owner."""
-    from arc import paper
+    from arc import paper, paper_sender
 
     scan = paper.application_for_email(email)
     if scan is None:
@@ -1153,6 +1312,7 @@ def paper_application_for_email(email) -> dict | None:
         "lot_label": lot.label,
         "person_id": person.pk if person is not None else None,
         "person_name": person.display_name if person is not None else "",
+        "sender": paper_sender.for_application(email, lot.pk),
     }
 
 
@@ -1248,10 +1408,19 @@ def _ask_neighbors_again(req: ArcRequest) -> int:
 
 
 def check_plain_label(label: str) -> None:
-    """Ordinary attachments may not carry the permit label: a typed label
-    must never pass for a township permit on file (D172)."""
-    if (label or "").strip().lower().startswith(PERMIT_LABEL.lower()):
+    """Ordinary attachments may not carry the permit label (a typed label must never pass
+    for a township permit on file, D172), nor a signed form's: those are never shown to
+    the neighbors, so a plan under that name would be hidden from them (#712)."""
+    from arc.signoff_views import SIGNED_FORM_LABELS
+
+    typed = " ".join((label or "").split()).lower()
+    if typed.startswith(PERMIT_LABEL.lower()):
         raise ArcError('Choose another description: "Township permit" is kept for permit uploads.')
+    if typed in {known.lower() for known in SIGNED_FORM_LABELS}:
+        raise ArcError(
+            "Choose another description: that one is kept for forms your neighbors signed. "
+            "Upload those under Neighbor acknowledgments."
+        )
 
 
 def add_owner_files(
@@ -1264,11 +1433,16 @@ def add_owner_files(
     Returns the number of files added."""
     from django.contrib import messages
 
+    from arc.signoffs import hold_answers
     from documents import attachments
+    from documents.validation import convert_ahead
 
     require(actor, "arc.submit")
     check_plain_label(label)
+    uploads = list(uploads)
+    convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add files to arc draft"):
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in OWNER_EDIT_STATES:
             raise ArcError("The owner can add files only while the request is a draft.")
@@ -1311,7 +1485,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
 
     require(actor, "arc.intake")
     _refuse_recused(actor, req, "affected_lots", request)
-    from arc.signoffs import ask_affected_homes, withdraw_removed_affected
+    from arc.signoffs import ask_affected_homes, hold_answers, withdraw_removed_affected
 
     _ADD_OWN_HOME = (
         "You are part of one of those homes, so adding it would recuse you from "
@@ -1328,6 +1502,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
         raise ArcError(_ADD_OWN_HOME)
 
     with transaction.atomic(), system_access("set affected lots"):
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in AFFECTED_LOTS_STATES:
             raise ArcError("Affected homes can be changed only while the request is open.")
@@ -1422,6 +1597,9 @@ OUTCOME_ACTIONS = {
     SEND_BACK: "send_back",
 }
 APPEAL_OUTCOMES = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED)
+# How a board decision made without a meeting reads where the meeting's minutes
+# reference goes (0.222.0, review G3): the board agenda's ARC source writes it.
+WRITTEN_CONSENT = "Written consent of the board,"
 
 
 class Pending:
@@ -1526,6 +1704,39 @@ def eligible_ids(req: ArcRequest, stage: str) -> set[int]:
     if req.referred_stage == stage:
         return _not_recused_ids(req, _user_ids_with(policy.BOARD))
     return _not_recused_ids(req, _user_ids_with(policy.BOARD) - _participants(req))
+
+
+def may_decide(user, req: ArcRequest, stage: str) -> bool:
+    """Whether this one login is among ``eligible_ids``, without working out
+    everybody else's recusal (My items asks for each request, so who holds
+    the roles is read once a page; D-SPEED-NAV)."""
+    from core import policy
+
+    def holds(group: str) -> bool:
+        return user.pk in request_cache.remember(
+            f"arc.user_ids_with:{group}", lambda: _user_ids_with(group)
+        )
+
+    if stage == VoteStage.REVIEW:
+        named = holds(policy.ARC_REVIEWER) or (req.referred_stage == stage and holds(policy.BOARD))
+    else:
+        named = holds(policy.BOARD) and (req.referred_stage == stage or not _took_part(user, req))
+    return named and not is_recused(user, req)
+
+
+def _took_part(user, req: ArcRequest) -> bool:
+    """Whether this one login is among ``_participants``, in one read."""
+    mine = ReviewerVote.objects.filter(request=req, reviewer=user).values_list("pk")
+    with system_access("arc participants"):
+        return mine.union(
+            DecisionVote.objects.filter(
+                request=req, stage=VoteStage.REVIEW, voter=user
+            ).values_list("pk"),
+            Decision.objects.filter(request=req, is_appeal=False, decided_by=user).values_list(
+                "pk"
+            ),
+            all=True,
+        ).exists()
 
 
 def needs_meeting_reference(req: ArcRequest, stage: str, user) -> bool:
@@ -1648,6 +1859,22 @@ def required_votes(req: ArcRequest, stage: str) -> int:
     return need
 
 
+_WITH_REFERENCE = "the ARC request with the minutes reference."
+_DECIDE_BY = re.compile(r" Decide it by [^:\n]{1,40}: with no decision by then [^.\n]*\.")
+
+
+def _clock_words(req: ArcRequest, stage: str) -> str:
+    """The review clock keeps running while a request waits for the meeting: the agenda
+    item says when it would be approved by itself (#712)."""
+    if stage != VoteStage.REVIEW or not req.review_due_on or not rule("arc.deemed_approval"):
+        return ""
+    day = req.review_due_on
+    return (
+        f" Decide it by {day:%B} {day.day}, {day.year}: with no decision by then the request "
+        "is approved automatically (pending any township permit)."
+    )
+
+
 def refer_if_short(req: ArcRequest, stage: str) -> bool:
     """Too few people may decide: the request goes onto the next board
     meeting's agenda (once). Returns True when it is (now) referred."""
@@ -1662,14 +1889,19 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
     with system_access("arc referral"):
         lot = req.lot
     what = "ARC appeal" if stage == VoteStage.APPEAL else "ARC request"
-    agenda.add_item(
+    if stage == VoteStage.APPEAL:
+        # The review's own item, when the request was decided on its page: the appeal gets
+        # one of its own, with its own title (#684).
+        agenda.close_source_items("arc_referral", req.pk, "Decided on the request's page")
+    description = (
+        "Too few people who may decide this "
+        + ("appeal" if stage == VoteStage.APPEAL else "request")
+        + " remain (the others are recused or took part), so the board decides it at the "
+        "meeting. Record the outcome on " + _WITH_REFERENCE + _clock_words(req, stage)
+    )
+    item = agenda.add_item(
         title=f"{what} #{req.pk}: {req.title}"[:200],
-        description=(
-            "Too few people who may decide this "
-            + ("appeal" if stage == VoteStage.APPEAL else "request")
-            + " remain (the others are recused or took part), so the board decides it at the "
-            "meeting. Record the outcome on the ARC request with the minutes reference."
-        ),
+        description=description,
         kind="other",
         needs_decision=True,
         subject_lot=lot,
@@ -1678,6 +1910,10 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         source=("arc_referral", req.pk),
         actor=SYSTEM,
     )
+    if item.description != description:
+        # Sent back and referred again: the open item gets the new date (stand-in SIR-506),
+        # and what the board wrote on it stays.
+        agenda.renew_words(item, _DECIDE_BY, _clock_words(req, stage), after=_WITH_REFERENCE)
     ArcRequest.objects.unscoped("arc referral").filter(pk=req.pk).update(
         referred_stage=stage, referred_at=timezone.now()
     )
@@ -2007,7 +2243,12 @@ def permit_conditions(req: ArcRequest, outcome: str, conditions: str) -> str:
     )
 
 
-def _check_common(outcome, reasons, conditions, citation, *, appeal: bool) -> str:
+CITATION_EXAMPLE = "e.g. Declaration Article VI"
+
+
+def _check_common(
+    outcome, reasons, conditions, citation, *, appeal: bool, at_meeting: bool = False
+) -> str:
     if outcome == ArcState.APPROVED_WITH_CONDITIONS and not conditions.strip():
         raise ArcError("State the conditions.")
     if outcome == ArcState.APPROVED_PENDING_PERMIT and not conditions.strip():
@@ -2021,12 +2262,15 @@ def _check_common(outcome, reasons, conditions, citation, *, appeal: bool) -> st
         raise ArcError("Say what needs to change (the owner reads your comments).")
     if appeal and not reasons.strip():
         raise ArcError("Give the board's reasons.")
-    citation = citation.strip() or _default_citation()
-    # Owner 2026-12-09 (0.88.0): "an ARC approval doesn't need a citation".
-    # A denial (and an appeal's decision) still names the governing section
-    # it rests on; an approval uses the ARC rule's citation when there is one.
-    if not citation and (outcome == ArcState.DENIED or appeal):
-        raise ArcError("Cite the governing section the denial rests on (e.g. Declaration §9.3).")
+    citation = citation.strip()
+    # Owner 2026-12-09 (0.88.0): "an ARC approval doesn't need a citation": it uses the ARC
+    # rule's when there is one. A denial names the section it rests on itself: the review
+    # period's section is never its ground (#684). A vote taken at a board meeting has no
+    # field for one, and its letter names the meeting.
+    if outcome != ArcState.DENIED:
+        return citation or _default_citation()
+    if not citation and not at_meeting:
+        raise ArcError(f"Cite the governing section the denial rests on ({CITATION_EXAMPLE}).")
     return citation
 
 
@@ -2166,6 +2410,32 @@ def decide(
     )
 
 
+def agree_with_vote(req: ArcRequest, vote_id, *, actor, request=None):
+    """Vote the same outcome on the same conditions as another reviewer's
+    current vote, word for word (issue 694). The words come from the stored
+    vote, never from the page; a vote its reviewer has changed since is
+    refused. ``decide`` makes every check a typed vote gets."""
+    # Whoever may not decide learns nothing about the votes.
+    from core import policy
+
+    if not policy.can(actor, "arc.decide"):
+        require(actor, "arc.appeal_decide" if would_refer(req, VoteStage.REVIEW) else "arc.decide")
+    if is_recused(actor, req):
+        _refuse_recused(actor, req, "decide", request, WorkflowError)
+    # Under the request's lock, the one every vote takes: the vote agreed with can't be
+    # replaced, nor the request sent back, between reading it and recording this one.
+    with transaction.atomic():
+        locked = ArcRequest.objects.unscoped("arc vote").select_for_update().get(pk=req.pk)
+        vote = next(
+            (v for v in votes_now(locked, VoteStage.REVIEW) if str(v.pk) == str(vote_id)), None
+        )
+        if vote is None or vote.voter_id == actor.pk or not vote.conditions.strip():
+            raise ArcError("That vote has changed since you opened the page. Read it again.")
+        return decide(
+            locked, outcome=vote.outcome, conditions=vote.conditions, actor=actor, request=request
+        )
+
+
 def _record_decision(
     req,
     *,
@@ -2179,8 +2449,16 @@ def _record_decision(
     agreed_by=(),
     at_meeting="",
 ) -> Decision:
+    days = rule("arc.appeal_days")
+    appeal_by = (
+        timezone.localdate() + datetime.timedelta(days=days)
+        if days and not is_appeal and outcome in APPEALABLE
+        else None
+    )
     decision = Decision.objects.create(
         request=req,
+        plain_appeal=True,
+        appeal_by=appeal_by,
         outcome=outcome,
         reasons=reasons,
         conditions=conditions,
@@ -2196,12 +2474,9 @@ def _record_decision(
     from arc import approval_notice
 
     approval_notice.record_for(decision)
-    days = rule("arc.appeal_days")
     ArcRequest.objects.unscoped("decision timestamps").filter(pk=req.pk).update(
         decided_at=decision.decided_at,
-        appeal_due_on=(timezone.localdate() + datetime.timedelta(days=days))
-        if days and not is_appeal and outcome in APPEALABLE
-        else None,
+        appeal_due_on=appeal_by,
     )
     from arc.notify import queue_decision_email
 
@@ -2269,7 +2544,7 @@ def record_board_meeting_votes(
         raise ArcError("Choose the ARC outcome the board decided.")
     conditions = permit_conditions(req, outcome, conditions or "")
     citation = _check_common(
-        outcome, reasons or "", conditions, "", appeal=stage == VoteStage.APPEAL
+        outcome, reasons or "", conditions, "", appeal=stage == VoteStage.APPEAL, at_meeting=True
     )
     at_meeting = single_line(at_meeting)[:200]
     if not at_meeting:
@@ -2442,6 +2717,16 @@ def _counting_votes(req: ArcRequest, stage: str) -> list:
     return out
 
 
+def _enough_votes(req: ArcRequest, stage: str, need: int) -> list[list]:
+    """The groups of matching votes that reach ``need``."""
+    votes = _counting_votes(req, stage)
+    groups = []
+    for v in votes:
+        if not any(votes_match(g[0], v) for g in groups):
+            groups.append([o for o in votes if votes_match(o, v)])
+    return [g for g in groups if len(g) >= need]
+
+
 def settle_after_referral(req: ArcRequest, stage: str, *, request=None):
     """0.88.0 review (B5): a referral can lower the votes required (at the
     meeting: everyone not recused, up to the rule). Votes already cast that
@@ -2452,13 +2737,14 @@ def settle_after_referral(req: ArcRequest, stage: str, *, request=None):
     if vote_stage(req) != stage:
         return None
     need = required_votes(req, stage)
-    votes = _counting_votes(req, stage)
-    groups = []
-    for v in votes:
-        if not any(votes_match(g[0], v) for g in groups):
-            groups.append([o for o in votes if votes_match(o, v)])
-    enough = [g for g in groups if len(g) >= need]
+    enough = _enough_votes(req, stage, need)
     if len(enough) != 1:
+        return None
+    # A permit the board requires since the votes: the approval waits for it (D172). It stops
+    # neither the daily job nor another reviewer's vote (stand-in SIR-502).
+    try:
+        _require_permit_on_file(req, enough[0][0].outcome, appeal=stage == VoteStage.APPEAL)
+    except ArcError:
         return None
     return _apply_agreed(req, stage, enough[0], need, actor=SYSTEM, request=request)
 
@@ -2508,7 +2794,7 @@ def permits_requested(req: ArcRequest) -> str:
                 .order_by("-decided_at", "-pk")
                 .first()
             )
-        if last is not None and last.conditions:
+        if last is not None and last.conditions and not permit_to_check(last):
             out.append(last.conditions)
     return " ".join(out)
 
@@ -2520,19 +2806,67 @@ def settle_returns() -> int:
     with system_access("arc return sweep"):
         pks = list(ArcRequest.objects.filter(state=ArcState.IN_REVIEW).values_list("pk", flat=True))
     count = 0
+    first_error = None
     for pk in pks:
-        with transaction.atomic():
-            locked = (
-                ArcRequest.objects.unscoped("arc return sweep")
-                .select_for_update()
-                .filter(pk=pk, state=ArcState.IN_REVIEW)
-                .first()
+        # One request that raises is skipped (its changes rolled back) and the
+        # others still go back; the job fails at the end so it is seen.
+        try:
+            with transaction.atomic():
+                locked = (
+                    ArcRequest.objects.unscoped("arc return sweep")
+                    .select_for_update()
+                    .filter(pk=pk, state=ArcState.IN_REVIEW)
+                    .first()
+                )
+                if locked is None:
+                    continue
+                need = required_votes(locked, VoteStage.REVIEW)
+                if _return_if_enough(locked, VoteStage.REVIEW, need, actor=SYSTEM) is not None:
+                    count += 1
+        except Exception as exc:
+            logger.error(
+                "arc.return_sweep_failed", extra={"request_id": pk, "error": type(exc).__name__}
             )
-            if locked is None:
-                continue
-            need = required_votes(locked, VoteStage.REVIEW)
-            if _return_if_enough(locked, VoteStage.REVIEW, need, actor=SYSTEM) is not None:
-                count += 1
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
+    return count
+
+
+def settle_decisions() -> int:
+    """Daily, before the deemed approvals: a request in review or on appeal whose votes
+    already agree in enough number (the board lowered the number since they were cast) is
+    decided by them, applied by the system with the voters named (#684). Without this a
+    denial could turn into an automatic approval at the deadline."""
+    with system_access("arc decision sweep"):
+        pks = list(
+            ArcRequest.objects.filter(state__in=(ArcState.IN_REVIEW, ArcState.APPEAL)).values_list(
+                "pk", flat=True
+            )
+        )
+    count = 0
+    first_error = None
+    for pk in pks:
+        try:
+            with transaction.atomic():
+                locked = (
+                    ArcRequest.objects.unscoped("arc decision sweep")
+                    .select_for_update()
+                    .filter(pk=pk)
+                    .first()
+                )
+                stage = vote_stage(locked)
+                if stage is not None and settle_after_referral(locked, stage) is not None:
+                    count += 1
+        except WorkflowError:
+            continue  # a required permit is missing again, or a person decided meanwhile
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.decision_sweep_failed", extra={"request_id": pk, "error": type(exc).__name__}
+            )
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
     return count
 
 
@@ -2575,11 +2909,9 @@ def lapse_unresubmitted(today: datetime.date | None = None) -> int:
     days = rule("arc.resubmit_days")
     if not days:
         return 0
-    cutoff = timezone.now() - datetime.timedelta(days=days)
-    if today is not None:
-        cutoff = timezone.make_aware(
-            datetime.datetime.combine(today - datetime.timedelta(days=days), datetime.time())
-        )
+    # Whole days: the last day the owner was told (``resubmit_by``) is theirs to the end (#684).
+    first = (today or timezone.localdate()) - datetime.timedelta(days=days)
+    cutoff = timezone.make_aware(datetime.datetime.combine(first, datetime.time()))
     with system_access("lapse sent-back requests"):
         stale = list(
             ArcRequest.objects.filter(
@@ -2823,10 +3155,15 @@ def add_permit_files(
     any open state, as permit files kept apart from the ordinary
     attachments. Outside the states where the committee asked for the permit,
     only while the board's rules require one."""
+    from arc.signoffs import hold_answers
     from documents import attachments
+    from documents.validation import convert_ahead
 
     require(actor, "arc.submit")
+    uploads = list(uploads)
+    convert_ahead(*uploads[: attachments.MAX_FILES_PER_UPLOAD])  # before the lock
     with transaction.atomic(), system_access("add permit to arc request"):
+        hold_answers(req)  # first: an answer or an upload takes it too
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in PERMIT_UPLOAD_STATES:
             raise ArcError("A permit cannot be added to a request that is closed.")
@@ -2874,10 +3211,12 @@ def decide_permit(
         raise ArcError("Choose confirm, return or deny.")
     if outcome != ArcState.APPROVED and not reasons.strip():
         raise ArcError("Give the reasons (what does not match).")
-    citation = citation.strip() or _default_citation()
-    # Owner 2026-12-14: confirming a permit needs no citation; a denial does.
-    if outcome == ArcState.DENIED and not citation:
-        raise ArcError("Cite the governing section the denial rests on (e.g. Declaration §9.3).")
+    citation = citation.strip()
+    # Owner 2026-12-14: confirming a permit needs no citation; a denial does, its own.
+    if outcome != ArcState.DENIED:
+        citation = citation or _default_citation()
+    elif not citation:
+        raise ArcError(f"Cite the governing section the denial rests on ({CITATION_EXAMPLE}).")
     _refuse_recused(actor, req, action, request, WorkflowError)
     # Owner 2026-12-14 (card, after the 0.108 review's BUG-001): any committee
     # member checks and confirms a submitted permit, also the one whose vote
@@ -2900,6 +3239,14 @@ def decide_permit(
         )
 
 
+# The condition of a deemed approval whose permit is uploaded already (D-ARC-LOOK).
+PERMIT_TO_CHECK = "A committee member checks the township permit you uploaded."
+
+
+def permit_to_check(decision) -> bool:
+    return decision.deemed and decision.conditions == PERMIT_TO_CHECK
+
+
 def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     """Daily: approve requests whose review clock ran out, if the Declaration says so.
 
@@ -2909,7 +3256,11 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     is never deemed approved (the full approval needs a person to confirm
     the permit). D172: when a permit the board requires is not on file, the
     expired clock gives a deemed approval pending the permit, never a full
-    one, so the requirement cannot be bypassed by waiting."""
+    one, so the requirement cannot be bypassed by waiting. D-ARC-LOOK: one
+    that is on file goes to the committee's permit check, since nobody has
+    looked at it yet."""
+    from arc.review_emails import tell_deemed
+
     if not rule("arc.deemed_approval"):
         return 0
     today = today or timezone.localdate()
@@ -2917,14 +3268,29 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     count = 0
     with system_access("deemed approvals"):
         overdue = list(ArcRequest.objects.filter(state=ArcState.IN_REVIEW, review_due_on__lt=today))
+    first_error = None
     for req in overdue:
         try:
+            if applicant_left(req):
+                # Never an approval for someone who no longer owns the home (#706):
+                # a sale recorded late or step by step is closed here instead.
+                _close_sold(req, _left_on(req))
+                continue
+            need = required_votes(req, VoteStage.REVIEW)
+            agreed = _enough_votes(req, VoteStage.REVIEW, need)
+            if len(agreed) == 1 and agreed[0][0].outcome == ArcState.DENIED:
+                continue  # denied by its votes: applying them failed, the next run tries again
             with transaction.atomic():
                 # D172: a required permit cannot be bypassed by the clock. The
                 # deemed approval then stands pending the permit; a person
                 # still confirms it before the full approval.
-                missing = permit_gap(req)
-                if missing:
+                uploaded = permit_files(req)
+                missing = permit_gap(req, files=uploaded)
+                to_check = bool(uploaded) and not missing
+                if to_check:
+                    outcome = ArcState.APPROVED_PENDING_PERMIT
+                    action, conditions = "approve_pending_permit", PERMIT_TO_CHECK
+                elif missing:
                     outcome = ArcState.APPROVED_PENDING_PERMIT
                     action = "approve_pending_permit"
                     conditions = (
@@ -2932,10 +3298,14 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                     )
                 else:
                     outcome, action, conditions = ArcState.APPROVED, "approve", ""
-                req = ARC.apply(
-                    req, action, actor=SYSTEM, note="Deemed approved: review period expired."
-                )
-                _record_decision(
+                token = _deeming.set(True)
+                try:
+                    req = ARC.apply(
+                        req, action, actor=SYSTEM, note="Deemed approved: review period expired."
+                    )
+                finally:
+                    _deeming.reset(token)
+                decision = _record_decision(
                     req,
                     outcome=outcome,
                     reasons="Review period expired.",
@@ -2944,11 +3314,104 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
                     actor=SYSTEM,
                     deemed=True,
                 )
+                if to_check:
+                    ARC.apply(req, "submit_permit", actor=SYSTEM)
+                tell_deemed(decision)
         except WorkflowError:
             # Decided by a person in the meantime: leave it, carry on with the rest.
             continue
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.deemed_failed", extra={"arc_id": req.pk, "exc_type": type(exc).__name__}
+            )
+            first_error = first_error or exc
+            continue
         count += 1
+    if first_error is not None:
+        raise first_error
     return count
+
+
+def _left_on(req: ArcRequest) -> datetime.date | None:
+    """The day the home was sold: the applicant owned it and no longer does,
+    and neither does anyone who owned it with them when they asked. None while
+    one of them still owns it, and when the applicant never did (a request
+    staff entered for someone else)."""
+    from community.models import Ownership
+    from community.services import owners_all_left
+
+    with system_access("arc: has the applicant sold"):
+        owned = Ownership.objects.filter(lot_id=req.lot_id, person_id=req.applicant_id).exists()
+    return owners_all_left(req.lot_id, req.created_at) if owned else None
+
+
+def applicant_left(req: ArcRequest) -> bool:
+    """The home was sold since the applicant asked (``_left_on``)."""
+    return _left_on(req) is not None
+
+
+def _close_sold(req: ArcRequest, sold_on: datetime.date | None) -> bool:
+    """Close one open request as withdrawn because the home was sold, and tell
+    the committee in one line (after commit). False when a person got there first."""
+    when = f" on {long_date(sold_on)}" if sold_on else ""
+    try:
+        req = ARC.apply(
+            req, "sold", actor=SYSTEM, note=f"The home was sold{when}: closed as withdrawn."
+        )
+    except WorkflowError:
+        return False
+
+    def tell():
+        from comms import threads
+
+        try:
+            threads.notify_staff("arc", req, event="home_sold")
+        except Exception as exc:  # mail trouble never undoes the sale
+            logger.warning("arc.sold_notice_failed", extra={"exc_type": type(exc).__name__})
+
+    transaction.on_commit(tell)
+    return True
+
+
+def close_sold_requests() -> int:
+    """Daily: the same for a sale that was recorded step by step, or dated
+    ahead, so no page or clock is needed to notice it."""
+    with system_access("arc: open requests of owners who left"):
+        open_ones = list(ArcRequest.objects.filter(state__in=SALE_CLOSES))
+    count, first_error = 0, None
+    for req in open_ones:
+        try:
+            sold_on = _left_on(req)
+            if sold_on is not None and _close_sold(req, sold_on):
+                count += 1
+        except Exception as exc:  # one bad record never holds up the others
+            logger.error(
+                "arc.sold_close_failed", extra={"arc_id": req.pk, "exc_type": type(exc).__name__}
+            )
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error
+    return count
+
+
+def close_for_sale(lot, *, sold_on: datetime.date | None = None) -> int:
+    """A home was sold (``community.services.transfer_lot``): every request an
+    owner who left had open on it closes as withdrawn, by the portal itself
+    (review 12-25, #706). The seller could no longer withdraw it, the buyer
+    cannot see it, and an expired review clock would have approved it. Drafts
+    too, so nothing stale is left behind. Returns how many were closed."""
+    with system_access("arc: close the sellers' open requests"):
+        open_ones = list(ArcRequest.objects.filter(lot_id=lot.pk, state__in=SALE_CLOSES))
+    return sum(1 for req in open_ones if applicant_left(req) and _close_sold(req, sold_on))
+
+
+NO_WORK = "Do not start this work. It has not been approved."
+# Owner 2026-12-24: one appeal, then a final decision, so nothing goes round in circles.
+APPEAL_FINAL = "This is the board's final decision on this request. It cannot be appealed again."
+
+
+def long_date(day) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
 
 
 def decision_letter(req: ArcRequest, decision: Decision, *, private_address: bool = False) -> bytes:
@@ -2993,11 +3456,35 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
             + (" (deemed approval: the review period expired)" if decision.deemed else ""),
         ),
     ]
+    if decision.outcome == ArcState.DENIED and decision.plain_appeal:
+        # Owner 2026-12-24: every denial says so, the board's on appeal too.
+        body += [("para", f"**{NO_WORK}**")]
+    from arc import approval_notice
+
+    notice = approval_notice.notice_for(decision)
+    ack_box = notice is not None and notice.ack_box
+    asks = ack_box and not approval_notice.covered_earlier(decision)
+    if asks:
+        # Owner 2026-12-24: what the owner must do comes right under the decision.
+        body += [("action", approval_notice.letter_box(req))]
+    appeal_box = (
+        decision.plain_appeal and decision.outcome == ArcState.DENIED and not decision.is_appeal
+    )
+    if appeal_box:
+        body += [("action", approval_notice.appeal_box(req, decision))]
     if decision.conditions:
         body += [("normal", "**Conditions:**"), *pdf.paragraphs(pdf.plain(decision.conditions))]
     if decision.reasons:
         body += [("normal", "**Reasons:**"), *pdf.paragraphs(pdf.plain(decision.reasons))]
-    if decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
+    if permit_to_check(decision):
+        body += [
+            (
+                "para",
+                "This approval is conditional. Do not start any work yet: a committee member "
+                "checks that the permit matches the project, and then sends the full approval.",
+            ),
+        ]
+    elif decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
         body += [
             (
                 "para",
@@ -3019,17 +3506,18 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     # Owner 2026-12-12 (replacing 2026-12-01): the letter never names who
     # decided; it is signed by the committee (or the board on appeal). Who
     # voted stays on the request's page and in the votes.
-    if decision.at_board_meeting:
+    if decision.at_board_meeting.startswith(WRITTEN_CONSENT):
+        body += [("para", f"Board decision: {decision.at_board_meeting}")]
+    elif decision.at_board_meeting:
         body += [("para", f"At the board meeting: {decision.at_board_meeting}")]
     if decision.citation:  # an approval may have none (owner 2026-12-09)
         body += [("para", f"Governing provision: {decision.citation}")]
-    from arc import approval_notice
-
-    notice = approval_notice.notice_for(decision)
     if notice is not None:
         # D-ARC-ACK: the wording this approval was sent with, never today's.
         body += [("normal", f"**{approval_notice.HEADING}**")]
         body += [("para", pdf.plain(p)) for p in approval_notice.paragraphs(notice.text)]
+    if notice is not None and not ack_box:
+        # An approval from before the box: its letter stays as it was sent.
         body += [
             (
                 "para",
@@ -3037,8 +3525,25 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
                 f"{pdf.portal_address()} (Acknowledge Approval) before you start the work.",
             )
         ]
-    if req.appeal_due_on and not decision.is_appeal and decision.outcome in APPEALABLE:
-        # The deadline fixed when the decision was made, not today's rule.
+    if decision.plain_appeal and decision.is_appeal and decision.outcome in APPEALABLE:
+        body += [("para", APPEAL_FINAL)]
+    elif decision.plain_appeal and decision.outcome == ArcState.APPROVED_WITH_CONDITIONS:
+        until = f" until {long_date(decision.appeal_by)}" if decision.appeal_by else ""
+        body += [
+            (
+                "para",
+                "If you disagree with the conditions, you may appeal this decision to the board, "
+                f"once, through the owner portal at {pdf.portal_address()}{until}.",
+            ),
+        ]
+    elif (
+        not decision.plain_appeal
+        and req.appeal_due_on
+        and not decision.is_appeal
+        and decision.outcome in APPEALABLE
+    ):
+        # A letter from before D-APPEAL-CLEAR stays as it was sent. The
+        # deadline fixed when the decision was made, not today's rule.
         body += [
             (
                 "para",
@@ -3055,7 +3560,8 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     )
     generated = f"Generated by the association's owner portal at {pdf.portal_address()}."
     body += [("gap", ""), ("small", generated)]
-    box = pdf.prefer_email_box("arc_decision")
+    # One code per letter (D-ONE-QR): the acknowledgment's, when there is one.
+    box = pdf.prefer_email_box("arc_decision", qr=not (asks or appeal_box))
     # One sheet (owner 2026-12-12): tighter type when needed, and the email
     # box left out only if the letter itself would otherwise run over.
     return pdf.fit_one_page([*body, *box], title=f"ARC decision {req.pk}", drop_last=len(box))

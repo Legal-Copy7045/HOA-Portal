@@ -34,7 +34,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.rules import rule
-from core import policy
+from core import pdf, policy
 from core.lists import safe_cell
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
@@ -100,7 +100,10 @@ def check_window(opens_at, closes_at, *, now=None):
         raise WindowError("Voting must close after it opens.")
     start = max(opens_at, now)
     days = min_open_days()
-    if closes_at - start < datetime.timedelta(days=days):
+    # Whole days by the clock: a week later at the same time is seven days,
+    # also across a clock change.
+    opened, closing = (timezone.localtime(t).replace(tzinfo=None) for t in (start, closes_at))
+    if closing - datetime.timedelta(days=days) < opened:
         raise WindowError(
             f"Voting must stay open at least {days} day{'s' if days != 1 else ''} "
             f"(rule: shortest voting period). Choose a later closing time."
@@ -180,10 +183,11 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
     people who can vote are emailed at once (never held for a digest). Never
     shorter."""
     require(actor, "vote.manage")
+    basis = {}
     if isinstance(target, Election):
         from governance import elections
 
-        elections.refuse_candidate(
+        basis = elections.refuse_candidate(
             actor, target, action="extend", request=request, error=WindowError
         )
     reason = clean_reason(reason)
@@ -207,11 +211,13 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
                 f"Choose a time after the current deadline ({when(old)}). "
                 "A deadline is never shortened."
             )
-        if model is Vote and locked.amends_bylaws:
+        if model is Vote:
             from governance import statute_rules
 
             try:  # § 5306(a)(6)(ii): absentee ballots are in by the meeting's start
-                statute_rules.check_amendment_vote(locked, closes_at, opening=False)
+                if statute_rules.held_at_meeting(locked):
+                    statute_rules.check_amendment_vote(locked, closes_at, opening=False)
+                statute_rules.check_rejection_window(locked, closes_at)
             except statute_rules.StatuteError as exc:
                 raise WindowError(str(exc)) from exc
         field = "closes_at" if model is Vote else "voting_closes_at"
@@ -232,7 +238,7 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
         actor=actor,
         request=request,
         target=target,
-        metadata={"kind": _kind(target), "hours_added": hours},
+        metadata={"kind": _kind(target), "hours_added": hours, **basis},
     )
     target.refresh_from_db()
     _notify_extension(target, old=old, reason=reason)
@@ -355,9 +361,7 @@ def deliver_extension(send) -> None:
         homes = {lot_id: found for lot_id, found in homes.items() if lot_id not in pending}
     if not homes:
         return
-    from community.models import CommunityProfile
-
-    contact = CommunityProfile.get().letter_contact or "the association's management office"
+    contact = pdf.letter_contact()
     subject, body = _extension_text(target, old=old, new=new, reason=reason, contact=contact)
     # Each address on its own (review SIR-002): one the mail service refuses never stops the
     # others. A home none of whose addresses took it is tried again in a send of its own, so
@@ -507,26 +511,46 @@ def _amendment_done_lots(vote) -> set[int] | None:
     return done | set(amendment_paper.waiting_lot_ids(ballot))
 
 
+def _voted_lots(target) -> set[int]:
+    """The homes that have voted (on every question of an amendment ballot)."""
+    if isinstance(target, Vote) and (amended := _amendment_done_lots(target)) is not None:
+        return amended
+    if isinstance(target, Vote):
+        return set(
+            Ballot.objects.unscoped("not voted people: ballots")
+            .filter(vote=target)
+            .values_list("lot_id", flat=True)
+        )
+    with system_access("voted homes"):
+        return set(
+            ElectionParticipation.objects.unscoped("not voted people: election turnout")
+            .filter(election=target)
+            .values_list("lot_id", flat=True)
+        )
+
+
+def reminder_needed(args, user=None) -> bool:
+    """Whether this person's home can still vote and has not (``core.reminders``):
+    ("vote" or "election", id, person id)."""
+    from community.models import Ownership
+
+    kind, pk, person_id = args
+    target = (Election if kind == "election" else Vote).objects.filter(pk=pk).first()
+    if target is None or not casting_open(target):
+        return False
+    voted = _voted_lots(target)
+    with system_access("vote reminder still needed"):
+        return (
+            Ownership.objects.active().filter(person_id=person_id).exclude(lot_id__in=voted)
+        ).exists()
+
+
 def _not_voted_people(target) -> dict[int, str]:
     """Person id -> email of current owners (with a login) of homes that
     have not voted yet."""
     from community.models import Ownership
 
-    if isinstance(target, Vote) and (amended := _amendment_done_lots(target)) is not None:
-        voted = amended
-    elif isinstance(target, Vote):
-        voted = set(
-            Ballot.objects.unscoped("not voted people: ballots")
-            .filter(vote=target)
-            .values_list("lot_id", flat=True)
-        )
-    else:
-        with system_access("voted homes"):
-            voted = set(
-                ElectionParticipation.objects.unscoped("not voted people: election turnout")
-                .filter(election=target)
-                .values_list("lot_id", flat=True)
-            )
+    voted = _voted_lots(target)
     emails = _voter_emails()
     with system_access("homes not voted"):
         people = set(
@@ -567,7 +591,7 @@ def send_reminders(now=None) -> int:
         model = type(target)
         with transaction.atomic():
             claimed = model.objects.filter(pk=target.pk, reminder_sent_at__isnull=True).update(
-                # Its own moment: ``ballot_links.deliver`` tells reminder links by it.
+                # Its own moment: ``ballot_links`` tells a reminder's older links by it.
                 reminder_sent_at=max(now, timezone.now())
             )
             if not claimed:
@@ -588,6 +612,7 @@ def _remind(target) -> int:
     the personal single-use link (D24) only ever travels in this email and
     is created only for an email that is sent; nothing goes to a digest."""
     from comms.notify import send_now
+    from core import reminders
     from governance import ballot_links
 
     people = _not_voted_people(target)
@@ -603,7 +628,12 @@ def _remind(target) -> int:
         if ballot is not None:
             title = ballot.title
             not_yet = "your home has not voted on every amendment yet"
+    sent = 0
     for person_id, email in people.items():
+        # Voted, or the vote closed, while the others' emails went.
+        needed = reminders.ref("vote", _kind(target), target.pk, person_id)
+        if not reminders.still(needed):
+            continue
         link = ballot_links.new_link(target, person_id)
         send_now(
             {email},
@@ -617,8 +647,10 @@ def _remind(target) -> int:
                 f"{settings.SITE_NAME}"
             ),
             about=("vote_reminder", target.pk),
+            reminder=needed,
         )
-    return len(people)
+        sent += 1
+    return sent
 
 
 # --- Turnout --------------------------------------------------------------------------
@@ -651,8 +683,12 @@ def turnout(target) -> dict:
         voted = Ballot.objects.unscoped("turnout: ballots").filter(vote=target).count()
         if target.kind == VoteKind.FORMAL:
             unit = "homes"
-            eligible = target.eligible_lots or _lot_count()
+            from governance.services import homes_counted
+
+            eligible = homes_counted(target) or _lot_count()
             not_counted = target.homes_not_counted
+            if not_counted and target.eligible_lots:
+                not_counted -= eligible - target.eligible_lots
             quorum = target.quorum_percent
         else:
             unit = "people"
@@ -668,9 +704,14 @@ def turnout(target) -> dict:
                 .count()
             )
         unit = "homes"
-        eligible = target.eligible_lots or _lot_count()
+        from governance.elections import homes_counted as homes_in_election
+
+        eligible = homes_in_election(target) or _lot_count()
         not_counted = target.homes_not_counted
-        quorum = rule("vote.quorum_percent")
+        if not_counted and target.eligible_lots:
+            not_counted -= eligible - target.eligible_lots
+        # Fixed when voting opened; an election opened before that was kept reads the rule.
+        quorum = target.quorum_percent or rule("vote.quorum_percent")
         pending = mixing.pending_count(mixing.ELECTION, target.pk)
     else:
         from governance import surveys
@@ -722,19 +763,20 @@ def _owner_people_count() -> int:
 
 
 def who_has_voted(target) -> list[dict]:
-    """Homes that have voted, in address order: the address (and "by proxy"
-    for an election), never a choice. Formal votes and elections only."""
+    """Homes that have voted, in address order: the address (and "by proxy"),
+    never a choice. Formal votes and elections only."""
     from community.models import Lot
 
     if isinstance(target, Vote):
         if target.kind != VoteKind.FORMAL:
             return []
-        lot_ids = set(
+        cast = dict(
             Ballot.objects.unscoped("who has voted: ballots")
             .filter(vote=target, lot__isnull=False)
-            .values_list("lot_id", flat=True)
+            .values_list("lot_id", "by_proxy")
         )
-        proxy = set()
+        lot_ids = set(cast)
+        proxy = {lot_id for lot_id, by_proxy in cast.items() if by_proxy}
     elif isinstance(target, Election):
         with system_access("election participation"):
             rows = list(

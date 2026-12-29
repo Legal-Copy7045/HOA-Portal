@@ -88,6 +88,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "coowner.invite": "Invite the other owner of your home by email",
             "owner_setup.use": "Use the owner setup steps after signing up",
             "sms.opt_in": "Choose to get text alerts",
+            "sms.payment_texts": "Choose texts about payments and what is due",
             "budget.view_owner": "See the budget",
             "insights.view_owner": "See where the association's money stands",
             "reserves.view_summary": "See the reserve plan summary",
@@ -348,8 +349,11 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         "Money: bills and payments",
         {
             "invoice.enter": "Enter a vendor invoice",
-            "invoice.from_service": "Choose the expense line for the outside services' monthly "
-            "bills",
+            "invoice.from_service": "Say how the outside services are paid, and enter their "
+            "bills or match their top-ups",
+            "automation.stop": "See the automations, and turn one off or decline it",
+            "automation.set_tolerances": "Set an automation's tolerance, up to the most the board "
+            "approved",
             "invoice.approve": "Approve a vendor invoice",
             "invoice.record_payment": "Record that an invoice was paid",
             "contract.manage": "Record and manage contracts",
@@ -529,6 +533,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "system.view_tasks": "See the history of server tasks",
             "system.confirm_emergency_sheet": "Confirm the printed emergency sheet is in its "
             "envelope and still right",
+            "failed_work.handle": "See what the portal could not finish by itself and run it again",
             "system.helper_insights": "See helper usage counts (Helper insights)",
             "system.signin_insights": "See failed sign-in counts (Sign-in insights)",
             "system.service_costs": "See what the outside services cost and type in fixed prices",
@@ -613,7 +618,7 @@ OWN_MATTER_ROLES = frozenset({policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER}
 # "Never whoever did the previous step": the step's actor cannot also take the
 # next one. action -> text.
 PREVIOUS_STEP = {
-    "invoice.approve": "not the person who entered it",
+    "invoice.approve": "not the person who entered, sent in or submitted it",
     "disbursement.approve": "not the person who proposed it",
     "reimbursement.approve": "not the person who claimed",
     "payment_plan.approve": "not the person who prepared it",
@@ -637,8 +642,8 @@ PREVIOUS_STEP = {
     "person.merge": "not the board member who proposed the merge or its undo",
     "login.suspend_confirm": "not the person who suspended it, nor for your own login",
     "login.remove_approve": "not the board member who proposed it, nor for your own login",
-    "owner_comms.approve": "not the person who drafted it (two board members at the High "
-    "security level)",
+    "owner_comms.approve": "the one who wrote it may, unless the Approval rules ask for "
+    "another board member",
     "login.lift": "at the High security level, a board or staff login's suspension is lifted "
     "by a board member who did not suspend or confirm it",
 }
@@ -709,7 +714,7 @@ THRESHOLD_RULES = {
 # The fresh passkey (or authenticator code until a passkey exists) check
 # (core.fresh_mfa, D168, owner 2026-12-01): asked ONLY for destructive or
 # security-root actions, within the security level's one window (5 minutes
-# at High, 15 at Medium and Low, the board may set 1-30). Everything else
+# at High, 30 at Medium and Low, the board may set 1-30). Everything else
 # (approvals that need a second person, signing, publishing, voting,
 # auto-pay, routine server tasks) needs only the signed-in session; sign-in
 # itself always needs strong authentication. Each entry names the actions
@@ -721,7 +726,8 @@ FRESH_MFA_ACTIONS = {
     "system.approve_keys": "approving or refusing a key change, and deciding a server task "
     "that changes a server secret, the recovery kit, Ubuntu Pro or removes files",
     "system.run_task": "changing a server secret, making, downloading or restoring a recovery "
-    "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, keeping "
+    "kit, seeing or printing where things are kept (the emergency sheet), restoring a backup, "
+    "removing the local copies of files, Ubuntu Pro, keeping "
     "fewer backups than the defaults, making this the production site, and using a preview "
     "of the next release on a test system (routine tasks never ask)",
     # D178: opening mail may send what waited to the whole community.
@@ -769,8 +775,6 @@ FRESH_MFA_ACTIONS = {
     "12 hours older than the planned end plus an hour; otherwise one check when the page opens, "
     "before the meeting starts; it covers the member's votes in that meeting on that browser "
     "session until the planned end plus an hour (D-LIVE), nothing else",
-    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone asks instead.
-    "inbox.save_address_propose": "saving an emailed address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (
@@ -844,10 +848,10 @@ def _office_note(action: str) -> Note | None:
     if action not in board_matrix.narrowable():
         return None
     try:
-        ticked = board_matrix._read_or_cached().get(action)
+        ticked = board_matrix._read_or_cached().get(action, board_matrix.starting(action))
     except Exception:  # no database (start-up checks): nothing narrowed
         return None
-    if ticked is None:
+    if ticked == frozenset(board_matrix.COLUMN_KEYS):
         return None
     names = ", ".join(
         board_matrix.COLUMN_LABELS[c] for c in board_matrix.COLUMN_KEYS if c in ticked

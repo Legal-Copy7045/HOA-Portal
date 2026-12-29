@@ -131,9 +131,9 @@ def test_pending_is_empty_when_all_ready_or_compose_fails():
 
 def test_scripts_use_the_shared_helper_with_the_phase_lines():
     start = (POC / "start-portal.sh").read_text()
-    assert start.count("phase_run ") == 2
+    assert start.count("phase_run ") == 4  # build, start; a slow database set-up, start again
     assert "Building the portal image" in start
-    assert "sets up the database (usually 2-5 minutes)" in start
+    assert "sets up the database (usually 5-15 minutes)" in start
     assert "virus signatures (up to 10 minutes)" in start
     assert "pending_services_words" in start
     # the existing lines and the failure path are unchanged
@@ -170,8 +170,11 @@ def _alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     # A finished child not yet reaped by anyone shows as a zombie.
-    stat = Path(f"/proc/{pid}/stat")
-    return not (stat.exists() and stat.read_text().split(") ", 1)[1].startswith("Z"))
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):  # it ended just now
+        return False
+    return not stat.split(") ", 1)[1].startswith("Z")
 
 
 @pytest.mark.parametrize(("sig", "status"), [("INT", 130), ("TERM", 143)])

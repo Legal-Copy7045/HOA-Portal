@@ -172,6 +172,7 @@ def test_a_decided_claim_write_off_reversal_and_purchase_say_so(monkeypatch):
     mine = SimpleNamespace(
         pk=1, proposed_by_id=actor.pk, submitted_by_id=actor.pk, recorded_by_id=actor.pk,
         proposed_at=None, created_at=None, recorded_at=None, is_credit=False,
+        request_id=None,
     )  # fmt: skip
     asked_for = []
     monkeypatch.setattr(approval_rules, "alone", lambda *a, **k: asked_for.append(a) or "")
@@ -286,12 +287,11 @@ def _own_claim(world):
     )
 
 
-@pytest.mark.parametrize("case", [_own_chargeback, _own_claim], ids=["chargeback", "claim"])
-def test_the_only_board_member_is_asked_for_the_check_on_their_own_matter(alone_on_the_board, case):
+def test_the_only_board_member_is_asked_for_the_check_on_their_own_matter(alone_on_the_board):
     """#556 SEC-002: told to confirm it's them, with nothing to press."""
     world = alone_on_the_board
     assert sole_board.applies(world.board)
-    page, words, done = case(world)
+    page, words, done = _own_chargeback(world)
     client = Client()
     _sign_in(client, world.board, age=3600)
     from core.tests.test_fresh_resume import _pass_check, _resubmit, _resume_url
@@ -322,21 +322,21 @@ def test_the_only_board_member_reads_a_decided_matter_of_their_own(alone_on_the_
     from core import conflicts
 
     world = alone_on_the_board
-    page, _words, done = _own_claim(world)
-    client = Client()
-    _sign_in(client, world.board, age=0)
-    client.post(page, {"action": "approve"}, HTTP_REFERER=f"http://testserver{page}")
-    if not done():
-        action, fields = asked._form(client.get(page).content.decode(), "Approve")
-        client.post(action or page, fields, HTTP_REFERER=f"http://testserver{page}")
-    assert done()
-    used = []
-    monkeypatch.setattr(conflicts, "refuse", lambda *a, **k: used.append(a))
     from operations import reimbursements
     from operations.models import ReimbursementClaim
 
+    _page, _words, done = _own_claim(world)
     with system_access("t"):
         claim = ReimbursementClaim.objects.get()
+    colleague = make_member(board=True)  # whose term ended since
+    reimbursements.approve(claim, actor=colleague)
+    with system_access("t"):
+        BoardSeat.objects.filter(person__user=colleague).update(
+            ended_on=days_ago(1), end_reason="term_expired"
+        )
+    assert done()
+    used = []
+    monkeypatch.setattr(conflicts, "audit_refusal", lambda *a, **k: used.append(a))
     with pytest.raises(reimbursements.ReimbursementError, match="waiting for approval"):
         reimbursements.approve(claim, actor=world.board, request=stale(world.board))
     with pytest.raises(reimbursements.ReimbursementError, match="waiting for your decision"):

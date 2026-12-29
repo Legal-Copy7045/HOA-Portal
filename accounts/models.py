@@ -166,6 +166,11 @@ class Invitation(ScopedModel):
         "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
 
+    # Hashes of this invitation's earlier links and codes (D-INVITE-WHY): someone who
+    # opens one is told what happened to it (used, replaced, expired). They open nothing.
+    past_hashes = models.JSONField(default=list, blank=True)
+    PAST_HASHES_KEPT = 30
+
     objects = InvitationQuerySet.as_manager()
     scope_person_path = "person"
 
@@ -174,6 +179,14 @@ class Invitation(ScopedModel):
 
     def __str__(self) -> str:
         return f"Invitation #{self.pk}"
+
+    def set_token_hash(self, new: str) -> None:
+        """Change the link or code this invitation answers to ("" closes it), keeping
+        the old one's hash to explain itself. Save ``token_hash`` and ``past_hashes``."""
+        old = self.token_hash
+        if old and old != new and old not in self.past_hashes:
+            self.past_hashes = [*self.past_hashes, old][-self.PAST_HASHES_KEPT :]
+        self.token_hash = new
 
     @property
     def status(self) -> str:

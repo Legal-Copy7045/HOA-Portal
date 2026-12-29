@@ -18,6 +18,10 @@ class Command(BaseCommand):
         if not offsite.configured():
             self.stdout.write("Off-site: not set up, nothing to remove.")
             return
+        with offsite.same_storage():
+            self._remove()
+
+    def _remove(self):
         try:
             stamps, kept, parts = offsite.listed()
         except offsite.OffsiteError as exc:

@@ -84,6 +84,13 @@ def _has_decision(cb) -> bool:
     return True
 
 
+def small(cb: ChargeBack) -> bool:
+    """Small enough for one board member (D-ONE-APPROVER)."""
+    from operations import one_approver
+
+    return one_approver.chargeback(cb.amount_cents, cb.lot_id)
+
+
 def status(cb: ChargeBack) -> str:
     return cb.decision.outcome if _has_decision(cb) else "waiting"
 
@@ -152,6 +159,7 @@ def propose(
     charge_on: datetime.date | None = None,
     invoice=None,
     document=None,
+    form_key: str = "",
     actor,
     request=None,
 ) -> ChargeBack:
@@ -179,6 +187,7 @@ def propose(
             "Shorten the rule: give its section, bylaw or policy number, so the whole "
             "reference fits on the owner's statement."
         )
+    form_key = "".join(c for c in form_key or "" if c.isalnum())[:32]
     charge_on = charge_on or timezone.localdate()
     if charge_on > timezone.localdate():
         raise ChargeBackError("A charge-back cannot be dated in the future.")
@@ -192,7 +201,12 @@ def propose(
     with system_access("own matter: charge-back account"):
         account = Account.objects.get(pk=account_id)
     _refuse_own(actor, account, "chargeback_propose", request)
-    alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request)
+    alone = can(actor, ACTION) and approval_rules.alone(
+        RULE,
+        actor,
+        request,
+        within_limit=small(ChargeBack(lot_id=lot.pk, amount_cents=int(amount_cents))),
+    )
     with transaction.atomic():
         # A repeated press (the answer was lost) shows the first one (#399).
         lock(ChargeBack, f"propose:{lot.pk}:{actor.pk}")
@@ -208,13 +222,15 @@ def propose(
                 charge_on=charge_on,
                 invoice=invoice,
                 proposed_by=actor,
+                form_key=form_key,
                 proposed_at__gte=timezone.now() - REPEATED,
             )
             .order_by("pk")
             .last()
         )
         if same is not None and _still_stands(same):
-            if document and status(same) == "waiting":
+            lock(ChargeBack, same.pk)  # not while the board decides it
+            if document and not ChargeBackDecision.objects.filter(chargeback=same).exists():
                 _attach_missing(same, document, actor, request)
             return same
         cb = ChargeBack.objects.create(
@@ -227,6 +243,7 @@ def propose(
             charge_on=charge_on,
             invoice=invoice,
             proposed_by=actor,
+            form_key=form_key,
         )
         if document:
             _attach_missing(cb, document, actor, request)
@@ -280,6 +297,12 @@ def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(ChargeBack, cb.pk)
         _refuse_decided(cb)
+        if alone == approval_rules.BASIS_STANDING:
+            from operations import one_approver
+
+            one_approver.still_within(
+                one_approver.ONE_CHARGEBACK, lambda: small(cb), ChargeBackError
+            )
         try:
             entry = ledger_services.post_charge(
                 lot=cb.lot,
@@ -327,6 +350,7 @@ def approve(cb: ChargeBack, *, note: str = "", actor, request=None) -> ChargeBac
             words="A different board member must approve a charge-back you proposed.",
             error=ChargeBackError,
             started_at=cb.proposed_at,
+            within_limit=small(cb),
         )
     # Whoever proposed it was checked above; their own home never.
     for matter in _home(cb) if alone else [cb]:

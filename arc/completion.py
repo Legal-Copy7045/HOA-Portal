@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from arc.models import ArcRequest, ArcState, CompletionReminder
 from audit.services import record_event
+from core import reminders
 from core.policy import SYSTEM
 from core.scoping import system_access
 from core.site_name import short_name
@@ -77,7 +78,11 @@ def auto_complete_on(req: ArcRequest) -> datetime.date | None:
 
 def _addresses(req: ArcRequest) -> list[str]:
     """The applicant's, while they still own the home (a buyer is never
-    reminded of the seller's project)."""
+    reminded of the seller's project). Review 12-28 (S7): when the applicant
+    left the deed and someone who owned the home with them still does, the
+    request stays open and theirs to act on, so it goes to those owners (never
+    to someone who bought in since, and never to a bounced address)."""
+    from arc import approval_notice
     from arc.notify import _addresses as person_addresses
     from community.models import Ownership
 
@@ -87,7 +92,24 @@ def _addresses(req: ArcRequest) -> list[str]:
             .active()
             .exists()
         )
-        return person_addresses(req.applicant) if owns else []
+        if owns:
+            return person_addresses(req.applicant)
+    today = timezone.localdate()
+    rows = approval_notice._ownerships([req.lot_id]).get(req.lot_id, [])
+    stayed = [
+        p
+        for p in approval_notice._active_on(rows, today)
+        if p != req.applicant_id and approval_notice._their_time(p, rows, req, today)
+    ]
+    # Their own home's request, which they can resubmit or withdraw: like the
+    # applicant, whether or not they chose email for official notices.
+    targets = approval_notice.email_targets(stayed, consent_needed=False)
+    out: list[str] = []
+    for person_id in stayed:
+        for address in targets.get(person_id, []):
+            if address.lower() not in [a.lower() for a in out]:
+                out.append(address)
+    return out
 
 
 def _already_told(req: ArcRequest, due: datetime.date) -> dict[str, datetime.datetime]:
@@ -136,17 +158,26 @@ def _open_approved() -> list[ArcRequest]:
         return list(ArcRequest.objects.filter(state__in=OPEN_APPROVED).select_related("lot"))
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the project is approved and still not marked complete (``core.reminders``)."""
+    with system_access("arc completion reminder still needed"):
+        return ArcRequest.objects.filter(pk=args[0], state__in=OPEN_APPROVED).exists()
+
+
 def run_reminders(today: datetime.date | None = None) -> int:
     """Daily (with the approval reminders; paused on the test box): remind
     each applicant whose reminder is due. Returns the emails sent."""
     from comms import bounces
 
     today = today or timezone.localdate()
-    sent = 0
+    sent = broken = 0
     for req in _open_approved():
         try:
             due = next_reminder_on(req)
             if due is None or due > today:
+                continue
+            # Marked complete or withdrawn since the list was read.
+            if not reminders.still(reminders.ref("arc_completion", req.pk)):
                 continue
             told = _already_told(req, due)
             addresses = [a for a in _addresses(req) if bounces.address_hash(a) not in told]
@@ -170,7 +201,9 @@ def run_reminders(today: datetime.date | None = None) -> int:
             )
         except Exception:  # one request's failure never stops the rest
             logger.exception("arc.completion_reminder_failed", extra={"request_id": req.pk})
-            continue
+            broken += 1
+    if broken:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{broken} completion reminder(s) failed")
     return sent
 
 

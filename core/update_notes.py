@@ -22,7 +22,11 @@ from django.conf import settings
 ACTION_PREFIX = re.compile(r"^(?:[-*]\s+)?action needed\s*:\s*", re.I)
 _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_REPO = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases$")
+# GitHub, or the association's own address that passes requests on to it (D-UPDATES-ADDRESS).
+_REPO = re.compile(
+    r"^https://(?:github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|updates\.oakcreekhoa\.com/HOA-Portal)"
+    r"/releases$"
+)
 MAX_NOTES = 20000
 
 

@@ -146,13 +146,13 @@ def verify_on() -> bool:
     return features.enabled("esign")
 
 
-def _office_on(person, on: datetime.date) -> str:
+def _office_on(person, on: datetime.date, *, acted: bool = False) -> str:
     """The office held on ``on``, without the association's name ("President",
     "Treasurer and Secretary", "Director"); "Board member" when the portal
-    holds no seat or office for that day."""
+    holds no seat or office for that day. ``acted``: they voted on it."""
     if person is None:
         return "Board member"
-    return capacity.board_offices([person.pk], on)[person.pk]
+    return capacity.board_offices([person.pk], on, acted=acted)[person.pk]
 
 
 VOTE_WORDS = {
@@ -215,6 +215,21 @@ def eligible(result: BoardDecisionResult) -> bool:
     return result.outcome == DecisionOutcome.ADOPTED
 
 
+def _meeting_at(result: BoardDecisionResult) -> datetime.datetime | None:
+    """When the decision's meeting was held, as its record states it. A record keeps the
+    moment it was made with, so Verify never shows another day than the file prints; one
+    made before that was kept used the planned start (SIR-508)."""
+    from governance import live_meeting
+
+    meeting = result.decision.meeting
+    if meeting is None:
+        return None
+    record = record_for(result)
+    if record is not None:
+        return record.meeting_at or meeting.starts_at
+    return live_meeting.held_at(meeting)
+
+
 def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
     """The decision as its append-only records state it. With ``made_at`` (the
     public page), a phone vote disputed after the record was made is only
@@ -232,6 +247,10 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
             .filter(decision=decision)
             .order_by("recorded_at", "pk")
         )
+        counted = result.approvals + result.objections
+        if decision.path == DecisionPath.CONSENT and counted < len(votes):
+            # Two records of one director, merged before it was decided, counted once.
+            votes = agenda._one_each([(v.person_id, v.choice, v) for v in votes])
         people = {
             p.pk: p
             for p in Person.objects.filter(
@@ -262,8 +281,9 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
         # Votes typed in from a meeting may be entered days after it: the
         # decision was made at the meeting.
         moment = result.decided_at
-        if decision.path == DecisionPath.MEETING and decision.meeting_id and not ballots:
-            moment = min(moment, decision.meeting.starts_at)
+        meeting_at = _meeting_at(result)
+        if decision.path == DecisionPath.MEETING and meeting_at and not ballots:
+            moment = min(moment, meeting_at)
         decided_on = _local(moment).date()
         lines, disputes, questioned = [], [], False
         for v in votes:
@@ -284,7 +304,7 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
             lines.append(
                 VoteLine(
                     name=_name_at(person, day),
-                    office=_office_on(person, _local(day).date()),
+                    office=_office_on(person, _local(day).date(), acted=True),
                     vote=VOTE_WORDS.get(v.choice, v.get_choice_display()),
                     how=how,
                     at=at if how else None,
@@ -292,8 +312,11 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
                 )
             )
         voted = {v.person_id for v in votes}
+        # A merged record's vote is the kept one's; someone who left before a unanimous
+        # consent was adopted without them says so (#680).
+        answered = set(agenda._kept(voted).values())
         for pk in decision.eligible:
-            if pk not in voted:
+            if pk not in voted and agenda._kept([pk])[pk] not in answered:
                 person = people.get(pk)
                 lines.append(
                     VoteLine(
@@ -336,7 +359,7 @@ def facts(result: BoardDecisionResult, *, made_at=None) -> Facts:
         how_words = "Decided without a meeting, by written consent signed in the portal"
     else:
         meeting = decision.meeting
-        when = _local(meeting.starts_at).date() if meeting else None
+        when = _local(meeting_at).date() if meeting_at else None
         how_words = "Decided at the board meeting" + (f" of {_day_words(when)}" if when else "")
         if meeting is not None and meeting.kind == "executive":
             how_words += " (executive session)"
@@ -513,6 +536,7 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
                 "before the vote record is made."
             )
         f = facts(result)
+        meeting_at = _meeting_at(result)  # kept: a later look states the same day
         ref = _new_ref()
         while BoardDecisionRecord.objects.filter(ref=ref).exists():  # pragma: no cover
             ref = _new_ref()
@@ -543,6 +567,7 @@ def get_or_make(result: BoardDecisionResult, *, actor, request=None) -> BoardDec
             sha256=hashlib.sha256(data).hexdigest(),
             made_by=actor,
             made_at=now,
+            meeting_at=meeting_at,
         )
         minutes_withheld.withhold_vote_record(record)
         record_event(

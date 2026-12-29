@@ -52,6 +52,28 @@ def volunteer_reminders(context=None, timestamp: int = 0) -> int:
     return send_reminders(again=_again(context))
 
 
+# Someone may still set out: tried again within minutes, for about two hours.
+REPLACED_RETRY = RetryStrategy(max_attempts=5, linear_wait=720, retry_exceptions={MailNotSent})
+
+
+@app.task(queue="email", retry=REPLACED_RETRY, pass_context=True)
+def send_volunteer_replaced(context, kind: str, record_id: int, person_id: int) -> None:
+    """Tell a volunteer whose login is on hold that someone else has their place."""
+    from core.email import mail_tried
+    from operations import volunteer_calls, volunteer_shifts
+    from operations.volunteering_models import VolunteerCall, VolunteerShift
+
+    module, model = {
+        "call": (volunteer_calls, VolunteerCall),
+        "shift": (volunteer_shifts, VolunteerShift),
+    }[kind]
+    record = model.objects.select_related("activity").get(pk=record_id)
+    with mail_tried(again=_again(context)) as tried:
+        module._tell_replaced(record, person_id)
+    if tried.lost:
+        raise MailNotSent("a replaced volunteer could not be emailed")
+
+
 @schedule.local("33 8 * * *")  # community time
 @app.task(queue="email", queueing_lock="inspection_reminders")
 def inspection_reminders(timestamp: int) -> int:
@@ -110,6 +132,38 @@ def vendor_disposals(timestamp: int) -> int:
     from operations.vendor_onboarding import finish_disposals
 
     return finish_disposals()
+
+
+@schedule.local("5 7-19 * * *")  # in the day (community time), so the email comes then too
+@app.task(queue="maintenance", queueing_lock="automations_start")
+def automations_start(timestamp: int) -> int:
+    """Turn on the automations that are on from the start and can work by now
+    (D-SIMPLER, ``operations.standing_start``)."""
+    from operations import standing_start
+
+    return len(standing_start.run())
+
+
+@schedule.local("40 8 * * 1-5")  # working mornings (community time)
+@app.task(queue="email", queueing_lock="vendor_reminders")
+def vendor_reminders(timestamp: int) -> int:
+    """Ask vendors for an insurance certificate or W-9 and remind them, once the
+    board turned it on (D-VENDOR-CHASE)."""
+    from core import environment
+    from operations import vendor_chase
+
+    if environment.paused("vendor_reminders"):  # the test box (D132)
+        return 0
+    done = vendor_chase.run()
+    return done["asked"] + done["reminded"]
+
+
+@app.task(queue="maintenance", retry=LINK_RETRY)
+def read_vendor_certificate(submission_id: int) -> str:
+    """Read a vendor's new certificate; only the submission's id is in the queue."""
+    from operations import certificate_reader
+
+    return certificate_reader.process(submission_id)
 
 
 @app.task(queue="maintenance")

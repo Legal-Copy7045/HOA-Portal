@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load portal %}{# A recorded sale moves to another day or is called off (community/sale_change.py). #}
+{% block title %}Change this sale · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'lot_list' %}">Homes and owners</a> / <a href="{% url 'lot_detail' lot.pk %}">{{ lot.label }}</a> / Change this sale</nav>
+  <div class="page-head"><div><h1>Change this sale</h1>
+    <p class="subtitle">{{ lot.street_address }} · {% if sale.sellers %}{{ sale.seller_names }} to {% endif %}{{ sale.buyer_names }}, recorded for {{ sale.on|date:"F j, Y" }}</p></div></div>
+  <section class="card" data-testid="sale-move"><h2>The closing is on another day</h2>
+    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="expected" value="{{ sale.on|date:'Y-m-d' }}"><input type="hidden" name="account" value="{{ sale.account.pk|stringformat:'d' }}">
+      {{ form }}
+      <label class="choice"><input type="checkbox" name="tell" value="1"{% if tell %} checked{% endif %}> Email the previous and new owners the new date</label>
+      <div class="form-actions"><button type="submit" name="action" value="move">Move the sale to this day</button></div>
+    </form>
+    <p class="small muted">Nothing needs to be entered again: the same new owners, from the new day.{% if sale.sellers %} {{ sale.seller_names }} own the home until then, and charges posted in between go to their account.{% endif %}</p>
+  </section>
+  <section class="card" data-testid="sale-call-off"><h2>The sale isn't happening, or was recorded by mistake</h2>
+    <form method="post" data-confirm="Call off this sale? {% if sale.sellers %}The previous owners carry on as owners.{% else %}The home has no owner on record after this.{% endif %}">{% csrf_token %}<input type="hidden" name="expected" value="{{ sale.on|date:'Y-m-d' }}"><input type="hidden" name="account" value="{{ sale.account.pk|stringformat:'d' }}">
+      <label class="choice"><input type="checkbox" name="tell" value="1"{% if tell %} checked{% endif %}> Email the owners on both sides that it is called off</label>
+      <div class="form-actions"><button type="submit" class="danger" name="action" value="call_off">Call off the sale</button></div>
+    </form>
+    <p class="small muted">{% if sale.sellers %}{{ sale.seller_names }} carry on as owners, on the same account with its history and balance. {% endif %}{{ sale.buyer_names }} lose access to this home, and any capital contribution charged for the sale is taken back.</p>
+  </section>
+  {% if sale.started and sale.sellers %}<p class="small muted" data-testid="sale-started">The recorded day has passed, so automatic payments, saved bank details and open architectural requests of the previous owners ended with it. They set these up or send them again; the email tells them.</p>{% endif %}
+{% endblock %}

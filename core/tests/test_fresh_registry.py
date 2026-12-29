@@ -133,8 +133,6 @@ FRESH_ACTIONS = {
     "inbox.save_address_approve",
     # D-LIVE (owner 2026-12-04): I'm here at a live board meeting.
     "meeting.check_in",
-    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone, with a fresh check.
-    "inbox.save_address_propose",
     # D178 (owner 2026-12-08): opening mail with the held messages reviewed.
     "mail_hold.open",
     # D-CONNECTOR (owner 2026-12-21): a Claude connector client ID and allowing Claude in.
@@ -149,7 +147,7 @@ def test_who_can_do_what_lists_exactly_the_fresh_checked_actions():
     assert set(policy.PERMISSIONS) >= FRESH_ACTIONS
     rules = role_map.extra_rules({})
     assert len(rules["fresh"]) == len(FRESH_ACTIONS) + len(role_map.FRESH_MFA_SELF)
-    assert rules["fresh_window"] == "15 minutes"  # Medium, the default level
+    assert rules["fresh_window"] == "30 minutes"  # Medium, the default level
     # Ordinary approvals carry no fresh note.
     for action in ("invoice.approve", "disbursement.approve", "agenda.decide", "payments.pay"):
         assert not [n for n in role_map.notes_for(action, policy.BOARD, {}) if n.kind == "fresh"]
@@ -431,7 +429,11 @@ def test_approving_an_invoice_needs_no_fresh_check(client):
     w["invoice"] = ops.INVOICE.apply(inv, "submit", actor=manager)
     client.force_login(w["b2"])
     url = reverse("decisions")
-    client.post(url, {"action": "review", f"choice_invoice_{w['invoice'].pk}": "approve"})
+    chosen = {
+        f"choice_invoice_{w['invoice'].pk}": "approve",
+        f"seen_invoice_{w['invoice'].pk}": str(w["invoice"].category_id),
+    }
+    client.post(url, {"action": "review", **chosen})
     response = client.post(
         url, {"action": "confirm", "reviewed_list": client.session["decisions_batch"]["id"]}
     )

@@ -62,10 +62,36 @@ class SpendingError(ValueError):
 def has_clean_file(invoice) -> bool:
     """At least one file on the invoice passes the scan rule (the same rule
     as every stored file: documents.services.scan_allows_download)."""
-    from documents.attachments import attachments_for, current_scan
+    from documents.attachments import attachments_for
+
+    return _a_clean_one(attachments_for(invoice))
+
+
+def _a_clean_one(attachments) -> bool:
+    from documents.attachments import current_scan
     from documents.services import scan_allows_download
 
-    return any(scan_allows_download(current_scan(a)) for a in attachments_for(invoice))
+    return any(scan_allows_download(current_scan(a)) for a in attachments)
+
+
+def read_together(invoices) -> dict:
+    """The ``memo`` for a page that shows ``approval_view`` of many invoices: their files
+    and what was read on their bills, in three reads and not three each (D-SPEED-SHARED)."""
+    from documents.models import Attachment
+    from operations.models import BillReading, Invoice
+
+    ids = [invoice.pk for invoice in invoices]
+    files: dict[int, list] = {pk: [] for pk in ids}
+    if ids:
+        for attachment in Attachment.objects.filter(
+            owner_type=Invoice._meta.label_lower, owner_id__in=[str(pk) for pk in ids]
+        ).prefetch_related("scans"):
+            files[int(attachment.owner_id)].append(attachment)
+    readings = {
+        reading.invoice_id: reading
+        for reading in BillReading.objects.select_related("confirmed_by").filter(invoice_id__in=ids)
+    }
+    return {"files": files, "readings": {pk: readings.get(pk) for pk in ids}}
 
 
 # --- The budget line --------------------------------------------------------------------
@@ -77,6 +103,8 @@ def budget_view(invoice, memo: dict | None = None) -> dict:
     invoices on one page (``ledger.services.budget_position``)."""
     from ledger import services as ledger_services
 
+    if invoice.fund == "reserve":  # never uses up an operating line (#715)
+        return {"found": False, "fiscal_year": None, "adopted": False, "reserve": True}
     pos = ledger_services.budget_position(
         invoice.category_id, invoice.invoice_date, exclude_invoice=invoice, memo=memo
     )
@@ -98,6 +126,21 @@ def budget_view(invoice, memo: dict | None = None) -> dict:
 # --- Contracts --------------------------------------------------------------------------
 
 
+def closed_unpaid(invoices) -> int:
+    """What of these invoices was closed without paying (D-BILL-LESS): never spent."""
+    from operations.models import InvoicePayment, PaymentMethod
+
+    rows = InvoicePayment.objects.filter(
+        method=PaymentMethod.LESS, invoice__in=invoices.order_by().values("pk")
+    )
+    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+
+
+def invoices_cost(invoices) -> int:
+    """What these invoices cost: their amounts, less what was closed without paying."""
+    return (invoices.aggregate(s=Sum("amount_cents"))["s"] or 0) - closed_unpaid(invoices)
+
+
 def contract_spent_cents(contract, *, exclude_invoice_id=None) -> int:
     """Approved and paid invoices under the contract (approved-unpaid count)."""
     from operations.models import Invoice
@@ -105,7 +148,7 @@ def contract_spent_cents(contract, *, exclude_invoice_id=None) -> int:
     rows = Invoice.objects.filter(contract=contract, state__in=SPENT_STATES)
     if exclude_invoice_id:
         rows = rows.exclude(pk=exclude_invoice_id)
-    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+    return invoices_cost(rows)
 
 
 def _level(percent: int) -> str:
@@ -173,7 +216,7 @@ def work_order_invoiced_cents(work_order, *, exclude_invoice_id=None) -> int:
     rows = Invoice.objects.filter(work_order=work_order).exclude(state__in=LIVE_STATES_EXCLUDED)
     if exclude_invoice_id:
         rows = rows.exclude(pk=exclude_invoice_id)
-    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+    return invoices_cost(rows)
 
 
 def estimate_view(work_order, invoice=None) -> dict:
@@ -427,7 +470,7 @@ def approval_view(invoice, memo: dict | None = None) -> dict:
     """Everything the invoice page shows before approval, and the warnings
     that make a note required. ``memo``: shared by a caller that checks many
     invoices on one page (My items), so the year's budget and books are read
-    once (D-SPEED-NAV)."""
+    once (D-SPEED-NAV), and their files too when it comes from ``read_together``."""
     budget = budget_view(invoice, memo)
     contract = contract_view(invoice.contract, invoice) if invoice.contract_id else None
     estimate = estimate_view(invoice.work_order, invoice) if invoice.work_order_id else None
@@ -461,12 +504,19 @@ def approval_view(invoice, memo: dict | None = None) -> dict:
     # D-BILL-READ: what the person who entered the bill was warned about.
     from operations import bills
 
-    warnings += bills.approver_warnings(invoice)
+    memo = memo or {}
+    if invoice.pk in memo.get("readings", ()):
+        warnings += bills.warnings_from(invoice, memo["readings"][invoice.pk])
+    else:
+        warnings += bills.approver_warnings(invoice)
+    files = memo.get("files", {})
     return {
         "budget": budget,
         "contract": contract,
         "estimate": estimate,
-        "has_file": has_clean_file(invoice),
+        "has_file": _a_clean_one(files[invoice.pk])
+        if invoice.pk in files
+        else has_clean_file(invoice),
         "warnings": [text for _key, text in warnings],
         "warning_keys": [key for key, _text in warnings],
     }
@@ -538,7 +588,7 @@ def my_items(user, today: datetime.date | None = None) -> list:
     from operations import bills, service_invoices
 
     today = today or timezone.localdate()
-    out = bills.my_items()  # bills uploaded, not entered yet (D-BILL-READ)
+    out = bills.my_items(user)  # bills uploaded, not entered yet (D-BILL-READ)
     out += service_invoices.my_items(user)
     for contract, since, days in missing_invoices(today):
         out.append(
@@ -599,7 +649,39 @@ def waiting_estimates() -> list:
     )
 
 
-def approval_items(user) -> list:
+def refused_quote_items(user, waiting=None) -> list:
+    """My items of whoever recorded a quote whose file was refused: the estimate can't be
+    approved, so it is recorded again with a clean file (#592). ``waiting``:
+    ``waiting_estimates()``, when the caller has it."""
+    from django.urls import reverse
+
+    from core import policy
+    from core.my_items import Item
+    from operations.work_order_send import quote_refused
+
+    if not policy.can(user, "workorder.manage"):
+        return []
+    out = []
+    for est in waiting_estimates() if waiting is None else waiting:
+        if est.entered_by_id != user.pk or not quote_refused(est):
+            continue
+        link = reverse("work_order_detail", args=[est.work_order_id])
+        out.append(
+            Item(
+                "Work orders",
+                f"Record a quote again: {est.work_order}",
+                "The upload check refused its file, so no one can approve the estimate of "
+                f"{format_cents(est.amount_cents)}. Ask the vendor for another copy.",
+                link,
+                "warning",
+                action_label="Open",
+                action_url=link,
+            )
+        )
+    return out
+
+
+def approval_items(user, waiting=None) -> list:
     """My items (and so the dashboard): a work order's estimate and a draft
     contract waiting for this board member's approval. Both waited unseen on
     their own pages before (2026-12-12 sweep, owner report on write-offs)."""
@@ -614,7 +696,7 @@ def approval_items(user) -> list:
         return []
     out = []
     first_ok = policy.can(user, "invoice.approve")
-    for est in waiting_estimates():
+    for est in waiting_estimates() if waiting is None else waiting:
         if not first_ok:
             continue  # D170: the first approval is the narrowed one
         reason = estimate_block_reason(est, user)

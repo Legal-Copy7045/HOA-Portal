@@ -16,11 +16,14 @@ those apps' services.
 
 from __future__ import annotations
 
+import datetime
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from django.urls import reverse
+from django.utils import timezone
 
+from core import request_cache
 from core.money import format_cents
 
 
@@ -111,7 +114,10 @@ def source_object(item):
     source = source_for(item)
     if source is None or item.source_id is None:
         return None
-    return source.get(item.source_id)
+    # A page asks several things about an item's record: read it once.
+    return request_cache.remember(
+        f"agenda.source:{source.key}:{item.source_id}", lambda: source.get(item.source_id)
+    )
 
 
 # --- Budgets ------------------------------------------------------------------------------
@@ -176,23 +182,46 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         request=request,
         expected_fingerprint=fingerprint,
         resolution=resolution,
+        adopted_on=resolution.adopted_on if resolution else None,
     )
     budget.refresh_from_db()
-    # The owners' notice is drafted for the board's approval (owner
-    # 2026-12-07): email and paper go out together once another board
-    # member approves it.
-    ledger.draft_budget_notice(budget, stage="adopted", actor=actor, request=request)
     number = f", Resolution {resolution.number}" if resolution else ""
+    from comms import notice_auto
+
+    # Adopting it approved its standard notice (D-NOTICE-AUTO). Votes typed in long
+    # after the meeting that adopted it are past what the portal sends by itself.
+    if notice_auto.on() and notice_auto.budget_words(budget) and _next_run_takes(budget):
+        return f"Adopted{number}; the portal sends the owners' notice on the next working day"
+    # The owners' notice is drafted (owner 2026-12-07): email and paper go out
+    # together once a board member sends it (D-ASK).
+    ledger.draft_budget_notice(budget, stage="adopted", actor=actor, request=request)
     return (
-        f"Adopted{number}; the owners' notice is drafted for another board member to approve "
+        f"Adopted{number}; the owners' notice is drafted, to check and send from its page "
         "(Owner notices)"
     )
+
+
+def _next_run_takes(budget) -> bool:
+    """Whether the budget is still new enough on the next working day, when the
+    portal's own notices go: after a weekend it may no longer be."""
+    from comms import notice_auto
+
+    today = timezone.localdate()
+    run = today + datetime.timedelta(days={4: 3, 5: 2}.get(today.weekday(), 1))
+    return budget.adopted_on >= run - notice_auto.BUDGET_WITHIN
 
 
 def _budget_blocked(budget) -> str:
     from ledger import budget_versions
 
     return budget_versions.balance_problem(budget)
+
+
+def _budget_notice(budget) -> str:
+    """What adopting it also sends, with the estimated cost."""
+    from comms import notice_auto
+
+    return notice_auto.budget_words(budget)
 
 
 def _budget_fingerprint(budget) -> str:
@@ -214,6 +243,7 @@ register(
         on_adopted=_adopt_budget,
         blocked=lambda b: _budget_blocked(b),
         fingerprint=lambda b: _budget_fingerprint(b),
+        status=lambda b: _budget_notice(b),
     )
 )
 
@@ -525,10 +555,13 @@ def _arc_item(req):
     )
 
 
-def _arc_adopted(req, resolution, actor, request) -> str:
+def _arc_adopted(req, resolution, actor, request, outcome: str = "") -> str:
     """The board adopted a motion on an ARC request referred to it: the ARC
-    outcome the chair set on the item, voted For by each board member who
-    voted For the motion (arc.services.record_board_meeting_votes)."""
+    outcome the motion carries, voted For by each board member who voted For
+    the motion (arc.services.record_board_meeting_votes). The outcome is the
+    one sent with a written consent or typed in with a meeting's votes
+    (0.222.0, review G3: every way the board decides carries over), else the
+    one the chair set at the live meeting, else ``outcome`` (Apply again)."""
     from django.utils import timezone
 
     from arc import services as arc
@@ -540,31 +573,45 @@ def _arc_adopted(req, resolution, actor, request) -> str:
         if item is not None
         else None
     )
-    if work is None or not work.record_outcome:
-        raise ValueError("Choose the ARC outcome the board decided, then apply it again.")
     from governance.agenda import latest_decision
+    from governance.live_meeting import held_at
+    from governance.models import DecisionPath
 
-    decision = latest_decision(item)
+    decision = latest_decision(item) if item is not None else None
+    chosen = (
+        (decision.record_outcome if decision is not None else "")
+        or (work.record_outcome if work is not None else "")
+        or outcome
+    )
+    if decision is None or not chosen:
+        raise ValueError("Choose the ARC outcome the board decided, then apply it again.")
     with_users = (
         BoardVote.objects.unscoped("arc adopted: board votes")
         .filter(decision=decision, choice=VoteChoice.APPROVE)
         .exclude(person__user__isnull=True)
         .values_list("person__user_id", flat=True)
     )
-    when = timezone.localtime(decision.meeting.starts_at) if decision.meeting_id else None
+    when = timezone.localtime(held_at(decision.meeting)) if decision.meeting_id else None
     try:
         number = decision.result.executive_number or (
             resolution.number if resolution is not None else ""
         )
     except Exception:
         number = ""
-    at = "Board meeting" + (f" {when:%B} {when.day}, {when.year}" if when else "")
+    if decision.path == DecisionPath.CONSENT:
+        try:
+            signed = timezone.localtime(decision.result.decided_at)
+        except Exception:
+            signed = timezone.localtime()
+        at = f"{arc.WRITTEN_CONSENT} {signed:%B} {signed.day}, {signed.year}"
+    else:
+        at = "Board meeting" + (f" {when:%B} {when.day}, {when.year}" if when else "")
     at += f", {number}" if number else ""
     result = arc.record_board_meeting_votes(
         req,
-        outcome=work.record_outcome,
+        outcome=chosen,
         reasons=decision.text,
-        conditions=decision.text if "conditions" in work.record_outcome else "",
+        conditions=decision.text if "conditions" in chosen else "",
         at_meeting=at,
         voter_ids=list(with_users),
         actor=actor,

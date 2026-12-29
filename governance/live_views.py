@@ -748,7 +748,11 @@ def live_minutes(request, pk):
                 )
             elif what == "approve":
                 m = minutes_service.approve(
-                    meeting, sha=request.POST.get("sha", ""), actor=request.user, request=request
+                    meeting,
+                    sha=request.POST.get("sha", ""),
+                    actor=request.user,
+                    waits=bool(request.POST.get("waits")),
+                    request=request,
                 )
                 if m.published_at:
                     messages.success(
@@ -873,6 +877,7 @@ def _certified_page(request, meeting, answers=None, *, status=200):
             "copy": copy,
             "copy_ready": copy is not None and copies.ready(copy),
             "copy_disposed": copy is not None and documents.disposed(copy.version),
+            "copy_until_then": copies.standing_file(approval) if copy is not None else None,
             "attendance": copies.attendance_words(copy) if copy else [],
             "may_sign": may_sign,
             "narrowed": copies.narrowed(request.user),
@@ -900,6 +905,7 @@ def certified_minutes_file(request, pk):
     copy = copies.latest(copies.approval_of(meeting))
     if copy is None:
         raise Http404
+    copy = copies.standing_file(copy.approval) or copy
     if not documents.downloadable(copy.version):
         messages.error(
             request,

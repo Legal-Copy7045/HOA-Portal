@@ -154,33 +154,46 @@ def room_left(review: VendorReview) -> int:
     return max(0, MAX_PHOTOS - photo_count(review))
 
 
+def made_safe(uploaded) -> dict:
+    """One uploaded photo, its size checked, scanned and re-encoded
+    (``reencode``). Slow for a phone's photo: never called under a lock."""
+    size = getattr(uploaded, "size", 0) or 0
+    if size == 0:
+        raise PhotoError("The photo is empty.")
+    too_big = f"Photos must be {PHOTO_MAX_BYTES // (1024 * 1024)} MB or smaller."
+    if size > PHOTO_MAX_BYTES:
+        raise PhotoError(too_big)
+    uploaded.seek(0)
+    data = uploaded.read(PHOTO_MAX_BYTES + 1)
+    if len(data) > PHOTO_MAX_BYTES:
+        raise PhotoError(too_big)
+    _scan_original(data)
+    return reencode(data)
+
+
+def _check_may_add(review: VendorReview, actor) -> None:
+    """Called before the photo is read, and again under the review's lock."""
+    if review.author_id != actor.pk:
+        raise PermissionDenied("not your review")
+    if review.state not in (VendorReview.State.PENDING, VendorReview.State.APPROVED):
+        raise PhotoError("Photos can be added to a review that is showing or waiting.")
+    total = ReviewPhoto.objects.unscoped("photo count").filter(review=review).count()
+    if photo_count(review) >= MAX_PHOTOS:
+        raise PhotoError(f"A review can have {MAX_PHOTOS} photos at most.")
+    if total >= MAX_PHOTOS_EVER:
+        raise PhotoError("This review has had too many photos added already.")
+
+
 @internal("vendor review photos: service")
 def add_photo(*, actor, review: VendorReview, uploaded, caption: str = "", request=None):
     """The writer adds one photo to their own review; it waits for the board."""
     policy.require(actor, "vendor_review.write")
+    reviews = VendorReview.objects.unscoped("add a photo")
+    _check_may_add(reviews.get(pk=review.pk), actor)
+    made = made_safe(uploaded)  # before the lock; the original is never kept
     with transaction.atomic():
-        review = VendorReview.objects.unscoped("add a photo").select_for_update().get(pk=review.pk)
-        if review.author_id != actor.pk:
-            raise PermissionDenied("not your review")
-        if review.state not in (VendorReview.State.PENDING, VendorReview.State.APPROVED):
-            raise PhotoError("Photos can be added to a review that is showing or waiting.")
-        total = ReviewPhoto.objects.unscoped("photo count").filter(review=review).count()
-        if photo_count(review) >= MAX_PHOTOS:
-            raise PhotoError(f"A review can have {MAX_PHOTOS} photos at most.")
-        if total >= MAX_PHOTOS_EVER:
-            raise PhotoError("This review has had too many photos added already.")
-        size = getattr(uploaded, "size", 0) or 0
-        if size == 0:
-            raise PhotoError("The photo is empty.")
-        if size > PHOTO_MAX_BYTES:
-            raise PhotoError(f"Photos must be {PHOTO_MAX_BYTES // (1024 * 1024)} MB or smaller.")
-        uploaded.seek(0)
-        data = uploaded.read(PHOTO_MAX_BYTES + 1)
-        if len(data) > PHOTO_MAX_BYTES:
-            raise PhotoError(f"Photos must be {PHOTO_MAX_BYTES // (1024 * 1024)} MB or smaller.")
-        _scan_original(data)
-        made = reencode(data)
-        del data  # the original is never kept
+        review = reviews.select_for_update().get(pk=review.pk)
+        _check_may_add(review, actor)
         photo = ReviewPhoto.objects.create(
             review=review,
             caption=_one_line(caption, 120),

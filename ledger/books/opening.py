@@ -10,7 +10,8 @@ statement uploaded, this should be locked").
   the newest is in force and ``BankAccountSetup.opening_balance_cents``
   carries it for the books.
 * It locks once the account has any bank line (from SimpleFIN or a
-  statement file) or any month of the books is closed: the figure every
+  statement file; its FIRST opening balance may still be recorded after
+  lines are in, D-START-AFTER-LINES) or any month of the books is closed: the figure every
   reconciliation starts from no longer moves.
 * After the lock a difference is corrected only by a journal entry in an
   open month between the bank account and the fund balance at the start
@@ -54,15 +55,29 @@ def lock_reason(connection) -> str:
     """Why the account's opening balance can no longer change ("" if it can)."""
     from ledger.models import BankTransaction
 
-    if BankTransaction.objects.filter(connection=connection).exists():
+    start = funds.books_start()
+    if BankTransaction.objects.filter(connection=connection).exists() and (
+        start is not None and _has_opening(connection)
+    ):
         return (
             "The account has bank lines (from the feed or an imported statement), so its "
             "opening balance is locked."
         )
-    start = funds.books_start()
     if start is not None and periods.any_closed_after(start):
         return "A month of the books is closed, so opening balances are locked."
     return ""
+
+
+def _has_opening(connection) -> bool:
+    """The account has an opening balance on record. Until its first one it is
+    not locked by its bank lines (D-START-AFTER-LINES): a feed or a statement
+    loaded before the opening balance was typed must not shut the account out.
+    Lines on or before the start stay outside the books; a closed month still
+    locks."""
+    if OpeningBalance.objects.filter(connection=connection).exists():
+        return True
+    setup = BankAccountSetup.objects.filter(connection=connection).first()
+    return setup is not None and setup.opening_balance_cents is not None
 
 
 def books_start_lock_reason() -> str:
@@ -70,6 +85,11 @@ def books_start_lock_reason() -> str:
     no longer change."""
     from ledger.models import BankTransaction
 
+    # The lock protects a start that exists (D-START-AFTER-LINES): a bank feed
+    # or a statement loaded before the books' start was set must not shut the
+    # books out for good. Lines on or before the start stay outside the books.
+    if funds.books_start() is None:
+        return ""
     if BankTransaction.objects.exists():
         return "Bank lines are in the books (feed or statements), so the start is locked."
     start = funds.books_start()
@@ -107,10 +127,12 @@ def record(
     the statement that shows it. Sets the books' start date when none is
     set yet. Refused once the account is locked."""
     from documents.services import DocumentError
+    from documents.validation import convert_ahead
 
     require(actor, "books.setup")
     if balance_cents is None:
         raise BooksError("Enter the opening balance.")
+    convert_ahead(evidence)  # a slow photo never holds the books' lock
     with transaction.atomic():
         # Read under the books' lock: a start set, a bank import or a close
         # meanwhile is seen here.

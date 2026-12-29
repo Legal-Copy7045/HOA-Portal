@@ -7,7 +7,8 @@ people made. In production they run in a small container of their own
 settings. The worker, which holds the portal's keys, hands a file over a Unix
 socket and gets back only text, a PDF or a picture, each with a size limit.
 
-The standard library only, and nothing of the portal: the container starts
+The standard library only, with ``core.child_env`` the one module of ours (it
+needs nothing else either): the container starts
 this file with ``python -m core.pdf_reader serve alone`` and never loads Django.
 
 One request per connection. Both ways: one line of JSON, then the bytes whose
@@ -25,11 +26,14 @@ import shutil
 import signal
 import socket
 import socketserver
+import struct
 import subprocess  # nosec B404: fixed argument lists, no shell (see run)
 import sys
 import tempfile
 import threading
 import time
+
+from core.child_env import child_env
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +59,8 @@ class ReaderError(Exception):
 
 
 class ReaderAway(ReaderError):
-    """Nobody listens, or every place is taken: nothing to do with the file."""
+    """Nobody listens, every place is taken, or the reader stopped before it answered:
+    nothing to do with the file (the programs that read it run apart from the reader)."""
 
 
 class Unreadable(Exception):
@@ -108,7 +113,7 @@ def run(args: list[str], *, cwd: str, timeout: float, gone=lambda: False) -> int
     proc = subprocess.Popen(  # noqa: S603  # nosec B603
         args,
         cwd=cwd,
-        env=env,
+        env=child_env(env),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -326,15 +331,21 @@ class _Answer:
 
     def __init__(self, conn: socket.socket, until: float):
         self.conn, self.until, self.kept = conn, until, bytearray()
+        self.begun = False  # something of the answer came
 
     def _more(self) -> None:
         left = self.until - time.monotonic()
         if left <= 0:
             raise ReaderError("out of time")
         self.conn.settimeout(left)
-        chunk = self.conn.recv(CHUNK)
+        try:
+            chunk = self.conn.recv(CHUNK)
+        except ConnectionError:
+            chunk = b""
         if not chunk:
-            raise ReaderError("the answer was cut off")
+            # A reader that is there always answers, if only with why not (#618).
+            raise ReaderError("the answer was cut off") if self.begun else ReaderAway("stopped")
+        self.begun = True
         self.kept += chunk
 
     def line(self) -> bytes:
@@ -380,6 +391,8 @@ class _Request(socketserver.StreamRequestHandler):
             if what.get("do") == "ping":
                 self._answer({"sizes": []})
                 return
+            if self.server.alone and self._from_inside():
+                raise ReaderError("a request from inside the container")
             if not self.server.places.acquire(blocking=False):
                 self._answer({"error": BUSY})
                 return
@@ -396,6 +409,14 @@ class _Request(socketserver.StreamRequestHandler):
         except Exception as exc:  # the type only, never content
             log.warning("request failed: %s", type(exc).__name__)
             self._answer({"error": type(exc).__name__})
+
+    def _from_inside(self) -> bool:
+        """The other end runs in this container: a program a crafted PDF took over, which could
+        put the clean-up off by keeping a request open (#615). Linux gives the number of a
+        process outside the container as 0. The health check only asks ``ping``."""
+        size = struct.calcsize("3i")
+        found = self.connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, size)
+        return struct.unpack("3i", found)[0] != 0
 
     def _work(self, what: dict, size: int) -> None:
         with tempfile.TemporaryDirectory(prefix="pdf-reader-") as folder:

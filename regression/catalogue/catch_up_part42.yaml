@@ -1,0 +1,25 @@
+# Catch-up part 42 (D-SWEEP-PART-42): #590, #595, #615, #622, #635, #637.
+- feature: "After a sale each owner hears only of their own requests, a neighbor's answer counts for the round it was given in, and an ARC form with a file nobody can see waits in the Inbox"
+  since: "0.195.0"
+  match: ["^unit:arc/tests/test_catch_up_part41\\.py::"]
+- feature: "Texts go to a shared number while one owner still gets them, stop for whoever left the account, and photos in many emails share one time budget"
+  since: "0.195.0"
+  match: ["^unit:comms/tests/test_catch_up_part41\\.py::"]
+- feature: "An iPhone photo is converted before anything is locked, so a slow one holds up nobody"
+  since: "0.195.0"
+  match: ["^unit:documents/tests/test_catch_up_part42_photos\\.py::"]
+- feature: "Two people records made one have what either got of a vote"
+  since: "0.195.0"
+  match: ["^unit:governance/tests/test_catch_up_part41\\.py::"]
+- feature: "A reconciliation takes a same-day line of a statement file into the bank's balance only when the next balance shows it was, and says so when it can't tell"
+  since: "0.195.0"
+  match: ["^unit:ledger/tests/test_catch_up_part41\\.py::"]
+- feature: "Inspected places are told apart by more than their name, and volunteers' missed-turn and taken-over emails are each kept and tried again"
+  since: "0.195.0"
+  match: ["^unit:operations/tests/test_catch_up_part41\\.py::"]
+- feature: "Server scripts take their own lock first, and a way back never reorders or drops what changed since"
+  since: "0.195.0"
+  match: ["^unit:core/tests/test_catch_up_part42_scripts\\.py::(?!test_the_locks_are_in|test_a_lock_folder)"]
+- feature: "The scripts' lock folder opens for root alone, and one that is a link is refused (checked as root)"
+  since: "0.195.0"
+  match: ["^unit:core/tests/test_catch_up_part42_scripts\\.py::(test_the_locks_are_in|test_a_lock_folder)"]

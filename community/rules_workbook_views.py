@@ -104,4 +104,6 @@ def rules_workbook_apply(request):
             "upload the workbook again to see why"
         )
     messages.success(request, "From the workbook: " + "; ".join(parts) + ".")
+    if done["auto_post_note"]:
+        messages.info(request, done["auto_post_note"])
     return redirect("community_settings")

@@ -65,6 +65,10 @@ def test_autopay_charges_from_the_first_charge_day(client, aw):
     _enrol(client, aw, "card")
     _post_dues(aw)
     _first_charge(aw, aw["due"].replace(day=1))
+    # The board recorded that no home has an opening balance; until then it waits (#652).
+    community.set_rule(
+        key="golive.no_opening_balances", value="true", citation=CITE, actor=aw["board"]
+    )
     autopay.run()
     assert len(_intent_posts(aw["fake"])) == 1
 

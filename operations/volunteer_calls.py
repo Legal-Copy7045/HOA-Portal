@@ -31,10 +31,11 @@ from django.http import Http404
 from django.utils import timezone
 
 from audit.services import record_event
-from core import policy
+from core import policy, reminders
 from core.policy import SYSTEM
 from core.scoping import system_access
 from operations import volunteering as vol
+from operations.tasks import send_volunteer_replaced
 from operations.volunteer_shifts import clock
 from operations.volunteering import VolunteerError
 from operations.volunteering_models import (
@@ -408,9 +409,13 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
     if activity.kind != ActivityKind.ON_CALL:
         raise VolunteerError("This activity has no list to ask.")
     kept_today: list[str] = []
-    with transaction.atomic():
-        # The requests before the person's own rows, as ``answer`` takes them.
+    seen: set[int] = set()
+
+    def end_their_yes() -> None:
         for call in calls(activity, live=True):
+            if call.pk in seen:
+                continue
+            seen.add(call.pk)
             call = _locked(call)
             begun = _begun(call)
             with system_access("volunteering: the answer of someone taken off the list"):
@@ -423,13 +428,25 @@ def remove_helper(activity, *, person_id: int, actor, request=None) -> None:
                     if today and call.state == CallState.OPEN and theirs.exists():
                         kept_today.append(when(call))
                     continue
-                theirs.update(coming=False, ended_at=timezone.now())
+                ended = theirs.update(coming=False, ended_at=timezone.now())
+            if ended:
+                # As when someone drops out: the runners hear once the place is filled (#609).
+                now = int(timezone.now().timestamp())
+                vol._record_notice(activity, None, f"call_drop:{call.pk}:off:{now}")
+
+    with transaction.atomic():
+        # One removal at a time, and no request opens during it (``ask`` takes this row too).
+        # no_key: an answer that holds its request may still file a notice on the activity.
+        VolunteerActivity.objects.select_for_update(no_key=True).get(pk=activity.pk)
+        # The requests before the person's own rows, as ``answer`` takes them.
+        end_their_yes()
         with system_access("volunteering: the runners take someone off the list"):
             n = VolunteerBackup.objects.filter(
                 activity=activity, person_id=person_id, left_at__isnull=True
             ).update(left_at=timezone.now())
         if not n:
             raise VolunteerError("They are not on the list any more.")
+        end_their_yes()  # a request opened meanwhile (#609)
         if person_id != vol.person_id(actor):
             transaction.on_commit(lambda: _tell_removed(activity, person_id, kept=kept_today))
         record_event(
@@ -462,7 +479,8 @@ def _make_room(call, actor, request) -> None:
             target=call,
             metadata={"activity_id": call.activity_id, "call_id": call.pk},
         )
-        transaction.on_commit(lambda pid=a.person_id: _tell_replaced(call, pid))
+        # Kept with the change itself: a worker that stops can't lose it (#622).
+        send_volunteer_replaced.defer(kind="call", record_id=call.pk, person_id=a.person_id)
 
 
 def cancel(call, *, note="", actor, request=None) -> VolunteerCall:
@@ -505,7 +523,7 @@ def _tell_asked(call, person_ids, *, again=False) -> None:
     many = "helper" if call.helpers_needed == 1 else "helpers"
     vol._send(
         vol._emails_of(person_ids),
-        f"{'Still needed' if again else 'Can you help?'} {call.activity.title}, {when(call)}",
+        f"{'Still needed:' if again else 'Can you help?'} {call.activity.title}, {when(call)}",
         f"{call.what}\n\nWhen: {when(call)}\n"
         + (f"Where: {call.place}\n" if call.place else "")
         + f"{call.helpers_needed} {many} needed. Sign in to say whether you can come. You are "
@@ -557,6 +575,11 @@ def _tell_canceled(call, person_ids) -> None:
 
 
 def _tell_replaced(call, person_id) -> None:
+    # A later try: too late to say, called off, or coming again since.
+    if _begun(call) or call.state != CallState.OPEN:
+        return
+    if any(a.person_id == person_id for a in coming(call)):
+        return
     vol._send(
         vol._emails_of([person_id], also_off=True),
         f"You don't need to come: {call.activity.title}, {when(call)}",
@@ -596,6 +619,16 @@ def tell_done_early(call, person_ids) -> None:
     )
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the request for help is still open and, for "short", still short of helpers
+    (``core.reminders``): (request, "open" or "short")."""
+    pk, what = args
+    call = VolunteerCall.objects.filter(
+        pk=pk, state=CallState.OPEN, activity__state__in=vol.RUNNING
+    ).first()
+    return call is not None and (what == "open" or len(coming(call)) < call.helpers_needed)
+
+
 def send_reminders(today) -> int:
     """The daily run: a request still short the day before or on the day asks
     the helpers who have not answered once more and tells the runners; people
@@ -611,24 +644,40 @@ def send_reminders(today) -> int:
         yes = [x.person_id for x in coming(call, answers)]
         days_to = (call.needed_on - today).days
         url = vol.link("volunteer_call", call.pk)
-        if days_to == 1 and yes and vol._once(a, None, f"call_1d:{call.pk}"):
+        still_open = reminders.ref("volunteer_call", call.pk, "open")
+        short = reminders.ref("volunteer_call", call.pk, "short")
+        # The day itself too, when the run of the day before was missed,
+        # but not once its time has come.
+        started = (
+            days_to == 0
+            and call.needed_time is not None
+            and call.needed_time <= timezone.localtime().time()
+        )
+        if (
+            days_to in (0, 1)
+            and not started
+            and yes
+            and vol._once(a, None, f"call_1d:{call.pk}", still_open)
+        ):
             vol._send(
                 vol._emails_of(yes),
-                f"Tomorrow: {a.title}",
+                f"{'Tomorrow' if days_to == 1 else 'Today'}: {a.title}",
                 f"You said you can help: {call.what} ({when(call)}). If you can't come after "
                 "all, sign in to say so.",
                 url,
                 {url: "See the request"},
                 time_bound=True,
+                reminder=still_open,
             )
             sent += 1
         # Asked today already: give people the day to answer first.
         fresh = timezone.localdate(call.created_at) >= today
         if (
             0 <= days_to <= 1
+            and not started
             and not fresh
             and len(yes) < call.helpers_needed
-            and vol._once(a, None, f"call_short:{call.pk}")
+            and vol._once(a, None, f"call_short:{call.pk}", short)
         ):
             if a.state == ActivityState.OPEN:
                 answered = {x.person_id for x in answers if x.ended_at is None}
@@ -640,9 +689,12 @@ def send_reminders(today) -> int:
                 "answers, a committee member covers it.",
                 url,
                 time_bound=True,
+                reminder=short,
             )
             sent += 1
-        if -days_to >= max(a.late_days, 1) and vol._once(a, None, f"call_late:{call.pk}"):
+        if -days_to >= max(a.late_days, 1) and vol._once(
+            a, None, f"call_late:{call.pk}", still_open
+        ):
             vol._send(
                 vol.runner_emails(a),
                 f"Record what was done: {a.title}, {when(call)}",
@@ -650,6 +702,7 @@ def send_reminders(today) -> int:
                 "who helped and what was done, or cancel it if it wasn't needed.",
                 url,
                 time_bound=True,
+                reminder=still_open,
             )
             sent += 1
     return sent

@@ -2033,7 +2033,7 @@ def test_a_returned_bank_payment_is_reversed_and_the_payer_emailed_once(
     _back_from_stripe(as_("authorized"), checkout)
     assert _balance(lot) == 5_000
     effects.mark()
-    stripe.charges[charge_id]["status"] = "failed"
+    stripe.take_back(charge_id)
     sync.poll_recorded()  # the daily check (a periodic task, no page)
     sync.poll_recorded()
     returned = [m for m in effects.emails if "was returned" in m.subject]

@@ -39,7 +39,11 @@ MORE = "- Action needed: read the full release notes on GitHub, too long to show
 MAX_TOTAL = 90000  # characters of JSON; psql variables travel on a command line
 PREVIEW_RE = re.compile(r"^preview/(\d{1,4}\.\d{1,4}\.\d{1,4})-(\d{1,4})$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
-URL_RE = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+# The repository on GitHub, or the association's own address for it, which passes every request on
+# to GitHub (D-UPDATES-ADDRESS). core/update_notes.py's _REPO allows the same two.
+URL_RE = re.compile(
+    r"^https://(?:github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|updates\.oakcreekhoa\.com/HOA-Portal)$"
+)
 
 
 def version_key(v: str) -> tuple[int, int, int]:

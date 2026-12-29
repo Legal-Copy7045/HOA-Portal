@@ -19,6 +19,8 @@ checks permission itself and locks what it changes.
 
 from __future__ import annotations
 
+import contextlib
+import datetime
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -26,6 +28,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from audit.services import record_event
 from comms.models import (
@@ -770,6 +773,30 @@ def initial_extras(household: Household) -> dict:
 # --- Totals and the head count ------------------------------------------------------------
 
 
+def _left_before(event: Event, person_ids) -> set[int]:
+    """Of these people, those who answered or took a slot for a coming event
+    and may no longer answer (they sold their home, or their login is off).
+    They can't change the answer themselves, so it stops counting: the places,
+    the head count and the slot are free again (#706). An event that has
+    started keeps its record as it was. People without a login (answered for
+    by their household) are never dropped here."""
+    if not person_ids or event.starts_at <= timezone.now():
+        return set()
+    from accounts.models import User
+
+    with system_access("rsvp: who may still answer"):
+        users = list(User.objects.filter(person__in=list(person_ids)).select_related("person"))
+        return {
+            u.person.pk
+            for u in users
+            if not (
+                u.is_active
+                and policy.can(u, "event.rsvp")
+                and Event.objects.for_user(u).filter(pk=event.pk).exists()
+            )
+        }
+
+
 def tally(event: Event) -> dict:
     """People by answer, and each household's part (the committee's head
     count). A household's people not in the portal count with its answer:
@@ -778,6 +805,8 @@ def tally(event: Event) -> dict:
     with system_access("rsvp tally"):
         rows = list(EventRsvp.objects.filter(event=event).select_related("person").order_by("id"))
         extras = {(x.lot_id, x.tenant): x for x in EventRsvpHousehold.objects.filter(event=event)}
+    left = _left_before(event, {r.person_id for r in rows})
+    rows = [r for r in rows if r.person_id not in left]
     # R-1: answers and counts saved for a home by people who no longer live
     # there are their own (answers) or dropped (counts), never the new
     # household's.
@@ -927,7 +956,8 @@ def sign_up(slot: VolunteerSlot, *, actor, request=None) -> VolunteerSignup:
             signups = VolunteerSignup.objects.filter(slot=slot)
             if signups.filter(person_id=person_id).exists():
                 raise RsvpError("You are already signed up for this.")
-            if signups.count() >= slot.capacity:
+            taken = set(signups.values_list("person_id", flat=True))
+            if len(taken - _left_before(event, taken)) >= slot.capacity:
                 raise RsvpError("That slot is full.")
         try:
             with transaction.atomic():
@@ -1001,6 +1031,8 @@ def slots_for(event: Event, user) -> list[SlotView]:
         signups = list(
             VolunteerSignup.objects.filter(slot__in=slots).select_related("person").order_by("id")
         )
+    left = _left_before(event, {s.person_id for s in signups})
+    signups = [s for s in signups if s.person_id not in left]
     out = []
     for slot in slots:
         mine = [s for s in signups if s.slot_id == slot.pk]
@@ -1017,15 +1049,18 @@ def slots_for(event: Event, user) -> list[SlotView]:
 
 def answers_with_names(event: Event, user) -> list[EventRsvp]:
     """Every answer with the person's name: the board, and the members of
-    the committee running a Social event (0.72.0)."""
+    the committee running a Social event (0.72.0). Only the answers the head
+    count counts (``_left_before``)."""
     if not can_see_names(user, event):
         require(user, "event.rsvp_names")
     with system_access("rsvp names for the board"):
-        return list(
+        rows = list(
             EventRsvp.objects.filter(event=event)
             .select_related("person")
             .order_by("answer", "person__display_name")
         )
+    left = _left_before(event, {r.person_id for r in rows})
+    return [r for r in rows if r.person_id not in left]
 
 
 def export_rows(event: Event, user, request=None) -> tuple[list[str], list[list]]:
@@ -1086,11 +1121,23 @@ def my_upcoming(user, limit: int = 4) -> list[Event]:
 # --- Reminder the day before -------------------------------------------------------
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the event still takes place and ``user`` is still going (``core.reminders``)."""
+    event = Event.objects.filter(
+        pk=args[0], rsvp_enabled=True, cancelled=False, starts_at__gt=timezone.now()
+    ).first()
+    if event is None:
+        return False
+    # "home": somebody without a login, whose address may be another person's login.
+    return user is None or "home" in args or user.email in _going_emails(event)
+
+
 def send_reminders(now=None) -> int:
     """Email people going to events that start within a day, once per event,
-    through comms.notify.send_update (weekly-digest choices honoured). The
+    through comms.notify.send_update, never held for a weekly summary. The
     email holds the event title and a link only."""
     from comms.notify import send_update
+    from core import reminders
 
     now = now or timezone.now()
     sent = 0
@@ -1107,28 +1154,287 @@ def send_reminders(now=None) -> int:
             event = Event.objects.select_for_update().get(pk=event.pk)
             if event.rsvp_reminded_at is not None:
                 continue
-            emails = _going_emails(event)
+            # Canceled, moved or its RSVP switched off since the list was read.
+            soon = now < event.starts_at <= now + timezone.timedelta(days=1)
+            needed = reminders.ref("event", event.pk)
+            if not (soon and event.rsvp_remind and reminders.still(needed)):
+                continue
+            emails, no_login = _going(event)
             link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
-            when = timezone.localtime(event.starts_at)
             title = single_line(event.title)
             body = (
                 f"A quick reminder: you said you're going to {title} on "
-                f"{when:%A, %B} {when.day} at {when.strftime('%I:%M %p').lstrip('0')}.\n\n"
+                f"{when_words(event)}.\n\n"
                 f"See the details, or change your answer if your plans have changed "
                 f"(sign in first):\n{link}\n\n"
                 f"-- \n{settings.SITE_NAME}"
             )
+            subject = f"[{short_name()}] Reminder: {title}"
+            # About tomorrow: a weekly summary would name it after it is over.
             send_update(
                 emails,
-                subject=f"[{short_name()}] Reminder: {title}",
+                subject=subject,
                 body=body,
                 link=link,
+                time_bound=True,
+                reminder=needed,
             )
+            send_update(
+                no_login,
+                subject=subject,
+                body=(
+                    f"A quick reminder: someone in your home said you're going to {title} on "
+                    f"{when_words(event)}{at_place(event)}.\n\n-- \n{settings.SITE_NAME}"
+                ),
+                link=link,
+                time_bound=True,
+                reminder=reminders.ref("event", event.pk, "home"),
+            )
+            emails += no_login
             event.rsvp_reminded_at = now
             event.save(update_fields=["rsvp_reminded_at"])
             record_event("event.reminders_sent", target=event, metadata={"recipients": len(emails)})
             sent += len(emails)
     return sent
+
+
+def when_words(event: Event) -> str:
+    when = timezone.localtime(event.starts_at)
+    return f"{when:%A, %B} {when.day} at {when.strftime('%I:%M %p').lstrip('0')}"
+
+
+def at_place(event: Event) -> str:
+    place = single_line(event.location)
+    return f", at {place}" if place else ""
+
+
+TELL_AFTER = datetime.timedelta(minutes=10)
+
+
+def tell_going_changed(event: Event, changed, was) -> bool:
+    """Email those going that the event's time or place changed (#687: they
+    were only told of a cancellation). An event already reminded about, moved
+    to later, is reminded about again; a move to within the next day is its
+    own reminder. The caller holds the event's row. ``was``: its time and place before.
+    An event that was and is more than a day away is told ``TELL_AFTER`` the first
+    change, once: whoever corrects it five times sends one email (#777)."""
+    if not {"starts_at", "location"} & set(changed):
+        return False
+    emails, no_login = _going(event)
+    tomorrow = timezone.now() + timezone.timedelta(days=1)
+    near = was[0] <= tomorrow
+    was = [was[0].isoformat(), _place_mark(was[1])]
+    soon = event.starts_at <= tomorrow
+    moved = "starts_at" in changed
+    if moved:
+        told = soon and bool(emails or no_login)
+        event.rsvp_reminded_at = timezone.now() if told else None
+        event.save(update_fields=["rsvp_reminded_at"])
+    if not emails and not no_login:
+        return False
+    if soon or near:  # people may be about to set out
+        if (told_before := _forget_waiting(event)) is not None:  # they are told what is true now
+            # What they last knew is from before the change nobody was told of yet (#810).
+            was = told_before
+            changed = _differs(event, was)
+            if not changed:
+                if moved:  # nobody was reminded of this day yet
+                    event.rsvp_reminded_at = None
+                    event.save(update_fields=["rsvp_reminded_at"])
+                return False
+        transaction.on_commit(lambda: _tell_now(event, changed, was, emails, no_login))
+    else:
+        _tell_later(event, was)
+    return True
+
+
+def _tell_now(event: Event, changed, was, emails, no_login) -> None:
+    """At once; the worker tries again when the mail service took none of it."""
+    from core.email import mail_tried
+
+    with mail_tried() as counts:
+        _email_change(event, changed, emails, no_login)
+    if counts.lost:
+        _tell_later(event, was)
+
+
+def _forget_waiting(event: Event) -> list | None:
+    """Drop the email that waits; the time and place its readers last knew, or None."""
+    import json
+
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM procrastinate_jobs WHERE status = 'todo' AND queueing_lock = %s"
+            " RETURNING args",
+            [_waiting(event)],
+        )
+        row = cursor.fetchone()
+    args = (json.loads(row[0]) if isinstance(row[0], str) else row[0]) if row else {}
+    return args.get("was")
+
+
+def _waiting(event: Event) -> str:
+    return f"event-changed-{event.pk}"
+
+
+def _place_mark(place: str) -> str:
+    """Tells whether the place changed; the place itself (a home, at times) stays out of the
+    job, whose arguments the server's log shows when it fails."""
+    return salted_hmac("comms.rsvp.place", place or "").hexdigest()
+
+
+def _tell_later(event: Event, was) -> None:
+    from procrastinate.exceptions import AlreadyEnqueued
+
+    from comms.tasks import tell_event_changed
+
+    seconds = int(TELL_AFTER.total_seconds())
+    job = tell_event_changed.configure(
+        queueing_lock=_waiting(event), schedule_in={"seconds": seconds}
+    )
+    with contextlib.suppress(AlreadyEnqueued), transaction.atomic():  # one waits already
+        job.defer(event_id=event.pk, was=was)
+
+
+def _differs(event: Event, was: list) -> set[str]:
+    """What is no longer as in ``was`` (the time and the place's mark)."""
+    return {
+        name
+        for name, before, now in (
+            ("starts_at", datetime.datetime.fromisoformat(was[0]), event.starts_at),
+            ("location", was[1], _place_mark(event.location)),
+        )
+        if before != now
+    }
+
+
+def tell_changed_since(event_id: int, was: list) -> bool:
+    """The worker's part of ``_tell_later``: what differs from before the first change."""
+    event = Event.objects.filter(pk=event_id, cancelled=False).first()
+    if event is None or event.starts_at <= timezone.now():
+        return False
+    changed = _differs(event, was)
+    emails, no_login = _going(event)
+    if not changed or not (emails or no_login):
+        return False
+    _email_change(event, changed, emails, no_login)
+    return True
+
+
+def _email_change(event: Event, changed, emails: list[str], no_login: list[str]) -> None:
+    from comms.notify import send_update
+
+    link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
+    title = single_line(event.title)
+    what = "time" if "starts_at" in changed else "place"
+    if {"starts_at", "location"} <= set(changed):
+        what = "time and place"
+    subject = f"[{short_name()}] New {what}: {title}"[:200]
+    now_is = f"It is now {when_words(event)}{at_place(event)}."
+    # About a day people planned for: never held for a weekly summary.
+    send_update(
+        emails,
+        subject=subject,
+        body=(
+            f"The {what} of {title}, an event you said you're going to, has changed. {now_is}\n\n"
+            "If you can't come any more, please change your answer (sign in first):\n"
+            f"{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+        link=link,
+        time_bound=True,
+    )
+    send_update(
+        no_login,
+        subject=subject,
+        body=(
+            f"The {what} of {title} has changed. Someone in your home said you're going. "
+            f"{now_is}\n\n-- \n{settings.SITE_NAME}"
+        ),
+        link=link,
+        time_bound=True,
+    )
+
+
+def _going(event: Event) -> tuple[list[str], list[str]]:
+    """The addresses of those going: with a login, and without one (their home
+    answered for them; the email on record, #687)."""
+    from community.models import Person
+    from community.services import email_on_file
+
+    emails = _going_emails(event)
+    with system_access("event reminder recipients without a login"):
+        people = Person.objects.filter(
+            pk__in=EventRsvp.objects.filter(event=event, answer=RsvpAnswer.GOING).values(
+                "person_id"
+            ),
+            user__isnull=True,
+            merged_into__isnull=True,
+        )
+        homes = _person_ids_with_a_home([p.pk for p in people])
+        no_login = {
+            email_on_file(p)
+            for p in people
+            if p.pk in homes and _invited_without_login(p.pk, event)
+        }
+    return emails, sorted(no_login - {""} - {e.lower() for e in emails})
+
+
+def _person_ids_with_a_home(person_ids) -> set[int]:
+    """Those of ``person_ids`` who still live in or own a home here (the
+    caller reads with the system's access): someone who moved away after
+    their home answered isn't written to."""
+    from community.models import AccountContact, Ownership, open_account_q
+
+    ids = set(
+        Ownership.objects.active()
+        .filter(person_id__in=person_ids)
+        .values_list("person_id", flat=True)
+    )
+    return ids | set(
+        AccountContact.objects.active()
+        .filter(open_account_q(), person_id__in=person_ids)
+        .values_list("person_id", flat=True)
+    )
+
+
+def is_over(event: Event) -> bool:
+    return (event.ends_at or event.starts_at) <= timezone.now()
+
+
+def tell_going_canceled(event: Event) -> None:
+    """The board canceled an event people said they're going to (a
+    committee's own is told by ``comms.social``, from the committee)."""
+    from comms.notify import send_update
+
+    if is_over(event):  # tidied up afterwards: nobody is still planning to go
+        return
+    emails, no_login = _going(event)
+    link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
+    title = single_line(event.title)
+    subject = f"[{short_name()}] Canceled: {title}"[:200]
+    was = f"{title}, planned for {when_words(event)}, has been canceled."
+    send_update(
+        emails,
+        subject=subject,
+        body=(
+            f"{was} You said you were going. We're sorry for the change.\n\n"
+            f"See the details (sign in first):\n{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+        link=link,
+        time_bound=True,
+    )
+    send_update(
+        no_login,
+        subject=subject,
+        body=(
+            f"{was} Someone in your home said you were going. We're sorry for the change.\n\n"
+            f"-- \n{settings.SITE_NAME}"
+        ),
+        link=link,
+        time_bound=True,
+    )
 
 
 def _going_emails(event: Event) -> list[str]:

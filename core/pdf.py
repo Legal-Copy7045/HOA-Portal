@@ -253,6 +253,13 @@ def _printable(c: str) -> str:
     return "?"
 
 
+def readable_name(name: str, instead: str = "The Owner") -> str:
+    """A person's name as a letter prints it: ``instead`` for one in an
+    alphabet the PDF fonts don't have, which would print as "???" (#690)."""
+    lost = any(_printable(c) == "?" for c in _composed(name or "") if c != "?")
+    return instead if lost else name
+
+
 def _fold_text(text: str) -> str:
     return "".join(_printable(c) for c in _composed(text))
 
@@ -398,12 +405,15 @@ class SignatureCell:
     the signature, then the name (bold) and a smaller line under it (the
     office). Owner 2026-12-21: signatures run across the page. ``stamp``
     leaves a small line free under the signature, inside the cell's spot,
-    for "Digitally signed ..." (D-ONE-SHEET)."""
+    for "Digitally signed ..." (D-ONE-SHEET). ``written``: typed words that
+    stand on the line instead of a pen's (the emergency sheet), one line of
+    ``WRITTEN_LARGE`` or at most two of ``WRITTEN_SIZE``."""
 
     box: SignatureBox
     name: str
     line: str = ""
     stamp: bool = False
+    written: str = ""
 
     def __post_init__(self):
         if not isinstance(self.box, SignatureBox):
@@ -441,6 +451,7 @@ class SignatureRow:
         return self.box_height + self.stamp_height + 4 + text + _SIG_ROW_SPACE
 
 
+WRITTEN_SIZE, WRITTEN_LEAD, WRITTEN_LARGE = 8.5, 9.0, 10.0
 _SIG_SMALL_LEAD, _SIG_ROW_SPACE, _SIG_GUTTER = 11.0, 12.0, 24.0
 SIG_STAMP_H = 10.0  # the line under a signature that says when it was signed
 
@@ -475,6 +486,18 @@ def _signature_row_ops(row: SignatureRow, margin: float, top: float) -> list:
         x = margin + i * (row.width + row.gutter)
         bottom = top - row.box_height - 2
         ops += _signature_box_ops(cell.box, x, bottom, None)
+        size = WRITTEN_SIZE
+        if text_width(cell.written, WRITTEN_LARGE) <= cell.box.width:
+            size = WRITTEN_LARGE  # on one line: as large as it can stand there
+        written = wrap_text(cell.written, size, cell.box.width) if cell.written else []
+        for n, text in enumerate(reversed(written[:2])):
+            ops += [
+                "BT",
+                f"{_num(x)} {_num(bottom + 2.5 + n * WRITTEN_LEAD)} Td",
+                f"/F1 {_num(size)} Tf",
+                f"({_escape(text)}) Tj",
+                "ET",
+            ]
         y = bottom - 2 - row.stamp_height
         for text in row.names[i]:
             y -= LEADING
@@ -937,7 +960,9 @@ ZONE_BOTTOM = 2.85 * 72  # ...and above this (points from the top)
 STAMPED_BODY_TOP = 2.95 * 72
 HEAD_LEFT = 3.95 * 72  # the letterhead's column
 _HEAD_LEAD = 16
-_RETURN_LEFT, _RETURN_TOP = 50.4, 22.0  # where PostGrid prints the return address
+# PostGrid prints the return address at 50.4; the portal's own copy lines it up with the
+# letter's text (owner 2026-12-28), and it is taken out of the copy PostGrid gets.
+_ZONE_LEFT, _RETURN_LEFT, _RETURN_TOP = 50.4, float(HOUSE_MARGIN), 22.0
 _STAMP_SIZE, _STAMP_LEAD = 9, 12.75
 _STAMP_LEFT_MAX, _STAMP_TOP_MIN, _STAMP_TOP_MAX = 1.25 * 72, 1.7 * 72, 2.3 * 72  # the recipient
 STAMPED_NAME_PT, STAMPED_LOGO_PT, STAMPED_LOGO_W = 13, 40, 110
@@ -1229,7 +1254,7 @@ def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
 def _stamped_fit(lines: tuple, body_top: float) -> tuple[AddressBlock, bool]:
     """``_stamped_address``, and whether a line of it is cut."""
     window = _envelope_window()
-    left = min(max(float(window["left"]), _RETURN_LEFT), _STAMP_LEFT_MAX)
+    left = min(max(float(window["left"]), _ZONE_LEFT), _STAMP_LEFT_MAX)
     width = ZONE_RIGHT - 4 - left
     size = float(ADDRESS_SIZE)
     while size > SMALL_MIN + 1 and any(text_width(x, size) > width for x in lines):
@@ -1310,7 +1335,7 @@ def window_in_zone(recipient=()) -> bool:
     lines = tuple(" ".join(str(x).split()) for x in recipient if str(x or "").strip())[:6]
     block = _stamped_address(lines, STAMPED_BODY_TOP)
     return (
-        _RETURN_LEFT <= left <= _STAMP_LEFT_MAX
+        _ZONE_LEFT <= left <= _STAMP_LEFT_MAX
         and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
         and block.top >= top - ADDRESS_LEAD / 2
     )
@@ -1481,7 +1506,6 @@ def letter_closing(signature=None, *, closing: str = "Sincerely,") -> list:
 # classified here (core/tests/test_prefer_email_box.py).
 
 PREFER_EMAIL_KINDS = {
-    "invitation": "printed invitation letters (the welcome letter page) and the board's sample",
     "email_request": "letters asking an owner without an email address for one",
     "statement": "paper statements and the statement the board prints for a home",
     "arc_decision": "ARC decision letters (also emailed as an official notice)",
@@ -1493,6 +1517,8 @@ PREFER_EMAIL_KINDS = {
     "resolution": "Paper mail resolution notices",
 }
 POST_ONLY_KINDS = {
+    "invitation": "a printed invitation carries the code that activates the account; the "
+    "owner has no sign-in yet, so its one QR code is the activation code's (#664)",
     "delinquency_notice": "collection notices stay mailed first-class as the official notice "
     "(D153; the second and final go certified): choosing email adds an emailed copy, it "
     "never replaces the letter",
@@ -1738,12 +1764,11 @@ def letter_cost_words() -> str:
     chosen (Community settings); "" otherwise (printing it yourself has no
     recorded price)."""
     try:
-        from comms import print_mail
-        from community.rules import rule
+        from comms import mail_prices, print_mail
 
         if not print_mail.feature_on() or print_mail.provider() == print_mail.SELF:
             return ""
-        cents = int(rule("print_mail.letter_cents") or 0)
+        cents = mail_prices.to_cents(mail_prices.current()[mail_prices.LETTER])
     except Exception:  # no rules yet (start-up checks): no figure
         return ""
     if cents <= 0:
@@ -1796,20 +1821,30 @@ def board_contact() -> str:
     return (profile.signin_help_contact or profile.letter_contact or "").strip()
 
 
+def letter_contact(profile=None) -> str:
+    """Whom a letter says to ask: the contact on Letters and certificates, else
+    the sign-in help contact, else the board (a self-managed community has no
+    management office, #690)."""
+    from community.models import CommunityProfile
+
+    profile = profile or CommunityProfile.get()
+    return (profile.letter_contact or profile.signin_help_contact or "the board").strip()
+
+
 def prefer_email_block(
-    kind: str, fee: tuple = (), *, lot=None, qr: bool = True
+    kind: str, fee: tuple = (), *, lot=None, qr: bool = True, audience: str | None = None
 ) -> PreferEmailBox | None:
     """``fee``: the paper fee lines of a letter that carries the board's fee
     (D-PAPERFEE, ``comms.paper_fee``); such a letter always gets the box.
     ``lot``: the home the letter goes to, which fits the wording to it
     (``home_audience``). ``qr``: False on a letter that already carries a QR
     code (a statement's Pay online code: one code per letter, owner
-    2026-12-20)."""
+    2026-12-20). ``audience``: who it speaks to, when the letter knows."""
     if not prefers_email(kind):
         return None
     from core.qr import matrix
 
-    audience = home_audience(lot)
+    audience = home_audience(lot) if audience is None else audience
     return PreferEmailBox(
         address=prefer_email_address(),
         modules=matrix(prefer_email_url()) if qr and audience != PE_NO_ACCOUNT else (),
@@ -1867,7 +1902,13 @@ def paperless_box(
 
 
 def prefer_email_box(
-    kind: str, fee: tuple = (), *, lot=None, qr: bool = True, compact: bool = False
+    kind: str,
+    fee: tuple = (),
+    *,
+    lot=None,
+    qr: bool = True,
+    compact: bool = False,
+    audience: str | None = None,
 ) -> list:
     """The box as a paragraph for ``render``, or [] for a letter that goes by
     post whatever the owner chose. The generator puts it after the letter's
@@ -1875,7 +1916,7 @@ def prefer_email_box(
     statement, which is not signed, after its summary); ``render`` draws it
     where it is put, whole on one page. ``compact``: in fewer lines, as every
     letter that starts on its own first page (STAMPED) has it."""
-    box = prefer_email_block(kind, fee, lot=lot, qr=qr)
+    box = prefer_email_block(kind, fee, lot=lot, qr=qr, audience=audience)
     if box is not None and (compact or current_layout() == STAMPED):
         box = dataclasses.replace(box, compact=True)
     return [] if box is None else [("prefer_email", box)]
@@ -1887,7 +1928,9 @@ def prefer_email_placed(kind: str, x: float, top: float, width: float) -> list:
     return [] if box is None else [PlacedPreferEmail(x, top, width, box)]
 
 
-def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -> list[str]:
+def _prefer_email_ops(
+    box: PreferEmailBox | ActionBox, x: float, top: float, width: float
+) -> list[str]:
     """The box from ``top`` down: a heavy rule round it (no fill), the QR
     code at the left, the text to its right in Helvetica / Helvetica-Bold,
     the title larger than the letter's own text."""
@@ -1909,6 +1952,67 @@ def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -
         ops += ["BT", f"{_num(tx)} {_num(y + 3)} Td", f"{font} {_num(size)} Tf"]
         ops += [f"({_escape(text)}) Tj", "ET"]
     return ops
+
+
+@dataclass(frozen=True)
+class ActionBox:
+    """The one thing the reader must do, in a heavy box in the letter's text
+    (owner 2026-12-24: "make the Please Acknowledge part more obvious"): drawn
+    as the prefer-email box is (black rule, no fill, so it reads the same in
+    black and white), the QR code at the left. ``how`` leads to ``address``
+    (large) and ``then`` says what to do there; ``note`` is small print below.
+    ``modules``: the QR code of the full address, or () for none. ``title``,
+    ``how`` and ``then`` are the portal's own words, never a person's."""
+
+    title: str
+    how: str
+    address: str
+    then: str
+    note: str = ""
+    modules: tuple = ()
+    module_pt: float = 1.5
+
+    def __post_init__(self):
+        for name in ("title", "how", "address", "then", "note"):
+            if not isinstance(getattr(self, name), str):
+                raise TypeError(f"The {name} is text.")
+        if self.modules != ():
+            QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
+
+    def brief(self) -> ActionBox:
+        """The same words without the code, for a letter that would run over
+        its one sheet (``fit_one_page``)."""
+        how = self.how.replace(ACTION_SCAN, "").strip()
+        return dataclasses.replace(self, how=how[:1].upper() + how[1:], modules=())
+
+    def lines(self) -> tuple[tuple[str, float, str, float], ...]:
+        """(font, size, text, baseline step) from the top: whole, never cut."""
+        room = PAGE_W - 2 * HOUSE_MARGIN - (self.qr_side + 12 if self.modules else 0)
+        if self.modules:
+            words = [("/F1", 10, self.how, 14), ("/F2", _PE_TITLE_SIZE, self.address, 15.5)]
+            words.append(("/F1", 10, self.then, 13))
+        else:
+            words = [("/F1", 10, f"{self.how} {self.address} {self.then}", 12.5)]
+        words.insert(0, ("/F2", _PE_TITLE_SIZE, self.title, 15))
+        if self.note:
+            words.append(("/F1", _PE_SMALL, self.note, 11))
+        return tuple(
+            (font, size, line, step)
+            for font, size, text, step in words
+            for line in _wrap_whole(text, size, room, font == "/F2")
+        )
+
+    @property
+    def qr_side(self) -> float:
+        return (len(self.modules) + 8) * self.module_pt if self.modules else 0.0
+
+    @property
+    def height(self) -> float:
+        return max(sum(step for *_x, step in self.lines()), self.qr_side) + 2 * PREFER_EMAIL_PAD
+
+
+ACTION_SCAN = "Scan the code with your phone's camera, or"
+_ACTION_ABOVE, _ACTION_BELOW = 4, 8  # space round the box
 
 
 def _wrap_whole(text: str, size: float, width: float, bold: bool) -> list[str]:
@@ -2023,6 +2127,11 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
                 raise TypeError("A prefer_email paragraph takes a PreferEmailBox.")
             out.append((style, text))
             continue
+        if style == "action":
+            if not isinstance(text, ActionBox):
+                raise TypeError("An action paragraph takes an ActionBox.")
+            out.append((style, text))
+            continue
         if style == "letterhead":
             if not isinstance(text, Letterhead):
                 raise TypeError("A letterhead paragraph takes a Letterhead (pdf.letterhead).")
@@ -2110,6 +2219,8 @@ def _height(style: str, payload, width: float) -> float:
         return payload.height
     if style == "prefer_email":
         return payload.height + PREFER_EMAIL_GAP
+    if style == "action":
+        return payload.height + _ACTION_ABOVE + _ACTION_BELOW
     if style == "qr":
         if payload.steps:
             return max(payload.side, _steps_height(payload, width)) + 8
@@ -2483,6 +2594,8 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
             ops += _signature_row_ops(payload, margin, y + payload.height)
         elif style == "prefer_email":
             ops += _prefer_email_ops(payload, margin, y + payload.height, width)
+        elif style == "action":
+            ops += _prefer_email_ops(payload, margin, y + _ACTION_BELOW + payload.height, width)
         elif style in ("gap", "space"):
             continue
         elif payload or style in _TEXT:
@@ -2567,6 +2680,7 @@ def render(
     on one page) and "qr" with a
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
     returns: the association's logo and name on one line (D126, 0.52.0).
+    "action" takes an ``ActionBox``: what the reader must do.
 
     A letter that starts on its own first page (STAMPED) is set a little closer
     when that saves a page (``tidied``)."""
@@ -2656,12 +2770,15 @@ def fit_one_page(
     style (``_TIGHT_STEPS``: 10 pt, then 9.5 pt body text). If even the
     tightest step runs over and ``drop_last`` is given, the last
     ``drop_last`` paragraphs (an optional box such as the prefer-email box)
-    are left out before trying again. What still does not fit is rendered
+    are left out before trying again, and then an ``ActionBox`` is printed
+    without its code (``brief``). What still does not fit is rendered
     in the tightest style on as many pages as it takes: words are never cut."""
     paragraphs = list(paragraphs)
     attempts = [paragraphs]
     if drop_last and len(paragraphs) > drop_last:
         attempts.append(paragraphs[:-drop_last])
+    if any(style == "action" for style, _p in paragraphs):
+        attempts.append([(s, p.brief() if s == "action" else p) for s, p in attempts[-1]])
     for attempt in attempts:
         for step in (None, *_TIGHT_STEPS):
             token = _TIGHT.set(step)

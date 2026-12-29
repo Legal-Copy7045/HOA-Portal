@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts import phone_signin
 from accounts.auth import has_second_factor
@@ -360,6 +360,51 @@ def phone_remove(request):
     return redirect("mfa_index")
 
 
+@login_required
+@never_cache
+@sensitive_post_parameters("code")
+def signin_email(request):
+    """D-SIGNIN-EMAIL: the person changes the address they sign in with: a
+    fresh check first, then a code emailed to the new address."""
+    from accounts import signin_email as change
+
+    if not phone_signin.fresh(request):
+        return _ask_fresh(request, "signin_email")
+    error, typed = "", ""
+    if request.method == "POST":
+        step = request.POST.get("step", "")
+        try:
+            if step == "email":
+                typed = request.POST.get("email", "")[:254]
+                change.send_code(request, typed)
+                return redirect("signin_email")
+            if step == "code":
+                new = change.confirm(request, request.POST.get("code", ""))
+                messages.success(
+                    request,
+                    f"Saved. You sign in with {new} from now on. Your earlier address gets a "
+                    "note about it.",
+                )
+                return redirect(f"{reverse('my_profile')}#contact")
+            if step == "again":
+                change.forget(request)
+                return redirect("signin_email")
+        except change.FreshNeeded:
+            return _ask_fresh(request, "signin_email")
+        except change.SigninEmailError as exc:
+            error = str(exc)
+    return render(
+        request,
+        "accounts/signin_email.html",
+        {
+            "error": error,
+            "waiting_for": change.waiting_for(request),
+            "typed": typed,
+            "minutes": change.MINUTES,
+        },
+    )
+
+
 # --- New passkeys and apps from a phone-code session (BUG-001, BUG-002) -------------------
 
 
@@ -383,12 +428,35 @@ def new_method(request):
             )
         return redirect("mfa_new_method")
     rows = new_methods.pending_for(request.user)
-    wait = new_methods.wait()
+    wait = new_methods.wait_for(request.user)
     return render(
         request,
         "accounts/new_method.html",
         {"rows": rows, "wait": new_methods.hours_words(wait) if wait else ""},
     )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def new_method_not_me(request, token):
+    """ "This wasn't me" from the email about a new passkey or app (D-SIMPLER): a
+    sign-in help step that needs no sign-in, since the person may be locked out.
+    GET shows what will happen; only the POST removes it (mail scanners open
+    links)."""
+    from accounts import new_methods
+    from accounts.views import _limited
+
+    page = "accounts/new_method_not_me.html"
+    if request.method == "POST":
+        if _limited("code_ip", request):
+            return render(request, page, {"limited": True}, status=429)
+        if new_methods.remove_not_me(token, request=request):
+            return render(request, page, {"done": True})
+        return render(request, page, {"invalid": True}, status=404)
+    row = new_methods.for_not_me(token)
+    if row is None:
+        return render(request, page, {"invalid": True}, status=404)
+    return render(request, page, {"kind": row.kind})
 
 
 @login_required

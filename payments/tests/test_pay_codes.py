@@ -954,7 +954,12 @@ def test_a_statement_sent_now_carries_a_code_only_for_todays_amount(on, monkeypa
         account = Account.objects.get(lot=on["lot"], closed_on__isnull=True)
     past = SimpleNamespace(lot=on["lot"], account=account, period="2026-01")
     assert statement_send._code_lines(past) == []
-    now = SimpleNamespace(lot=on["lot"], account=account, period=statement_send.CURRENT)
+    now = SimpleNamespace(
+        lot=on["lot"],
+        account=account,
+        period=statement_send.CURRENT,
+        as_of=timezone.localdate(),
+    )
     assert "Pay online, no sign-in needed:" in statement_send._code_lines(now)
     assert not statement_send._gets_code({"has_login": True, "may_pay": True})
     assert not statement_send._gets_code({"has_login": False, "may_pay": False})
@@ -1148,7 +1153,7 @@ def test_a_failed_pay_code_bank_payment_emails_the_homes_owners(client, on, monk
     monkeypatch.setattr("comms.texts.owner_logins", lambda *ids: {41, 42})
     monkeypatch.setattr(
         "comms.texts.payment_event",
-        lambda about, *, user_ids, key: texted.append((about, set(user_ids))),
+        lambda about, *, user_ids, key, **kw: texted.append((about, set(user_ids))),
     )
     _open(client, _code(on))
     client.post(reverse("pay_guest"), {"method": "bank"})

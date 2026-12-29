@@ -615,3 +615,22 @@ def test_board_letters_are_read_from_the_copy_never_the_live_database():
     masker.alias = "no-such-copy"
     with pytest.raises(ConnectionDoesNotExist):
         masker.reseal_board_letters()
+
+
+def test_attachments_of_one_person_with_names_of_one_length_are_masked(production):
+    """D-MAIL-ATTACH: they differ in the file or only in the name, and still do in the copy."""
+    from community.tests.factories import make_member
+    from documents.models import MailAttachment
+
+    by = make_member(board=True)
+    for title, sha in (
+        ("Pool rules", "a" * 64),
+        ("Fence form", "b" * 64),
+        ("Fence rule", "a" * 64),  # the first file again, under another name
+    ):
+        MailAttachment.objects.create(title=title, sha256=sha, pages=1, uploaded_by=by)
+    maskcopy.mask("default")
+    rows = MailAttachment.objects.values_list("title", "sha256")
+    assert len(set(rows)) == 3 and len({s for _, s in rows}) == 2
+    assert not {"Pool rules", "Fence form", "Fence rule"} & {t for t, _ in rows}
+    assert not {"a" * 64, "b" * 64} & {s for _, s in rows}

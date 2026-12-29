@@ -33,6 +33,7 @@ import time
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -53,7 +54,11 @@ ASK_BOARD_PER_DAY = 3
 DAY_SECONDS = 24 * 3600
 # "Someone tried to invite this address" emails to one address a day, from every owner.
 TAKEN_NOTICES_PER_ADDRESS = 2
-NOT_THAT_ADDRESS = "We can't invite them at that address. Check it, or use Tell the board."
+# Only for the inviter's own address: nothing is said about anyone else's (#668).
+OWN_ADDRESS = (
+    "That's your own email. Each owner needs their own email address. A co-owner without one "
+    "keeps getting paper mail."
+)
 NOT_ME_SALT = "accounts.home_signup.not_me"
 NOT_ME_DAYS = 30
 
@@ -100,16 +105,25 @@ def _not_from_a_shared_letter(invitation) -> bool:
 def shared_with_a_role(invitation) -> bool:
     """A home letter whose last open owner holds a seat, office or role, or
     owns another home too (catch-up #295), while the home has other owners
-    (release 0.142 stand-in SIR-001): another holder
+    (release 0.142 stand-in SIR-001) or the letter also went to someone who has
+    left the deed since: another holder
     of the letter could sign up as them, so the board invites them itself."""
     if not invitation.letter_lot_id or not _not_from_a_shared_letter(invitation):
         return False
     from community.models import Ownership
 
+    code = invitation.token_hash
     with system_access("home letter: other owners"):
         return (
             Ownership.objects.active()
             .filter(lot_id=invitation.letter_lot_id)
+            .exclude(person_id=invitation.person_id)
+            .exists()
+            or Invitation.objects.filter(
+                Q(token_hash=code) | Q(past_hashes__contains=[code]),
+                channel=InvitationChannel.PAPER,
+                letter_lot_id=invitation.letter_lot_id,
+            )
             .exclude(person_id=invitation.person_id)
             .exists()
         )
@@ -144,8 +158,8 @@ def close_letter_siblings(invitation: Invitation, *, request=None) -> int:
         )
         for other in others:
             other.revoked_at = now
-            other.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-            other.save(update_fields=["revoked_at", "token_hash"])
+            other.set_token_hash("")
+            other.save(update_fields=["revoked_at", "token_hash", "past_hashes"])
             record_event(
                 "invite.revoked",
                 request=request,
@@ -375,6 +389,13 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
             f"The board has already sent {person.display_name} an invitation. "
             "They can use that one."
         )
+    from accounts import rollout
+
+    if rollout.signups_closed():
+        # The message hold would drop it (D-GOLIVE-FIXES): never called sent.
+        raise HomeSignupError(
+            "Invitations can't go out until the board opens sign-ups. Try again then."
+        )
     on_file = normalize_email_address(person.email or "")
     if holds_a_seat_office_or_role(person.pk):
         # Never an owner's to start, whichever address it goes to: a seat, office
@@ -403,7 +424,7 @@ def _invite_co_owner_locked(user, me, person_id, *, email: str, request) -> Invi
                 "Use Tell the board to ask them."
             )
         if typed == normalize_email_address(user.email):
-            raise HomeSignupError(NOT_THAT_ADDRESS)
+            raise HomeSignupError(OWN_ADDRESS)
         if User.objects.filter(email=typed).exists():
             # The page answers as if it were sent (catch-up #310): whether an
             # address has a login is never told. No invitation is made; the
@@ -580,6 +601,21 @@ def _not_me_value(token: str) -> tuple[int, int] | None:
     return pk, generation
 
 
+def not_me_good(user, generation: int, *, since=None) -> bool:
+    """Whether the login is still as a "This wasn't me" link found it (``since``: when).
+    Pressing "Sign out my other devices" there never ends the link: whoever took the
+    login could stop its owner."""
+    from audit.models import AuditEvent
+
+    more = user.session_generation - generation
+    if more <= 0:
+        return more == 0
+    pressed = AuditEvent.objects.filter(action="auth.other_devices_signed_out", actor=user)
+    if since is not None:
+        pressed = pressed.filter(occurred_at__gte=since)
+    return more <= pressed.count()
+
+
 def user_for_not_me(token: str):
     """The login a "This wasn't me" link is for, or None (bad, old or for a
     login already signed out everywhere since)."""
@@ -587,7 +623,7 @@ def user_for_not_me(token: str):
     if value is None:
         return None
     user = User.objects.filter(pk=value[0]).first()
-    if user is None or user.session_generation != value[1]:
+    if user is None or not not_me_good(user, value[1]):
         return None
     return user
 
@@ -665,7 +701,7 @@ def lock_not_me(token: str, *, request=None) -> bool | None:
         return None
     with transaction.atomic():
         locked = User.objects.select_for_update().filter(pk=value[0]).first()
-        if locked is None or locked.session_generation != value[1]:
+        if locked is None or not not_me_good(locked, value[1]):
             return None
         state = suspension.state_of(locked)
         staff = suspension.is_staff_login(locked)

@@ -35,10 +35,10 @@ STEP_LAW: dict[str, list[LawNote]] = {
     "collections": [
         LawNote(
             "68 Pa.C.S. § 5315",
-            "Uniform Planned Community Act: the lien and its three-year limit",
+            "Uniform Planned Community Act: the lien and its four-year limit",
             "Unpaid assessments, late charges and fees are a lien on the home from the day they "
-            "are due; it ends unless proceedings begin within three years.",
-            "Set the days of each step so an account reaches counsel well inside three years, "
+            "are due; it ends unless proceedings begin within four years.",
+            "Set the days of each step so an account reaches counsel well inside four years, "
             "and record the board's resolution as the citation.",
         ),
         LawNote(
@@ -127,7 +127,13 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "1099s for vendors",
             "Payments to some vendors over the year must be reported on Form 1099-NEC or "
             "1099-MISC by January 31, to the vendor and to the IRS (the Information Returns "
-            "Intake System, IRIS, takes a CSV upload).",
+            "Intake System, IRIS, takes a CSV upload). For Pennsylvania income of "
+            "individuals, partnerships and single-member LLCs, Pennsylvania wants its own copy by "
+            "the same day, filed with the Department of Revenue (myPATH, or "
+            "by mail for a payer that doesn't have to file electronically). A payer must "
+            "also withhold Pennsylvania income tax from an individual, or a single-member LLC "
+            "owned by one, who lives outside Pennsylvania and is paid for work in Pennsylvania; "
+            "it is optional below $5,000 a year (Personal Income Tax Bulletin 2023-01).",
             "The Tax worksheet gives the totals, an IRIS upload file and recipient copies "
             "without taxpayer numbers (the portal keeps none: add them in IRIS from the W-9). "
             "The year close stops for vendors over the threshold without a W-9.",
@@ -293,16 +299,16 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "Uniform Planned Community Act: the association's lien",
             "Assessments, late charges, fines and interest are a lien on the home from the day "
             "they are due; no filing is needed. Costs and reasonable attorney fees are part of "
-            "it when the Declaration says so. Proceedings must start within three years.",
+            "it when the Declaration says so. Proceedings must start within four years.",
             "Charge interest and collection costs only as the Declaration allows, and record "
             "what counsel filed (a statement of lien, a judgment) and when it was released.",
         ),
         LawNote(
             "41 P.S. § 101 et seq.",
             "Pennsylvania Loan Interest and Protection Law (usury)",
-            "Sets a 6% legal rate and limits interest on loans; whether it reaches interest on "
-            "unpaid assessments is not settled for every case.",
-            "Stay at or below the Declaration's rate and never compound.",
+            "Sets a 6% legal rate and limits interest on loans. Interest on unpaid assessments has "
+            "its own limit: at most 15% a year (68 Pa.C.S. § 5314(b)).",
+            "Stay at or below 15% a year, and any lower limit in the Declaration; never compound.",
         ),
         LawNote(
             "15 U.S.C. § 1692 et seq.; 73 P.S. § 2270.1 et seq.",

@@ -10,16 +10,47 @@ def arc_deemed_approvals(timestamp: int) -> int:
     """Deemed approvals, then (owner 2026-12-01) requests sent back and not
     resubmitted in time close as withdrawn, and requests too few people may
     decide go onto the next board meeting's agenda."""
-    from arc.services import lapse_unresubmitted, refer_short_requests, settle_returns
-
-    settle_returns()  # owner 2026-12-14: one return vote sends it back (before deemed)
-    done = apply_deemed_approvals()
-    lapse_unresubmitted()
-    refer_short_requests()
     from arc import completion
+    from arc.services import (
+        close_sold_requests,
+        lapse_unresubmitted,
+        refer_short_requests,
+        settle_decisions,
+        settle_returns,
+    )
+    from core.job_parts import Parts
 
-    completion.auto_complete()  # owner 2026-12-14: 18 months after the approval
+    # Each part on its own: one request that raises in one of them never keeps
+    # the others from running, today or on any later day.
+    parts = Parts("arc_deemed_approvals")
+    # Review 12-25 (#706): a sold home's open requests close, never approve.
+    parts.run("sold", close_sold_requests)
+    from compliance.services import home_sold
+
+    parts.run("sold_notices", home_sold)  # the same for an open violation notice
+    from community.services import close_sold_account_requests
+
+    parts.run("sold_accounts", close_sold_account_requests)  # and what they had asked for
+    # Owner 2026-12-14: one return vote sends it back (before deemed).
+    parts.run("returns", settle_returns)
+    # Votes that already agree decide it, never the clock (#684).
+    parts.run("decisions", settle_decisions)
+    done = parts.run("deemed", apply_deemed_approvals)
+    parts.run("lapse", lapse_unresubmitted)
+    parts.run("refer", refer_short_requests)
+    parts.run("complete", completion.auto_complete)  # 18 months after the approval
+    parts.finish()
     return done
+
+
+@app.periodic(cron="*/15 * * * *")  # every fifteen minutes
+@app.task(queue="maintenance", queueing_lock="arc_check_in")
+def check_in(timestamp: int) -> int:
+    """Start the review of submitted requests that have everything, once the board
+    turned it on (D-ARC-CHECK-IN)."""
+    from arc import check_in as job
+
+    return job.run()
 
 
 @app.task(queue="default", retry=1)
@@ -52,9 +83,20 @@ def arc_approval_reminders(timestamp: int) -> int:
 
     if environment.paused("arc_approval_reminders"):
         return 0
-    from arc import completion
+    from arc import appeals, completion, review_emails
     from arc.approval_notice import run_reminders
+    from core.failed_work import run_all
 
-    emailed = run_reminders()["emailed"]
-    # Owner 2026-12-14: remind owners to mark an approved project complete.
-    return emailed + completion.run_reminders()
+    return sum(
+        run_all(
+            (
+                lambda: run_reminders()["emailed"],
+                # D-APPEAL-CLEAR (owner 2026-12-24): a week before a denial's appeal deadline.
+                appeals.run_reminders,
+                # #655: reviewers who have not voted, before the review deadline.
+                review_emails.run_reminders,
+                # Owner 2026-12-14: remind owners to mark an approved project complete.
+                completion.run_reminders,
+            )
+        )
+    )

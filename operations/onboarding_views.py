@@ -36,9 +36,9 @@ from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from core import fresh_mfa, phones, policy
-from core.money import parse_cents
+from core.money import format_cents, parse_cents
 from core.net import client_ip, network_of
-from operations import vendor_crypto
+from operations import certificate_reader, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
     OPEN_ROUND_STATES,
@@ -370,7 +370,7 @@ def _initial(rnd: OnboardingRound) -> dict:
     out = dict(rnd.answers or {})
     for key in ("coi_gl_amount_cents", "coi_auto_amount_cents"):
         if out.get(key):
-            out[key] = f"{int(out[key]) // 100:,}"
+            out[key] = format_cents(int(out[key])).lstrip("$").removesuffix(".00")
     if out.get("terms_accepted") and out.get("terms_version") != vo.current_terms()[0]:
         out["terms_accepted"] = False  # an earlier version's: they read the new one first
     return out
@@ -735,6 +735,10 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "links": rnd.links.order_by("-created_at"),
             "warnings": [w for part in vo.coverage_gaps(answers) for w in part]
             + ([*_earlier_refusal(rnd), *_changed_since(rnd, answers)] if direct else [])
+            + [
+                f"The portal read the certificate and left it to you: {point}."
+                for point in certificate_reader.unclear(submission)
+            ]
             + _new_type(rnd, profile, vtype)
             + _same_name(rnd),
             "missing": vo.missing(rnd)
@@ -750,7 +754,9 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "reason_form": reason_form or ReasonForm(),
             "key_ready": vendor_crypto.configured(),
             "submitted": rnd.status == RoundStatus.SUBMITTED,
-            "seen": vo.approved_version(rnd) if rnd.status == RoundStatus.SUBMITTED else "",
+            "seen": vo.approved_version(rnd, shown=True)
+            if rnd.status == RoundStatus.SUBMITTED
+            else "",
             "without_form": direct,
             "work_type": dict(VendorType.choices).get(vtype, ""),
             "vendor_types": VendorType.choices,

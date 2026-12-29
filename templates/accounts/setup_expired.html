@@ -1,17 +1,15 @@
 {% extends "base.html" %}
 {% load portal signin %}
-{% block title %}Your setup link expired · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Finish setting up your sign-in · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% signin_contact as contact %}{% enrollment_window as window %}
   <h1>Your setup link expired</h1>
-  <div class="alert warning">{% icon "lock" %}<span>This account has no passkey or authenticator app yet, and the time to add one has run out (or the browser was closed before it was added).</span></div>
-  <p>For your security, a password or an emailed code alone never opens an account. You have done nothing wrong, and nothing is lost.</p>
+  <div class="alert warning">{% icon "lock" %}<span>This account has no way to sign in yet: the time to choose one ran out, or the browser was closed first. You did nothing wrong, and nothing is lost.</span></div>
   <h2>What to do next</h2>
-  <ol class="steps">
-    <li><strong>Never finished setting up?</strong> Ask the board to send you a <strong>new setup link</strong>. It comes by email to the address the association has for you.</li>
-    <li><strong>Lost the phone or passkey you set up?</strong> Ask the board for a <strong>sign-in reset</strong>. Two board members check it's you and give you a one-time code.</li>
-    <li>Open the link (or sign in and enter the code) on the phone or computer you'll use, and add a passkey or authenticator app straight away: you have {{ window }}, in that same browser.</li>
-  </ol>
-  <div class="alert info">{% icon "info" %}<span>{% if contact %}Contact {{ contact }}.{% else %}Contact a board member.{% endif %}</span></div>
-  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a> <a class="btn secondary" href="{% url 'signin_help_setup' %}">Ask the board for a new setup link</a></div>
+  {# D59 as amended 2026-12-25: a login that never had a way to sign in sends itself the link. #}
+  <p><strong>Never finished setting up?</strong> Get a new setup link by email. Open it on the phone or computer you'll use, and choose how you sign in: you have {{ window }}, in that same browser.</p>
+  <div class="form-actions">{% if known %}<form method="post" action="{% url 'signin_help_setup' %}" data-testid="email-me-setup">{% csrf_token %}<input type="hidden" name="who" value="me"><button type="submit" class="block">{% icon "email" %} Email me a new setup link</button></form>{% else %}<a class="btn block" href="{% url 'signin_help_setup' %}">Get a new setup link</a>{% endif %}</div>
+  <p><strong>Lost the phone or passkey you set up?</strong> <a href="{% url 'signin_help_device' %}">Get help signing in without it</a>. A new setup link can't replace it.</p>
+  <div class="alert info">{% icon "info" %}<span>{% if contact %}Questions? Contact {{ contact }}.{% else %}Questions? Contact a board member.{% endif %}</span></div>
+  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
 {% endblock %}

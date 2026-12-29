@@ -15,6 +15,7 @@ import datetime
 from django.urls import reverse
 from django.utils import timezone
 
+from arc import shown
 from arc.models import OPEN_STATES as ARC_OPEN
 from core import features, policy
 from core.scoping import own_records
@@ -93,10 +94,10 @@ def _arc_rows(user, show: str) -> list[dict]:
             "home": r.lot.label,
             "date": _when(r.created_at),
             "due_label": "Decision due",
-            "due": r.review_due_on,
+            "due": shown.decision_due(r),
             "overdue": False,
-            "state": r.state,
-            "state_label": r.state_label,
+            "state": shown.badge_state(r),
+            "state_label": shown.label(r),
         }
         for r in qs.order_by("-created_at")[:LIMIT]
     ]
@@ -104,12 +105,13 @@ def _arc_rows(user, show: str) -> list[dict]:
 
 def _violation_rows(user, show: str) -> list[dict]:
     from compliance.models import Violation
+    from compliance.services import open_as_read, rows_as_read
 
     qs = own_records(Violation.objects.for_user(user), user).select_related("lot")
     if show == "open":
-        qs = qs.filter(state__in=VIOLATION_OPEN)
+        qs = qs.filter(open_as_read(user, VIOLATION_OPEN))
     elif show == "closed":
-        qs = qs.exclude(state__in=VIOLATION_OPEN)
+        qs = qs.exclude(open_as_read(user, VIOLATION_OPEN))
     today = timezone.localdate()
     return [
         {
@@ -126,7 +128,7 @@ def _violation_rows(user, show: str) -> list[dict]:
             "state": v.state,
             "state_label": v.get_state_display(),
         }
-        for v in qs.order_by("-observed_on", "-pk")[:LIMIT]
+        for v in rows_as_read(user, qs.order_by("-observed_on", "-pk")[:LIMIT])
     ]
 
 

@@ -78,6 +78,17 @@ def signups_context(request) -> dict:
     }
 
 
+def _say_sent(request, sent: int, noun: str) -> None:
+    """How a batch went; what closed sign-ups stopped is never called sent."""
+    from accounts import rollout
+
+    closed = rollout.signups_closed()
+    if sent or not closed:
+        messages.success(request, f"{sent} {noun}(s) sent.")
+    if closed:
+        messages.warning(request, services.SIGNUPS_CLOSED_WHY)
+
+
 @login_required
 def invitations(request):
     """Invitations. The board's page is the Invitations page at /board/rollout/
@@ -94,10 +105,10 @@ def invitations(request):
         action = request.POST.get("action")
         if action == "invite_all":
             n = services.invite_everyone(actor=request.user, request=request)
-            messages.success(request, f"{n} invitation(s) sent.")
+            _say_sent(request, n, "invitation")
         elif action == "remind":
             n = services.remind_pending(actor=request.user, request=request)
-            messages.success(request, f"{n} reminder(s) sent.")
+            _say_sent(request, n, "reminder")
         from accounts import rollout
 
         if not rollout.remaining_today():

@@ -96,6 +96,9 @@ class LedgerEntry(ScopedAppendOnlyModel):
     moved_from = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="moved_to"
     )
+    # A month's charge posted again after it was reversed (#708): how many came before it,
+    # so the database still refuses the same one twice.
+    again = models.PositiveSmallIntegerField(default=0)
     posted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -109,7 +112,7 @@ class LedgerEntry(ScopedAppendOnlyModel):
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["lot", "period"],
+                fields=["lot", "period", "again"],
                 condition=models.Q(kind="assessment", moved_from__isnull=True),
                 name="one_assessment_per_lot_per_month",
             ),
@@ -339,8 +342,9 @@ class CollectionCase(ScopedModel):
     )
     state = models.CharField(max_length=24, default="open")
     state_changed_at = models.DateTimeField(default=timezone.now)
+    # None: the portal, under the board's standing approval (D-COLLECT-AUTO).
     opened_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     opened_at = models.DateTimeField(default=timezone.now)
     notes = models.TextField(blank=True)
@@ -369,7 +373,10 @@ class CollectionCase(ScopedModel):
 
 class ResaleRequest(ScopedModel):
     scope_lot_path = "lot"
-    conflict_noun = "resale certificate"  # own matters (D65)
+
+    @property
+    def conflict_noun(self) -> str:  # own matters (D65)
+        return "payoff page" if self.payoff_only else "resale certificate"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -439,6 +446,34 @@ class ResaleRequest(ScopedModel):
             seq = order.index(r.pk) + 1 if r.pk in order else 1
             r.__dict__["_number_label"] = f"{numbers.get(r.lot_id, 0)}-{seq:02d}"
 
+    # What was asked for (D-PAYOFF, owner 2026-12-25): the certificate, which goes
+    # out with its payoff page, or the payoff page by itself.
+    SALE, PAYOFF_SALE, PAYOFF = "sale", "payoff_sale", "payoff"
+    PURPOSES = (
+        (SALE, "Resale certificate with its payoff page (a sale)"),
+        (PAYOFF_SALE, "Updated payoff page only (a sale whose certificate was issued)"),
+        (PAYOFF, "Payoff page only (a refinance, or to see what the home owes)"),
+    )
+
+    @property
+    def payoff_only(self) -> bool:
+        return self.purpose != self.SALE
+
+    @property
+    def for_sale(self) -> bool:
+        return self.purpose != self.PAYOFF
+
+    @property
+    def doc_name(self) -> str:
+        """What the page, the emails and the lists call it."""
+        return "Payoff page" if self.payoff_only else "Resale certificate"
+
+    purpose = models.CharField(max_length=12, choices=PURPOSES, default=SALE)
+    # The payment recorded from this request's payoff page (D-PAYOFF); the
+    # latest one, when a returned check was replaced.
+    closing_payment = models.ForeignKey(
+        "ledger.LedgerEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     # The selling owners' ownership account when the request was made (0.89.0
     # review C-1): every figure and Attachment A come from it, never from a
@@ -569,6 +604,11 @@ class ResaleCertificateRevision(ScopedAppendOnlyModel):
     # The certificate's own answers as printed (ledger.resale.PER_CERT_FIELDS,
     # other disclosures and item 11 for the home).
     answers = models.JSONField(default=dict, blank=True)
+    # The payoff page's figures as printed (D-PAYOFF): the total, the buyer's capital
+    # contribution inside it and the last day it is good. Empty before it existed.
+    payoff_cents = models.BigIntegerField(null=True, blank=True)
+    payoff_contribution_cents = models.BigIntegerField(null=True, blank=True)
+    good_through = models.DateField(null=True, blank=True)
     # What a correction changed, in the issuer's words ("" for number 1).
     reason = models.TextField(blank=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -708,8 +748,12 @@ class AccountingSetup(models.Model):
 
     @classmethod
     def get(cls) -> AccountingSetup:
-        obj, _ = cls.objects.get_or_create(pk=1)
-        return obj
+        """Read once while a page is only read; afresh everywhere else."""
+        from core import request_cache
+
+        return request_cache.remember(
+            "ledger.accounting_setup", lambda: cls.objects.get_or_create(pk=1)[0]
+        )
 
     def accounts(self) -> dict[str, str]:
         out = {}
@@ -880,8 +924,9 @@ class CollectionLetter(ScopedAppendOnlyModel):
     case = models.ForeignKey(CollectionCase, on_delete=models.PROTECT, related_name="letters")
     kind = models.CharField(max_length=10, choices=LetterKind.choices)
     amount_cents = models.BigIntegerField()
+    # None: the portal, under the board's standing approval (D-COLLECT-AUTO).
     generated_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     generated_on = models.DateField(default=timezone.localdate)
     emailed_to = models.PositiveIntegerField(default=0)
@@ -1647,6 +1692,9 @@ class CheckPrintSettings(models.Model):
 # --- SimpleFIN and statement import (D123): ledger/bankfeeds/models.py ----------------
 from ledger.bankfeeds.models import *  # noqa: E402, F403
 
+# Bank lines recorded as the payment of approved bills (D-BILL-SETTLE).
+from ledger.bankfeeds.settle_models import *  # noqa: E402, F403
+
 # --- Books and close (D69-D71): ledger/books/models.py ---------------------------------
 from ledger.books.models import *  # noqa: E402, F403
 
@@ -1660,6 +1708,9 @@ from ledger.models_adjustments import *  # noqa: E402, F403
 # Release 0.49.0: financial anomaly checks (D106), budget versions and the
 # reserve minimum (D115).
 from ledger.models_anomalies import *  # noqa: E402, F403
+
+# Collection holds and the automatic collection steps (D-COLLECT-AUTO).
+from ledger.models_auto import CollectionAutoStep, CollectionHold  # noqa: E402, F401
 from ledger.models_budget import *  # noqa: E402, F403
 
 # Capital contribution on a sale (0.55.0).

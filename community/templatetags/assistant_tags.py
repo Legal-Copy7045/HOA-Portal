@@ -162,8 +162,8 @@ def acorn_newcomer(context):
     (D-ACORN-NEWCOMER), or None: ``n.name`` (first name, escaped by the template),
     ``n.places`` (words, link) they may open, ``n.pay``, the Set up payments link while their
     payments aren't set up (owner 2026-12-21: never held back), and ``n.finish``, the Finish
-    setting up link while that dashboard item shows."""
-    from community import newcomer
+    setting up link while that dashboard item shows (``n.finish_name``: what it is called)."""
+    from community import checklist, newcomer
     from core.people import NO_NAME, display_name
     from core.templatetags.portal import first_name
 
@@ -180,6 +180,7 @@ def acorn_newcomer(context):
         "places": places,
         "pay": newcomer.payment_link(user, request),
         "finish": newcomer.finish_link(user, request),
+        "finish_name": checklist.list_name(user),
     }
 
 

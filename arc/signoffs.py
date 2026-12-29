@@ -15,14 +15,13 @@
   that shows that one request's summary and plans, and nothing else.
 * A printable form prefilled from the request can be signed on paper,
   scanned and uploaded; Gemini proposes what each signature says, and a
-  person confirms it unless the board switched on automatic confirming.
+  person always confirms it (D-ARC-LOOK).
 * Acknowledgements inform the reviewers. They never decide the request:
   that stays with the committee, with recusal.
 """
 
 from __future__ import annotations
 
-import contextlib
 import datetime
 import hashlib
 import logging
@@ -51,7 +50,7 @@ from audit.services import record_event
 from comms.notify import send_update
 from community.models import Lot, Ownership
 from community.rules import rule
-from core import capacity, policy
+from core import capacity, policy, reminders
 from core.policy import SYSTEM, can, require
 from core.scoping import own_records, system_access
 from core.site_name import short_name
@@ -78,6 +77,10 @@ PORTAL_ANSWERABLE = (*ANSWERABLE, SignoffState.ACKNOWLEDGED)
 
 class SignoffError(ValueError):
     pass
+
+
+class ProjectChanged(SignoffError):
+    """Answered on a page from before the project changed."""
 
 
 def _hash(token: str) -> str:
@@ -199,11 +202,24 @@ def is_board_side(actor, req: ArcRequest) -> bool:
     return can(actor, "arc.configure") and not is_recused(actor, req)
 
 
+DECIDED = "This request was decided or closed, so its neighbors are not reminded any more."
+
+
 def _require_arrange(actor, req: ArcRequest) -> None:
     if not can_arrange(actor, req):
         raise PermissionDenied("signoff")
     if req.state not in OPEN_FOR_SIGNOFF:
         raise SignoffError("Acknowledgments can be arranged only while the request is open.")
+
+
+def add_signed_form(req: ArcRequest, upload, *, actor, request=None):
+    """Keep a scanned form the neighbors signed, while the request is open: nothing is
+    added to a request already decided (#712)."""
+    from arc.signoff_views import SIGNED_FORM
+    from documents import attachments
+
+    _require_arrange(actor, req)
+    return attachments.attach(req, upload, actor=actor, label=SIGNED_FORM, request=request)
 
 
 def prepare_signoffs(req: ArcRequest, *, actor, request=None) -> int:
@@ -281,6 +297,7 @@ def add_signoff_lot(
     try:
         with transaction.atomic(), system_access("add signoff lot"):
             # One at a time per request, so the applicant's cap holds.
+            hold_answers(req)  # first, as where an answer is recorded
             ArcRequest.objects.select_for_update().get(pk=req.pk)
             existing = SignoffRequest.objects.filter(arc_request=req, lot=lot).first()
             if existing and existing.state != SignoffState.WITHDRAWN:
@@ -307,6 +324,7 @@ def add_signoff_lot(
                     # Asked again after being removed: back on the list.
                     SignoffRequest.objects.filter(pk=existing.pk).update(
                         state=SignoffState.PENDING,
+                        created_at=timezone.now(),  # a letter from before did not ask it
                         sent_at=None,
                         last_emailed_at=None,
                         ask_round=models.F("ask_round") + 1,
@@ -436,19 +454,30 @@ def withdraw_removed_affected(req: ArcRequest, lot_ids, *, actor, request=None) 
     return count
 
 
+def hold_answers(req) -> None:
+    """One at a time per request, until the transaction ends: of two answers recorded in the
+    same moment the later one sees the earlier, so the last one sends the request on. First
+    in a transaction that records one and then sends it on."""
+    from core import locks
+
+    locks.lock(ArcRequest, req.pk)
+
+
 def submit_if_acknowledged(req: ArcRequest) -> bool:
     """Once nothing is waiting, a request awaiting acknowledgements goes to
     the board, and the applicant is told."""
     from arc.services import ARC, _waiting_acknowledgements
     from core.workflow import WorkflowError
 
-    req.refresh_from_db()
-    if req.state != ArcState.NEIGHBORS or _waiting_acknowledgements(req):
-        return False
-    try:
-        ARC.apply(req, "acknowledged", actor=SYSTEM)
-    except WorkflowError:
-        return False  # another answer arriving at the same moment already sent it on
+    with transaction.atomic():
+        hold_answers(req)
+        req.refresh_from_db()
+        if req.state != ArcState.NEIGHBORS or _waiting_acknowledgements(req):
+            return False
+        try:
+            ARC.apply(req, "acknowledged", actor=SYSTEM)
+        except WorkflowError:
+            return False  # sent on already
     with system_access("applicant email"):
         user = getattr(req.applicant, "user", None)
     if user is not None and user.is_active and user.email:
@@ -470,6 +499,17 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
             text = (
                 "Good news: every neighbor has acknowledged your architectural request, and it "
                 "has gone to the committee for review."
+            )
+        objecting = open_objections([req.pk]).get(req.pk, 0)
+        if objecting:
+            # The applicant reads the objection on the request, as before; the
+            # email no longer calls it good news.
+            text = text.removeprefix("Good news: ")
+            text = (
+                f"{text[0].upper()}{text[1:]} {objecting} "
+                f"neighbor{' objects' if objecting == 1 else 's object'}: see "
+                "Neighbor acknowledgments on the request. Neighbors' views inform the "
+                "committee; they do not decide the request."
             )
         send_update(
             {user.email},
@@ -500,6 +540,21 @@ def _can_open(user, signoff) -> bool:
 
 
 REVIEW_BUTTON = "Review the plans and respond"
+
+
+def reminder_needed(args, user=None) -> bool:
+    """Whether a neighbor's answer is still wanted (``core.reminders``): not given yet, and
+    the request still open. Once it is approved, denied or withdrawn nobody is asked or
+    reminded, also when their email waited for a weekly summary (owner 2026-12-27)."""
+    pk, *asked = args  # the message hold knows only the acknowledgment, not its round
+    with system_access("neighbor reminder still needed"):
+        rows = SignoffRequest.objects.filter(pk=pk)
+        if asked:  # asked afresh since: that round has emails of its own
+            rows = rows.filter(ask_round=asked[0])
+        return rows.filter(
+            state=SignoffState.PENDING,
+            arc_request__state__in=NEIGHBOR_VISIBLE_STATES,
+        ).exists()
 
 
 def neighbor_request_email(
@@ -619,6 +674,13 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     # repeat sends cannot be used to pester a neighbor).
     recent = timezone.now() - REMINDER_COOLDOWN
     with transaction.atomic(), system_access("send signoffs"):
+        # As it is now: approved or withdrawn since the page was opened, nobody is asked. A
+        # draft's neighbors can't open it yet, so none is recorded as asked.
+        state = ArcRequest.objects.filter(pk=req.pk).values_list("state", flat=True).first()
+        if state == ArcState.DRAFT:
+            raise SignoffError("Send the request to the neighbors first, on its page.")
+        if state not in NEIGHBOR_VISIBLE_STATES:
+            raise SignoffError(DECIDED)
         pending = SignoffRequest.objects.select_for_update(of=("self",)).filter(
             arc_request=req, state=SignoffState.PENDING
         )
@@ -667,6 +729,7 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
             link=link,
             buttons={link: REVIEW_BUTTON},
             about=("arc_signoff", signoff.pk),
+            reminder=reminders.ref("arc_neighbor", signoff.pk, signoff.ask_round),
         )
     record_event(
         "arc.signoffs_sent",
@@ -729,6 +792,8 @@ def respond(
     signed_on=None,
     evidence_attachment_id=None,
     request=None,
+    hold: bool = False,
+    seen_round: int | None = None,
 ) -> SignoffResponse:
     """Record an answer. Portal: an owner of that lot. Link: whoever holds the
     single-use link (the caller checked it). Paper/AI: staff entering it.
@@ -738,7 +803,10 @@ def respond(
     objects does so in the owners' portal (or the link) or to the board.
     So a paper or scanned answer records the neutral ``ACKNOWLEDGED`` (never
     "no objection", BUG-001), and an owner of that home may still answer in
-    the portal afterwards: a new record that becomes the current position."""
+    the portal afterwards: a new record that becomes the current position.
+    ``hold``: the caller still has to save what else the form shows, then
+    calls ``pass_on`` itself. ``seen_round``: the ask round of the page they answered
+    on; a page left open while the project changed is refused."""
     paper = channel in (SignoffChannel.PAPER, SignoffChannel.AI)
     if paper and position != SignoffState.ACKNOWLEDGED:
         raise SignoffError(PAPER_ONLY_ACKNOWLEDGES)
@@ -757,13 +825,12 @@ def respond(
         if actor is None or not may_answer_in_portal(actor, signoff):
             raise PermissionDenied("signoff")
     elif channel in (SignoffChannel.PAPER, SignoffChannel.AI):
-        if actor is not SYSTEM and not can(actor, "arc.intake"):
-            raise PermissionDenied("signoff")
-        if actor is not SYSTEM:
-            from arc.services import is_recused
+        from arc.services import is_recused
 
-            if is_recused(actor, signoff.arc_request):
-                raise PermissionDenied("recused")
+        if actor in (None, SYSTEM) or not can(actor, "arc.intake"):  # always a person
+            raise PermissionDenied("signoff")
+        if is_recused(actor, signoff.arc_request):
+            raise PermissionDenied("recused")
     elif channel != SignoffChannel.LINK:
         raise SignoffError("Unknown channel.")
     with transaction.atomic(), system_access("record signoff"):
@@ -774,6 +841,11 @@ def respond(
             raise SignoffError("This has already been acknowledged.")
         if channel == SignoffChannel.LINK and locked.state not in ANSWERABLE:
             raise SignoffError("This has already been acknowledged.")
+        if seen_round is not None and seen_round != locked.ask_round:
+            raise ProjectChanged(
+                "The project was changed after you opened this page. Please look at it again, "
+                "then choose your answer."
+            )
         late = locked.state == SignoffState.NO_RESPONSE
         if locked.arc_request.state not in OPEN_FOR_SIGNOFF:
             raise SignoffError("The request is no longer open for acknowledgments.")
@@ -788,6 +860,7 @@ def respond(
             channel=channel,
             recorded_by=None if actor in (None, SYSTEM) else actor,
             evidence_attachment_id=evidence_attachment_id,
+            ask_round=locked.ask_round,
         )
         # The link is single-use: it stops working once answered. A paper
         # form entered after an answer in the portal (another owner of the
@@ -806,10 +879,25 @@ def respond(
         metadata={"position": position, "channel": channel, "late": late},
     )
     signoff.refresh_from_db()
-    if late:
-        _tell_committee_late(signoff)
-    submit_if_acknowledged(signoff.arc_request)
+    response.was_late = late
+    if not hold:
+        pass_on(signoff, response, objects=position == SignoffState.OBJECTED)
     return response
+
+
+def pass_on(
+    signoff: SignoffRequest, response: SignoffResponse, *, objects: bool, more: bool = False
+) -> None:
+    """After an answer is recorded: the committee is told of a late one, and
+    of any objection that comes once the request is with it (a home that signed
+    on paper can still object online); the request goes on once nobody is
+    waiting. ``objects``: the answer objects, or the paper form had an
+    objection on it. ``more``: other answers of the same form follow, so the
+    request waits for the last of them."""
+    if response.was_late or objects:
+        _tell_committee(signoff, objects=objects, late=response.was_late)
+    if not more:
+        submit_if_acknowledged(signoff.arc_request)
 
 
 def neighbor_address(signoff: SignoffRequest) -> str:
@@ -865,6 +953,42 @@ def asked_because(signoff: SignoffRequest) -> str:
     return "You were asked because your neighbor would like your view on the project."
 
 
+def signed_before_asked(signoff: SignoffRequest, signed_on):
+    """The day the neighbor was last asked, when they were asked before and their form was
+    signed before that day (#773); "" when they are to be asked again and nobody has yet
+    (SIR-506); else None. The form still counts: whoever records it is told, and can ask the
+    neighbor again."""
+    if signed_on is None or signoff.ask_round < 2:
+        return None
+    if not signoff.sent_at:
+        return ""
+    asked = timezone.localdate(signoff.sent_at)
+    return f"{asked:%B} {asked.day}, {asked.year}" if signed_on < asked else None
+
+
+# Asked again after a change, or after the home was put back on the list: no reason given.
+OLD_FORM = (
+    "The form from {who} is dated before {day}, when this home was asked again. It may show the "
+    "project as it was before: check with them if that matters."
+)
+NOT_ASKED_YET = (
+    "This home was to be asked again, and that request has not been sent yet. The form from {who} "
+    "may show the project as it was before: check with them if that matters."
+)
+
+
+def old_form_words(answers) -> list[str]:
+    """A warning for each recorded paper answer signed before the neighbors were last asked."""
+    out = []
+    with system_access("signoff: forms signed before the last ask"):
+        for answer in answers:
+            asked = signed_before_asked(answer.signoff, answer.signed_on)
+            if asked is not None:
+                words = OLD_FORM if asked else NOT_ASKED_YET
+                out.append(words.format(who=answer.signer_name, day=asked))
+    return out
+
+
 def respond_by(signoff: SignoffRequest):
     """The date neighbors are asked to answer by, when the board set one."""
     days = rule("arc.signoff_respond_days")
@@ -879,6 +1003,120 @@ def contact_line() -> str:
 
     profile = CommunityProfile.get()
     return single_line(profile.letter_contact or profile.arc_form_return_to or "")
+
+
+# The stages in which an objection can still inform the decision: reviewers
+# are pointed to it there (the request's notice, the queue, My items).
+OBJECTION_STATES = (
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.APPROVED_PENDING_PERMIT,
+    ArcState.PERMIT_REVIEW,
+    ArcState.APPEAL,
+)
+
+
+def _objection_marks(req_ids) -> dict[int, set[int]]:
+    """{neighbor: the answers recorded from a signed paper form that had an
+    objection marked or written on it}. They stay "acknowledged on paper" (a
+    paper form never records an objection), flagged for the committee. Call
+    inside system_access."""
+    from arc.paper import objection_marked_ids
+
+    # 0.71.0: a paper form emailed to the Inbox, checked by a reviewer who saw
+    # an objection written on it.
+    marks = objection_marked_ids(*req_ids)
+    # BUG-001: a scanned form read with an older "I object" box marked stays
+    # flagged for the committee after it was confirmed.
+    scans = list(
+        SignoffProposal.objects.filter(
+            signoff__arc_request__in=req_ids,
+            state="confirmed",
+            position=PROPOSAL_OBJECTION_MARKED,
+        ).values_list("signoff_id", "reading__attachment_id", "signer_name")
+    )
+    if scans:
+        by_scan: dict = {}
+        for pk, signoff_id, attachment_id, signer in SignoffResponse.objects.filter(
+            signoff__in={signoff_id for signoff_id, _, _ in scans},
+            evidence_attachment_id__in={attachment_id for _, attachment_id, _ in scans},
+        ).values_list("pk", "signoff_id", "evidence_attachment_id", "signer_name"):
+            by_scan.setdefault((signoff_id, attachment_id), {})[pk] = signer
+        for signoff_id, attachment_id, signer in scans:
+            # Two owners of one home can sign the same form: the mark is the
+            # signer's own. A name corrected while checking matches neither,
+            # so every answer from that form keeps the mark.
+            found = by_scan.get((signoff_id, attachment_id), {})
+            own = {pk for pk, name in found.items() if name.strip() == signer.strip()}
+            marks.setdefault(signoff_id, set()).update(own or found)
+    return marks
+
+
+def _objecting_answer(signoff: SignoffRequest, answers, marked: set[int]):
+    """The answer by which this neighbor objects now, or None: their objection
+    online, or a signed paper form with an objection on it. A paper objection
+    ends when an owner of the home answers online after it, or when the
+    neighbors were asked afresh about a changed project. ``answers``: theirs,
+    oldest first."""
+    if signoff.state == SignoffState.OBJECTED:
+        return next((a for a in reversed(answers) if a.position == SignoffState.OBJECTED), None)
+    if signoff.state not in (SignoffState.ACKNOWLEDGED, SignoffState.APPROVED):
+        return None
+    for a in reversed(answers):
+        if a.channel in (SignoffChannel.PORTAL, SignoffChannel.LINK):
+            return None
+        if a.ask_round is not None:
+            if a.ask_round != signoff.ask_round:
+                return None  # about the project before it changed
+        elif signoff.sent_at and a.created_at < signoff.sent_at:
+            return None  # from before the neighbors were asked again
+        elif (
+            not signoff.sent_at
+            and signoff.ask_round > 1
+            and a is not answers[-1]
+            and (
+                a.evidence_attachment_id is None
+                or a.evidence_attachment_id != answers[-1].evidence_attachment_id
+            )
+        ):
+            # Answered on paper before the changed project was sent out: only
+            # the newest form is known to be about it.
+            return None
+        if a.pk in marked:
+            return a
+    return None
+
+
+def open_objections(req_ids) -> dict[int, int]:
+    """{request id: neighbors who object now}, for many requests at once.
+    Only a count: the caller shows it to people who can open the request."""
+    req_ids = list(req_ids)
+    out: dict[int, int] = {}
+    if not req_ids:
+        return out
+    with system_access("open neighbor objections"):
+        rows = list(
+            SignoffRequest.objects.filter(
+                arc_request__in=req_ids,
+                state__in=(
+                    SignoffState.OBJECTED,
+                    SignoffState.ACKNOWLEDGED,
+                    SignoffState.APPROVED,
+                ),
+            ).prefetch_related("responses")
+        )
+        answered = {r.arc_request_id for r in rows if r.state != SignoffState.OBJECTED}
+        marks = _objection_marks(answered) if answered else {}
+        for r in rows:
+            if _objecting_answer(r, list(r.responses.all()), marks.get(r.pk, set())) is not None:
+                out[r.arc_request_id] = out.get(r.arc_request_id, 0) + 1
+    return out
+
+
+def objection_words(count: int) -> str:
+    """ "1 neighbor objection", "2 neighbor objections"."""
+    return f"{count} neighbor objection{'' if count == 1 else 's'}"
 
 
 def summary(req: ArcRequest) -> dict:
@@ -905,20 +1143,7 @@ def summary(req: ArcRequest) -> dict:
             x.signoff_id: x
             for x in SignoffLapse.objects.filter(THIS_ROUND, signoff__arc_request=req)
         }
-        # BUG-001: a scanned form read with an older "I object" box marked
-        # stays flagged for the committee after it was confirmed.
-        objection_marked = set(
-            SignoffProposal.objects.filter(
-                signoff__arc_request=req,
-                state="confirmed",
-                position=PROPOSAL_OBJECTION_MARKED,
-            ).values_list("signoff_id", flat=True)
-        )
-        # 0.71.0: a paper form emailed to the Inbox, checked by a reviewer
-        # who saw an objection written on it.
-        from arc.paper import objection_marked_ids
-
-        objection_marked |= objection_marked_ids(req)
+        objection_marks = _objection_marks([req.pk])
         reminders = {}
         for sid in SignoffReminder.objects.filter(THIS_ROUND, signoff__arc_request=req).values_list(
             "signoff_id", flat=True
@@ -932,10 +1157,17 @@ def summary(req: ArcRequest) -> dict:
         # D142: every answer keeps its own signer and the address signed
         # for (several owners of one home each show their own name).
         r.earlier_answers = answers[:-1]
+        # The answer the row stands on: while the neighbor objects, their
+        # objecting answer, also when a clean paper form was signed after it.
+        objecting = _objecting_answer(r, answers, objection_marks.get(r.pk, set()))
+        r.objects = objecting is not None
+        r.paper_objection = r.objects and r.state != SignoffState.OBJECTED
+        r.shown_answer = objecting or r.last_response
+        r.other_answers = [a for a in answers if a is not r.shown_answer]
         # 0.48.0: "no response after N reminders", and a late answer marked.
         r.lapse_record = lapses.get(r.pk)
         r.reminder_count = reminders.get(r.pk, 0)
-        r.objection_marked = r.pk in objection_marked
+        r.objection_marked = r.pk in objection_marks
         r.late_answer = bool(
             r.last_response
             and r.lapse_record
@@ -943,7 +1175,22 @@ def summary(req: ArcRequest) -> dict:
         )
         late += r.late_answer
         counts[r.state] = counts.get(r.state, 0) + 1
-    return {"rows": rows, "counts": counts, "deadline": deadline(req), "late": late}
+    # Objections come first; the others keep their order.
+    rows.sort(key=lambda r: not r.objects)
+    objections = [r for r in rows if r.objects]
+    # Each neighbor is counted once on the card: under the objections, else
+    # by what is recorded.
+    others = [r.state for r in rows if not r.objects]
+    return {
+        "rows": rows,
+        "counts": counts,
+        "objections": objections,
+        "paper_objections": sum(1 for r in objections if r.paper_objection),
+        "acknowledged_plain": others.count(SignoffState.ACKNOWLEDGED),
+        "approved_plain": others.count(SignoffState.APPROVED),
+        "deadline": deadline(req),
+        "late": late,
+    }
 
 
 def answer_line(response: SignoffResponse) -> str:
@@ -959,10 +1206,16 @@ def answer_line(response: SignoffResponse) -> str:
 
 
 def recorded_answers(req: ArcRequest) -> list[SignoffResponse]:
-    """Every neighbor answer on the request, oldest first (decision letter)."""
+    """Every neighbor answer on the request, oldest first (decision letter): never one about
+    an earlier version of the project, when they were asked again about the changed one (#684)."""
     with system_access("signoff answers"):
         return list(
             SignoffResponse.objects.filter(signoff__arc_request=req)
+            .filter(
+                THIS_ROUND
+                | models.Q(ask_round__isnull=True, signoff__sent_at__isnull=True)
+                | models.Q(ask_round__isnull=True, created_at__gte=models.F("signoff__sent_at"))
+            )
             .exclude(signoff__state=SignoffState.WITHDRAWN)
             .order_by("created_at", "id")
         )
@@ -1090,8 +1343,7 @@ def signoff_form_pdf(
     data = {
         "legal_name": profile.legal_name,
         "reference": f"ARC-{req.pk}",
-        "return_to": profile.arc_form_return_to
-        or "Please return the completed form to the association's management office.",
+        "return_to": profile.arc_form_return_to or "Please return the completed form to the board.",
         "owner": applicant.display_name,
         "start": form_pdf.long_date(req.planned_start),
         "address": req.lot.legal_label,
@@ -1120,9 +1372,13 @@ def signoff_form_pdf(
         left = {"not_with_this_copy": FILES_NOT_ENCLOSED}
         return draw(left if neighbor_files(req).exists() else {})
     files = form_files.gather(req)
-    if files.printed:
+    while files.printed:
         form = draw(_form_files_words(files), attachments=True)
         whole = form_files.behind(form, files, reference=reference.text)
+        now = form_files.still(req, files)
+        if now is not files:  # a file was removed or blocked meanwhile: again without it
+            files = now
+            continue
         if whole is not None:
             form_files.record(req, files, actor=actor, request=request)
             return whole
@@ -1184,7 +1440,7 @@ def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = Tr
                 "committee checks it before anything is filed in your name."
             ),
             "return_to": profile.arc_form_return_to
-            or "Please return the completed form to the association's management office.",
+            or "Please return the completed form to the board.",
             "owner": single_line(owner_name),
             "start": "",
             "address": lot.legal_label,
@@ -1292,16 +1548,15 @@ def run_reading(reading: ScanReading) -> int:
         return 0
     by_ref = {f"SO-{r.pk}": r for r in rows}
     created = 0
-    auto = bool(rule("arc.signoff_auto_confirm"))
     for item in found:
         signoff = by_ref.get(str(item.get("reference", "")).strip().upper())
         # The form is signed to acknowledge, never to object (owner 2026-12-02).
         # An older printed form may still carry a ticked "I object": that
-        # proposal is flagged for a person (never confirmed automatically),
-        # and confirming it still records only the acknowledgement.
+        # proposal is flagged for whoever checks it, and confirming it still
+        # records only the acknowledgement.
         objection = item.get("objection_marked") is True
         position = PROPOSAL_OBJECTION_MARKED if objection else SignoffState.ACKNOWLEDGED
-        proposal = SignoffProposal.objects.create(
+        SignoffProposal.objects.create(
             reading=reading,
             signoff=signoff,
             signer_name=single_line(str(item.get("signer_name", "")))[:200],
@@ -1310,21 +1565,12 @@ def run_reading(reading: ScanReading) -> int:
             confidence=max(0, min(int(item.get("confidence") or 0), 100)),
         )
         created += 1
-        if (
-            auto
-            and signoff
-            and not objection
-            and proposal.signer_name
-            and proposal.confidence >= 80
-        ):
-            with contextlib.suppress(SignoffError):
-                confirm_proposal(proposal, actor=SYSTEM)
     ScanReading.objects.filter(pk=reading.pk).update(state="done")
     record_event(
         "arc.scan_reading_done",
         actor=None,
         target=req,
-        metadata={"proposals": created, "automatic": auto},
+        metadata={"proposals": created},
     )
     return created
 
@@ -1344,51 +1590,64 @@ def confirm_proposal(
     retarget: SignoffRequest | None = None,
     request=None,
 ) -> SignoffResponse:
-    """A person (or SYSTEM when automatic confirming is on) accepts what the
+    """A person accepts what the
     reader proposed, optionally correcting it. Recorded as a paper sign-off
     with the scanned form as evidence: the neutral acknowledgement only,
     whatever the scan shows (a paper form never records an objection, and
     never "no objection" either, BUG-001). A proposal flagged with an older
     form's "I object" keeps its flag, which the committee sees on the list."""
-    if actor is not SYSTEM and not can(actor, "arc.intake"):
-        raise PermissionDenied("signoff")
-    if actor is not SYSTEM:
-        from arc.services import is_recused
+    from arc.services import is_recused
 
-        if is_recused(actor, proposal.reading.arc_request):
-            raise PermissionDenied("recused")
+    if actor is SYSTEM or not can(actor, "arc.intake"):
+        raise PermissionDenied("signoff")
+    if is_recused(actor, proposal.reading.arc_request):
+        raise PermissionDenied("recused")
     if proposal.state != "pending":
         raise SignoffError("This has already been dealt with.")
-    if retarget is not None:
-        if retarget.arc_request_id != proposal.reading.arc_request_id:
-            raise SignoffError("That neighbor is not on this request.")
-        SignoffProposal.objects.filter(pk=proposal.pk).update(signoff=retarget)
-        proposal.refresh_from_db()
-    if proposal.signoff is None:
+    if retarget is not None and retarget.arc_request_id != proposal.reading.arc_request_id:
+        raise SignoffError("That neighbor is not on this request.")
+    signoff = retarget or proposal.signoff
+    if signoff is None:
         raise SignoffError("Choose which neighbor this signature belongs to.")
     reading = proposal.reading
     if _is_removed(reading.arc_request, reading.attachment_id):
         raise SignoffError("The form this was read from was removed from the request.")
-    response = respond(
-        proposal.signoff,
-        position=SignoffState.ACKNOWLEDGED,
-        signer_name=signer_name or proposal.signer_name,
-        channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
-        actor=actor,
-        signed_on=proposal.signed_on,
-        evidence_attachment_id=reading.attachment_id,
-        request=request,
-    )
-    SignoffProposal.objects.filter(pk=proposal.pk).update(
-        state="confirmed", decided_by=None if actor is SYSTEM else actor
-    )
-    if proposal.position == PROPOSAL_OBJECTION_MARKED:
+    objects = proposal.position == PROPOSAL_OBJECTION_MARKED
+    with transaction.atomic():
+        hold_answers(reading.arc_request)
+        # One answer per signature: a second click at the same moment waits here.
+        locked = SignoffProposal.objects.select_for_update().get(pk=proposal.pk)
+        if locked.state != "pending":
+            raise SignoffError("This has already been dealt with.")
+        response = respond(
+            signoff,
+            position=SignoffState.ACKNOWLEDGED,
+            signer_name=signer_name or proposal.signer_name,
+            channel=SignoffChannel.PAPER,
+            actor=actor,
+            signed_on=proposal.signed_on,
+            evidence_attachment_id=reading.attachment_id,
+            request=request,
+            hold=True,
+        )
+        SignoffProposal.objects.filter(pk=proposal.pk).update(
+            signoff=signoff,
+            state="confirmed",
+            decided_by=actor,
+            # As corrected: the objection mark is matched to its signer by name.
+            signer_name=response.signer_name,
+        )
+        proposal.signoff = signoff
+        # Only now, so the emails know of an objection on the form; saved with the
+        # answer, so the request never stays with the neighbors.
+        pass_on(signoff, response, objects=objects)
+    if objects:
         record_event(
             "arc.signoff_objection_marked",
             actor=_user(actor),
             request=request,
             target=reading.arc_request,
-            metadata={"signoff_id": proposal.signoff_id},
+            metadata={"signoff_id": signoff.pk},
         )
     return response
 
@@ -1454,6 +1713,9 @@ def _emails_for(signoff) -> set[str]:
 
 
 def _remind(signoff, number: int, by) -> str:
+    needed = reminders.ref("arc_neighbor", signoff.pk, signoff.ask_round)
+    if not reminders.still(needed):
+        return ""  # answered, or the request decided, since the list was read
     emails = _emails_for(signoff)
     channel = "email" if emails else "paper"
     try:
@@ -1489,6 +1751,7 @@ def _remind(signoff, number: int, by) -> str:
                 link=link,
                 buttons={link: REVIEW_BUTTON},
                 about=("arc_signoff", signoff.pk),
+                reminder=needed,
             )
     record_event(
         "arc.signoff_reminded",
@@ -1502,6 +1765,10 @@ def _lapse_all(req: ArcRequest, by) -> int:
     """Record each neighbor who did not answer as "no response after N
     reminders" and send the request on to the committee."""
     with transaction.atomic(), system_access("acknowledgement lapse"):
+        hold_answers(req)
+        now = ArcRequest.objects.select_for_update().get(pk=req.pk)
+        if now.state != ArcState.NEIGHBORS or deadline(now) != by:
+            return 0  # decided, sent on or withdrawn a moment ago, or a home asked since
         waiting = list(
             SignoffRequest.objects.select_for_update(of=("self",)).filter(
                 arc_request=req, state=SignoffState.PENDING
@@ -1543,15 +1810,15 @@ def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
             )
 
 
-def _tell_committee_late(signoff) -> None:
-    """A late answer: the committee sees it before it decides (shown on the
-    request), and the request's reviewers are told."""
+def _tell_committee(signoff, *, objects: bool, late: bool) -> None:
+    """A late answer, or an objection, once the request is with the committee:
+    it is shown on the request, and the request's reviewers are told."""
     req = signoff.arc_request
     if req.state not in (ArcState.SUBMITTED, ArcState.IN_REVIEW, ArcState.APPEAL):
         return
     from arc import notify
 
-    notify.late_acknowledgement(req)
+    notify.late_acknowledgement(req, objects=objects, late=late)
 
 
 def run_deadlines(today=None) -> dict:
@@ -1579,6 +1846,10 @@ def run_deadlines(today=None) -> dict:
 
 def _run_deadline(req, today, offsets, proceed, out) -> None:
     with system_access("acknowledgement deadlines"):
+        # Decided, sent on or withdrawn since the list was read: nobody is reminded, and
+        # nobody is recorded as not having answered.
+        if not ArcRequest.objects.filter(pk=req.pk, state=ArcState.NEIGHBORS).exists():
+            return
         waiting = list(
             SignoffRequest.objects.filter(
                 arc_request=req, state=SignoffState.PENDING, sent_at__isnull=False

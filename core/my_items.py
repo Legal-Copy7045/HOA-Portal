@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 
-from django.db.models import F
+from django.db.models import F, Max
 from django.urls import reverse
 from django.utils import timezone
 
@@ -100,11 +100,26 @@ LEGAL_AREAS = frozenset(
 )
 
 
+DECIDE_WITHIN_DAYS = 7
+
+
+def decide_now(item: Item, today: datetime.date | None = None) -> bool:
+    """A decision only this person's vote can settle, due within a week (or
+    late): a written consent about to lapse goes ahead of a renewal that has
+    been overdue for a year (issue 693)."""
+    if not item.decision or not item.due:
+        return False
+    today = today or timezone.localdate()
+    return item.due <= today + datetime.timedelta(days=DECIDE_WITHIN_DAYS)
+
+
 def priority(item: Item) -> tuple:
-    """Sort key for a shortened list: overdue first, then items with a legal
-    deadline, then anything else with a due date, soonest first; the rest
-    keep their order (sorted() is stable)."""
-    if item.overdue:
+    """Sort key for a shortened list: decisions due within a week, then
+    overdue, then items with a legal deadline, then anything else with a due
+    date, soonest first; the rest keep their order (sorted() is stable)."""
+    if decide_now(item):
+        rank = -1
+    elif item.overdue:
         rank = 0
     elif item.area in LEGAL_AREAS:
         rank = 1
@@ -329,23 +344,32 @@ def items_for(user) -> list[Item]:
                 )
             )
 
-    # Invoices I can approve (not entered by me, not approved by me yet).
+    # Invoices I can approve (not approved by me yet).
     if can(user, "invoice.approve"):
+        from django.db.models import Case, Q, When
+
         from operations.models import Invoice, InvoiceApproval
+        from operations.services import is_vendor, may_approve_own, sent_by
 
         done = InvoiceApproval.objects.filter(approver=user).values_list("invoice_id", flat=True)
         # One page's budget and books, shared by every invoice (D-SPEED-NAV).
-        budget_memo: dict = {}
-        for inv in (
+        from operations import spending
+
+        pending = list(
             Invoice.objects.filter(state="pending_approval")
-            .exclude(entered_by=user)
             .exclude(pk__in=done)
-            .select_related("vendor", "entered_by")
-        ):
+            .annotate(mine=Case(When(Q(entered_by=user) | sent_by(user), then=True), default=False))
+            .select_related("vendor", "entered_by", "category")
+        )
+        budget_memo = spending.read_together(pending)
+        for inv in pending:
+            # Their own only up to the amount, or as the only board member (D-OWN-BILL).
+            if inv.mine and not may_approve_own(user, inv):
+                continue
+            if is_vendor(user, inv.vendor):  # never theirs, at any amount
+                continue
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.
-            from operations import spending
-
             check = spending.approval_view(inv, budget_memo)
             detail = (
                 "Needs your approval"
@@ -360,7 +384,7 @@ def items_for(user) -> list[Item]:
             from core.people import display_name
 
             asked = display_name(inv.entered_by) if inv.entered_by_id else ""
-            detail += f" · {format_cents(inv.amount_cents)}" + (
+            detail += f" · {format_cents(inv.amount_cents)} on {inv.category}" + (
                 f" · entered by {asked}" if asked else ""
             )
             out.append(
@@ -376,10 +400,12 @@ def items_for(user) -> list[Item]:
                     decision=("invoice", inv.pk)
                     if check["has_file"] and not check["warnings"]
                     else (),
+                    seen=str(inv.category_id),
                 )
             )
     if can(user, "seat.manage"):
         from community.models import BoardSeatNomination
+        from community.services import seat_follows
 
         for n in (
             BoardSeatNomination.objects.for_user(user).filter(outcome="").exclude(nominated_by=user)
@@ -389,7 +415,7 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Second approvals",
                         f"Proposed board seat: {n.person.display_name}",
-                        "Needs a second board member",
+                        "Needs a second board member" + seat_follows(n),
                         decisions_url("second"),
                         "warning",
                         nav="approvals",
@@ -533,9 +559,12 @@ def items_for(user) -> list[Item]:
                     )
                 )
     if can(user, "invoice.record_payment"):
+        from operations import use_charges
         from operations.models import Invoice
 
-        to_pay = Invoice.objects.filter(state="approved").count()
+        to_pay = (
+            Invoice.objects.filter(state="approved").exclude(use_charges.paid_by_charge()).count()
+        )
         if to_pay:
             out.append(
                 Item(
@@ -548,12 +577,26 @@ def items_for(user) -> list[Item]:
                 )
             )
     # 0.55: a contract's expected invoice missing, a contract near its total.
-    from operations import spending
+    from operations import service_topups, spending
 
     out.extend(spending.my_items(user, today))
+    # A service's top-up rule to approve, and its bank lines to check.
+    out.extend(service_topups.my_items(user))
+    # Bank lines that may pay a bill (D-BILL-SETTLE), an automation to approve.
+    from governance import meeting_prep
+    from ledger import auto_budget
+    from ledger.bankfeeds import settle
+    from operations import standing
+
+    out.extend(standing.my_items(user))
+    out.extend(meeting_prep.my_items(user))  # what the next board meeting lacks
+    out.extend(auto_budget.my_items(user))
+    out.extend(settle.my_items(user))
     # A work order's estimate and a draft contract waiting for a board
     # member's approval (2026-12-12 sweep).
-    out.extend(spending.approval_items(user))
+    waiting = spending.waiting_estimates() if can(user, "workorder.manage") else None
+    out.extend(spending.approval_items(user, waiting))
+    out.extend(spending.refused_quote_items(user, waiting))
 
     if can(user, "account.approve_change"):
         from community.models import AccountChangeRequest
@@ -582,15 +625,16 @@ def items_for(user) -> list[Item]:
         from django.db.models import Q
 
         from arc.models import ArcRequest, DecisionVote
-        from arc.services import is_recused
+        from arc.services import expect_many_recusal_checks, is_recused
+        from arc.signoffs import objection_words, open_objections
 
+        expect_many_recusal_checks()
         arc = ArcRequest.objects.for_user(user)
         # BUG-005: requests referred to a board meeting, for the board's vote
-        # (read with the intake query when both apply: one query, not two).
+        # (read with the intake query when both apply: one query, not two), and
+        # every appeal, referred or not (D-APPEAL-CLEAR, owner 2026-12-24).
         board_votes = can(user, "arc.appeal_decide")
-        referred_q = Q(state="in_review", referred_stage="review") | Q(
-            state="appeal", referred_stage="appeal"
-        )
+        referred_q = Q(state="in_review", referred_stage="review") | Q(state="appeal")
         referred = None
         if can(user, "arc.intake"):
             # 0.48.0: paper reminders for neighbors without a portal login.
@@ -642,6 +686,8 @@ def items_for(user) -> list[Item]:
 
             submitted = [r for r in batch if r.state == "submitted"]
             task = intake_task() if submitted else ""
+            from arc import check_in
+
             for r in submitted:
                 if is_recused(user, r) or not does_intake(user, r):
                     continue
@@ -649,7 +695,7 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        task,
+                        check_in.words(r) + task,
                         reverse("arc_detail", args=[r.pk]),
                         "info",
                     )
@@ -664,9 +710,13 @@ def items_for(user) -> list[Item]:
             )
             # Owner 2026-12-09 (0.88.0): a committee member not recused keeps
             # their vote when the request is referred to a board meeting.
-            for r in arc.filter(state="in_review").order_by("review_due_on"):
-                if r.pk in taken or is_recused(user, r):
-                    continue
+            to_vote = [
+                r
+                for r in arc.filter(state="in_review").order_by("review_due_on")
+                if r.pk not in taken and not is_recused(user, r)
+            ]
+            objecting = open_objections(r.pk for r in to_vote)
+            for r in to_vote:
                 out.append(
                     Item(
                         "Architectural review",
@@ -676,21 +726,27 @@ def items_for(user) -> list[Item]:
                             f" · decision due {short_date(r.review_due_on)}"
                             if r.review_due_on
                             else ""
-                        ),
+                        )
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]),
                         _due_tone(r.review_due_on, today),
                         r.review_due_on,
                     )
                 )
             # D119: a township permit the owner sent, waiting for the check.
-            for r in arc.filter(state="permit_review").order_by("state_changed_at"):
-                if is_recused(user, r):
-                    continue
+            to_check = [
+                r
+                for r in arc.filter(state="permit_review").order_by("state_changed_at")
+                if not is_recused(user, r)
+            ]
+            objecting = open_objections(r.pk for r in to_check)
+            for r in to_check:
                 out.append(
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Check the township permit and give the full approval",
+                        "Check the township permit and give the full approval"
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]) + "#permit",
                         "warning",
                     )
@@ -699,17 +755,21 @@ def items_for(user) -> list[Item]:
             # BUG-005: referred to a board meeting, the board members who may
             # decide it (eligible_ids: not recused) are asked for their vote
             # until it is decided.
-            from arc.services import eligible_ids
+            from arc.services import may_decide
 
             if referred is None:
                 referred = list(arc.filter(referred_q))
             referred.sort(key=lambda r: (r.referred_at is None, r.referred_at, r.pk))
+            objecting = open_objections(r.pk for r in referred)
+            votes = set(
+                DecisionVote.objects.filter(
+                    request__in=[r.pk for r in referred], voter=user
+                ).values_list("request_id", "stage", "round")
+            )
             for r in referred:
                 stage = "appeal" if r.state == "appeal" else "review"
-                voted = DecisionVote.objects.filter(
-                    request=r, voter=user, stage=stage, round=r.review_round
-                ).exists()
-                if voted or user.pk not in eligible_ids(r, stage):
+                voted = (r.pk, stage, r.review_round) in votes
+                if voted or not may_decide(user, r, stage):
                     continue
                 if stage == "review" and can(user, "arc.decide"):
                     continue  # asked above as a committee member (no minutes needed)
@@ -717,8 +777,13 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Your vote is needed at the board meeting"
-                        + (" (appeal)" if stage == "appeal" else ""),
+                        (
+                            "An owner appealed: read their reason and vote"
+                            if r.referred_stage != stage
+                            else "Your vote is needed at the board meeting"
+                            + (" (appeal)" if stage == "appeal" else "")
+                        )
+                        + (f" · {objection_words(objecting[r.pk])}" if r.pk in objecting else ""),
                         reverse("arc_detail", args=[r.pk]) + "#votes",
                         "warning",
                     )
@@ -749,14 +814,27 @@ def items_for(user) -> list[Item]:
                     x.follow_up_on,
                 )
             )
-        for x in v.filter(state="responded"):
+        # One read for both: this runs on every page.
+        for x in v.filter(state__in=["responded", "hearing"]).annotate(
+            answered_at=Max("responses__created_at")
+        ):
             if own(x):
+                continue
+            answered = x.answered_at is not None and x.answered_at > x.state_changed_at
+            day = short_date(x.hearing_at) if x.hearing_at else ""
+            if x.state == "responded":
+                detail = "The owner responded"
+            elif x.hearing_at and x.hearing_at <= timezone.now():
+                detail = f"The hearing was {day}: record the board's decision"
+            elif answered:
+                detail = "The owner answered" + (f"; the hearing is {day}" if day else "")
+            else:
                 continue
             out.append(
                 Item(
                     "Violations",
                     f"{x} ({x.lot.label})",
-                    "The owner responded",
+                    detail,
                     reverse("violation_detail", args=[x.pk]),
                     "info",
                 )
@@ -794,6 +872,7 @@ def items_for(user) -> list[Item]:
         )
     # D124: the board agenda (board members only; private items are the
     # board's, so their titles may show here).
+    out += _minutes_to_finish_items(user) + _minutes_to_approve_items(user)
     if can(user, "agenda.decide"):
         from governance import agenda
         from governance.models_agenda import TopicRequest, TopicRequestState
@@ -863,33 +942,6 @@ def items_for(user) -> list[Item]:
                     "warning",
                 )
             )
-        # 0.90.0 (D195): minutes waiting for my approval on my own device.
-        from governance import live_minutes
-
-        for minutes in live_minutes.to_finish(user):
-            when = timezone.localtime(minutes.meeting.starts_at).date()
-            out.append(
-                Item(
-                    "Board agenda",
-                    "Check and send the minutes of " + short_date(when),
-                    live_minutes.finish_reason(minutes),
-                    reverse("live_minutes", args=[minutes.meeting_id]),
-                    "warning",
-                )
-            )
-        for minutes in live_minutes.waiting_for(user):
-            when = timezone.localtime(minutes.meeting.starts_at).date()
-            out.append(
-                Item(
-                    "Board agenda",
-                    "Approve the minutes of " + short_date(when),
-                    "Read them and approve on your own device; published at a majority"
-                    if minutes.mode == "now"
-                    else "In the next packet: approve them at the next meeting",
-                    reverse("live_minutes", args=[minutes.meeting_id]),
-                    "warning",
-                )
-            )
         for answer in live_meeting.disputes_waiting(user):
             out.append(
                 Item(
@@ -928,11 +980,31 @@ def items_for(user) -> list[Item]:
         from ledger import collection_policy
 
         out.extend(collection_policy.my_items(user, today))
+        from ledger import late_fee_auto
+
+        out.extend(late_fee_auto.my_items(user))
     if can(user, "collections.manage"):
         # Owner 2026-12-02: former owners who still owe on their old account.
         from ledger import former_owners
 
         out.extend(former_owners.my_items(user, today))
+    if can(user, "history.view_own"):
+        # #654: what a former owner still owes on their own old account.
+        from community.account_views import former_debts
+        from core.money import format_cents
+
+        for label, cents in former_debts(user):
+            out.append(
+                Item(
+                    "My home",
+                    f"You still owe {format_cents(cents)} for {label}",
+                    "On your account from before the sale: see how to pay it",
+                    reverse("my_history"),
+                    "warning",
+                    nav="my_history",
+                    icon="wallet",
+                )
+            )
     if can(user, "workorder.manage"):
         from operations.models import WorkOrder
 
@@ -1068,6 +1140,8 @@ def items_for(user) -> list[Item]:
             if own(r):
                 continue
             step = "Start preparing it" if r.state == "submitted" else "Issue the certificate"
+            if r.payoff_only:
+                step = "Check it and issue it"
             when = (
                 f"{'Overdue since' if r.due_on < today else 'Due'} {short_date(r.due_on)}"
                 if r.due_on
@@ -1076,8 +1150,7 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Resale certificates",
-                    f"Resale certificate {r.number_label} "
-                    f"({_asked(r.requester_name, r.lot.label)})",
+                    f"{r.doc_name} {r.number_label} ({_asked(r.requester_name, r.lot.label)})",
                     f"{step} · {when}",
                     reverse("resale_detail", args=[r.pk]),
                     _due_tone(r.due_on, today),
@@ -1209,6 +1282,10 @@ def items_for(user) -> list[Item]:
         from payments.autopay import board_failure_items
 
         out.extend(board_failure_items(user))
+        # Opening balances to load before the first automatic payments (#652).
+        from payments import opening_hold
+
+        out.extend(opening_hold.my_items(user))
     # A Stripe difference proposed for closing, waiting for a second board
     # member (D-STRIPE-CLOSE).
     if can(user, "payments.difference_confirm"):
@@ -1353,7 +1430,10 @@ def items_for(user) -> list[Item]:
                     nav="ledger_home",
                 )
             )
-    # Automatic monthly posting missed a month (D48): stays until it is posted.
+    from ledger.go_live import board_items as first_charge_items
+
+    out.extend(first_charge_items(user))
+    # The monthly charge missed a month (D48): stays until it is posted.
     if can(user, "ledger.manage"):
         from ledger import autopost
 
@@ -1522,11 +1602,16 @@ def items_for(user) -> list[Item]:
     if g & {policy.OWNER}:
         from compliance.models import Violation
 
+        # Only the homes they have today: a former owner has nothing to do.
         for v in own_records(Violation.objects.for_user(user), user).filter(
-            state__in=["noticed", "hearing"]
+            state__in=["noticed", "hearing"], lot_id__in=roles.account_lot_ids
         ):
             if v.state == "hearing":
-                detail = "A hearing is scheduled: see the notice"
+                detail = (
+                    f"Hearing {short_date(v.hearing_at)}, {v.hearing_place}"
+                    if v.hearing_at
+                    else "A hearing is scheduled: see the notice"
+                )
             elif v.cure_by:
                 detail = f"Please fix by {short_date(v.cure_by)}"
             else:
@@ -1615,7 +1700,13 @@ def items_for(user) -> list[Item]:
                     nav="arc_list?mine=1",
                 )
             )
-    if can(user, "vote.cast"):
+    # Owners, and a board member without a home who holds a proxy.
+    may_vote = can(user, "vote.cast")
+    if not may_vote and roles.person_id and can(user, "vote.manage"):
+        from governance.elections import holds_proxy
+
+        may_vote = holds_proxy(roles.person_id)
+    if may_vote:
         from governance.models import Vote
         from governance.services import ballot_choices_for
         from governance.window import when
@@ -1639,7 +1730,8 @@ def items_for(user) -> list[Item]:
                         kind=BALLOT,
                     )
                 )
-    if can(user, "vote.cast"):
+    manages = can(user, "vote.manage")
+    if may_vote or manages:
         # Amendment ballots (2026-12-18): one row for all their questions.
         from governance import amendments
         from governance.window import when
@@ -1649,7 +1741,21 @@ def items_for(user) -> list[Item]:
                 # Paper ballots waiting for this person as the ballot's
                 # independent teller (2026-12-18): counts only, never a mark.
                 _teller_item(out, ballot, user)
-            if amendments.state(ballot) != "open":
+            # Every board member, also one without a home here.
+            if manages and amendments.teller_problem(ballot):
+                out.append(
+                    Item(
+                        "Voting",
+                        f"Name another teller: {ballot.title}",
+                        "The teller can't finish the count of this ballot",
+                        reverse("amendment_ballot", args=[ballot.pk]) + "#teller",
+                        "warning",
+                        None,
+                        nav="voting",
+                        icon="vote",
+                    )
+                )
+            if not may_vote or amendments.state(ballot) != "open":
                 continue
             if amendments.ballot_page(ballot, user)["can_vote"]:
                 out.append(
@@ -1669,9 +1775,25 @@ def items_for(user) -> list[Item]:
     if can(user, "vote.view") and roles.person_id:
         # Own lots and lots whose proxy this person holds.
         from governance import elections
-        from governance.models import Election, ElectionState
+        from governance.models import ElectionState
 
-        for election in Election.objects.filter(state=ElectionState.VOTING):
+        open_or_called_off = elections.voting_or_called_off()
+        if can(user, "vote.manage"):  # its meeting was canceled (D-ELECTION-MOVES)
+            for e in open_or_called_off:
+                if elections.called_off(e) and not elections.must_stand_aside(user, e):
+                    out.append(
+                        Item(
+                            "Voting",
+                            f"Choose the new meeting: {e.title}",
+                            f"{e.meeting.title} was canceled. The election waits for its new date.",
+                            reverse("election_detail", args=[e.pk]) + "#new-meeting",
+                            "warning",
+                            None,
+                            nav="voting",
+                            icon="vote",
+                        )
+                    )
+        for election in (e for e in open_or_called_off if e.state == ElectionState.VOTING):
             lots = elections.lots_actor_may_vote_for(election, user)
             if lots:
                 from governance.window import when
@@ -1754,15 +1876,19 @@ def items_for(user) -> list[Item]:
             )
     # Paper mail (D55): mailings prepared but not marked as mailed.
     if can(user, "mail.print"):
-        out.extend(_paper_mail_items())
+        out.extend(_paper_mail_items(user))
         # Owner notices waiting for approval, and sent ones whose paper
         # letters are not marked mailed (owner 2026-12-07).
         from comms import owner_comms
 
         out.extend(owner_comms.my_items(user))
+        from comms import notice_auto
+
+        out.extend(notice_auto.my_items(user))
     # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
     if policy.BOARD in policy.roles_for(user).groups:
         out.extend(_docupost_balance_items())
+        out.extend(_mail_price_items(user))
     if can(user, "ledger.view_own"):
         out.extend(_balance_items(user, roles))
     # D76, D77: the owner's payment plan; the claimant's own reimbursements.
@@ -1861,6 +1987,10 @@ def items_for(user) -> list[Item]:
     # The printed emergency sheet: out of date, not in its envelope yet, or
     # its handwritten part due for a look (D-EMERGENCY-SHEET).
     out.extend(emergency_sheet.board_items(user))
+    # What the portal does by itself and could not finish (D-FAILED-WORK).
+    from core import failed_work
+
+    out.extend(failed_work.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}
     out.sort(key=lambda i: (order.get(i.area, 99), not i.overdue, i.due or datetime.date.max))
@@ -1877,6 +2007,46 @@ def items_for(user) -> list[Item]:
         return shown[path]
 
     return [i for i in out if on(i.url)]
+
+
+def _minutes_to_finish_items(user) -> list[Item]:
+    """Minutes their chair can't finish, for a member who may (``to_finish`` asks its own
+    permission, not the one to decide agenda items, #597)."""
+    from governance import live_minutes
+
+    return [
+        Item(
+            "Board agenda",
+            "Check and send the minutes of "
+            + short_date(timezone.localtime(minutes.meeting.starts_at).date()),
+            live_minutes.finish_reason(minutes),
+            reverse("live_minutes", args=[minutes.meeting_id]),
+            "warning",
+        )
+        for minutes in live_minutes.to_finish(user)
+    ]
+
+
+def _minutes_to_approve_items(user) -> list[Item]:
+    """0.90.0 (D195): minutes waiting for my approval on my own device (``waiting_for`` asks
+    its own permission too)."""
+    from governance import live_minutes
+
+    return [
+        Item(
+            "Board agenda",
+            "Approve the minutes of "
+            + short_date(timezone.localtime(minutes.meeting.starts_at).date()),
+            "Read them and approve on your own device; published at a majority"
+            if minutes.mode == "now"
+            else "In the next packet: approve them at the next meeting",
+            reverse("live_minutes", args=[minutes.meeting_id]),
+            "warning",
+            # Left for the next meeting, they are not a decision to take now.
+            decision=("live_minutes", minutes.pk) if minutes.mode == "now" else (),
+        )
+        for minutes in live_minutes.waiting_for(user)
+    ]
 
 
 def _committee_sender_items(user) -> list[Item]:
@@ -1920,7 +2090,8 @@ def _vendor_review_items(user) -> list[Item]:
     for review in vendor_reviews.awaiting_decision(user):
         if conflicts.own_matter(user, review):
             continue
-        if not vendor_reviews.text_waiting(review):
+        text_waits = vendor_reviews.text_waiting(review)
+        if not text_waits:
             title = f"New photo on a review of {review.vendor.name}"
         elif vendor_reviews.is_new_business(review):
             title = f"New business and review: {review.vendor.name}"
@@ -1936,9 +2107,7 @@ def _vendor_review_items(user) -> list[Item]:
                 url,
                 "warning",
                 # Photos are decided on the page, one by one; the list decides text.
-                decision=("vendor_review", review.pk)
-                if vendor_reviews.text_waiting(review)
-                else (),
+                decision=("vendor_review", review.pk) if text_waits else (),
                 seen=str(review.latest_revision_id or ""),
             )
         )
@@ -1981,17 +2150,45 @@ def _finance_option_items(user) -> list[Item]:
     return out
 
 
-def _paper_mail_items() -> list[Item]:
-    from comms import owner_comms, papermail
+def _paper_mail_items(user) -> list[Item]:
+    from comms import owner_comms, papermail, print_mail, service_send
+    from ledger.models_auto import CollectionHold
 
     mailings = list(papermail.open_mailings())
+    # A collection notice its home's hold stopped is nobody's to mail, but one the mail
+    # service may still print is somebody's to cancel. Only the letters that can be one are
+    # asked about.
+    notices = {
+        m.pk
+        for m in mailings
+        if m.homes_count == 1
+        and (
+            m.template_kind
+            or ((m.shared_values or {}).get("document") or {}).get("kind") == "collection_notice"
+        )
+    }
+    with system_access("paper mail items: any hold"):
+        any_hold = bool(notices) and CollectionHold.objects.exists()
+    on_hold = (
+        {m.pk for m in mailings if m.pk in notices and print_mail.on_hold(m)} if any_hold else ()
+    )
+    # Never one's own home's: it would tell them of the hold, and they can't cancel it.
+    cancel = {
+        m.pk
+        for m in mailings
+        if m.pk in on_hold and service_send.to_check(m) and not print_mail.is_own(m, user)
+    }
+    mailings = [m for m in mailings if m.pk not in on_hold or m.pk in cancel]
+    statements_wait = any(m.kind == "statement" for m in mailings)
     if mailings:
         held = owner_comms.held_mailing_ids()
         mailings = [m for m in mailings if m.pk not in held]
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
     out = []
     for m in mailings:
-        if m.kind == "voting":
+        if m.pk in cancel:
+            title = f"On hold: cancel “{m.subject}” at the mail service, which may still print it"
+        elif m.kind == "voting":
             n = m.homes_count
             title = f"Send the paper voting notices ({n} home{'s' if n != 1 else ''})"
         elif m.meeting_id and m.meeting_id in titles:
@@ -2008,9 +2205,22 @@ def _paper_mail_items() -> list[Item]:
                 "warning",
             )
         )
-    # Paper statements (0.55): this period's batch is due and not prepared.
-    from comms import paper_statements
+    # The portal should have mailed the statements by itself and stopped
+    # (D-STATEMENT-AUTO): why, and where to go on.
+    from comms import paper_statements, statement_autosend
 
+    stopped = statement_autosend.trouble() if statements_wait else None
+    if stopped is not None:
+        out.append(
+            Item(
+                "Paper mail",
+                f"The portal did not mail the statements for {stopped['period']['label']}",
+                f"{stopped['why'][:1].upper()}{stopped['why'][1:]}. Look into it, then send them",
+                stopped["url"],
+                "danger",
+            )
+        )
+    # Paper statements (0.55): this period's batch is due and not prepared.
     due = paper_statements.due_item()
     if due is not None:
         out.append(
@@ -2035,6 +2245,7 @@ def _print_mail_returned_items() -> list[Item]:
     """The print-and-mail service (D155): a letter USPS returned to the
     association, until someone records that the address was checked."""
     from comms import print_mail
+    from core.money import format_cents
 
     if not print_mail.feature_on():
         return []
@@ -2059,31 +2270,49 @@ def _print_mail_returned_items() -> list[Item]:
         out.append(
             Item(
                 "Paper mail",
-                f"Statement for {held.lot.label} was held back: print it, look at it and mail it",
+                f"Statement for {held.lot.label} was held back: look at it, then mail it "
+                "or mark it not needed",
                 f"Not sent with the others because {held.reason}",
                 reverse("paper_mail_detail", args=[held.provider_mailing.mailing_id]) + "#service",
                 "warning",
             )
         )
-    # DocuPost letters that were not sent (owner 2026-11-30), until someone
-    # records that they saw it.
+    # Letters the service did not send (DocuPost failed, owner 2026-11-30;
+    # PostGrid or Click2Mail canceled, #689), until someone records that they
+    # saw it.
     for row in print_mail.failed_pieces():
         place = row["lot"].label if row["lot"] is not None else "a home"
+        service = print_mail.provider_name(row["piece"].provider_mailing.provider)
+        why = f"{service} did not mail it"
+        if row["charged_cents"]:
+            why += (
+                f". {format_cents(row['charged_cents'])} for mailing it is still on the owner's "
+                "account: reverse that charge if no letter goes out"
+            )
         out.append(
             Item(
                 "Paper mail",
                 f"Letter to {place} may not have been mailed: look it up in DocuPost"
                 if row["uncertain"]
-                else f"Letter to {place} was not sent by DocuPost — print it or send it again",
+                else f"Letter to {place} was not sent by {service} — print it or send it again",
                 "DocuPost could not confirm it: send it again only if it isn't there"
                 if row["uncertain"]
-                else "DocuPost did not mail it",
+                else why,
                 reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
                 + "#service",
                 "warning",
             )
         )
     return out
+
+
+def _mail_price_items(user) -> list[Item]:
+    """PostGrid's charges no longer fit the prices (D-MAIL-PRICES): the board's."""
+    from comms import mail_prices, print_mail
+
+    if not print_mail.feature_on() or not policy.can(user, "community.manage_rules"):
+        return []
+    return mail_prices.my_items()
 
 
 def _docupost_balance_items() -> list[Item]:

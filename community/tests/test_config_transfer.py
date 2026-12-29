@@ -31,7 +31,7 @@ pytestmark = pytest.mark.django_db
 
 # Five words, fictional.
 PASSPHRASE = "maple willow harbor lantern quiet"  # nosec B105 B106 - fictional test value
-SMTP2GO_KEY = "api-TESTONLYconfigexport0000111"  # fictional, never a real key
+SMTP2GO_KEY = "api-TESTONLYconfigexport0000xyz"  # fictional; ends in letters no hex mark can hold
 SENDER = "Maple Run Test <portal@example.org>"
 FRESH = {"method": "mfa", "type": "totp", "reauthenticated": True}
 
@@ -1287,3 +1287,13 @@ def test_a_service_saved_for_later_never_changes_the_sender(officer, monkeypatch
     credentials.forget()
     values = credentials.snapshot().values
     assert "SMTP2GO_API_KEY" in values and "DEFAULT_FROM_EMAIL" not in values
+
+
+def test_the_page_says_what_an_imported_first_charge_date_turned_on():
+    from community.config_transfer import ImportResult
+    from community.config_views import _done_words
+
+    result = ImportResult(rules=1, auto_post_note="Automatic posting is on.")
+    assert " Automatic posting is on. " in _done_words(result)
+    result.auto_post_note = ""
+    assert "Automatic posting" not in _done_words(result)

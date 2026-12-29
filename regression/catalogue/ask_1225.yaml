@@ -1,0 +1,13 @@
+# D-ASK (owner 2026-12-25): one question before a formal send, in the portal's own box.
+- feature: "Before a formal communication, or anything to several homes or by printed mail, the portal's own box says what goes out, to whom, how and the postage, and sends only after SEND is typed; a double press sends once; Cancel and Esc send nothing; the Inbox and replies never ask; without the script the server asks on a page"
+  since: "0.202.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_send_confirm.py::", "^unit:.*::test_(without_the_script_the_server_asks|the_question_)", "^manual:the question before a formal send"]
+- feature: "Every other question (delete, withdraw, unsaved changes, files too large) uses the same box; no script opens a browser box except where the portal's box can't run"
+  since: "0.202.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_send_confirm.py::test_(no_script|the_box_in)", "^unit:core/tests/test_forms_browser.py::"]
+- feature: "No communication needs a second approval at Medium and Low: notices, the pre-launch announcement, the Annual Board Letter and a board letter's wording are finished by their writer after a check that it's them, recorded by name and emailed to the board; the board can ask for another on Approval rules, and High does"
+  since: "0.202.0"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_announcement_alone.py::test_no_communication", "^unit:comms/tests/test_prelaunch_send\\.py::test_its_writer_sends", "^scenarios:.*test_a_board_member_sends_their_own_assessment_notice"]

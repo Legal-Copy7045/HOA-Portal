@@ -88,6 +88,7 @@ class Check:
     # Finance review U2: a check that needs the books set up, while they are
     # not, reads "Not started" (neutral) instead of a green OK.
     pending: str = ""
+    note: str = ""  # one plain line under the result, whatever it is
 
     @property
     def open_items(self) -> list[Item]:
@@ -414,33 +415,63 @@ def enter_balance(connection, *, as_of: datetime.date, balance_cents: int, actor
 # --- Matching into a closed month ----------------------------------------------------------------
 
 
-def refuse_match_into_closed(line, item_on, *, error=ValueError) -> None:
+def refuse_match_into_closed(line, item_on, *, returned: int = 0, error=ValueError) -> None:
     """A match decides which bank account holds an item: once a month is
-    closed, its items stay in the account they were in (D70)."""
+    closed, its items stay in the account they were in (D70). ``returned``: the entry of a
+    returned payment, which is where its deposit is until it has a match of its own."""
     p = funds.primary()
-    if p is None or line.connection_id == p.connection_id:
+    here = _returned_in(returned) if returned else p and p.connection_id
+    if here is None or line.connection_id == here:
         if periods.is_closed(line.posted_on):
             raise error("This bank line is in a closed month.")
         return
     if periods.is_closed(item_on) or periods.is_closed(line.posted_on):
         raise error(
-            "That item is in a closed month: it stays in the primary account. Post a "
+            f"That item is in a closed month: it stays in {'its' if returned else 'the primary'} "
+            "account. Post a "
             "correction in the open month instead."
         )
 
 
 def undo_moves_closed_item(match) -> bool:
-    """Undoing a match puts its item back in the primary account. An item of a
-    closed month would move there after its reports were closed (D70)."""
+    """Undoing a match puts its item back in the primary account (a returned
+    payment: where its deposit is). An item of a closed month would move there
+    after its reports were closed (D70)."""
     from ledger.bankfeeds.matching import item_date
 
-    p = funds.primary()
-    if p is None or match.transaction.connection_id == p.connection_id:
-        return False
-    if funds.setup_for(match.transaction.connection_id) is None:
-        return False  # an account not in the books: the item is in the primary one already
+    if match.kind == "returned":
+        if not _returned_moves(match.object_id):
+            return False
+    else:
+        p = funds.primary()
+        if p is None or match.transaction.connection_id == p.connection_id:
+            return False
+        if funds.setup_for(match.transaction.connection_id) is None:
+            return False  # not in the books: the item is in the primary one already
     on = item_date(match.kind, match.object_id)
     return on is not None and periods.is_closed(on)
+
+
+def _returned_in(entry_id: int) -> int | None:
+    from ledger.books.journal import cash_locator
+    from ledger.models import LedgerEntry
+
+    with system_access("bank matching: where a returned payment is"):
+        entry = LedgerEntry.objects.get(pk=entry_id)
+    return cash_locator().entry_connection(entry)
+
+
+def _returned_moves(entry_id: int) -> bool:
+    """Whether a returned payment is in another account without its own match."""
+    from ledger.books.journal import cash_locator
+    from ledger.models import LedgerEntry
+
+    with system_access("bank matching: where a returned payment is"):
+        entry = LedgerEntry.objects.get(pk=entry_id)
+    locate = cash_locator()
+    now = locate.entry_connection(entry)
+    locate.matched.pop(("returned", entry_id), None)
+    return locate.entry_connection(entry) != now
 
 
 # --- The month checks ---------------------------------------------------------------------------
@@ -469,6 +500,16 @@ CHECK_KEYS = {
     "tax_tests",
     "allowance",  # finance review F13
 }
+
+
+LEFT_OUT = "account-left-out:"
+
+
+def accounts_left_out(setup: Check | None) -> int:
+    """How many bank accounts are missing from books that are otherwise set
+    up (0: something else is missing too, or nothing is)."""
+    left = setup.open_items if setup else []
+    return len(left) if all(i.key.startswith(LEFT_OUT) for i in left) else 0
 
 
 def _setup_check() -> Check:
@@ -529,7 +570,7 @@ def _setup_check() -> Check:
         if conn.pk not in in_books:
             check.items.append(
                 Item(
-                    f"account:{conn.pk}",
+                    f"{LEFT_OUT}{conn.pk}",
                     f"{conn.label} is not in the books",
                     "Choose its fund (operating or reserve).",
                     obj=url,
@@ -603,7 +644,11 @@ def _reconciliation_checks(end: datetime.date) -> tuple[Check, Check, list]:
                 Item(
                     f"account:{setup.connection_id}",
                     f"{setup.connection.label}: enter the balance on {end:%B %-d, %Y}",
-                    "No balance from the feed or a statement file for that day.",
+                    "A statement file brought a line after the bank feed read the balance, and "
+                    "it isn't sure whether that balance includes it. The bank's next balance "
+                    "can settle it, or enter the one on the statement."
+                    if r.bank_unsure
+                    else "No balance from the feed or a statement file for that day.",
                     obj=setup,
                     explainable=False,
                 )
@@ -636,8 +681,10 @@ def _reconciliation_checks(end: datetime.date) -> tuple[Check, Check, list]:
 
 
 def _assessment_check(key: str) -> Check:
+    from community import owned_homes
     from community.models import Lot
     from ledger.models import EntryKind, LedgerEntry
+    from ledger.services import _prorate_on, first_owner_start
 
     check = Check(
         "assessments",
@@ -657,18 +704,26 @@ def _assessment_check(key: str) -> Check:
         check.skipped = "Before the books' start."
         return check
     with system_access("books: assessments posted"):
-        lots = Lot.objects.count()
-        posted = (
-            LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=key)
-            .values("lot_id")
-            .distinct()
-            .count()
+        posted = set(
+            LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=key).values_list(
+                "lot_id", flat=True
+            )
         )
-    if posted < lots:
+        # Only the homes the posting charges (D175): one with no owner on the 1st is not,
+        # unless its first owner's days are.
+        owned, others = owned_homes.split(Lot.objects.order_by("pk"), start)
+        missing = [x for x in owned if x.pk not in posted]
+        if _prorate_on():
+            missing += [
+                x
+                for x in others
+                if x.pk not in posted and first_owner_start(x.pk, year, month) is not None
+            ]
+    if missing:
         check.items.append(
             Item(
                 "",
-                term_text(f"{lots - posted} home(s) without the {{term}} for {start:%B %Y}"),
+                term_text(f"{len(missing)} home(s) without the {{term}} for {start:%B %Y}"),
                 term_text("Post the month's {terms} on Owner accounts."),
                 obj=reverse("ledger_home"),
                 explainable=False,
@@ -677,8 +732,32 @@ def _assessment_check(key: str) -> Check:
     return check
 
 
-def _late_fee_check(key: str) -> Check:
+def late_fee_rows(period: str, on_the_way: list | None = None) -> tuple[list[dict], int]:
+    """(the homes late at the month's end that still are today, how many of
+    the late ones no longer are). The check and "Post all" read this one list,
+    so what is asked for is what can be posted: a home that has paid since, or
+    has a payment plan now, owes no fee and never holds the month open.
+    ``on_the_way``, a list, is given the homes that paid in time by bank."""
     from ledger.services import late_fee_candidates
+
+    start, end = periods.month_bounds(period)
+    today = timezone.localdate()
+    # Before the month's end, only homes already past the grace days.
+    rows = late_fee_candidates(
+        year=start.year, month=start.month, on=min(today, end), on_the_way=on_the_way
+    )
+    if not rows or today <= end:
+        return rows, 0
+    still = {
+        r["lot"].pk: r for r in late_fee_candidates(year=start.year, month=start.month, on=today)
+    }
+    # Today's amount: part of the month may have been paid since.
+    due = [still[r["lot"].pk] for r in rows if r["lot"].pk in still]
+    return due, len(rows) - len(due)
+
+
+def _late_fee_check(key: str) -> Check:
+    from ledger.services import late_fee_cited
 
     check = Check(
         "late_fees",
@@ -690,8 +769,27 @@ def _late_fee_check(key: str) -> Check:
     if not rule("late_fee.cents") or not settings.LEDGER_LATE_FEES_ENABLED:
         check.skipped = "No late fee is set."
         return check
-    start, end = periods.month_bounds(key)
-    for row in late_fee_candidates(year=start.year, month=start.month, on=end):
+    if not late_fee_cited():
+        check.skipped = "The late fee names no board resolution, so none is charged."
+        return check
+    on_the_way: list[str] = []
+    rows, settled = late_fee_rows(key, on_the_way)
+    if settled:
+        _start, end = periods.month_bounds(key)
+        homes = "1 home was" if settled == 1 else f"{settled} homes were"
+        check.note = (
+            f"{homes} late on {end:%B %-d} and owe{'s' if settled == 1 else ''} no late fee now: "
+            "paid since, on a payment plan, or not to be charged one."
+        )
+    if on_the_way:
+        waiting = (
+            f" Paid in time by bank payment, cleared or still on its way: {', '.join(on_the_way)}. "
+            "No late fee is due unless the bank refuses the payment: the home is then listed here, "
+            "or, once this month is closed, under Late this month on Owner accounts."
+        )
+        check.help += waiting
+        check.ok_text += waiting
+    for row in rows:
         check.items.append(
             Item(
                 f"lot:{row['lot'].pk}",
@@ -896,8 +994,10 @@ def _fund_check(end: datetime.date) -> Check:
 
 def _stale_check(end: datetime.date) -> Check:
     from ledger import disbursements
-    from ledger.bankfeeds.matching import active_matches
+    from ledger.bankfeeds.matching import active_matches, matched_ids
+    from ledger.bankfeeds.settle import undone_payment_ids
     from operations.models import InvoicePayment
+    from operations.vendor_checks import cleared_by_hand, voided_payment_ids
 
     days = int(rule("books.stale_check_days") or 90)
     check = Check(
@@ -910,8 +1010,10 @@ def _stale_check(end: datetime.date) -> Check:
     )
     start = funds.books_start() or datetime.date(1900, 1, 1)
     limit = end - datetime.timedelta(days=days)
-    for c in disbursements.outstanding_checks(start, end):
-        if c.issued_on <= limit and not c.cleared_on:
+    refunds = disbursements.outstanding_checks(start, end)
+    paid = matched_ids("check", [c.pk for c in refunds])
+    for c in refunds:
+        if c.issued_on <= limit and not c.cleared_on and c.pk not in paid:
             check.items.append(
                 Item(
                     f"check:{c.pk}",
@@ -921,6 +1023,8 @@ def _stale_check(end: datetime.date) -> Check:
                 )
             )
     matched = set(active_matches().filter(kind="payment").values_list("object_id", flat=True))
+    matched |= undone_payment_ids()  # taken back whole: nothing will clear (D-BILL-SETTLE)
+    matched |= voided_payment_ids() | cleared_by_hand(end)
     for p in InvoicePayment.objects.filter(
         paid_on__gt=start, paid_on__lte=limit, method="check"
     ).select_related("invoice__vendor"):
@@ -1378,8 +1482,15 @@ def run(today: datetime.date | None = None) -> dict:
     """The daily automatic close (D70, D71)."""
     if not features.enabled("books"):
         return {"coded": 0, "matched": 0, "closed": [], "waiting": []}
+    from ledger.books import learned_rules
+
+    learned_rules.learn()  # once the board turned it on (D-LEARN-RULES)
     coded = coding.apply_rules()
     matched = coding.auto_match()
+    if features.enabled("reserves"):
+        from ledger import reserve_due
+
+        reserve_due.repay(today)  # in the month it was, before that month closes
     closed, waiting = [], []
     for key in due_months(today):
         ev = evaluate_month(key)

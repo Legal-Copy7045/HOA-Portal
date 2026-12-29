@@ -19,6 +19,7 @@ from django.utils import timezone
 from accounts import mfa_reset
 from accounts import services as account_services
 from accounts.models import Invitation, MfaReset, VerificationMethod
+from comms.models import SavedDraft
 from community import services
 from community.models import (
     Account,
@@ -52,6 +53,9 @@ PUBLIC = {
     # wasn't me" from the set-up email (a signed link; GET only explains).
     "invite_who",
     "signup_not_me",
+    # D-SIMPLER (owner 2026-12-25): the same for a new passkey or app, from the email
+    # about it (signed, 7 days; GET explains, POST only takes access away).
+    "mfa_new_method_not_me",
     # Owner 2026-12-21: the break-glass sign-in link printed on the server console
     # (a signed, one-hour, single-use token; GET only explains; accounts.console_link).
     "console_signin",
@@ -161,6 +165,9 @@ OWN_ACCOUNT = {
     "acorn_welcome_hide",
     "mfa_phone_confirm",
     "mfa_phone_remove",
+    "sign_out_others",
+    # D-SIGNIN-EMAIL: the signed-in login's own sign-in email (no id in the URL).
+    "signin_email",
     # 0.57.0 review: a new code to the current number (EXP-003) and the
     # person's own waiting passkeys and apps (BUG-001/002), no id in the URL.
     "mfa_phone_reconfirm",
@@ -190,6 +197,9 @@ OWN_ACCOUNT = {
     # login's own steps; the key names a step, never a record.
     "getting_started_step",
     "getting_started_go",
+    # One how-to's steps: the key names a how-to, never a record, and only one whose task
+    # this login may take opens (community/tests/test_howto_search.py).
+    "howto",
     # The short link printed on mailed letters (/email, owner 2026-12-02): a
     # redirect only, to the signed-in login's own My profile (no id, no
     # content); signed out it goes to sign-in first, so D79 holds
@@ -430,6 +440,8 @@ PROTECTED = {
     "lot_transfer_owners": ("POST", "lot"),
     "lot_transfer_review": ("POST", "lot"),
     "lot_transfer_done": ("GET", "lot"),
+    # D-SALE-MOVED: a recorded sale moves to another day or is called off.
+    "lot_sale_change": ("GET", "lot"),
     "lot_transfer_statement": ("GET", "lot"),
     # BUG-001 (0.58.0 review): a previous owner's notice waiting for an address.
     "lot_transfer_forward": ("GET", "lot"),
@@ -475,6 +487,8 @@ PROTECTED = {
     "seat_nomination_decide": ("POST", "seat_proposal"),
     "roster": ("GET", None),
     "contracts": ("GET", None),
+    "automations": ("GET", None),
+    "automations_together": ("GET", None),
     "contract_detail": ("GET", "contract"),
     "contract_action": ("POST", "contract"),
     "account_change_request": ("POST", "account_b"),
@@ -678,6 +692,14 @@ PROTECTED = {
     # D-EMERGENCY-SHEET: sysadmins and the board see it; only a sysadmin prints.
     "emergency_sheet": ("POST", None),
     "emergency_sheet_print": ("POST", None),
+    "emergency_sheet_lines": ("POST", None),
+    # D-FAILED-WORK: the board and sysadmins.
+    "failed_work": ("POST", None),
+    # D-JOB-TIMES: the board reads every job's time; only sysadmins change one.
+    "scheduled_jobs": ("GET", None),
+    "job_time": ("POST", None),
+    "autoschedule": ("POST", None),
+    "restart_window": ("POST", None),
     "recovery_kit": ("POST", None),
     "recovery_kit_download": ("POST", None),
     "recovery_kit_restore": ("POST", None),
@@ -834,6 +856,11 @@ PROTECTED = {
     "announcement_detail": ("GET", "board_announcement"),
     # A mailed announcement's letter as a PDF (0.83.0): whoever may read it; else 404.
     "announcement_pdf": ("GET", "board_announcement"),
+    # The board's correction and take-down (comms/tests/test_announcement_change.py).
+    "announcement_correct": ("POST", "board_announcement"),
+    "announcement_take_down": ("POST", "board_announcement"),
+    # Save as draft (D-DRAFTS): only its writer deletes one; anyone else's is 404.
+    "draft_delete": ("POST", "board_draft"),
     # Hide from my dashboard (owner, 2026-12-02): out of audience is 404.
     "announcement_dashboard": ("POST", "board_announcement"),
     "event_cancel": ("POST", "event"),
@@ -1000,6 +1027,7 @@ PROTECTED = {
     "invoice_bill": ("GET", None),
     "invoice_bill_file": ("GET", None),
     "invoice_bill_action": ("POST", None),
+    "charge_accept": ("POST", None),  # D-USE-CHARGES: a vendor's bank charge
     "my_statement_pdf": ("GET", "lot_id_b"),
     # D202: the yearly summary, the reader's own eras only (another home: 404).
     "my_yearly_summary": ("GET", "lot_id_b"),
@@ -1201,6 +1229,8 @@ PROTECTED = {
     "reimbursement_detail": ("GET", "claim_b"),
     "reimbursement_action": ("POST", "claim_b"),
     "reimbursement_file": ("GET", "claim_b"),
+    "reimbursement_request": ("GET", "claim_request_b"),
+    "reimbursement_request_action": ("POST", "claim_request_b"),
     "vendor_checks": ("GET", None),
     "vendor_checks_pdf": ("GET", None),
     "vendor_check_action": ("POST", "vendor_check"),
@@ -1213,6 +1243,7 @@ PROTECTED = {
     "paper_mail_statements": ("POST", None),
     "paper_mail_settings": ("POST", None),
     "print_mail_choice": ("POST", None),
+    "mail_prices_set": ("POST", None),  # D-MAIL-PRICES: the board's
     "postgrid_bill": ("POST", None),
     "paper_mail_test": ("GET", None),
     # D-COMBINE: board and manager combine prepared mailings (preview and prepare).
@@ -1351,6 +1382,10 @@ PROTECTED = {
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),
     "signature_new": ("GET", None),
+    # D-ONE-PATH: filing a PDF signed elsewhere, and a signed one sent on as a letter
+    # (documents/tests/test_one_path.py).
+    "signature_file": ("GET", None),
+    "signature_letter": ("GET", None),
     # D-ESIGN-PLACE: the sender's own draft (documents/tests/test_esign_place.py).
     "signature_place": ("GET", None),
     "signature_place_page": ("POST", None),
@@ -1376,6 +1411,9 @@ PROTECTED = {
     "board_letter_action": ("POST", None),
     "board_letter_preview": ("GET", None),
     "board_letter_signed": ("GET", None),
+    # D-MAIL-ATTACH: its uploader, the board, and whoever reads what it goes with; else 404
+    # (documents/tests/test_mail_attachments.py).
+    "mail_attachment": ("GET", None),
     # Release 0.49.0: audit export (D105, board and auditor), anomaly checks
     # (D106, board, manager and auditor read; board decides), budgets and the
     # reserve minimum (D115, the manager drafts, the board adopts), expense
@@ -1508,6 +1546,7 @@ PK_ONE = {
     "signature_place_picture",
     "signature_detail",
     "signature_action",
+    "signature_letter",
     "signature_original",
     "signature_signed",
     "signature_record",
@@ -1518,6 +1557,7 @@ PK_ONE = {
     "board_letter_action",
     "board_letter_preview",
     "board_letter_signed",
+    "mail_attachment",
     "audit_export_download",
     "anomaly_detail",
     "incident_detail",
@@ -2153,6 +2193,18 @@ def build_world():
         actor=owner_b,
     )
     claim_b_file = attachments_for(claim_b).first()
+    from operations import claim_requests
+
+    item_b = {
+        "amount_cents": 800,
+        "spent_on": timezone.localdate(),
+        "payee": "Store B",
+        "category": claim_b.category,
+        "description": "One of several items",
+    }
+    claim_request_b = claim_requests.submit(
+        [{**item_b, "files": [pdf(f"b{n}.pdf")]} for n in (1, 2)], actor=claim_b.submitted_by
+    )
     operations_services.INVOICE.apply(invoice, "submit", actor=board)
     operations_services.approve(invoice, actor=board2)
     vendor_check = vendor_checks.issue(
@@ -2215,6 +2267,7 @@ def build_world():
         "writeoff_b": writeoff_b.pk,
         "claim_b": claim_b.pk,
         "claim_b_file": claim_b_file.pk,
+        "claim_request_b": claim_request_b.pk,
         "vendor_check": vendor_check.pk,
         "disbursement": disbursement.pk,
         "mailing": mailing.pk,
@@ -2269,6 +2322,9 @@ def build_world():
         "recovery_b": (recovery_b := _recovery_for(owner_b)).pk,
         "shorten_b": _shortening_for(recovery_b, board).pk,
         "board_announcement": board_note.pk,
+        "board_draft": SavedDraft.objects.create(
+            user=board, kind="announcement", data={"title": "Draft"}
+        ).pk,
         # A background run's progress (owner 2026-12-04): only the person
         # who pressed or someone allowed to do the work reads it.
         "background_b": _background_run_for(board).pk,
@@ -2561,7 +2617,9 @@ def _url(name, key, targets):
     kwargs = {}
     if key:
         kwargs["pk"] = targets[key]
-    if name == "recovery_shorten_decide":
+    if name == "draft_delete":
+        kwargs["kind"] = "announcement"
+    elif name == "recovery_shorten_decide":
         kwargs["sid"] = targets["shorten_b"]
     elif name == "nomination_decide" or name == "reset_decide":
         kwargs["decision"] = "approve"
@@ -2747,6 +2805,8 @@ def _url(name, key, targets):
         kwargs["action"] = "cancel" if name == "special_assessment_action" else "approve"
     elif name == "reimbursement_action":
         kwargs["action"] = "approve"
+    elif name == "reimbursement_request_action":
+        kwargs["action"] = "decide"
     elif name == "reimbursement_file":
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":
@@ -2765,6 +2825,8 @@ def _url(name, key, targets):
         kwargs["service"] = "stripe"
     elif name == "sysadmin_area":
         kwargs["slug"] = "health"
+    elif name == "job_time":
+        kwargs["name"] = "late_fees"
     elif name == "server_secret":
         kwargs["kind"] = "rotate_kek"
     elif (

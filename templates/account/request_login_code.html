@@ -1,0 +1,31 @@
+{% extends "account/base_entrance.html" %}
+{% load i18n %}
+{% load allauth account %}
+{% comment %}The sign-in library's page, in plain words (#722).{% endcomment %}
+{% block head_title %}
+    Sign in
+{% endblock head_title %}
+{% block content %}
+    {% element h1 %}
+        Get a sign-in code
+    {% endelement %}
+    {% element p %}
+        Type your email address and we'll email you a code to sign in. You don't need a password.
+    {% endelement %}
+    {% element form form=form method="post" action=request_login_code_url tags="entrance,login" %}
+        {% slot body %}
+            {% csrf_token %}
+            {% element fields form=form unlabeled=True %}
+            {% endelement %}
+            {{ redirect_field }}
+        {% endslot %}
+        {% slot actions %}
+            {% element button type="submit" tags="prominent,login" %}
+                Email me a code
+            {% endelement %}
+        {% endslot %}
+    {% endelement %}
+    {% element button href=login_url tags="link" %}
+        Other ways to sign in
+    {% endelement %}
+{% endblock content %}

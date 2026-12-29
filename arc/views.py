@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
-from arc import choices, form_files, permits, services
+from arc import appeals, choices, form_files, permits, services, shown, signoffs
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -181,15 +181,22 @@ class ProjectForm(forms.Form):
         return data
 
 
+# Nobody records an approval they didn't choose (issue 694): the outcome starts empty.
+NO_OUTCOME = ("", "Choose…")
+CHOOSE_OUTCOME = {"required": "Choose an outcome first. Nothing was recorded."}
+
+
 class PermitDecisionForm(forms.Form):
     """D119: the committee's check of the uploaded township permit."""
 
     outcome = forms.ChoiceField(
+        error_messages=CHOOSE_OUTCOME,
         choices=[
+            NO_OUTCOME,
             (ArcState.APPROVED, "Permit confirmed: approve the project"),
             ("returned", "Return to the owner: not the permit asked for (they upload another)"),
             (ArcState.DENIED, "Deny"),
-        ]
+        ],
     )
     reasons = forms.CharField(
         required=False,
@@ -201,7 +208,7 @@ class PermitDecisionForm(forms.Form):
         max_length=200,
         required=False,
         label="Governing section (needed to deny)",
-        help_text="E.g. Declaration §9.3. Not needed to confirm the permit.",
+        help_text="E.g. Declaration Article VI. Not needed to confirm the permit.",
     )
 
 
@@ -223,7 +230,9 @@ class NewRequestForm(ProjectForm):
 
 class DecisionForm(forms.Form):
     outcome = forms.ChoiceField(
+        error_messages=CHOOSE_OUTCOME,
         choices=[
+            NO_OUTCOME,
             (ArcState.APPROVED, "Approve"),
             (ArcState.APPROVED_WITH_CONDITIONS, "Approve with conditions"),
             # D119: conditional on the township permit(s) named in conditions.
@@ -231,7 +240,7 @@ class DecisionForm(forms.Form):
             (ArcState.DENIED, "Deny"),
             # Owner 2026-12-01: back to the owner for changes (not a decision).
             (services.SEND_BACK, "Send back for changes"),
-        ]
+        ],
     )
     conditions = forms.CharField(
         required=False,
@@ -262,7 +271,7 @@ class DecisionForm(forms.Form):
         max_length=200,
         required=False,
         label="Governing section (needed to deny)",
-        help_text="E.g. Declaration §9.3. Not needed to approve.",
+        help_text="E.g. Declaration Article VI. Not needed to approve.",
     )
     affects_neighbors = forms.BooleanField(
         required=False,
@@ -297,6 +306,45 @@ class DecisionForm(forms.Form):
             # A box hidden with its outcome never carries text into another vote.
             data["conditions"] = ""
         return data
+
+
+def _vote_initial(vote, *, agree=None) -> dict:
+    """What the vote form starts on: the person's own vote and its words when
+    they change it, or the outcome and conditions of the vote they agree with."""
+    if agree is not None:
+        start = {"outcome": agree.outcome, "conditions": agree.conditions}
+    elif vote is not None:
+        start = {
+            "outcome": vote.outcome,
+            "conditions": vote.conditions,
+            "reasons": vote.reasons,
+            # Only a denial's own: other votes keep the review period's section, which a
+            # vote changed to a denial must never cite by itself (#684).
+            "citation": vote.citation if vote.outcome == ArcState.DENIED else "",
+            "affects_neighbors": vote.affects_neighbors,
+            "at_meeting": vote.at_board_meeting,
+        }
+    else:
+        return {}
+    if start["outcome"] == ArcState.APPROVED_PENDING_PERMIT:
+        start["permits_needed"] = start.pop("conditions")
+    return start
+
+
+def _split_votes(votes, mine) -> str:
+    """Why the votes don't match and what to do, when the outcomes differ."""
+    if len({v.outcome for v in votes}) < 2:
+        return ""
+    if len(votes) == 2 and mine is not None:
+        return (
+            "You two chose different outcomes. Change your vote, or talk it over in Messages with "
+            "an internal note, which the owner doesn't see."
+        )
+    return (
+        "The votes so far chose different outcomes. They count together only when they are the "
+        "same: a reviewer can change their vote, or talk it over in Messages with an internal "
+        "note, which the owner doesn't see."
+    )
 
 
 def _permits_help(permit_state) -> str:
@@ -341,11 +389,13 @@ def _minutes_field(form, needs_minutes: bool) -> None:
 
 class AppealForm(forms.Form):
     outcome = forms.ChoiceField(
+        error_messages=CHOOSE_OUTCOME,
         choices=[
+            NO_OUTCOME,
             (ArcState.APPROVED, "Approve"),
             (ArcState.APPROVED_WITH_CONDITIONS, "Approve with conditions"),
             (ArcState.DENIED, "Deny"),
-        ]
+        ],
     )
     conditions = forms.CharField(
         required=False,
@@ -361,7 +411,7 @@ class AppealForm(forms.Form):
         ),
     )
     citation = forms.CharField(
-        max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+        max_length=200, required=False, help_text="Governing section, e.g. Declaration Article VI"
     )
     at_meeting = forms.CharField(
         max_length=200,
@@ -482,8 +532,8 @@ def arc_list(request):
                     if r.permit_summary.check
                     else "",
                     r.locations_display,
-                    r.get_state_display(),
-                    r.review_due_on or "",
+                    shown.label(r),
+                    shown.decision_due(r) or "",
                     timezone.localdate(r.created_at),
                 ]
                 for r in services.with_permit_hints(rows.select_related("lot"))
@@ -495,6 +545,13 @@ def arc_list(request):
     if not mine:
         for r in rows:
             r.waiting_on = services.waiting_on(r)
+        objecting = signoffs.open_objections(
+            r.pk for r in rows if r.state in signoffs.OBJECTION_STATES
+        )
+        for r in rows:
+            # Never pointed out to someone recused from the request.
+            if r.pk in objecting and not services.is_recused(request.user, r):
+                r.objections = objecting[r.pk]
     return render(
         request,
         "arc/list.html",
@@ -616,6 +673,7 @@ def arc_detail(request, pk):
     # 0.88.0 review (B1): who may cast the next vote, counting a request
     # that vote would refer to the board meeting as referred already.
     eligible = services.voting_ids(req, stage) if stage and staff_view else set()
+    mine = agree = None
     vote_tally = (
         {
             "need": services.required_votes(req, stage),
@@ -633,6 +691,23 @@ def arc_detail(request, pk):
             (sum(1 for o in votes if services.votes_match(o, v)) for v in votes), default=0
         )
         vote_tally["mine"] = next((v for v in votes if v.voter_id == user.pk), None)
+        mine = vote_tally["mine"]
+        vote_tally["split"] = _split_votes(votes, mine)
+        # One press for the same words (issue 694). A vote that must carry more than the
+        # conditions (the meeting's minutes, the board's reasons on an appeal) opens the
+        # form filled in instead.
+        for v in votes:
+            v.can_agree = (
+                bool(v.conditions)
+                and user.pk in eligible
+                and v.voter_id != user.pk
+                and not (mine is not None and services.votes_match(v, mine))
+            )
+        vote_tally["agree_on_form"] = stage == services.VoteStage.APPEAL or (
+            services.needs_meeting_reference(req, stage, user)
+        )
+        asked = request.GET.get("agree", "")
+        agree = next((v for v in votes if v.can_agree and str(v.pk) == asked), None)
     can_decide = req.state == ArcState.IN_REVIEW and user.pk in eligible
     can_decide_permit = (
         req.state == ArcState.PERMIT_REVIEW
@@ -707,7 +782,9 @@ def arc_detail(request, pk):
     # and the permit card follow it there (templates/arc/detail.html).
     # Owner 2026-12-14: "Submit all Permits" sits in the permit box, blue.
     submit_permit_step = next((t for t in actions if t.action == "submit_permit"), None)
-    actions = [t for t in actions if t.action != "submit_permit"]
+    # D-APPEAL-CLEAR (owner 2026-12-24): the appeal has a section of its own.
+    appeal_step = next((t for t in actions if t.action == "appeal"), None)
+    actions = [t for t in actions if t.action not in ("submit_permit", "appeal")]
     # Until a permit is uploaded the button shows there disabled, with the
     # reason, rather than in What do you want to do?.
     submit_permit_blocked = next((r for t, r in blocked if t.action == "submit_permit"), "")
@@ -762,9 +839,10 @@ def arc_detail(request, pk):
             "can_decide_appeal": can_decide_appeal,
             "can_decide_permit": can_decide_permit,
             "appeal_form": AppealForm(
+                initial=_vote_initial(mine, agree=agree),
                 needs_minutes=bool(
                     can_decide_appeal and services.needs_meeting_reference(req, stage, user)
-                )
+                ),
             ),
             "permit_form": PermitDecisionForm(),
             "can_upload_permit": can_upload_permit,
@@ -775,8 +853,14 @@ def arc_detail(request, pk):
             "staff_permit_view": staff_permit_view,
             "show_permit_section": show_permit_section,
             "approval_top": approval_top,
+            "appeal_step": appeal_step,
+            "appeal_days_left": (req.appeal_by - timezone.localdate()).days
+            if appeal_step and req.appeal_by
+            else None,
+            "appeal_filed": appeals.filed(req) if req.state == ArcState.APPEAL else None,
             "permit_top": permit_top,
             "decision_form": DecisionForm(
+                initial=_vote_initial(mine, agree=agree),
                 needs_minutes=bool(
                     can_decide and services.needs_meeting_reference(req, stage, user)
                 ),
@@ -830,9 +914,14 @@ def arc_action(request, pk, action):
             services.assert_decision_action_not_generic(action)
             if action not in services.ARC.transitions:
                 raise WorkflowError("Unknown action.")
-            services.ARC.apply(
-                req, action, actor=request.user, note=request.POST.get("note", ""), request=request
-            )
+            # A browser counts a line break as one character and sends two.
+            note = request.POST.get("note", "").replace("\r\n", "\n").strip()
+            if action == "appeal" and len(note) > 4000:
+                raise WorkflowError(
+                    "Your reason is too long (4,000 characters at most). Shorten it and send "
+                    "it again."
+                )
+            services.ARC.apply(req, action, actor=request.user, note=note, request=request)
     except WorkflowError as exc:
         messages.error(request, str(exc))
     else:
@@ -849,12 +938,22 @@ def arc_decide(request, pk, kind):
     req = _get(request, pk)
     form = (AppealForm if kind == "appeal" else DecisionForm)(request.POST)
     back = reverse("arc_detail", args=[req.pk]) + "#vote"
-    if not form.is_valid():
-        messages.error(request, "Check the decision form.")
+    agree = request.POST.get("agree_with", "") if kind != "appeal" else ""
+    if not agree and not form.is_valid():
+        chosen = form.errors.get("outcome")
+        messages.error(request, chosen[0] if chosen else "Check the decision form.")
         return redirect(back)
-    data = form.cleaned_data
+    data = {} if agree else form.cleaned_data
+    if data and data["outcome"] != ArcState.DENIED:
+        # The form started on the section of their denial: it never goes with another outcome.
+        stage = services.VoteStage.APPEAL if kind == "appeal" else services.VoteStage.REVIEW
+        mine = [v for v in services.votes_now(req, stage) if v.voter_id == request.user.pk]
+        if any(v.outcome == ArcState.DENIED and v.citation == data["citation"] for v in mine):
+            data["citation"] = ""
     try:
-        if kind == "appeal":
+        if agree:
+            result = services.agree_with_vote(req, agree, actor=request.user, request=request)
+        elif kind == "appeal":
             result = services.decide_appeal(req, actor=request.user, request=request, **data)
         else:
             result = services.decide(req, actor=request.user, request=request, **data)
@@ -870,8 +969,8 @@ def arc_decide(request, pk, kind):
         # 0.108 review BUG-002: the vote already returned it to the owner.
         messages.success(
             request,
-            "Returned to the owner to upload the township permit. Another committee "
-            "member confirms it once it is in.",
+            "Returned to the owner to upload the township permit. A committee member "
+            "checks it once it is in.",
         )
     else:
         messages.success(
@@ -879,8 +978,10 @@ def arc_decide(request, pk, kind):
             f"Your vote is recorded ({result.have} of {result.need}). The decision takes "
             "effect when enough members not recused agree"
             + (
-                " (same decision, different conditions: votes agree only when the "
-                "conditions are the same)."
+                ". You chose the same decision with different conditions, and votes match only "
+                "when the conditions are the same: press Agree with these conditions on the "
+                "other vote, or talk it over in Messages with an internal note, which the owner "
+                "doesn't see."
                 if result.conditions_differ
                 else "."
             ),
@@ -947,7 +1048,8 @@ def arc_permit_decide(request, pk):
     req = _get(request, pk)
     form = PermitDecisionForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Check the permit form.")
+        chosen = form.errors.get("outcome")
+        messages.error(request, chosen[0] if chosen else "Check the permit form.")
         return redirect("arc_detail", pk=req.pk)
     try:
         decision = services.decide_permit(

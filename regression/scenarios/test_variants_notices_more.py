@@ -40,6 +40,7 @@ def _meeting_notice(world, as_, approve_communication):
         kind="annual",
         location="Clubhouse",
         starts_at=timezone.now() + datetime.timedelta(days=40),
+        agenda="1. Budget for next year",
         actor=world.user("secretary"),
     )
     response = as_("secretary").post(reverse("meeting_action", args=[meeting.pk, "notice"]))

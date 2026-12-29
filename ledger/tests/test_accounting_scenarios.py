@@ -152,10 +152,14 @@ def test_payment_spread_oldest_first_then_dues_first_with_the_rule(w, books):
 
 
 def test_directed_payment_pays_the_chosen_charges_then_follows_the_rule(w, books):
-    jan, _feb, mar = (_dues(2026, m)[w["lot"].pk] for m in (1, 2, 3))
+    jan, feb, mar = (_dues(2026, m)[w["lot"].pk] for m in (1, 2, 3))
+    # The law has past-due months paid before one that isn't late yet (D-LAW-ORDER).
     payment = _pay(w, 5000, D(2026, 3, 10), apply_to=[mar.pk])
-    assert dict(allocation.applications_of(payment.pk)) == {mar.pk: 4500, jan.pk: 500}
-    assert _open(w["lot"])[jan.pk] == 4000
+    assert dict(allocation.applications_of(payment.pk)) == {jan.pk: 4500, feb.pk: 500}
+    _rule_assessments_first()  # a Declaration with its own order: the choice stands
+    payment = _pay(w, 5000, D(2026, 3, 10), apply_to=[mar.pk])
+    assert dict(allocation.applications_of(payment.pk)) == {mar.pk: 4500, feb.pk: 500}
+    assert _open(w["lot"])[feb.pk] == 3500
     _check(books)
 
 

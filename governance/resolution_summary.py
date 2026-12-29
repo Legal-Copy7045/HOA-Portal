@@ -43,12 +43,11 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from core import job_times
 from core.scoping import system_access
 from core.site_name import short_name
 
 logger = logging.getLogger(__name__)
-
-RUN_AT = datetime.time(7, 17)  # governance.tasks.resolution_summary
 
 
 def start_at() -> datetime.datetime:
@@ -471,7 +470,12 @@ def told_status(resolutions, *, now=None) -> dict[int, str]:
     paper_on = features.enabled("summary_paper")
     last_run = DailySummaryRun.objects.filter(start=False).order_by("-ran_at").first()
     local = timezone.localtime(now)
-    when = "this morning" if local.time() < RUN_AT else "tomorrow morning"
+    run_at = job_times.time_of("resolution_summary", local.date())
+    day = "this" if local.time() < run_at else "tomorrow"
+    if day == "tomorrow":
+        run_at = job_times.time_of("resolution_summary", local.date() + datetime.timedelta(days=1))
+    part = "morning" if run_at.hour < 12 else "afternoon" if run_at.hour < 17 else "evening"
+    when = f"{day} {part}"
     out = {}
     for r in resolutions:
         row = sent.get(r.pk)

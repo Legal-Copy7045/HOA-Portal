@@ -17,6 +17,7 @@
   {% if PASSKEY_LOGIN_ENABLED %}
     {# No explanation under the button (owner 2026-12-20): whoever has a passkey knows it. #}
     <button type="submit" form="mfa_login" id="passkey_login" class="block">{% icon "key" %} Sign in with a passkey</button>
+    {% include "accounts/partials/passkey_missing.html" with words="No passkey was used. If you made yours on another phone or computer, use your email below; you can add one here after you sign in." %}
     <p class="or-divider"><span>or use your email</span></p>
   {% endif %}
   {# Passwordless sign-in (D-OWNER-SETUP, owner 2026-12-19): an emailed link and code first, #}
@@ -29,7 +30,7 @@
       <div class="field{% if form.login.errors %} has-error{% endif %}">
         <label for="id_login">Email</label>
         <input type="email" name="login" id="id_login" value="{{ form.login.value|default:'' }}" autocomplete="email" maxlength="320" required{% if form.login.errors %} aria-invalid="true" aria-describedby="id_login_errors"{% endif %}>
-        {% if form.login.errors %}<ul class="errorlist" id="id_login_errors" role="alert">{% for e in form.login.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        {% if form.login.errors %}<div id="id_login_errors" role="alert"><ul class="errorlist">{% for e in form.login.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
       </div>
       {{ redirect_field }}
       {% if LOGIN_BY_CODE_ENABLED %}
@@ -51,7 +52,7 @@
                 <input type="password" name="password" id="id_password" autocomplete="current-password" data-enter-presses="password_sign_in"{% if form.password.errors %} aria-invalid="true" aria-describedby="id_password_errors"{% endif %}>
                 {% include "accounts/_reveal_password.html" with target="id_password" %}
               </div>
-              {% if form.password.errors %}<ul class="errorlist" id="id_password_errors" role="alert">{% for e in form.password.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+              {% if form.password.errors %}<div id="id_password_errors" role="alert"><ul class="errorlist">{% for e in form.password.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
             </div>
             <div class="form-actions"><button type="submit" class="block" id="password_sign_in" data-testid="password-sign-in">Sign in</button></div>
             <p class="center small"><a href="{% url 'account_reset_password' %}" data-testid="forgot-password">Forgot your password?</a></p>

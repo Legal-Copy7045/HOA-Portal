@@ -60,4 +60,11 @@ regexes = [
 # main): core/settings/production.py held the SHA-256 hashes of the PUBLIC .env.example values, which the
 # full-history scan reads as a generic-api-key (Sunday CI 2026-12-20). Main reads the example file instead
 # (0.138.0), so no hash is copied here; the allowance names that one commit, never a pattern.
-commits = ["5fa0b8b817628cc6dd20f16d0a751c22f17fe56c"]
+# Two more unmerged branch commits (Sunday CI 2026-12-27): 2ddcea44 wrote four made-up key shapes ending in
+# FICTIONAL0 as whole strings in community/tests/test_settings_compare.py, and 99137862 an example.com link with
+# a made-up token in core/tests/test_emergency_lines.py. Main builds both from parts.
+commits = [
+  "5fa0b8b817628cc6dd20f16d0a751c22f17fe56c",
+  "2ddcea44ad9920196a515d7097b15bd433c5351a",
+  "9913786237015ef93c031144d0451f3d04c00145",
+]

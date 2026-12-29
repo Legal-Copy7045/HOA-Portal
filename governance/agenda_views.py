@@ -18,6 +18,7 @@ from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
@@ -120,7 +121,7 @@ def _schedule_form_class():
 
         send_notice = forms.BooleanField(
             required=False,
-            label="Draft the owners' notice now for another board member to approve (board "
+            label="Draft the owners' notice now, to check and send from its page (board "
             "meetings; executive sessions are never noticed)",
         )
 
@@ -163,9 +164,14 @@ def _schedule(request):
     if meeting.kind == MeetingKind.EXECUTIVE:
         words += " Executive sessions are not noticed to owners."
     elif sent is not None:
-        words += (
-            " The owners' notice is drafted: another board member approves it on Owner "
-            "notices, then email and paper go out together."
+        from comms import owner_comms
+
+        words = format_html(
+            '{} The owners\' notice is drafted. {} on <a href="{}">its page</a>, then email and '
+            "paper go out together.",
+            words,
+            owner_comms.approvers_line(),
+            reverse("owner_communication", args=[sent.pk]),
         )
     else:
         from governance import services as gov
@@ -331,6 +337,11 @@ def put_source_on_agenda(request, key, pk):
     return redirect("agenda_item", pk=item.pk)
 
 
+# The governance calendar's pages that not everyone who reads the agenda may open
+# (officer appointments link to People, tax duties to the Tax worksheet).
+_CLOSED_LINKS = (("people", "person.manage"), ("tax_worksheet", "tax.view"))
+
+
 def _source_link(item) -> tuple[str, str]:
     from governance import agenda_sources
 
@@ -475,10 +486,10 @@ def agenda_item(request, pk):
         open_consent
         and not past_deadline
         and me is not None
-        and me.pk in open_consent.eligible
+        and me.pk in agenda.asked(open_consent)
         and policy.can(user, "agenda.decide")
         and me.pk not in {p.pk for p in gone}
-        and not any(v.person_id == me.pk for v in tally["votes"])
+        and me.pk not in agenda._signed(open_consent)
     )
     eligible, excluded = agenda.voters(item)
     # Setup mode on a test system (owner 2026-11-30): name who signs.
@@ -491,8 +502,8 @@ def agenda_item(request, pk):
         ]
     topic = agenda.topic_request_for_item(item)
     label, url = _source_link(item)
-    if url.startswith(reverse("people")) and not policy.can(user, "person.manage"):
-        url = ""  # the officer-appointment reminder links to People, which only the board opens
+    if any(url.startswith(reverse(n)) and not policy.can(user, p) for n, p in _CLOSED_LINKS):
+        url = ""  # a calendar reminder's page that this person may not open
     form = ItemForm(
         initial={
             "title": item.title,
@@ -569,8 +580,10 @@ def agenda_item(request, pk):
             else 0,
             "can_sign": can_sign,
             "past_deadline": past_deadline,
-            "consent_stuck": gone
-            if open_consent is not None and agenda.consent_unreachable(open_consent)
+            "consent_stuck": open_consent is not None and agenda.consent_unreachable(open_consent),
+            "consent_gone": gone,
+            "consent_no_login": agenda.signers_without_login(open_consent)
+            if open_consent is not None and not past_deadline
             else [],
             "can_prepare": policy.can(user, "agenda.prepare"),
             "can_send": policy.can(user, "agenda.send") and not own.get("own_matter"),
@@ -595,6 +608,14 @@ def agenda_item(request, pk):
             "form": form,
             "typed": typed,
             "motions": motions,
+            # 0.222.0 (review G3): an ARC request referred to the board is decided by
+            # whichever way the board decides, so each way says what is decided.
+            "record_choices": agenda.outcome_asked(item) if item.state in OPEN_STATES else [],
+            "typed_outcome": typed.get("record_outcome", "") if typed else "",
+            "consent_outcome": agenda.outcome_label(item, open_consent.record_outcome)
+            if open_consent is not None
+            else "",
+            "outcome_missing": agenda.outcome_missing(item),
             "typed_words": [
                 typed[k]
                 for k in ("title", "description", "motion_text", "private_reason")
@@ -699,6 +720,7 @@ def _item_action(request, item):
                 path=path,
                 motion_text=post.get("motion_text", ""),
                 meeting=meeting,
+                record_outcome=post.get("record_outcome", ""),
                 actor=user,
                 request=request,
             ),
@@ -757,7 +779,13 @@ def _item_action(request, item):
             "Reply agreed and sent to the owner.",
         )
     elif action == "apply":
-        _ok(request, lambda: agenda.apply_again(item, actor=user, request=request), "Applied.")
+        _ok(
+            request,
+            lambda: agenda.apply_again(
+                item, record_outcome=post.get("record_outcome", ""), actor=user, request=request
+            ),
+            "Applied.",
+        )
     elif action == "outcome":
         _ok(
             request,
@@ -778,6 +806,7 @@ def _item_action(request, item):
                 item,
                 votes=votes,
                 motion_text=post.get("motion_text", ""),
+                record_outcome=post.get("record_outcome", ""),
                 actor=user,
                 request=request,
             ),

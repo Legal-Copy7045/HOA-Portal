@@ -19,8 +19,10 @@ def _counted():
     counts, original = [], EmailMessage.send
 
     def send(self, *args, **kwargs):
-        counts.append(original(self, *args, **kwargs))
-        return counts[-1]
+        went = original(self, *args, **kwargs)
+        if self.recipients():  # Django's own first message has none with --admins alone
+            counts.append(went)
+        return went
 
     EmailMessage.send = send
     try:

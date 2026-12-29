@@ -177,7 +177,7 @@ def test_only_main_reaches_the_pc(tmp_path, kw, pc):
 
 
 def test_only_this_repository():
-    assert _wf()["jobs"]["where"]["if"] == "github.repository == 'legal-copy7045/hoa-portal'"
+    assert _wf()["jobs"]["where"]["if"] == "github.repository == 'suspicious-goose/hoa-portal'"
 
 
 # --- the Sunday hook in the nightly walk -------------------------------------------------------

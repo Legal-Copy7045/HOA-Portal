@@ -1,0 +1,190 @@
+{
+ "branch": "claude/project-thread-766mrd",
+ "reviewed_commit": "93b107e64abc10b663a71a4ff22d1a1ad722a32e",
+ "reviewed_at": "2026-12-27 22:40 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "After mail is opened mid-month the board is told nothing will be charged by itself, but the next 1st charges every home",
+   "file": "ledger/go_live.py",
+   "line": 471,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "While automatic posting waits, Owner accounts offers no way to post a month by hand",
+   "file": "templates/ledger/home.html",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Reminders still email a link that can never be used to an owner whose address is already in use",
+   "file": "accounts/rollout.py",
+   "line": 532,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "While automatic posting waits for the first charge date, Finance has no button to post by hand",
+   "file": "templates/ledger/home.html",
+   "line": 36,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "After mail is opened, My items and Finance still promise nobody is charged without a date, but the next 1st charges every home",
+   "file": "ledger/go_live.py",
+   "line": 484,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "One month posted by hand ends the wait, and the daily check can then charge the current month to every home",
+   "file": "ledger/go_live.py",
+   "line": 380,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "Reminders still go to an address the owner can never activate with, and use up the daily limit",
+   "file": "accounts/rollout.py",
+   "line": 532,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Switching the hold on after a failed monthly run hides the failure and stops the retry",
+   "file": "ledger/go_live.py",
+   "line": 378,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Clearing the first charge date says every home is charged on the next 1st, which the new wait prevents",
+   "file": "community/services.py",
+   "line": 3242,
+   "outcome": "catch-up",
+   "issue": "#822"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The letter questions and errors still say letters are only for owners with no email or a bouncing one",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The row keeps asking the board to send a letter after the letter was made or mailed",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Posting an earlier month by hand makes the daily check charge the current month to every home as well",
+   "file": "ledger/autopost.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "medium",
+   "title": "A first charge date recorded for a month already past leaves that month uncharged, and the board is not told",
+   "file": "ledger/go_live.py",
+   "line": 368,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "After next month is posted by hand, My items and Owner accounts still ask for a month to be posted",
+   "file": "ledger/go_live.py",
+   "line": 490,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "Some texts still say printed letters are only for owners with no email or a bouncing one (rest of SIR-507)",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "With no first charge date, the current month left out after a month is posted by hand is on no home, and nobody is told",
+   "file": "ledger/go_live.py",
+   "line": 394,
+   "outcome": "fixed",
+   "note": "fixed before the push"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A first charge date more than three months back leaves its first months out without a word",
+   "file": "ledger/go_live.py",
+   "line": 400,
+   "outcome": "catch-up",
+   "issue": "#822"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "SIR-604 is only partly fixed, though the review record says fixed",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 105,
+   "outcome": "catch-up",
+   "issue": "#822"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The second try of a declined yearly payment, and the resend of an unanswered one, don't wait for the first charge date",
+   "file": "payments/autopay.py",
+   "line": 2855,
+   "outcome": "catch-up",
+   "issue": "#822"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A yearly payment whose week passes during the wait is skipped until next year, not taken once the wait ends",
+   "file": "payments/autopay.py",
+   "line": 2547,
+   "outcome": "catch-up",
+   "issue": "#822"
+  }
+ ]
+}

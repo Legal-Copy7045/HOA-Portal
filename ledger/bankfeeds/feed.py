@@ -14,7 +14,7 @@ association's bank accounts, the daily sync, and what System status shows.
   (every request counts, tests and account lists included, recorded as
   ``BankFeedFetch``); one sync fetches every mapped account in one request,
   over at most 90 days; the daily task skips when a sync already succeeded
-  in the last ``RESYNC_HOURS``.
+  in the last day (community time).
 * Lines are stored once (by SimpleFIN's transaction id); pending lines are
   not stored until the bank posts them; a feed line that repeats a line
   already imported from a statement file (same account, date and amount)
@@ -64,7 +64,6 @@ FEED_SOURCES = (BankTransactionSource.SIMPLEFIN, BankTransactionSource.STRIPE_FA
 REQUESTS_PER_DAY = 4
 SYNC_OVERLAP_DAYS = 10
 STALE_DAYS = 3
-RESYNC_HOURS = 20
 
 
 def _user(actor):
@@ -594,12 +593,12 @@ def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
 def sync_all() -> int:
     """The daily task: one sync per connection when the feature is on, the
     connection is set up, an account is fed by it and it has not synced
-    successfully in the last RESYNC_HOURS. Returns how many were synced."""
+    successfully today (its time may move, core.job_times). Returns how many were synced."""
     if not _services().feature_on():
         return 0
     _connections().ensure_first_simplefin()
     done = 0
-    since = timezone.now() - datetime.timedelta(hours=RESYNC_HOURS)
+    since = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     for source in _connections().live().filter(demo=False).order_by("id"):
         if not configured(source) or not mapped(source).exists():
             continue

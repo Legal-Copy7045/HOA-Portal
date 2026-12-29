@@ -214,11 +214,18 @@ def first_month() -> datetime.date | None:
 
 def accounts():
     """The association's bank accounts in the books (connected or not)."""
-    return list(BankAccountSetup.objects.select_related("connection"))
+    from core import request_cache
+
+    # Read once per page, like the books' start.
+    return list(
+        request_cache.remember(
+            "bank_accounts", lambda: tuple(BankAccountSetup.objects.select_related("connection"))
+        )
+    )
 
 
 def primary():
-    return BankAccountSetup.objects.filter(is_primary=True).select_related("connection").first()
+    return next((s for s in accounts() if s.is_primary), None)
 
 
 def setup_for(connection_id) -> BankAccountSetup | None:
@@ -336,7 +343,7 @@ def save_account(
             for other in BankAccountSetup.objects.exclude(connection=connection).filter(
                 is_primary=True
             ):
-                other.is_primary = False
+                other.is_primary, other.was_primary = False, True
                 other.updated_by = _user(actor)
                 other.updated_at = timezone.now()
                 other.save()
@@ -353,6 +360,7 @@ def save_account(
             setup = existing
             setup.fund = fund
             setup.gl_account = gl
+            setup.was_primary = setup.was_primary or (setup.is_primary and not is_primary)
             setup.is_primary = is_primary
             setup.opening_balance_cents = opening_balance_cents
             setup.updated_by = _user(actor)

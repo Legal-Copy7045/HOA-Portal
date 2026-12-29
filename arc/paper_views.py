@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from arc import paper, signoffs
+from arc import paper, paper_sender, signoffs
 from arc.models import ArcPaperScan, ArcRequest
 from audit.services import record_event
 from core import policy
@@ -37,11 +37,15 @@ def panel_context(user, req: ArcRequest) -> dict:
     data = {"paper_waiting": paper.waiting_count(req)}
     if paper.may_check(user, req):
         scans = paper.scans_for(req)
+        rows = signoffs.summary(req)["rows"]
+        asked = {row.lot_id for row in rows if row.lot_id}
         for scan in scans:
             scan.files = paper.email_files(scan) if scan.state == "received" else []
             scan.own_email = scan.state == "received" and paper.sent_it(user, scan)
+            if scan.state == "received" and not scan.own_email:
+                scan.sender = paper_sender.for_request(scan.email, req, asked)
         data["paper_scans"] = scans
-        data["paper_rows"] = signoffs.summary(req)["rows"]
+        data["paper_rows"] = rows
     return data
 
 
@@ -68,8 +72,10 @@ def arc_paper_check(request, pk, scan_id, action):
                         comment=request.POST.get(f"comment_{sid}", ""),
                     )
                 )
-            paper.confirm(scan, user, rows, request=request)
+            check = paper.confirm(scan, user, rows, request=request)
             messages.success(request, "Checked. The acknowledgments are recorded from the form.")
+            for words in paper.old_form_words(check):
+                messages.warning(request, words)
         elif action == "keep":
             paper.keep_only(scan, user, note=request.POST.get("note", ""), request=request)
             messages.success(request, "Kept with the request. Nothing was recorded from it.")
@@ -175,6 +181,7 @@ def arc_paper_application(request):
             "names_owner": names_owner,
             "people": _owners(request.user) if names_owner else [],
             "inbox_address": _inbox_address(),
+            "says_inbox_off": policy.roles_for(request.user).has(policy.BOARD),
         },
     )
 

@@ -154,12 +154,14 @@ def delete_kept_copy(name: str) -> None:
 def _copied_to_r2() -> bool:
     """Whether R2 may hold copies while the files live here: after a move
     back, and after a move that stopped before it switched (no switch is
-    recorded then, but what it had copied stays; #558 item 5)."""
+    recorded then, but what it had copied stays; #558 item 5). A move that was
+    only asked for copied nothing (#618)."""
     from core.models import FileStoreSwitch, HostTask
 
+    ran = (HostTask.State.RUNNING, HostTask.State.SUCCEEDED, HostTask.State.FAILED)
     return (
         FileStoreSwitch.objects.filter(target=R2).exists()
-        or HostTask.objects.filter(kind=HostTask.Kind.FILES_TO_R2).exists()
+        or HostTask.objects.filter(kind=HostTask.Kind.FILES_TO_R2, state__in=ran).exists()
     )
 
 

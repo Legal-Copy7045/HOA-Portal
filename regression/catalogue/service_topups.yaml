@@ -1,0 +1,17 @@
+# Prepaid services' top-ups on the bank statement (D-SERVICE-TOPUPS, owner 2026-12-24).
+- feature: "How each outside service is paid: topped up in advance, billed afterward or not on the association's account yet; only a service billed afterward has its bills entered, the open invoices entered before are listed, and PostGrid's mailings enter no invoice otherwise"
+  since: "0.184.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_service_topups\\.py::test_(saying|a_service_switched|months_before|a_first_month|an_earlier|a_bill_held|a_service_the_portal|a_finished|postgrid|mailings_already)"]
+- feature: "A prepaid service's top-ups matched from the bank statement: a rule with limits that a second board member approves; the portal then books each one within the limits by itself, and people see only exceptions (over a limit, look-alikes, undone ones and refunds)"
+  since: "0.184.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_service_topups\\.py::test_(another|one_|a_changed|a_rule|two_services|the_records|a_top_up|over_a|money|only|a_service_no|a_service_paid|a_retired|someone_the|a_masked|a_member|the_page|a_sysadmin)", "^manual:a service's real top-up is matched from the bank"]
+- feature: "PostGrid's bills: any number a month, each with its own number and dates and the mailings on it; a mailing is on one bill at most, the same bill is never entered twice, and only the difference from the estimates is entered"
+  since: "0.184.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:comms/tests/test_postgrid_trueup\\.py::test_(each_bill|a_mailing|the_same_bill|the_person_says|a_corrected_bill|a_month_entered|dates_that|the_page_lists|a_numbered|a_refused_bill|a_year_at|a_mailing_without|outside_service)", "^unit:operations/tests/test_service_invoices\\.py::test_a_postgrid_bill_of_one_day"]
+- feature: "A top-up is never an expense twice: an invoice, claim or uploaded bill for the same money is pointed out, and a general bank rule leaves top-ups and payments of approved invoices alone"
+  since: "0.184.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_service_topups\\.py::test_(a_line_that|a_bill_or|the_claims|a_general|a_payment|the_portals|the_bank)"]

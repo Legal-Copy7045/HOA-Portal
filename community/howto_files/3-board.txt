@@ -5,31 +5,44 @@ where: Board Mode
 for: announcement.publish
 page: announcements?manage=1
 feature: announcements
-words: announcement news email owners publish post tell everyone message
-1. Open [[Announcements]] (under Publish & decide) and write the title and the text.
-2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter.
+words: announcement news email owners publish post tell everyone message all the let people know attach attachment pdf file
+1. Open [[Announcements]] (under Publish & decide), open [[Publish an announcement]] and write the title and the text.
+2. Choose who it is for. Check [[Also mail this to paper homes]] if owners who chose mail need a letter. To send a table or a form with it, choose the file under Attachment (PDF).
 3. With that checked, [[Preview the letter (PDF)]] shows it as it will be mailed.
-4. Choose [[Publish]].
+4. Not finished? Choose [[Save as draft]] instead: nothing is sent, and it waits at the top of Announcements for you only.
+5. Choose [[Publish]], read who gets it and how, type SEND and press the button.
+6. If it is also mailed, Publish opens a page with the letters and their cost instead. If you may send it alone, check them, press [[Send it]] there and type SEND. If your board asks for other approvals, it waits on Owner notices until they are in.
+
+### Correct or take down an announcement
+for: announcement.publish
+page: announcements?manage=1
+feature: announcements
+words: correct fix edit change wrong mistake delete remove announcement take down put back
+1. Open [[Announcements]] (under Publish & decide) and open the announcement.
+2. For a mistake, choose [[Post a correction]], change the text and choose [[Post the correction]]. Owners get it as a new announcement, and the old one links to it. A correction isn't mailed on paper: to mail it too, publish a new announcement with [[Also mail this to paper homes]].
+3. To hide it from owners, choose [[Take down]]. The board still sees it, and [[Put it back]] shows it again.
+Emails that already went out can't be taken back.
 
 ### Send an urgent text message
 for: sms.send_urgent
 page: announcements?manage=1
 feature: sms
-words: urgent text sms emergency alert water storm
+words: urgent text sms emergency alert water storm shut off tomorrow outage tell everyone right away
 1. Open [[Announcements]] (under Publish & decide) and write the announcement.
 2. Choose the urgent text on the form and check who will get it.
-3. Send it. Only owners who turned on urgent texts receive one.
+3. Send it. Only people who turned on urgent texts receive one.
 
 ### Write a Board letter to a person or company
 for: letters.write
 page: board_letters
 feature: esign
-words: board letter write letterhead company vendor attorney township certified mail signed letter
+words: board letter write letterhead company vendor attorney township certified mail signed letter one homeowner owner email a letter pdf attach attachment table upload a letter word file file only right address
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then To a person or company.
-2. Fill in the recipient, subject and body, and choose up to six signers. [[See it as printed]] shows the PDF.
-3. Another board member opens it and agrees the wording. The writer can't agree it alone.
+2. Fill in the recipient, subject and body, or choose [[Upload a PDF]] for a finished letter. Choose up to six signers. For an owner, pick them under Is it to an owner? If the letter has to go by mail, check that box. A table or checklist goes with it as a PDF under Attachment. [[See it as printed]] shows the PDF.
+3. Read it as printed and choose Agree the wording. The letter's page says who may.
 4. Choose [[Send for signing]]. Each signer signs on their own login.
-5. Once everyone has signed, choose Send through PostGrid, or [[Download to print]] and then mark it as mailed by hand.
+5. Once everyone has signed, the letter's page has the ways to send it: [[Email the letter]] to an owner who chose email, Send through PostGrid, or [[Download to print]] and then mark it as mailed by hand.
+6. If you emailed the signed copy yourself, choose [[Mark as sent by email]] and give the date. If it goes to nobody, choose [[File it, send nothing]].
 
 ### Write the Annual Board Letter
 for: letter.manage
@@ -37,7 +50,7 @@ page: board_letters
 words: annual letter year-end president letter owners facts sheet
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then [[Annual Board Letter]].
 2. Check the facts sheet, leave out what you don't want, and approve it.
-3. Draft the letter and edit it. The page says who approves it.
+3. Draft the letter, edit it and send it for approval. Its page says who may approve it.
 4. The president signs it, then it can be published to every owner.
 Not sending one this year? Choose [[Not sending a letter this year?]] and say why.
 
@@ -45,11 +58,13 @@ Not sending one this year? Choose [[Not sending a letter this year?]] and say wh
 for: esign.send
 page: signatures
 feature: esign
-words: signature sign electronic esign contract docusign signers send document
+words: signature sign electronic esign contract docusign signers send document signed by two people
 1. Open [[Signatures]] (under Publish & decide) and choose to send a document for signature.
 2. Choose a PDF from the library or upload one, and pick the signers by name or office.
 3. Choose where the signatures appear. To click the exact spots, see "Place signatures on a PDF".
 4. Send it. The page shows who has signed, and you can remind or replace a signer there.
+5. Once everybody signed, the PDF is in the library. If it is a letter, choose [[Send this as a letter]] on its page: nobody signs again.
+A PDF that was signed on paper or somewhere else? Choose [[File a signed document]] on Signatures.
 
 ### Place signatures on a PDF
 for: esign.send
@@ -61,6 +76,7 @@ words: place signature position click where signature line drag move spot page
 3. Press [[Next: place the signatures]].
 4. Pick a signer and click where their signature starts. Drag it to move it, or use Remove to take it off.
 5. Press [[Send]]. Nobody is asked to sign before that. A document you leave half done waits under [[Not sent yet]] for a week.
+When every signer has a place, the signed PDF gets no extra page; the foot of each page says where to check it. A long typed name, a very narrow page, a document signed here before or one from an executive session still gets a certificate page. For a document signed earlier, open it under [[Signatures]]: if its certificate page isn't needed, you can choose [[Make a copy without it]].
 
 ### Sign a document
 for: esign.sign
@@ -101,9 +117,9 @@ To replace a file, open the document and add a new version. The earlier one is k
 ### Print and mail letters to owners
 for: mail.print
 page: paper_mail
-words: paper mail print letters envelopes labels mailing mark as mailed post stamps
+words: paper mail print letters envelopes labels mailing mark as mailed post stamps attach attachment pdf
 1. Open [[Paper mail]] from the Association overview.
-2. Open the mailing that waits, or start one with [[New mailing]].
+2. Open the mailing that waits, or start one with [[New mailing]]. A PDF chosen under Attachment prints behind every letter.
 3. Print the letters, envelopes or labels, or send them through the mail service.
 4. If you mailed them yourself, choose [[Mark as mailed]] and give the date.
 
@@ -113,9 +129,9 @@ page: paper_mail
 feature: print_mail_service
 words: postgrid print and mail service send letters automatically postage certified
 1. Open [[Paper mail]] from the Association overview and open the prepared mailing.
-2. Check the letters, choose the expense line and whether to print on both sides.
+2. Check the letters, the estimated cost, the expense line and whether to print on both sides.
 3. Choose Send through PostGrid and confirm the estimated cost.
-The mailing is marked mailed, and PostGrid's estimated cost is entered as an invoice for approval. With a test key, nothing is really mailed.
+The mailing is marked mailed, and the estimated cost is entered as PostGrid's invoice, unless Outside service costs says PostGrid isn't billed to the association afterward. The page says before you send whether sending it approves this cost. If it doesn't, the invoice waits for approval under My items. With a test key, nothing is really mailed.
 
 ### Enter PostGrid's monthly bill
 for: mail.print
@@ -123,8 +139,10 @@ page: print_mail_choice
 feature: print_mail_service
 words: postgrid invoice bill monthly estimate difference postage cost
 1. Open [[Paper mail]] from the Association overview and choose [[Print and mail service]].
-2. Choose [[Enter PostGrid's monthly bill]] and type the month's total. Attach the bill if you like.
-A higher bill becomes one more invoice to approve. A lower one prepares an adjusting entry for another board member to approve.
+2. Choose [[Enter PostGrid's monthly bill]]. Upload the PDF to have it filled in, or type the first and last day on the bill and press [[Show its mailings]].
+3. Check which mailings are on it, type the bill's number and total, and press [[Enter the bill]].
+PostGrid may send several bills a month: enter each one. A mailing is only ever on one of them.
+The page says what the difference becomes and whether somebody has to approve it.
 
 ### Combine mailings into one envelope
 for: mail.print
@@ -138,7 +156,7 @@ Certified letters and collection notices always go alone.
 ### Check whether an email or letter was delivered
 for: comms.view_deliveries
 page: sends
-words: delivered bounced sent email letter tracking did they get it receipt proof sends
+words: delivered bounced sent email letter tracking did they get it receipt proof sends came back undeliverable returned mail find out if owner got the
 1. Open [[Sends and deliveries]] from the Association overview.
 2. Search by name or subject, or show only the ones that need a look.
 3. Each line shows who it went to, when, and whether it was delivered.
@@ -156,7 +174,7 @@ An internal note stays between the board and staff.
 for: records_request.manage
 page: records_requests
 feature: records_requests
-words: records request inspect documents fulfill deny deadline owner asks
+words: records request inspect documents fulfill deny deadline owner asks to see the books
 1. Open [[Records requests]] (under Association) and open the request.
 2. Choose [[Acknowledge]] so the owner knows it is being worked on.
 3. Under the shared documents, choose a library document and press [[Share]].
@@ -166,10 +184,11 @@ words: records request inspect documents fulfill deny deadline owner asks
 for: violation.manage
 page: violations
 feature: violations
-words: violation enforcement rule broken notice letter hearing cure fine
+words: violation enforcement rule broken notice letter hearing cure fine parked boat trailer driveway against the rules grass fence neighbor complaint yard junk messy
 1. Open [[Violations]] (under Association) and record the violation: the home, the rule and what was seen. Add photos.
-2. Send the notice from its page. The owner gets a date to fix it by and can respond there.
-3. Set a hearing if one is needed.
+2. Choose [[Send notice]] on its page, then send its letter there by email or paper mail. The days to fix it count from the day the letter goes out. The owner can respond there.
+3. Set a hearing if one is needed: its date, time and place. Owners with a login are emailed at once.
+4. Send the hearing notice or the decision from the same page to owners without a login.
 Only the board decides the outcome, on the same page or at a meeting.
 
 ### Find a home or an owner
@@ -188,6 +207,7 @@ words: sale transfer new owner buyer closing sold ownership deed capital contrib
 2. Choose [[Start the transfer]] on the owners' sale request, or [[Transfer to new owner]].
 3. Enter the closing date, the new owners and how any capital contribution is paid.
 4. Review it, choose which home documents go to the new owner, and record it.
+If the closing moves or falls through afterward, open the home and choose [[Change this sale]].
 You can't record the sale of your own home. Another board member does that.
 
 ### Import homes and owners from a spreadsheet
@@ -222,7 +242,7 @@ page: people
 words: wrong email address fix typo person record change name email on record
 1. Open [[People]] (under Association) and open the person.
 2. For someone who hasn't signed up, change it under [[Email on record]] and send a new invitation.
-Someone who has signed up changes their own details on My profile.
+Someone who has signed up changes their own details on My profile. If they lost the mailbox they sign in with, choose [[They lost this mailbox]] under [[Email on record]].
 
 ### Record an owner's request for email or paper
 for: person.manage
@@ -236,7 +256,7 @@ Someone with a login makes this choice on their own My profile.
 ### Help someone who can't sign in
 for: mfa_reset.start
 page: people
-words: locked out lost phone reset two-step sign in help owner can't log in recovery
+words: locked out login lost phone new phone codes reset two-step sign in help owner can't log in recovery
 1. Ask them to try Can't sign in? on the sign-in page first.
 2. If that doesn't work, open [[People]] (under Association) and open the person.
 3. Start the sign-in reset there and follow the steps on the page. Make sure you are talking to the right person first.
@@ -251,11 +271,13 @@ covers: Add a board member, office or role; Record who can sign at the bank
 2. Open the new member and choose [[Record a board seat]]. If they have an office, choose [[Record an office]] too.
 3. The seat may wait for another board member's approval. The page says whose.
 4. If the bank's signers change, ask the bank first, then choose [[Record a change]] under [[Bank signers]] on the Finance overview.
+5. Work through the short list at the top of the new officer's page. It shows for 60 days from the office's start date, with links: the IRS contact person (Form 8822-B, within 60 days), the card processor's contact person, the state's annual report, outside logins and a fresh emergency sheet.
+Nothing on that list needs an approval in the portal. Skip what did not change.
 
 ### Add a board member, office or role
 for: seat.manage
 page: people
-words: board seat officer president treasurer secretary vice president manager auditor arc reviewer committee appoint role grant
+words: board seat officer president treasurer secretary vice president manager auditor arc reviewer committee appoint role grant make someone the
 1. Open [[People]] (under Association) and open the person.
 2. Record the board seat or office with its dates, or grant the role.
 3. A new board seat or sysadmin may wait for approval. The page says whose.
@@ -280,7 +302,7 @@ Recurring deadlines, such as filings, are on the same page.
 ### See everything that happened in the portal
 for: audit.view_activity
 page: activity_log
-words: activity log audit history who did what changes
+words: activity log audit history who did what changes find out opened changed viewed a document or setting
 1. Open [[Activity log]] from the Association overview.
 2. Filter by person, area or action, or download the list.
 
@@ -301,7 +323,7 @@ covers: Add a vendor; Approve a vendor; Create a work order; Enter an invoice; A
 for: workorder.manage
 page: work_orders
 feature: work_orders
-words: work order repair job estimate quote maintenance
+words: work order repair job estimate quote maintenance clogged broken contractor
 1. Open [[Work orders]] (under Property & vendors) and make a new one: what is needed, where, and the vendor.
 2. On its page, record the vendor's quote under [[Estimate]].
 3. A board member who didn't enter the estimate approves it.
@@ -324,7 +346,28 @@ feature: vendor_onboarding
 words: vendor approve activate onboarding pending documents w-9 insurance certificate
 1. Open [[Vendors]] (under Property & vendors) and open the vendor that is waiting.
 2. Check its documents and answers.
-3. Approve it, or decline it with a reason. Whoever invited it normally can't approve it.
+3. Approve it, or decline it with a reason. The one who added it may approve it too, unless Approval rules says otherwise.
+4. The vendor's first bill still needs a second person.
+
+### Have budget and board meeting notices sent by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically notice owners budget adopted board meeting email paper standard turn on off
+1. Open [[Automations]] and find Send the standard budget and board meeting notices.
+2. Fill in the most a notice may cost to mail and how many days before a meeting it goes, choose the expense line and propose it. Another board member approves it.
+3. The budget's page and the meeting's page then say when the notice goes and about what it costs.
+To change the wording, draft that notice yourself; the portal then leaves it to you. Annual and special meetings are always yours.
+
+### Let the portal ask vendors for certificates and W-9s
+for: community.manage_rules
+page: automations
+feature: vendor_onboarding
+words: vendor insurance certificate coi w-9 w9 expired expiring renew remind reminder chase automatic automatically ask
+1. Open [[Automations]] and find Ask vendors for insurance certificates and W-9s.
+2. It is on from the start, as soon as it can work. You can change how many days it waits before the next email.
+3. The portal emails a vendor before its certificate runs out, or when its W-9 is missing, and reminds it twice. My items tells you when a vendor doesn't answer.
+4. To have clear certificates accepted without you, turn on Accept a vendor's clear insurance certificate the same way. Unclear ones and scanned ones still wait for the board.
+Vendors whose type of work needs no such document are never asked. A vendor with no type of work on file may be asked for a W-9.
 
 ### Add a contract
 for: contract.manage
@@ -348,7 +391,7 @@ words: insurance policy declarations page renewal coverage certificate expire
 for: inspection.record
 page: inspections
 feature: inspections
-words: inspection stormwater basin upkeep checklist storm findings photos facilities
+words: inspection stormwater basin upkeep checklist storm findings photos facilities drain check after the rain log
 1. Open [[Inspections & upkeep]] (under Property & vendors) and open the plan.
 2. Start the round that is due, or choose [[Log a storm]].
 3. Answer each item OK, Problem or N/A. Add a note and a photo for each problem.
@@ -388,7 +431,7 @@ words: review moderation approve reject reported vendor reviews
 ### Change a portal setting or rule
 for: community.manage_rules
 page: community_settings
-words: setting change rule late fee grace days configure number of days citation
+words: setting change rule late fee grace days configure number of days citation amount
 1. Open [[Settings]] and choose [[Community settings]].
 2. Find the setting, type the new value and the section or resolution it rests on.
 3. Save it. Some changes wait for another board member, and the page says so.
@@ -404,7 +447,7 @@ You can come back to any step at any time.
 ### Switch an optional feature on or off
 for: features.manage
 page: feature_settings
-words: feature enable disable turn on turn off optional module
+words: feature enable disable turn on turn off optional module start using online payments texts
 1. Open [[Settings]] and choose [[Features]].
 2. Switch the feature on or off and save.
 A few features, such as the AI helper, wait for a second board member. Some need a service connected by the sysadmin first.
@@ -412,7 +455,7 @@ A few features, such as the AI helper, wait for a second board member. Some need
 ### Change who has to approve something
 for: approval_rules.view
 page: approval_rules
-words: approval rules two people second approval threshold waiting period one board member
+words: change approving rule approval rules two people second approval threshold waiting period one board member how many have to approve a payment
 1. Open [[Approval rules]] from Settings. A sysadmin finds it under Server.
 2. Find the action and choose who approves it, any waiting time and any amount.
 3. Save it. A stricter rule applies at once. A looser one waits out a notice during which any board member can cancel it.
@@ -486,9 +529,10 @@ for: invite.send
 page: rollout
 feature: paper_invitations
 words: printed invitation letters activation code owners no email bounced QR
-1. Open [[Invitations]] (under Association) and check the owners with no email or a bouncing one.
+1. Open [[Invitations]] (under Association) and check the owners with no email, a bouncing one or one that signs in to another account.
 2. Choose [[Print letters for the chosen owners]]. It makes one PDF, which isn't kept. Printing again replaces the earlier code.
-3. Mail them, then record them as mailed on the same page.
+3. If it says to add the owner's mailing address first, a tenant lives at that home. Open the owner from there and add the address, or check the box when you know that the owner will get a letter sent to the home.
+4. Mail them, then record them as mailed on the same page.
 
 ### Put street names on the lot map
 for: lot_map.manage
@@ -545,6 +589,60 @@ words: email address invoices topic read documents ai gemini switch automatic
 2. Open [[Community settings]].
 3. In [[Association inbox]], under [[Topic addresses]], add invoices tagged [[Vendor bills]], if it isn't there.
 4. Choose [[Read documents]] beside the address. New mail to it is sent to Google Gemini and suggested as a form.
+
+### Let one board member finish small things
+for: community.manage_rules
+page: automations
+words: one approver approval instead of two second person small amount limit journal entry charge-back letter payment plan standard terms auto approve automatically stuff under dollars
+1. Open [[Automations]] and find the ones that begin with One board member, and Start a standard payment plan without another approval.
+2. They are on from the start: $100 for a journal entry or charge-back, and plans up to $1,000 over six months. At the High security level, or where the board set a rule that wants another board member, they are off until the board turns them on. A plan the manager prepares waits for a board member until the board has approved these terms: choose Propose that the board approves it as it is. To raise a limit, propose it and another board member approves it. Anyone on the board can lower one or turn it off.
+3. Whoever enters something within the limits can approve it too, after confirming it's them. The board gets an email each time.
+A journal entry that another page prepared, such as the year-end allowance, still needs a second board member, unless the board set that approval to one person on [[Approval rules]]. Refunds, write-offs, settlements and the reserve fund still need two people, and nobody decides about their own home.
+
+### Acknowledge owners' requests at once
+for: community.manage_rules
+page: automations
+words: automatic automatically acknowledge records request received reply answer routine documents offer owner
+1. Open [[Automations]] and find Answer routine owner requests at once.
+2. It is on from the start, as soon as it can work. To stop it, choose [[Turn off]].
+3. The owner is told at once that the request arrived, with documents about it that they may already open. The request stays open until you answer it, by the same date.
+
+### Run something again that did not finish
+for: failed_work.handle
+page: failed_work
+words: failed did not finish run again retry recover job error stopped statements reminders late fees not sent
+1. Open [[My items]] and choose the item that says something did not finish. The list is also found by searching for Failed work.
+2. Read what it means and what to do.
+3. Choose [[Run it again]]. Whatever was already sent or charged is skipped.
+4. If you took care of it another way, choose [[Dealt with]].
+After a restore from a backup, first check what was sent after that backup: the portal no longer knows of it and would send it again.
+The portal tries again by itself first, so most of the time you never see anything.
+
+### Start in a new board office or as an ARC reviewer
+for: agenda.decide, arc.decide
+page: getting_started
+words: new first steps month begin begins started office president treasurer secretary reviewer member what to do first duties role
+1. Open [[Getting started]] from Help.
+2. Work through the list for your office at the top. Each line opens its page. Choose Done when you have done it.
+If you hold two offices, you see both lists.
+
+### Undo something you approved by mistake
+for: agenda.decide
+page: decisions
+words: undo mistake approved wrong accident reverse take back decision vote
+1. Open the page of what you approved, from [[Decisions waiting for you]] or its own list.
+2. If it still waits for another board member, tell them, so they can decline it.
+3. If it is already decided, the record stays. Enter the correction as a new decision: cancel the invoice, reverse the entry or put a new motion on the board agenda.
+Nothing the board decided is ever deleted. The correction is kept beside it.
+
+### Leave the board, or have someone cover while you are away
+for: seat.manage
+page: people
+words: resign step down leave quit away vacation cover backup absent stand in substitute
+1. There is no away setting. Tell the board your dates, and decide what is waiting for you before you go.
+2. Any board member can take most tasks for you. Nobody can vote for you.
+3. To resign, tell the board in writing. Another board member opens [[People]] (under Association), opens you and chooses [[End seat]].
+Keep at least two board members who can sign in and two bank signers.
 
 ### Connect Claude to the portal
 for: connector.use

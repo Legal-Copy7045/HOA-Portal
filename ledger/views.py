@@ -23,7 +23,14 @@ from documents import attachments
 from documents.attachments import pdf_response
 from governance import record_sources
 from ledger import accounts as ledger_accounts
-from ledger import allocation, period_statements, services
+from ledger import (
+    allocation,
+    collection_holds,
+    late_fee_auto,
+    period_statements,
+    prepaid_gap,
+    services,
+)
 from ledger.accounts import CURRENT
 from ledger.models import (
     Budget,
@@ -36,6 +43,7 @@ from ledger.models import (
     LineKind,
     ResaleRequest,
 )
+from ledger.models_auto import HoldReason
 from payments.checkout import payable_lot_ids
 from payments.providers import config as payments_config
 from payments.services import (
@@ -71,11 +79,18 @@ class PaymentForm(forms.Form):
         required=False,
         label="Apply payment to\u2026",
         widget=forms.CheckboxSelectMultiple,
-        help_text="Leave all unchecked to pay the oldest charges first (the application rule).",
     )
 
     def __init__(self, *args, open_charges=(), accounts=(), **kwargs):
         super().__init__(*args, **kwargs)
+        from ledger import allocation
+
+        self.fields["apply_to"].help_text = (
+            "Leave all unchecked for the usual order. What is owed in interest, late fees, "
+            "collection costs and past-due months is paid first either way (68 Pa.C.S. § 5315)."
+            if allocation.follows_law()
+            else "Leave all unchecked for the usual order, the Declaration's."
+        )
         numbers = {a.pk: a.number for a in accounts}
         self.fields["apply_to"].choices = [
             (
@@ -279,15 +294,15 @@ def my_account(request):
 
 
 def _autopay_paused_words() -> str:
-    from payments import autopay_pause
+    from payments import autopay_pause, opening_hold
 
-    return autopay_pause.OWNER_LINE
+    return autopay_pause.owner_line() if autopay_pause.paused() else opening_hold.OWNER_LINE
 
 
-def _autopay_all_paused() -> bool:
-    from payments import autopay_pause
+def _autopay_waits(lot_id: int) -> bool:
+    from payments import autopay_pause, opening_hold
 
-    return autopay_pause.paused()
+    return autopay_pause.paused() or opening_hold.holds(lot_id)
 
 
 def render_my_account(request, *, lot_id=None, option="", **state):
@@ -368,6 +383,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["bank_processing"] = bank_processing(request.user, lot.pk, since) if online else []
         # Automatic payments (D46): payers only, feature on.
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
+        # #674: money paid ahead that runs short because the monthly amount rose.
+        a["prepaid_gap"] = prepaid_gap.line_for_home(lot.pk) if statement.balance < 0 else ""
         # The go-live grace period's line (owner, 2026-12-01).
         a["grace"] = go_live.owner_line(lot.pk)
         # G3 (owner 2026-12-21): before the portal's first charge, nothing is
@@ -381,7 +398,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             # only homes whose autopay is on (SIR-505, SIR-604)
             and a["autopay_line"]["chip"]
             not in ("Autopay: Off", "Autopay: Paused", "Autopay: Being set up")
-            and _autopay_all_paused()
+            and _autopay_waits(lot.pk)
         )
         # Which upcoming charges autopay pays (B082): the dues, and special
         # assessment installments only when the payer included them in the
@@ -635,9 +652,7 @@ def ledger_home(request):
         today = timezone.localdate()
         _flash(
             request,
-            lambda: services.post_late_fees(
-                year=today.year, month=today.month, actor=request.user, request=request
-            ),
+            lambda: late_fee_auto.post_by_hand(today, actor=request.user, request=request),
             "Late fees posted to the homes on the late list.",
         )
         return redirect("ledger_home")
@@ -665,6 +680,8 @@ def ledger_home(request):
     with_balance = request.GET.get("balance") == "1"
     # With automatic posting on, the card shows its status instead of the
     # picker, and the button only when this month's run looks missed (D48).
+    from ledger import go_live
+
     auto_post = bool(rule("dues.auto_post"))
     auto = services.auto_post_status() if auto_post else None
     if auto is not None:
@@ -673,11 +690,14 @@ def ledger_home(request):
         missed = autopost.missed()
         auto["missed"] = missed is not None
         auto["reason_text"] = missed["reason_text"] if missed else ""
+        auto["next"] = autopost.next_run(auto)
+        auto["waiting"] = go_live.posting_waits(auto["month"])
+        # Months no run takes: posted here by hand (D-FIRST-CHARGE-WAITS).
+        auto["skipped"] = go_live.skipped_month(today)
+        auto["by_hand"] = auto["skipped"] or go_live.awaiting_first_charge_date(auto["month"])
     # Months in words, not the browser's month grid (D48): the next month not
-    # yet posted is chosen, starting from next month.
+    # yet posted is chosen, starting from next month, or this month when it was missed.
     default_period = f"{next_month:%Y-%m}"
-    from ledger import go_live
-
     # Months before the portal's first charge are never posted (G3): not
     # offered (#452; posting one is refused anyway), unless already posted.
     month_options = [
@@ -691,6 +711,10 @@ def ledger_home(request):
         if not m["posted"]
         and not go_live.period_before_first_charge(*map(int, m["value"].split("-")))
     ]
+    if services.this_month_missed(month_options, today):
+        default_period = f"{today:%Y-%m}"  # D-GOLIVE-FIXES
+    if auto is not None and auto["skipped"]:
+        default_period = f"{auto['skipped']:%Y-%m}"
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")
@@ -730,9 +754,10 @@ def ledger_home(request):
             "dues_lots": len(lots),
             "dues_total": dues * len(lots),
             "can_manage": policy.can(request.user, "ledger.manage"),
-            "late": services.late_fee_candidates(year=today.year, month=today.month),
+            "late": late_fee_auto.rows(today),
             "late_fee": rule_with_citation("late_fee.cents"),
-            "late_auto": rule("late_fee.auto_apply"),
+            "late_auto": late_fee_auto.panel(today),
+            "late_fee_cited": services.late_fee_cited(),
             "can_post_late_fees": policy.can(request.user, "late_fee.post"),
         },
     )
@@ -780,7 +805,11 @@ def lot_ledger(request, pk):
         if policy.can(request.user, "payments.manage")
         else {}
     )
+    from operations import claim_credit
+
+    claims = claim_credit.claims_on(lot)  # undone from the claim, never reversed here
     for e in page:
+        e.claim_id = claims.get(e.pk)
         e.refund_payment_id = (
             refundable.get(e.pk) if getattr(e, "reversed_by", None) is None else None
         )
@@ -791,7 +820,7 @@ def lot_ledger(request, pk):
     own = conflicts.own_matter(request.user, lot)
     # Reversing an owner's charge (D146): the board reverses; the manager
     # proposes, except an entry they posted today.
-    from ledger import charge_reversals
+    from ledger import charge_reversals, disbursements
 
     waiting_reversals = charge_reversals.waiting_for_lot(request.user, lot.pk)
     for req in waiting_reversals:
@@ -810,8 +839,18 @@ def lot_ledger(request, pk):
             "propose_only_ids": {
                 e.pk for e in page if not services.reverses_alone(request.user, e)
             },
+            "charge_again": {} if own else services.charge_again_choices(lot, entries),
+            # A refund by check is taken back by voiding the check (#650).
+            "refund_check_ids": disbursements.check_entry_ids(e.pk for e in page),
             "own_matter": own,
             "own_note": conflicts.note_for(lot, request.user),
+            # On one's own home it stays unseen, as for every owner; the only board
+            # member (D177) sees that there is one, to lift it, but not why.
+            "hold": None if own else collection_holds.in_force(lot.pk),
+            "hold_is_own": conflicts.is_own(request.user, lot),
+            "hold_reasons": HoldReason.choices,
+            "can_hold": policy.can(request.user, collection_holds.PLACE) and not own,
+            "can_lift": policy.can(request.user, collection_holds.LIFT) and not own,
             "entries": page,
             "page": page,
             "entry_count": len(entries),
@@ -840,9 +879,15 @@ def lot_ledger(request, pk):
             "former_accounts": [a for a in lot_accounts if not a.is_active and a.balance_cents],
             # Dated when nobody owned the home on record (D-OWN-ERA).
             "no_owner_cents": services.balance(lot.pk, account=None) if lot_accounts else 0,
-            "payment_form": PaymentForm(open_charges=open_charges, accounts=lot_accounts),
-            "charge_form": ChargeForm(accounts=lot_accounts),
-            "credit_form": CreditForm(accounts=lot_accounts),
+            "payment_form": PaymentForm(
+                open_charges=open_charges,
+                accounts=lot_accounts,
+                initial=(closing := _closing_payment(request, lot)),
+            ),
+            "closing_payment": closing,
+            # Ids of their own: each has an Amount and a Description box on the same page.
+            "charge_form": ChargeForm(accounts=lot_accounts, auto_id="charge-%s"),
+            "credit_form": CreditForm(accounts=lot_accounts, auto_id="credit-%s"),
             "move_notices": services.open_move_notices(lot.pk, user=request.user),
             "open_case": CollectionCase.objects.for_user(request.user)
             .filter(lot=lot)
@@ -850,6 +895,29 @@ def lot_ledger(request, pk):
             .first(),
         },
     )
+
+
+def _closing_payment(request, lot) -> dict:
+    """The payment form filled in from a payoff page (``?payoff=<request>``,
+    D-PAYOFF): what the seller's account gets of the closing's check. The
+    buyer's capital contribution is recorded with the transfer."""
+    from core.money import format_cents
+
+    wanted = request.POST.get("payoff", "") or request.GET.get("payoff", "")
+    if not (wanted.isascii() and wanted.isdigit()) or len(wanted) > 9:
+        return {}
+    req = ResaleRequest.objects.for_user(request.user).filter(pk=wanted, lot=lot).first()
+    revisions = services.certificate_revisions(req) if req is not None else []
+    if not revisions or revisions[-1].payoff_cents is None:
+        return {}
+    cents = revisions[-1].payoff_cents - (revisions[-1].payoff_contribution_cents or 0)
+    if not cents:
+        return {}
+    return {
+        "amount_cents": format_cents(cents).lstrip("$"),
+        "account_id": req.account_id,
+        "request": req,
+    }
 
 
 def _writeoff_candidates(lot_id, open_charges) -> bool:
@@ -872,12 +940,24 @@ def lot_ledger_action(request, pk, action):
             request.POST, open_charges=allocation.open_charges(lot.pk), accounts=lot_accounts
         )
         if form.is_valid():
+            from ledger import payoff as payoffs
+
+            closing = _closing_payment(request, lot).get("request")
+            pays_closing = closing is not None and payoffs.pays(
+                closing, lot.pk, form.cleaned_data.get("account_id") or closing.account_id
+            )
             _flash(
                 request,
                 lambda: services.record_payment(
-                    lot=lot, actor=actor, request=request, **form.cleaned_data
+                    lot=lot,
+                    closing=closing,
+                    actor=actor,
+                    request=request,
+                    **form.cleaned_data,
                 ),
-                "Payment recorded.",
+                "Payment recorded as the closing's payment, so its payoff page counts as paid."
+                if pays_closing
+                else "Payment recorded.",
             )
     elif action == "charge":
         form = ChargeForm(request.POST, accounts=lot_accounts)
@@ -928,6 +1008,48 @@ def lot_ledger_action(request, pk, action):
                 entry, reason=request.POST.get("reason", ""), actor=actor, request=request
             ),
             "Reversal posted.",
+        )
+    elif action == "chargeagain":
+        entry = get_object_or_404(
+            LedgerEntry.objects.for_user(actor), pk=request.POST.get("entry"), lot=lot
+        )
+        shown = request.POST.get("cents", "")
+        _flash(
+            request,
+            lambda: services.charge_month_again(
+                entry,
+                seen_cents=int(shown) if shown.isdecimal() else 0,  # 0: never the amount
+                actor=actor,
+                request=request,
+            ),
+            "The month is charged again.",
+        )
+    elif action == "hold":
+        _flash(
+            request,
+            lambda: collection_holds.place(
+                lot,
+                reason=request.POST.get("reason", ""),
+                note=request.POST.get("note", ""),
+                actor=actor,
+                request=request,
+            ),
+            "On hold: no reminder, notice or late fee goes to this home until the board lifts it.",
+        )
+    elif action == "lifthold":
+        former = request.POST.get("former", "")  # a former owner's account, from Collections
+        seen = request.POST.get("hold", "")
+        _flash(
+            request,
+            lambda: collection_holds.lift(
+                lot,
+                note=request.POST.get("note", ""),
+                actor=actor,
+                request=request,
+                former=int(former) if former.isdecimal() else None,
+                seen=int(seen) if seen.isdecimal() else None,
+            ),
+            "The hold is lifted.",
         )
     elif action == "proposereversal":
         from ledger import charge_reversals
@@ -1201,6 +1323,27 @@ def _mail_classes():
     return CLASSES
 
 
+def _statement_question(plan) -> dict:
+    """How the statement goes and each mail class's price, for the question before
+    it is sent (D-ASK)."""
+    if plan is None:
+        return {}
+    from core.money import format_cents
+    from core.send_confirm import ways
+
+    parts = [ways(email=len(plan.emails))]
+    rows = [(value, label, "") for value, label in _mail_classes()]
+    if plan.letters:
+        n, prices = len(plan.letters), plan.service["prices"]
+        how = plan.service["how"]
+        parts.append(f"{n} letter{'s' if n != 1 else ''} {how[0].lower()}{how[1:]}")
+        rows = [
+            (value, label, f"{label}, about {format_cents(prices[value])}" if prices else "")
+            for value, label, _how in rows
+        ]
+    return {"ask_how": "; ".join(filter(None, parts)), "mail_rows": rows}
+
+
 @login_required
 def lot_statement_send(request, pk):
     """Send this home's statement now (owner 2026-12-02): GET shows the
@@ -1275,6 +1418,7 @@ def lot_statement_send(request, pk):
             "error": error,
             "again": data.get("again") == "1",
             "mail_classes": _mail_classes(),
+            **_statement_question(plan),
             "can_mail": policy.can(request.user, "mail.print"),
             "recent_minutes": statement_send.RECENT_MINUTES,
         },
@@ -1291,6 +1435,7 @@ COLLECTIONS_PAGE_SIZE = 15
 def collections(request):
     _finance(request)
     from core.lists import paginate
+    from ledger import collection_auto
     from ledger import collection_policy as cp
 
     # 0.55.0: with a collection policy recorded, every home past due is
@@ -1298,6 +1443,7 @@ def collections(request):
     # 30 days); without one, the homes over 30 days as before.
     on = cp.active()
     lines = cp.timelines() if on else {}
+    notes = collection_auto.notes(list(lines.values()))
     rows = services.delinquent_lots(min_age_days=1 if on else 30)
     if on:
         rows = [r for r in rows if r[0].pk in lines and lines[r[0].pk].past_due_cents > 0]
@@ -1306,6 +1452,9 @@ def collections(request):
         t = lines.get(lot.pk)
         if t is not None:
             t.may_take = cp.may_take(request.user, t)
+            t.auto_taking, t.auto_waits = notes.get(lot.pk, (False, ""))
+            if t.hold is not None:
+                _hide_own_hold(t, conflicts.is_own(request.user, lot))
         delinquent.append((lot, bal, services.aging_columns(a), t))
     cases = list(CollectionCase.objects.for_user(request.user).select_related("lot"))
     page = paginate(request, delinquent, COLLECTIONS_PAGE_SIZE)
@@ -1330,6 +1479,7 @@ def collections(request):
         "ledger/collections.html",
         {
             "page": page,
+            "auto": collection_auto.panel(),
             "remind_ids": remind_ids,
             "delinquent_count": len(delinquent),
             "delinquent_total": sum(row[1] for row in delinquent),
@@ -1343,6 +1493,7 @@ def collections(request):
             **_carried_context(request),
             # Owner 2026-12-02: former owners still owing on their old account.
             "former_rows": _former_rows(request.user),
+            "can_lift": policy.can(request.user, collection_holds.LIFT),
         },
     )
 
@@ -1353,6 +1504,8 @@ def _former_rows(user) -> list:
     rows = former_owners.standings()
     for row in rows:
         row.may_act = former_owners.may_act(user, row.account)
+        if row.bankrupt and former_owners.is_own(user, row.account):
+            row.status = "Former owner: paused"  # the reason isn't shown to its own person
     return rows
 
 
@@ -1379,8 +1532,8 @@ def _next_letter(case):
         return None  # the service refuses it in each of these
     from ledger.collection_policy import is_sellers_case
 
-    if is_sellers_case(case):
-        return None  # never offered after a sale: the service refuses it
+    if is_sellers_case(case) or collection_holds.in_force(case.lot_id):
+        return None  # never offered after a sale, or on hold: the service refuses it
     return {"label": LetterKind(kind).label, "due_on": acc.letter_due_on(case)}
 
 
@@ -1413,30 +1566,39 @@ def collection_detail(request, pk):
             "note_required_for": [t.label for t in actions if t.note_required],
             "history": services.COLLECTION.history(case),
             "next_letter": _next_letter(case),
-            "letters": CollectionLetter.objects.for_user(request.user).filter(case=case),
+            "letters": _case_letters(request, case),
             **_mailing_costs(request, case, own["own_matter"]),
             "can_paper_copy": case.state not in ("closed", "referred")
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
             and policy.can(request.user, "mail.print")
-            and not sold,
+            and not sold
+            and collection_holds.in_force(case.lot_id) is None,
             # A reprint is addressed to today's owners, so it is refused once sold (#490).
             "can_reprint": can_collect and not sold,
             "action_url_name": "collection_action",
             # 0.55.0: the packet for counsel and the policy's next step.
             "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
-            "policy_step": _policy_step(case),
+            "policy_step": _policy_step(case, conflicts.is_own(request.user, case)),
             **_case_plan(request, case, own["own_matter"]),
         },
     )
 
 
-def _policy_step(case):
+def _policy_step(case, own_matter: bool):
     from ledger import collection_policy as cp
 
     if case.state == "closed" or not cp.active():
         return None
-    return cp.timeline(case.lot, case=case)
+    t = cp.timeline(case.lot, case=case)
+    _hide_own_hold(t, own_matter)
+    return t
+
+
+def _hide_own_hold(t, own_matter: bool) -> None:
+    """Why one's own home is on hold is not theirs to see, as for every owner."""
+    if own_matter and t.hold is not None:
+        t.status = "Paused"
 
 
 def _case_plan(request, case, own_matter: bool) -> dict:
@@ -1709,9 +1871,11 @@ def budget_detail(request, pk):
             except services.LedgerError as exc:
                 messages.error(request, str(exc))
                 return redirect("budget_detail", pk=budget.pk)
+            from comms import owner_comms
+
             messages.success(
                 request,
-                "The notice is drafted. A board member other than you approves it; then the "
+                f"The notice is drafted. {owner_comms.approvers_line()}; then the "
                 "emails go out and the paper letters are queued.",
             )
             return redirect("owner_communication", pk=comm.pk)
@@ -1775,6 +1939,7 @@ def _increase_votes(budget) -> list:
 def _budget_detail_context(request, budget, *, line_forms=None, form=None, restate=None) -> dict:
     """The budget page's context; ``line_forms`` re-shows typed line edits
     (a refused save keeps what was typed, never a redirect)."""
+    from comms import notice_auto
     from ledger import budget_grid
 
     report = services.budget_vs_actual(budget)
@@ -1793,6 +1958,7 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "notices": {
             stage: services.budget_notice_status(budget, stage) for stage in ("proposed", "adopted")
         },
+        "auto_notice": notice_auto.budget_words(budget),
         **extra,
         "reserve": _reserve_suggestion(request),
         # Paper copies of a notice emailed before 0.83.0 (D55); since then the
@@ -1977,10 +2143,16 @@ def _reserve_suggestion(request):
 
 
 class ResaleForm(forms.Form):
+    purpose = forms.ChoiceField(
+        label="What do you need?",
+        choices=ResaleRequest.PURPOSES,
+        initial=ResaleRequest.SALE,
+        required=False,
+    )
     lot = forms.ModelChoiceField(queryset=Lot.objects.none(), label="Home")
     requester_name = forms.CharField(max_length=120, label="Requested by (name)")
     requester_email = forms.EmailField(required=False, label="Email for updates")
-    expected_settlement = _date(required=False)
+    expected_settlement = _date(required=False, label="Closing date, if known")
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1993,6 +2165,9 @@ class ResaleForm(forms.Form):
             # The board and manager pick any home by street address (D96).
             self.fields["lot"] = HomeField(label="Home")
         self.fields["lot"].queryset = lots.order_by("street_address", "number")
+
+    def clean_purpose(self):
+        return self.cleaned_data["purpose"] or ResaleRequest.SALE
 
     def _fill_in_for_owner(self, user, lots):
         """WP-HOME-026 (0.68.0): an owner asking for their own home's
@@ -2020,11 +2195,20 @@ def resales(request):
             obj = _flash(
                 request,
                 lambda: services.request_resale(
-                    actor=request.user, request=request, **form.cleaned_data
+                    # A payoff page issued in the same step asks nobody to issue it.
+                    tell=form.cleaned_data["purpose"] == ResaleRequest.SALE,
+                    actor=request.user,
+                    request=request,
+                    **form.cleaned_data,
                 ),
                 "Request received.",
             )
             if obj:
+                if obj.payoff_only:
+                    _issue_at_once(request, obj)
+                    obj.refresh_from_db()
+                    if obj.state != "issued":
+                        services.tell_resale_requested(obj, actor=request.user)
                 return redirect("resale_detail", pk=obj.pk)
         return redirect("resales")
     return render(
@@ -2044,10 +2228,17 @@ def resale_detail(request, pk):
     # Own matters (D65): the certificate for one's own home is another board
     # member's (or the manager's) to prepare and issue.
     own = conflicts.page_context(request.user, obj, services.RESALE)
+    if obj.payoff_only and "blocked_steps" in own:
+        own["blocked_steps"] = services.payoff_steps(own["blocked_steps"])
     can_manage = policy.can(request.user, "resale.manage") and not own["own_matter"]
+    from ledger import payoff as payoffs
     from ledger import resale, resale_history
 
-    if request.method == "POST" and policy.can(request.user, "resale.manage"):
+    if (
+        request.method == "POST"
+        and not obj.payoff_only
+        and policy.can(request.user, "resale.manage")
+    ):
         _flash(
             request,
             lambda: services.save_disclosures(
@@ -2074,12 +2265,12 @@ def resale_detail(request, pk):
     issuing = can_manage and obj.state in ("submitted", "in_progress")
     # D-RESALE-CORRECT: an issued certificate can be corrected by those who
     # prepare it (never on their own home's, D65).
-    correcting = can_manage and obj.state == "issued"
+    correcting = can_manage and obj.state == "issued" and not obj.payoff_only
     revisions = services.certificate_revisions(obj) if obj.state == "issued" else []
     # D-NEEDS: the certificate's own answers, prefilled from the last certificate
     # until the board saves them here.
     start, start_from = ({}, "")
-    if issuing and not resale.answered(obj):
+    if issuing and not obj.payoff_only and not resale.answered(obj):
         start, start_from = resale.prefill(obj)
     cert_answers = {f: start[f] if start else getattr(obj, f) for f in resale.PER_CERT_FIELDS}
     return render(
@@ -2097,24 +2288,73 @@ def resale_detail(request, pk):
                 resale.issue_problems(obj, request.user) if issuing or correcting else []
             ),
             "signs_as": resale.signatory(request.user) if issuing or correcting else None,
+            # What the certificate will state from the home's violation records,
+            # shown before Issue (rest review 12-25).
+            "on_file": resale.violations_on_file(obj.lot) if issuing or correcting else [],
+            "on_file_links": policy.can(request.user, "violation.view_all"),
             "correcting": correcting,
             "revisions": revisions,
             "current_revision": revisions[-1] if revisions else None,
-            "five_days": _five_days(revisions[-1]) if revisions else None,
+            "five_days": (_five_days(revisions[-1]) if revisions and not obj.payoff_only else None),
             # D-RESALE-HISTORY: steps, certificates, sends, mailings, downloads.
             "cert_history": resale_history.history(obj, request.user),
             "cert_answers": cert_answers,
             "cert_prefilled_from": start_from,
             "seal_ready": esign_seal.configured() is not None if issuing or correcting else False,
-            "actions": services.RESALE.available(obj, request.user),
+            "actions": services.resale_steps(obj, request.user),
+            # D-PAYOFF: the issued page's figures, and where its check is recorded.
+            "payoff": _payoff_card(request.user, obj, revisions),
+            "payoff_draft": payoffs.figures(obj) if issuing and obj.payoff_only else None,
             "history": services.RESALE.history(obj),
             "action_url_name": "resale_action",
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
-            "put_agenda": record_sources.put_offer(request.user, "resale", obj),
+            "put_agenda": (
+                None if obj.payoff_only else record_sources.put_offer(request.user, "resale", obj)
+            ),
             # 0.55.0: what the certificate states the buyer pays on the transfer.
-            "capital_contribution": _capital_contribution_text(obj),
+            "capital_contribution": "" if obj.payoff_only else _capital_contribution_text(obj),
         },
     )
+
+
+def _issue_at_once(request, obj) -> None:
+    """The board or manager asking for a payoff page gets it in the same step
+    (D-PAYOFF): asking and issuing are one press unless something is missing,
+    or the home is their own (D65)."""
+    from ledger import resale
+
+    if "issue" not in {t.action for t in services.resale_steps(obj, request.user)}:
+        return
+
+    def step():
+        with resale.issuing(request):
+            return services.RESALE.apply(obj, "issue", actor=request.user, request=request)
+
+    _flash(request, step, "Payoff page issued.")
+
+
+def _payoff_card(user, obj, revisions) -> dict | None:
+    """What the issued payoff page says to pay and until when; for those who
+    record payments, the link that fills in the closing's check."""
+    if not revisions or revisions[-1].payoff_cents is None:
+        return None
+    from ledger import payoff as payoffs
+
+    last, paid = revisions[-1], payoffs.is_paid(obj)
+    may_record = policy.can(user, "ledger.manage") and not conflicts.own_matter(user, obj)
+    due = last.payoff_cents - (last.payoff_contribution_cents or 0)
+    return {
+        "total_cents": last.payoff_cents,
+        "contribution_cents": last.payoff_contribution_cents,
+        "good_through": last.good_through,
+        "ended": last.good_through < timezone.localdate(),
+        "paid": paid,
+        "record_url": (
+            f"{reverse('lot_ledger', args=[obj.lot_id])}?payoff={obj.pk}#record-payment"
+            if may_record and due and not paid
+            else ""
+        ),
+    }
 
 
 def _five_days(revision) -> dict:
@@ -2212,7 +2452,8 @@ def resale_pdf(request, pk):
             services.corrected_certificate_preview(obj),
             f"resale-certificate-{obj.pk}-correction-draft.pdf",
         )
-    return pdf_response(services.resale_certificate(obj), f"resale-certificate-{obj.pk}.pdf")
+    name = "payoff-page" if obj.payoff_only else "resale-certificate"
+    return pdf_response(services.resale_certificate(obj), f"{name}-{obj.pk}.pdf")
 
 
 @login_required
@@ -2427,7 +2668,7 @@ def letters_settings(request):
     if request.method == "POST":
         section = request.POST.get("section")
         try:
-            if section in ("welcome", "welcome_household"):
+            if section in ("welcome", "welcome_launch", "welcome_household"):
                 from community import welcome_letter
 
                 try:
@@ -2436,11 +2677,10 @@ def letters_settings(request):
                         body=request.POST.get("body", ""),
                         actor=request.user,
                         request=request,
-                        kind=(
-                            welcome_letter.HOUSEHOLD
-                            if section == "welcome_household"
-                            else welcome_letter.OWNER
-                        ),
+                        kind={
+                            "welcome_household": welcome_letter.HOUSEHOLD,
+                            "welcome_launch": welcome_letter.LAUNCH,
+                        }.get(section, welcome_letter.OWNER),
                     )
                 except welcome_letter.WelcomeLetterError as exc:
                     raise services.LedgerError(str(exc)) from exc
@@ -2496,11 +2736,18 @@ def _welcome_context() -> dict:
 
     subject, body, version = welcome_letter.current()
     h_subject, h_body, h_version = welcome_letter.current(welcome_letter.HOUSEHOLD)
+    l_subject, l_body, l_version = welcome_letter.current(welcome_letter.LAUNCH)
     return {
         "welcome_subject": subject,
         "welcome_body": body,
         "welcome_version": version,
         "welcome_history": welcome_letter.history(),
+        "launch_subject": l_subject,
+        "launch_body": l_body,
+        "launch_version": l_version,
+        "launch_history": welcome_letter.history(kind=welcome_letter.LAUNCH),
+        # Until it is saved, the board's own welcome letter goes to them too.
+        "launch_uses_welcome": welcome_letter.launch_or_owner() != welcome_letter.LAUNCH,
         "household_subject": h_subject,
         "household_body": h_body,
         "household_version": h_version,
@@ -2516,11 +2763,9 @@ def welcome_letter_preview(request):
     from community import welcome_letter
 
     policy.require(request.user, "letters.manage")
-    kind = (
-        welcome_letter.HOUSEHOLD
-        if request.GET.get("kind") == welcome_letter.HOUSEHOLD
-        else welcome_letter.OWNER
-    )
+    kind = request.GET.get("kind")
+    if kind not in welcome_letter.KINDS:
+        kind = welcome_letter.OWNER
     response = pdf_response(
         welcome_letter.preview_pdf(request.user, kind), "welcome-letter-sample.pdf"
     )
@@ -2894,6 +3139,17 @@ def _double_payment_count(request) -> int:
     return double_payments.count_for(request.user)
 
 
+def _case_letters(request, case) -> list:
+    """The case's letters, each with what became of its paper copy (#689)."""
+    from comms import services as comms
+
+    letters = list(CollectionLetter.objects.for_user(request.user).filter(case=case))
+    if policy.can(request.user, "mail.print"):
+        for letter in letters:
+            letter.copied = comms.case_copy_state(letter)
+    return letters
+
+
 def _mailing_costs(request, case, own_matter: bool) -> dict:
     """D155: each letter's mailing cost on the owner's account, and
     whether this person may enter the postage for a notice mailed by hand."""
@@ -2977,7 +3233,9 @@ def collection_paper_copy(request, pk):
         pk=request.POST.get("letter") or 0,
     )
     try:
-        mailing = comms.paper_copy_of_case_letter(letter, actor=request.user, request=request)
+        mailing = comms.paper_copy_of_case_letter(
+            letter, actor=request.user, request=request, again="again" in request.POST
+        )
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect("collection_detail", pk=case.pk)

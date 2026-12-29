@@ -761,7 +761,7 @@ Trade-off accepted by the owner: for ordinary accounts, someone who controls the
 
 From the invitation and enrollment review (`docs/security-review-2026-11.md` section 9). The rule is unchanged: every login needs a passkey or authenticator app, set up only in the browser session that accepted a link or redeemed a reset code, within `MFA_ENROLLMENT_WINDOW_SECONDS`.
 
-1. **New setup link (IE-1).** A login that has never had a passkey or app can't get back in once its window closes. A board member (`invite.send`) can send that Person a new setup link from Sign-ups or the person's page. It is an ordinary invitation, to the email on the Person record, and it grants nothing. Accepting it sets a new password, ends every other session of the login and opens the window in that browser. It is refused, and the board is told to start a sign-in reset (two board members, D5), when the login has a passkey or app, has ever added one (`mfa.authenticator_added` in the audit log), has any reset on record, is switched off, or its email differs from the Person's. It is checked when the link is created and again when it is accepted. Why it is safe: before enrolling, a login's only proof was the mailbox that received the first link, and a fresh link to the same address proves the same. After enrolling, one board member and the mailbox must never be enough to replace an authenticator. Audited as `invite.created` / `invite.accepted` with `setup_again`.
+1. **New setup link (IE-1).** A login that has never had a passkey or app can't get back in once its window closes. A board member (`invite.send`) can send that Person a new setup link from Sign-ups or the person's page. It is an ordinary invitation, to the email on the Person record, and it grants nothing. Accepting it sets a new password, ends every other session of the login and opens the window in that browser. It is refused, and the board is told to start a sign-in reset (two board members, D5), when the login has a passkey or app, has ever added one (`mfa.authenticator_added` in the audit log), has any reset on record, is switched off, or its email differs from the Person's. It is checked when the link is created and again when it is accepted. Why it is safe: before enrolling, a login's only proof was the mailbox that received the first link, and a fresh link to the same address proves the same. After enrolling, one board member and the mailbox must never be enough to replace an authenticator. Audited as `invite.created` / `invite.accepted` with `setup_again`. **Amended 2026-12-25 (owner, "Yes, by email", #658):** a homeowner-side login that never had any way to sign in may send itself that link, at the address it confirmed; see D-FIRST-DAY.
 2. **Who is stuck (IE-2).** Sign-ups shows "Signed in, no passkey or app yet" instead of "Signed up", with a filter, a note on the tile and the button (or the reason a reset is needed). The board's My items lists a stuck login 7 days after it last accepted a link (`accounts.services.STUCK_WITHOUT_AUTHENTICATOR_DAYS`), unless a setup link or reset is open.
 3. **What the person sees.** The expired page is "Your setup link expired". It gives the two next steps: a new setup link if you never finished, a sign-in reset if you lost your device. The sign-out confirmation in the setup step says the same.
 4. **Audit (IE-3).** `auth.setup_window_closed` (reason `expired` or `none`) is recorded when a login with no authenticator is signed out.
@@ -1019,7 +1019,7 @@ The owner's instruction: "as automated as possible with the treasurer only havin
 
 ### D71-tax. Tax documents at year end (owner, 2026-11-27: "Yes, add it to the books work")
 
-1. **Form 1120-H worksheet** (Finance → More finance → **Tax worksheet**, board and auditor, `tax.view`; page, PDF and CSV, audited): exempt-function income (assessments, late fees and other member charges, and categories marked as member income) apart from gross income (line 2 interest, line 7 other); line 15 directly connected deductions (none by default: the preparer decides); line 18 the $100 specific deduction; line 19 taxable income; line 20 tax at rule `tax.hoa_rate_bp` (30%, IRC § 528(b)). The two qualification tests are computed: 60% of gross income from exempt-function income, 90% of spending (reserves set aside included; accounts in `tax.nonqualifying_accounts`, default 6400 and 6900, excluded) on association property. A failed test is a year-close exception: "Form 1120 may be needed". The IRS form itself is not filled in and nothing is filed: the worksheet is for the preparer to copy from.
+1. **Form 1120-H worksheet** (Finance → More finance → **Tax worksheet**, board and auditor, `tax.view`; page, PDF and CSV, audited): exempt-function income (assessments, late fees and other member charges, and categories marked as member income) apart from gross income (line 2 interest, line 7 other); line 15 directly connected deductions (none by default: the preparer decides); line 18 the $100 specific deduction; line 19 taxable income; line 20 tax at rule `tax.hoa_rate_bp` (30%, IRC § 528(b)). The two qualification tests are computed: 60% of gross income from exempt-function income, 90% of spending (money moved to the reserve is NOT spending until the reserve spends it, Treas. Reg. § 1.528-6(a): left out of Boxes C and D and shown on its own line, corrected 2026-12-25 after the review of the rest of the portal, issue 708; accounts in `tax.nonqualifying_accounts`, default 6400 and 6900, excluded) on association property. A failed test is a year-close exception: "Form 1120 may be needed". The IRS form itself is not filled in and nothing is filed: the worksheet is for the preparer to copy from.
 2. **1099s**: per vendor yearly totals (`vendor_1099_totals`) at or over `accounting.1099_threshold_cents` ($2,000 default, the threshold for payments after 2025; the preparer confirms), split between 1099-NEC and 1099-MISC by `tax.1099_misc_categories`; an IRS IRIS CSV upload file and recipient copies (PDF). **The portal stores no taxpayer identification numbers** (neither the association's EIN nor a vendor's TIN): the TIN columns are empty for the person completing the filing in IRIS from the W-9, and the copies say so. "W-9 on file" and "gets a 1099" are asked of one function each (`ledger.books.tax.w9_on_file`, `needs_1099`): today the vendor's tick and every vendor; at merge they switch to vendor onboarding (D79). The portal does not upload or keep W-9s.
 3. **Deadlines**: the federal Form 1120-H (15th day of the 4th month after the fiscal year, IRC § 6072(a)), Forms 1099 (January 31, IRC § 6071(c)) and the PA Department of State annual report for nonprofit corporations (15 Pa.C.S. § 146) are put on Recurring deadlines with reminders (once; at the year close or from the Tax worksheet), each with its citation and "confirm with your preparer". The package's tax folder holds the worksheet, the IRIS file, the recipient copies and the deadlines.
 
@@ -1041,7 +1041,7 @@ Optional feature `cashflow_forecast` (off by default), board, manager and audito
 
 ## D82. Liens and legal collection inside the collection case (2026-11-27)
 
-Optional feature `collections_legal` (off by default). The collection case and its Workflow are unchanged; once the board refers a case, each step with counsel is an append-only `LegalEvent` (`ledger/models_options.py`, model guard, trigger, runtime grants): attorney referral (firm, attorney, reference, fee arrangement), demand letter, lien (68 Pa.C.S. § 5315: the lien arises without filing, so the record says what was filed: nothing, a notice/statement of lien, or a judgment; court, docket, date, amount, the recorded document as an upload through the scanned attachment path), lawsuit, hearing (date and a My item 14 days ahead; not on the Calendar), judgment, costs and attorney fees (with whether the Declaration lets them be charged), money recovered, release, notes and corrections. Board only (`legal.view`, `legal.record`): owners see only charges on their account and letters sent to them; the manager does not see the panel. Charging a cost to the owner (`legal.post_costs`, board) needs rule `legal.costs_chargeable` recorded with its citation, is refused on one's own home (D65), posts one `legal_cost` entry per cost (unique) and records a `cost_posted` event. My items asks the board to file the release when a case with a filed, unreleased lien reaches a zero balance. PA and federal notes: § 5315 (lien, three-year limit, costs and fees per the Declaration), FDCPA and the PA Fair Credit Extension Uniformity Act for counsel, SCRA.
+Optional feature `collections_legal` (off by default). The collection case and its Workflow are unchanged; once the board refers a case, each step with counsel is an append-only `LegalEvent` (`ledger/models_options.py`, model guard, trigger, runtime grants): attorney referral (firm, attorney, reference, fee arrangement), demand letter, lien (68 Pa.C.S. § 5315: the lien arises without filing, so the record says what was filed: nothing, a notice/statement of lien, or a judgment; court, docket, date, amount, the recorded document as an upload through the scanned attachment path), lawsuit, hearing (date and a My item 14 days ahead; not on the Calendar), judgment, costs and attorney fees (with whether the Declaration lets them be charged), money recovered, release, notes and corrections. Board only (`legal.view`, `legal.record`): owners see only charges on their account and letters sent to them; the manager does not see the panel. Charging a cost to the owner (`legal.post_costs`, board) needs rule `legal.costs_chargeable` recorded with its citation, is refused on one's own home (D65), posts one `legal_cost` entry per cost (unique) and records a `cost_posted` event. My items asks the board to file the release when a case with a filed, unreleased lien reaches a zero balance. PA and federal notes: § 5315 (lien, four-year limit under § 5315(e), first written here as three, costs and fees per the Declaration), FDCPA and the PA Fair Credit Extension Uniformity Act for counsel, SCRA.
 
 ## D83. Capital projects with approvals, change orders and an owner summary (2026-11-27)
 
@@ -1368,7 +1368,7 @@ Why not ufw or an outbound proxy: ufw rules do not see Docker's forwarded traffi
 **Owner's request (0.47.0).** Run the application over about 18 months in a few hours to prove every feature together: month ends, year ends, sales, elections, collections.
 
 1. **A regression stage of its own, never by default.** `python3 regression/run.py --stage simulation [--months 18] [--seed 47] [--fast] [--dataset fresh_start|blank] [--keep-going]` (prefix `SIM-`, IDs in `regression/ids/simulation.yaml`). It is not in a plain `run.py`, not in `run.py check`, and never in pull-request CI; the manual workflow `.github/workflows/simulation.yml` (workflow_dispatch only, inputs months/seed/fast, 350-minute limit, read-only permissions, actions pinned by commit, a Postgres service, the report kept 3 days) runs it on GitHub. It creates its own database (`hoa_sim`, `REGRESSION_SIM_DB` or `sim.py --db`), seeds Fresh start (default) or Blank on the first simulated day, and ends at the end of last month, so no date is ever in the future.
-2. **The clock is time-machine, not product code.** `regression/simulation/clock.py` moves Python's clock (`time_machine.travel`, dev requirement), which Django's `timezone.now()` and `localdate()` follow. Nothing in the portal reads Postgres's own clock (checked: the one `db_default=Now()` has a Python default that wins), so no product change was needed; Procrastinate's queue is drained by the engine itself through Procrastinate's SQL functions (todo, doing, succeeded/failed), ignoring scheduled times. Every periodic task fires on its own cron (UTC) each simulated day; jobs more frequent than hourly are thinned to at most 24 runs a day (6 with `--fast`), and the read-only health alerts and heartbeat to 2.
+2. **The clock is time-machine, not product code.** `regression/simulation/clock.py` moves Python's clock (`time_machine.travel`, dev requirement), which Django's `timezone.now()` and `localdate()` follow. Nothing in the portal reads Postgres's own clock (checked: the one `db_default=Now()` has a Python default that wins), so no product change was needed; Procrastinate's queue is drained by the engine itself through Procrastinate's SQL functions (todo, doing, succeeded/failed), ignoring scheduled times. Every periodic task fires on its own cron (UTC) each simulated day; jobs more frequent than hourly are thinned to at most 24 runs a day (since D-FULLCHECK-GREEN every job is held to 8; 6 with `--fast`), and the read-only health alerts and heartbeat to 2.
 3. **The same services as the pages.** The scenario (`regression/simulation/scenario/`, seeded RNG per day: the same seed gives the same history) plays the community as its people: an explicit actor, the policy checks, the audit, own matters (`World.staff_for` never picks the party), second approvers distinct; online payments and autopay go through the real pages with Django's test client. The only direct writes set up fictional people (a login and an authenticator per person). Areas: setup as the wizard would, dues by payer profile (on time, online, autopay, late, never), deposits, Stripe payouts, the bank's own lines, contract and other invoices with vendor checks, reimbursements, collections with letters, legal referral, lien, cost, payoff and release, a payment plan, interest, a special assessment voted by secret ballot and levied, budget preparation, notice and adoption, reserve spending, tax worksheets; meetings, notices and minutes, the annual meeting with an election and board turnover, surveys, announcements, ARC with neighbour acknowledgements and recusal, violations, owner and records requests, reservations, RSVPs, two home sales with resale certificates (the seller's balance stays on the seller's account, the buyer starts clean), vendor onboarding with two approvals, an insurance claim, a capital project, renewals; and probes the portal must refuse (the manager approving an invoice, a staff step on one's own home, a recused reviewer deciding).
 4. **Fakes for everything outside.** Stripe is the suite's `fake_stripe.py` (balance lines dated when they happen, weekly payouts); the bank is a fake Teller provider whose operating and reserve accounts post the deposits, payouts, cashed checks, transfers, fees and interest a person or bank would; email goes through the SMTP2Go relay answered by a fake that delivers everything except a few marked addresses (hard bounces read back by the delivery pull); malware scanning answers clean; the AI reader approves. No network.
 5. **Invariants every simulated day**, and per event where cheap: trial balance zero per fund and a balanced owner journal; balance sheet balances; every home and ownership account equals its ledger; online payments match Stripe; no fund below zero without an exception note; no append-only row changed or deleted (a hash per table of the rows already seen); last month closed automatically after the close day, unless the scenario injected a problem (an unexplained bank line), in which case the close must report it and close once a person codes the line; each closed fiscal year has a verified year-end package; statement emails went out; an audit event for every event that changed something, and no staff step on the actor's own matter. A break stops the run (unless `--keep-going`) and the report names the simulated date, the event and the invariant.
@@ -2685,7 +2685,7 @@ Sending email (SMTP2Go, SMTP), the bounce mailbox, Gemini and the seal certifica
 3. **Upload at any point, as permits.** The owner of the home (`owns_lot`, `arc.submit`; a tenant, a former owner, staff or another home gets 404) uploads permits on a "Township permits" section, only while one is required (or the committee has already asked for one, D119), in any open state: draft, neighbors, submitted, in review, changes requested, approved pending permit, permit review, and under appeal (so an appeal can be approved once the permit is there; added to the owner's list because an appeal approval is a full approval). Never on a closed or final request. The normal scanned private path is used, with the label "Township permit", optionally tagged "Township permit: <kind>". Permits are kept apart from plans and photos (not in that list; a typed description may not start with "Township permit", so a plain file cannot pass for one). When the rule or size changes so that none is needed, the section is hidden from the owner; files already uploaded stay and are listed on the board side.
 4. **Reviewers.** The list and the request show "Permit required" or "Permit on file" (on file: one untagged permit covers the whole request; tagged permits cover their own kinds, so a request with two required kinds needs both). `arc.services.decide` (and so every matching vote) refuses approved and approved with conditions while a required permit is not on file, with a plain message. Approve pending permit, deny and send back stay open. With the permits on file the page says "Permits are on file: you can approve fully."
 5. **Appeals.** A full approval on appeal is refused in the same way (an appeal can still be denied, or wait for the owner's upload).
-6. **Deemed approval (decided here, for the owner to confirm).** The Declaration's clock still ends in a deemed approval, but a required permit must not be bypassed by waiting. When the clock runs out with a required permit not on file, the deemed approval is recorded as approved pending the township permit (`deemed`, conditions naming the kinds), not as a full approval: the owner's right to proceed is kept, the permit rule holds, and a person still confirms the permit through the D119 check. With the permit on file, or none required, a deemed approval is full as before. The safest reading: nothing is denied by the clock, and nothing is fully approved without the permit.
+6. **Deemed approval (decided here, for the owner to confirm).** The Declaration's clock still ends in a deemed approval, but a required permit must not be bypassed by waiting. When the clock runs out with a required permit not on file, the deemed approval is recorded as approved pending the township permit (`deemed`, conditions naming the kinds), not as a full approval: the owner's right to proceed is kept, the permit rule holds, and a person still confirms the permit through the D119 check. With the permit on file, or none required, a deemed approval is full as before. The safest reading: nothing is denied by the clock, and nothing is fully approved without the permit. (Changed 2026-12-25, D-ARC-LOOK: with a permit on file it waits for the permit check too.)
 7. **Permits uploaded earlier count (D119 item 2 changed).** `permit_files` counts every permit uploaded before or after the first conditional approval, so an owner who uploaded early can send it straight away. After the committee returns a permit, only files added after the latest return count.
 
 **Addendum (owner, 2026-12-04, after the review `regression/reviews/arc-permits.md`).**
@@ -2728,6 +2728,8 @@ The approved wording (`{association}` is the association's legal name from the c
 - *The board's wording is configuration*: kept across a demo reseed with the other letters' wording; the copies kept with decisions and the acknowledgments are data.
 
 **Trade-off.** The acknowledgment is a record that the wording reached an owner who read it; it does not make the approval conditional on it, and the reminders end only by acknowledgment, closing, sale or a board member's stop (weekly after the first 30 days).
+
+**The letter's box (owner, 2026-12-24: "Make the Please Acknowledge part more obvious").** The sentence at the end of the letter was easy to miss. The request to acknowledge is now a bordered box right under the decision, with a QR code of the request's page and the portal's address, and the sentence is gone. The code holds only the page's address, so the sign-in still decides who gets in. Letters of approvals decided before this keep the sentence (`DecisionNotice.ack_box`), because a letter already sent must print the same again.
 
 ## D-SAVED-BANK. Pay from a saved bank account (owner, 2026-12-04)
 
@@ -4227,6 +4229,10 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Layout**: Text messages is a card across the page with the switches side by side. About me and Neighbor directory share the left column beside How we reach you, and Email updates runs across, so no card is mostly blank. Contact details (what is on file and Edit contact details, once inside How we reach you) is its own card across the page: opened, its forms sit two by two, so nothing beside them is left empty (owner 2026-12-22).
 
+**When there is nothing to switch** (owner 2026-12-24, "I don't see how to pick my notifications"): the card says why. Before a number is confirmed it names the types and shows the contact card; without the Twilio details it says so, with the link for a sysadmin; a sysadmin with no home, board seat or manager role reads that this login has no choices.
+
+**Not only owners** (owner 2026-12-24, "Should text messages only be tied to a homeowners account? What if we had a non-homeowner in there?"; he confirmed this list): urgent notices are for owners, household members, view-only contacts, tenants, and board members and the manager without a home here. Reminders and payment messages are only for owners and household members, who can pay, never for tenants or view-only contacts, who must not learn about the account from a text. Everyone confirms their own number and turns on their own switches. The link or role is read again at every send, so texts stop when it ends; a seller whose last payment comes back after the sale is told by email only. Auditors, ARC reviewers and sysadmins with no other role get none. The pre-launch message hold is unchanged: only board members' and sysadmins' numbers pass it.
+
 **Trade-offs**: one more page without sign-in (CLAUDE.md lists it), and the sending number becomes public. Each text costs the association a little; the Urgent texts page shows the month's counts.
 
 ## D-PRIVACY-POLICY. One privacy policy anyone can read (owner, 2026-12-22)
@@ -4307,9 +4313,19 @@ CodeRabbit's whole-repository review found places where an email or letter could
 
 **Kept right, three ways**: (1) the tests read the commands out of the printed PDF and carry them out against the release being tested, and check that every page and button a step names is on its page, so a change that breaks the sheet can't ship; (2) each print keeps a fingerprint of its parts, and when the portal would now print something else, System administration, My items and an email say so until a new sheet is confirmed in the envelope (printing alone never clears it); (3) every 180 days someone is asked to check the handwritten part, which the portal can't see.
 
+**The lines are typed in** (owner, 2026-12-24: "can the emergency sheet hold the values that are being handwritten in? my handwriting is terrible"). A sysadmin types where each login, the recovery kit and its passphrase are kept, and who can open the envelope, and the back is printed filled in; an empty line is still printed blank. This replaces the first design's "filled in with a pen", with these choices:
+- *Never a password.* The page says so and refuses what looks like a password, code or key. That covers a web address with a sign-in or token in it. It also covers a code named in a sentence ("the code for the safe is 4471") and recovery codes in groups of four. It can't recognize a passphrase of ordinary words, or a short word with a few digits after it (hunter22 reads like suite200); the wording is what guards those.
+- *Together the lines say where the keys to everything are*, so they are stored encrypted (a copy for web, one for the worker), and are never in the audit log, emails, the masked copy or the help assistant. Residual: whoever takes over the web server with its key can read them, as with the service keys web uses.
+- *A fresh passkey or app check* before the page shows them, and before printing once any is typed. Saving doesn't ask again, so a long form isn't lost.
+- *A changed line makes the paper out of date*, like any other part, by a random revision for each line, so the daily reminder never opens the words. A sheet printed before this stays right until a line is typed.
+- *A line nobody can open any more* (its keys were lost) stops the printing until it is typed again, rather than printing a blank.
+- *Not used*: a service that isn't connected was never listed; a shared password manager and GitHub can be left off. The others (server, Cloudflare, domain, mailbox) every portal has.
+- *Not append-only*: an old hiding place is worth forgetting, so an edit replaces it. The audit log says who changed how many lines, and when.
+- The six-month check stays: typing doesn't tell the portal that a key was moved.
+
 **The exception to D117**: this paper names commands, because it is needed when no page can be opened. The page and the emails about it still name none.
 
-**Choices made**: a board member, not only a sysadmin, may confirm the envelope, since the envelope matters most when the sysadmin is away. A new release alone does not make a sheet out of date: the installer of any release fetches the newest one. No fresh passkey check to print, since nothing on it is a secret; it does name the sysadmins and their sign-in emails, so it says to keep it sealed. The 180 days are fixed, not a setting. The number on the paper is the record's id and a random part, because a restored backup gives the same ids out again. The test box never gets production's sheets. A key only the worker holds in `.env` is named to web by its service (`WORKER_KEY_SERVICES`), so the page and the daily reminder list the same logins.
+**Choices made**: a board member, not only a sysadmin, may confirm the envelope, since the envelope matters most when the sysadmin is away. A new release alone does not make a sheet out of date: the installer of any release fetches the newest one. No fresh passkey check to print while no line is typed, since nothing on it is a secret (once one is, see above); it does name the sysadmins and their sign-in emails, so it says to keep it sealed. The 180 days are fixed, not a setting. The number on the paper is the record's id and a random part, because a restored backup gives the same ids out again. The test box never gets production's sheets. A key only the worker holds in `.env` is named to web by its service (`WORKER_KEY_SERVICES`), so the page and the daily reminder list the same logins.
 
 **A board that is locked out entirely** (the independent review found it; owner chose "Yes, add an audited override", 2026-12-22): `breakglass_signin_link` counts passkeys on file, which may be lost, so it refused exactly when the whole board was locked out. `--board-locked-out` goes ahead; the audit record (`board_skipped`) and the email to the whole board say so. Trade-off, explained to him first: one person with the server's login can skip the board's approval (D5); that login already controls everything the portal holds.
 
@@ -4806,9 +4822,9 @@ Left as it is, on purpose:
 
 **Owner's request** (2026-12-22): asked whether these charges need to be coded in the accounting, then "Yes" to having the portal draft a coded invoice for the board to approve when a service's real monthly bill comes in; and "Can we pull in postgrid real bill?".
 
-**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From last month on, when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
+**What it does**: on Outside service costs a board member chooses, once for each of Twilio, Amazon and Cloudflare, the expense line and the vendor. From the first month the association pays (D-SERVICE-TOPUPS; before 0.184.0, last month), when a month's bill can no longer change, the portal enters one invoice for it and submits it to the normal invoice approval. Nothing is approved or paid by itself. This replaces D-SERVICE-COSTS' "figures only" for those three services, and only once the board has chosen.
 
-**Never entered**: an estimate, a typed price, an open month, a month before the choice, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
+**Never entered**: an estimate, a typed price, an open month, a month before the first one the association pays, a bill of nothing. Not Stripe (its fees post by themselves) and not PostGrid (each mailing is entered already).
 
 **Who entered it**: the board member who chose the expense line, so another one approves it. If the vendor's conflict disclosure later names that member, or they leave the board, the portal stops until another one saves the choice (D65). A vendor added here waits for the board's approval like any other when Vendor onboarding is on (D-VENDOR-APPROVAL); its bills are entered after that. The invoice names no contract, so a contract never pre-approves it.
 
@@ -4921,6 +4937,38 @@ The points of the CodeRabbit sweep (#391, #392, #398, #399) that were still open
 16. **Compare portals**: the ARC approval wording never edited is compared as the standard wording; two project types that differ only in capitals are both kept; an account number may have a dot; reading the books adds no account to the chart; a test portal that can charge real money is listed also when the other file leaves that section out; a file too large to be read back isn't saved.
 17. **Minutes are of the day the meeting was held.** A live meeting started on another day than planned takes attendance, offices and quorum from that day's board, in the minutes and in the certified copy. The date printed as the meeting's own stays the planned one, as on the meeting's page.
 18. **Resolutions are found by the citation as shown**, and only the old reminder itself is taken off a citation: words the board wrote there stay.
+
+## D-SWEEP-PART-40. What the reviews of 0.178.0 to 0.181.0 left (catch-up builder, 2026-12-25; #591, #592, #612, #616, #617, #619, #640)
+
+What the board notices: a work order whose email is still held says so, a retried notice reaches each person once, and an email about someone's own private matter is closed to them with every bill it brought.
+
+1. **Papers of one's own private matter** (#616): an email that brought one, as a file or as its own words filed as a contract, is closed to that person, ARC reviewers included, and so is every bill made from another file of the same email, until it is entered: the invoice is part of the association's books, which the whole board reads, file included. It only hides more.
+2. **Paper ballots sent as a photo** (#616): while paper ballots are out (an open ballot, until 14 days after it closes), a scan or photo that the portal can't look through is not sent to the AI by itself; its email says why, and a person may press Read it and suggest. A PDF is looked through when every page has about three lines of its own words or more and none of them speaks of a ballot. *Trade-off*: scanned bills wait for a person during those weeks. *A recommendation taken without the owner's own answer; easy to change.*
+3. **An email is read whole or not at all**, so the daily limits are never passed, and its retries count from its first try, not its arrival.
+4. **Opened as an insurance policy by mistake**: the person who opened it can say so and open the file as something else.
+5. **One file is one bill** (#617): a restart between making the bill and noting it never makes a second one, and a late reader never takes a file given back meanwhile. A file found infected stays on record.
+6. **Notices tried again** (#592, #619): a digest line or phone notification with the same words isn't repeated within 36 hours. A held work order says it is held, sent once released, or not sent; the send is never edited, its state is read from the held message.
+7. **Forms opened before someone else's change** (#592): a capital project or an insurance claim saved from an older page changes only what that person changed.
+8. **One form, one cost** (#619): pressing save twice on a cost charged back to a home records one. Two forms with the same values are two costs.
+9. **A former main bank account's lines** (#619) are still looked through for payouts. Accounts that were the main one before this are known from the setup's own history.
+10. **A deleted or expired AI key** (#616) that Google answers with "bad request" counts as a refused key, so waiting mail is read once a new key is in.
+11. **A neighbor's email about a board member's own home** (#703) that became an internal note is closed to that member in the Inbox too, words, sender and files, as the record's own page already did, and so is a bill opened from it. The rest of the board reads it as before.
+
+Left as they are: a preview install that is tried again (#592 item 7), and the share of the AI allowance that the last email of a run can pass by a few files (#616 item 17).
+
+## D-SWEEP-0183-1. What the reviews of 0.177.1, 0.177.2 and 0.179.5 left (catch-up builder, 2026-12-24; #597 to #606, #609, #615)
+
+1. **An approval of a vendor counts for the version it was given for** (#606). When the vendor's record changes, earlier approvals stop counting and those members may approve again. Approvals given before this release count as before. A page opened before the update is refused once and read again.
+2. **The PDF record of a private decision** closes at once to a board member or manager whose own matter it is, and what was withheld, whole board packets too, opens for a sole board member (#606; D177).
+3. **The packet of a meeting still to come** is made again overnight when a paper it holds became withheld from one of its readers (#615). Past meetings keep theirs, as that member has had it. **The scan reader** serves only the worker, never a program inside its own container.
+4. **Certified minutes**: while the corrected copy waits for its malware scan, the copy before it, still valid, can be downloaded. Never an older one in place of a copy that was disposed of.
+5. **On a half-restored database** the server agent starts no server task, and backup keys typed then are kept, unchecked, as the way back may need them. The earlier keys stay beside them in a root-only copy.
+6. **An update by hand on a server that runs a release taken back** says so and installs nothing: going back could leave a database the older release can't read. *Trade-off*: the server stays on it until the next release or `--ref main`. With `--force`, or when a service is down, the release it already runs is built again, as a repair.
+7. **The weekly server updates** check a kept update again after a restart and with each weekly run; a second try that couldn't start isn't used up (#597).
+8. **A deed change that keeps the owner's account** keeps the hours it was first recorded; a ballot link names the send that made it; "Check and send the minutes" shows in My items to everyone who may do it (#597).
+9. **The clean-up script** refuses an address that isn't written plainly, as Python and the database program can read one differently.
+10. **Tests near midnight** (#598 to #605): the mail hold begins a day before the run, and each day has its own demo seed, so a run over midnight no longer mixes two days.
+11. **A helper the runners take off a list** counts as one who dropped out, so the runners hear again once the place is filled, and a request opened at that moment keeps no yes of theirs (#609). **An opening balance moved to another owner's account** by a backdated sale still counts as loaded. *Left as it is*: a server put back to a version before 0.177.2 shows a vendor's present type of work on requests opened since; the next update corrects it.
 
 ## D-SWEEP-0179-6. Pay codes that ended, and what the reviews of 0.177 to 0.179 left (catch-up builder, 2026-12-24; #309, #333, #381, #574, #589, #590, #597, #606)
 
@@ -5077,6 +5125,1143 @@ Owner: "can you add a warning to reboots on production if there's a strong indic
 - *Each file printed is recorded* as a download of it.
 
 **Trade-offs**: a page is shrunk a little to make room for its label, so nobody should measure from it; the form says so. A comment that another program left without a picture of itself is not printed.
+
+## D-APPEAL-CLEAR. Denials say not to start, and one plain appeal ends the matter (owner, 2026-12-24)
+
+The owner asked to see the denial letter and emails, then: "Build it all, make the appeal a bigger more obvious feature", "The denied letters need to state that the homeowner cannot start work" and "there should be a limit that an HO can appeal before a final decision so we're not in loops".
+
+- **What was missing**: a denial was emailed only to the applicant; the letter's appeal sentence was at its end, and absent with no appeal period set although the email promised it; nobody on the board was told of an appeal.
+- **Letters**: every denial says "Do not start this work. It has not been approved." right under the decision; the committee's has a box with the deadline and a code that opens the appeal form. A letter already sent never changes: `Decision.plain_appeal` marks the new wording and `Decision.appeal_by` keeps the date.
+- **One appeal per request**: the states already allowed only one; now a guard refuses a second whatever the states become, a test walks every path, and the letter, emails and page say that the board's decision is final. A new request for a changed project stays possible.
+- **Who is told**: a denial goes to the home's other owners who chose email; one reminder a week before the deadline; the board members who may decide are emailed and asked in My items.
+
+## D-ARC-SENDER. Who emailed a paper ARC form (owner, 2026-12-24)
+
+Owner: "sent in by requester, homeowner or unknown email address"; "They're all legitimate means, but might need a closer look on each." Any address may email a signed form in, since a neighbor may have none on file, and the person checking it was not told who did. They now are, in a neutral note with what to look at.
+
+**Choices**: any owner of the requesting home is the requester. Someone on the association's records who owns no home (a tenant, a household member, the manager, a board member) is called what they are, not unknown. A From address the mail server did not confirm is matched to nobody, since anyone can write one. The note is worked out from today's records while the form waits and is not kept; the email itself keeps the address. A vendor's address reads as unknown: vendor records are not opened to ARC reviewers for this. An ARC reviewer checking the form does see the sender's name, home and tie to the community, even when the home has nothing to do with the request: they need it to judge the form, and the Inbox already shows them the sender's name.
+
+**Not chosen**: refusing or accepting a form by its sender. A person checks every form.
+
+## D-PAYOFF. A payoff page goes with the resale certificate (owner, 2026-12-25)
+
+Owner: "Make the resale cert remain as is, and make a sub page which is the payoff piece and good through", and "we might have to take checks".
+
+**Law**: 68 Pa.C.S. § 5315(h): on written request, a statement of the unpaid assessments and any surplus credits within ten business days, binding on the association, the board and every unit owner. § 5407: the certificate within ten days; a purchaser owes no more than it states.
+
+**Decision**: the certificate does not change. One page follows it with the total to pay at closing, a good-through date and where to send the money. The same page can be issued by itself for a refinance or when the date has passed.
+
+**Choices**:
+- *Good for 30 days*, or through a known closing date up to 60 days ahead. The total includes the assessments, interest and automatic late fees on monthly dues due by then, because the amount is binding. The page says a late fee on a special assessment installment is not in it.
+- *No fee and no extra approval* for the page by itself. Asking for it as the board or manager issues it in the same press. Nobody issues one for their own home (D65).
+- *Never corrected, only replaced*: the old page already binds the association, so an updated one is issued.
+- *A closing may always pay by check*, whatever owners are told, with no check fee. The payment recorded from the page stays on the seller's account; before this, a check dated on the day of the sale moved to the buyer's. One check pays a page: a later one is an everyday payment unless the first was reversed.
+- *This month's dues are in the total before they are posted*, once the portal has begun charging and the home had an owner on the 1st. Late fees are only those the daily job would post: none for a month the board waived or a fee over what it approved.
+- *A page for a refinance is never sent once the home was sold*: it states what the former owner owed.
+
+**Not chosen**: a separate payoff letter, a pay code for title companies and a rule for closing checks. The page covers all three.
+
+## D-1099-PA. Pennsylvania's 1099 copy and the IRS access code (owner, 2026-12-25)
+
+The portal said 1099s are federal only. Payors who must file a federal 1099-NEC or 1099-MISC for Pennsylvania income of an individual, a partnership or a single-member LLC also file a copy with the PA Department of Revenue by January 31 (Personal Income Tax Bulletin 2023-01). The checklist, the deadlines and the settings' help say so. An IRIS access code can take 45 days (IRS Publication 5718), so it is on the agenda in November. In the books' first calendar year the checklist asks for what the previous manager paid, because those payments count toward the same forms and are not in the portal.
+
+Checked against the bulletin itself on 2026-12-26: the January 31 date and who must file are confirmed, and a payer not required to file electronically may mail the copy. The department's own papers give different addresses for it (PO Box 280412 in the bulletin; 280509 and 280904 in its withholding guide, REV-415), so the portal names none and says to ask. The bulletin also has payers withhold Pennsylvania income tax from nonresident individuals and single-member LLCs they own (optional below $5,000 a year), so the checklist, the how-to and the law notes say so. The portal only reminds: it does not work out or withhold the tax.
+
+## D-HANDOVER. A short list when an office changes hands (owner, 2026-12-25)
+
+For 60 days after an office starts, the officer's page lists what to change outside the portal, each with its link: IRS Form 8822-B (due within 60 days), the bank's signers, the card processor's contact, the state's annual report, outside logins, the emergency sheet.
+
+**Not chosen**: tasks to check off or approvals. The owner prefers few steps; the list goes away by itself. The portal can't see whether these outside changes were made.
+
+## D-SERVICE-TOPUPS. Prepaid services: the bank's top-up is the expense (owner, 2026-12-24)
+
+**Asked**: once the association's bank account is open the services move onto it, and "most of these work on a top-up credits basis rather than consumption. Would you be able to see it on the bank statement and start auto matching the expenses?" Then: "Build that."
+
+**Decision**: the board says once how each service is paid. **Topped up in advance**: the money leaving the bank is the expense; usage and estimates are information. **Billed afterward**: the month's bill is entered as an invoice, as D-SERVICE-INVOICES does. **Not on the association's account yet**: nothing is entered, because the association doesn't owe a bill somebody pays personally. This also covers PostGrid's invoice for each mailing. A service whose bills were already being entered pauses until the board answers, and the invoices entered before are listed for a person to reject or void: the portal never does that itself.
+
+**The rule**: words of the bank's description, an expense line, and a limit for one top-up and for a month. Another board member approves it (Approval rules, `service.topup`), because from then on those payments need no approval one by one. A change is a new rule, approved like the first; the old one stays in force until then.
+
+**Who books**: the portal, with nobody asked, once the rule is approved. The owner's rule for all of these services (2026-12-24): "Auto-match the invoices and only show exceptions". The approval of the rule and its limits is the authorization. Exceptions wait for a board member: over a limit, looks like an invoice or a claim, booked before and undone, or money coming back. Booking one that raised a question needs a note. Asking about the first three of each service was built first and dropped for this.
+
+**Trade-off of that**: a wrong charge under the limits, from a bank line with the service's words, is booked without a look. The limits bound it, each is audited and shown under the service, and any can be undone.
+
+**Never twice**: a bill, an uploaded bill or a claim for the same money as a booked top-up is pointed out. General bank rules now leave alone a prepaid service's lines, and a line that pays an approved invoice of the vendor it names: before, such a rule could book the cost a second time.
+
+**Kept safe** (release review, 2026-12-24): a service that stops being paid in advance ends its rule, so going back needs a second person's approval again. A top-up of the same amount as a payment already recorded for one of the service's invoices waits for a person. When the rule's expense line is retired, its lines wait and say so. A person the vendor's conflict disclosure names is offered none of these steps. The first month counts for PostGrid's mailings and bills too, and correcting it to an earlier month enters that month's bill.
+
+**Not chosen**: spreading a top-up over the months it is used. The amounts are small, and the unused balance is not an asset worth tracking.
+
+**Trade-offs**: a top-up is an expense in the month it is paid, even when used later. Each bank words its lines in its own way, so the first rule needs a real bank line. Only the primary operating account is looked at.
+
+## D-STATEMENT-AUTO. The paper statements go in the mail by themselves (owner, 2026-12-24)
+
+**Asked**: build every step of the automation review; this is step 14. The day before, about statements mailed in a batch: "Statements are my concern, because they'll just go with no eyeballs."
+
+**Decision**: an automation the board turns on (off until then), with the most one batch may cost and an expense line. The monthly statement run already prepares the batch; the portal now also hands it to PostGrid. Owners who chose email never get one. The approval is the authorization of each send within the limit, and the member who proposed it is on the PostGrid invoice as the one who entered it.
+
+**One batch by hand first**: it can't be turned on before one batch went through PostGrid by a person's click, so somebody has seen what arrives.
+
+**Anything unusual stops**. The whole batch waits for a person when it costs more than the limit, holds many more letters than the last one (over half more, and over five), more than half of it is out of the ordinary, the message hold is on, or PostGrid is off, not connected or on a test key. One home's statement is held back when its balance rose by more than the board's allowance on top of the assessments and special assessment installments since the last one (a charge dated back counts too), a deposit at the bank may be that owner's payment and isn't on the account yet, its account is with the attorney, its address can't be used, or its finished PDF fails the check of D-ONE-SHEET. All show in My items with the reason; a stopped batch is also emailed to the board. A held statement can be marked not needed, but not by a board member for their own home.
+
+**Never twice**: once a period, and only a batch the portal prepared itself in the last two days. After that My items has asked people to mail it, and somebody may have printed it.
+
+**Trade-off**: paper can't be called back. The checks find what is unusual for a home, not a mistake that is the same for every home, such as a wrong assessment amount; the held share and the cost limit catch only a part of that.
+
+**Not chosen**: former owners' own statement letters. They are few, and each is about a closed account.
+
+## D-VENDOR-CHASE. The portal asks vendors for certificates and W-9s (owner, 2026-12-24)
+
+**Asked**: step 6 of the automation review. Vendors marked as not needing insurance or a W-9 must never be asked.
+
+**Decision**: two automations the board turns on separately. **Asking**: before a certificate runs out (as many days ahead as the Renewals rule), or when a vendor with an approved or paid invoice has no W-9, the vendor is emailed its secure form, and reminded twice. Then My items says it hasn't answered and the board's own reminders resume. While the portal asks, the board gets none. A document that arrives another way is no longer asked for. A request somebody cancels, or a certificate set aside on Renewals, is not asked for again by the portal. A certificate that ran out over 60 days ago is a person's: the vendor may no longer be used.
+
+**Accepting**: when the answer is only a general liability certificate, Gemini reads it, and the portal accepts it when every point is clear: a certificate of liability insurance, naming the vendor and the association, with the insurer, limit and end date the vendor typed, a limit of at least the board's minimum, a normal term, and no days without cover. Anything else waits for the board with the points listed. Once a person returned a form, the vendor's next answer to it is the board's too. The portal keeps the points, never what the file said.
+
+**Never read**: a W-9 (it holds a tax ID): a form that asked for one, or a certificate file whose own text shows one, goes to the board unread. What a scan shows isn't known, so a file that is one, or has a page without text of its own, goes to the board unread too (#735); certificates that insurers and agents send are nearly always files with text. A tax number printed in the file stops it as well. *Accepted*: a picture of a W-9 on a page full of other text, or a file attached inside the PDF, would still be sent, to a paid key that keeps nothing. Also never read: anything on a Gemini key that isn't confirmed as paid (D-AI-PAID-KEY).
+
+**Trade-offs**: a forged certificate that matches in every point is accepted, as it would be by a person comparing the same points; calling the insurer is the only real check. The approval of a certificate normally needs a second person; the board's approval of the automation stands in for it, for this one document of a vendor already approved.
+
+## D-MEETING-PREP. The portal prepares each board meeting (owner, 2026-12-24)
+
+**Asked**: step 5 of the automation review. Owner: "How will the board agenda automation work?" Told: the calendar is confirmed once; after that the notice, agenda and packet are drafted a set number of days ahead, with missing papers listed. Motions, votes and minutes stay with the board.
+
+**Decision**: an automation the board turns on (`meeting_prep`), with the days ahead (14 to start). Each morning, for scheduled **board** meetings only: what waits for the board goes on the next meeting; one a person took off stays off, unless that meeting was canceled; an item not adopted by written consent goes on too; the notice is drafted, early enough for the notice rule plus a week to approve it; the packet is built with the last minutes, and again when the agenda, its figures, its papers or the minutes change. One step that fails stops nothing else. A packet a person built is never replaced. Missing papers show on the meeting and in My items; a private item is only counted there.
+
+**Left to a person**: sending the notice (unless the board turns on the automation that sends notices, which then drafts them too), an owner's topic nobody accepted yet, and a draft budget, because putting it on an agenda freezes it.
+
+## D-LEARN-RULES. The portal starts rules for bank lines itself (owner, 2026-12-24)
+
+**Asked**: step 7. A rule starts by itself instead of being suggested, and is listed in a monthly summary.
+
+**Decision**: an automation (`learned_rules`) with how many times people must have booked the line the same way (3) and the most one line may be ($500). The rule holds only for the bank account it was seen on and amounts from 75% to 125% of those seen, up to the limit. Never for money in (a deposit may be an owner's payment, and late fees and notices wait only for deposits nobody booked), words that name nobody, words booked in two ways or that also paid a bill, transfers, refunds or adjustments, a service's top-ups (they keep their own rule and limits), money people put in another fund than the rule would, or words that ever had a rule, so one a person ended stays ended. No rule, learned or made by a person, books a line that names a vendor with a bill still open: a draft, one waiting for approval, an approved one of any amount, or an upload not entered yet; otherwise the cost is in the books twice and the bill may be paid twice. The board gets the month's new rules by email.
+
+**Trade-off**: people who booked a line wrong three times teach the portal the same mistake. The monthly list is there for that; a booked line can be undone.
+
+## D-ARC-CHECK-IN. A complete home change request goes straight to review (owner, 2026-12-24)
+
+**Asked**: step 8. Neighbors' answers read from scans had a setting of their own then; since D-ARC-LOOK a person confirms each.
+
+**Decision**: an automation (`arc_check_in`). Every fifteen minutes a submitted request with its type, description, place on the property, materials, planned start, a plan or photo, any size the permit rule needs, every file scanned clean, no unchecked scan, every neighbor's answer and a recorded neighboring home starts its review, as a person's "Complete: start review" does. The committee decides as before. A request made from paper or an email, or sent back once, waits for a person; My items says why.
+
+**Trade-off**: the review clock, and so any deemed approval, starts days earlier than when somebody looks first. A missing township permit doesn't hold a request back; its rule applies at the decision.
+
+## D-ROUTINE-ANSWERS. Owners' requests are acknowledged at once (owner, 2026-12-24)
+
+**Asked**: step 9.
+
+**Decision**: an automation (`routine_answers`). A records request is acknowledged as it arrives; other requests get an email that they arrived. Up to five documents open to every owner that fit the words best are offered. Nothing is closed or answered for a person: the date the law or the board set stands. A document the owner can't open is never named.
+
+## D-AUTO-BUDGET. The portal drafts next year's budget (owner, 2026-12-24)
+
+**Asked**: step 10: from this year's spending and signed contracts; the board adopts.
+
+**Decision**: an automation (`next_budget`) with the days before the fiscal year (120). It makes the draft of "Start next year's budget" with each line the higher of budget and spending, no line below what the contracts in force will cost (the last approved invoice for each period, else the most one may be), and the reserve plan's contribution. Once a year; one a person started is left alone. It stays a draft.
+
+## D-TEST-IS-DRILL. The quarterly recovery test counts as the restore drill (owner, 2026-12-24)
+
+**Asked**: step 11. The 90 days are our own rule.
+
+**Decision**: an automation (`restore_test`). The quarterly test (D137) restores the newest off-site backup and checks it, which is more than the drill by hand does. Once on, System status and Backups count its last pass for 100 days, a quarter and a little. A drill by hand still counts for 90, and the later end of the two holds. It can't be turned on before one test passed.
+
+**Trade-off**: ten days longer between two proofs than before, in return for one that nobody has to remember.
+
+## D-ONE-APPROVER. One board member on small things (owner, 2026-12-24)
+
+**Asked**: step 18: one approval instead of two on board letters, small corrections and charge-backs under an amount, and none on a standard payment plan.
+
+**Decision**: four automations, each off until the board turns it on under its own approval rule (`automation.one_approver`: another board member, with a fresh check). The board member who entered it may finish: a journal entry in the operating fund alone, a charge-back (each with the most one may be and the most in 30 days, for charge-backs per home), and the wording of a letter to one person or company, but not one to the writer, their household, their home or a vendor they have an interest in, also when the name or street is written a little differently. An entry that another page prepares (the year-end allowance, PostGrid's correction) waits for a second board member, also later on its own page and when it is reversed. It always takes a fresh passkey or app check, is recorded and audited, and the board is emailed. The limits are asked again as it is saved, one at a time. A payment plan takes effect when prepared if it is within the total and number of payments, is paid monthly from about a month on with no later payment larger than the first, has no note, and no earlier plan on the account was missed, declined or canceled. The board is emailed each time.
+
+**Unchanged**: refunds, write-offs, settlements, the reserve fund, loans between funds, the Annual Board Letter, two reviewers on home changes, and own matters: nobody decides about their own home. The manager still decides nothing, but may prepare a payment plan, and one within the board's terms then starts; the switch says so.
+
+**Trade-off**: this removes the second look on purpose, so a wrong small entry is seen afterwards, in the email and on the page, not before. The 30-day total keeps a large amount from being split.
+
+## D-COLLECT-AUTO. The reminder and the first two collection notices go out by themselves (owner, 2026-12-24)
+
+**Asked**: step 15 of the automation review: "the adopted collection policy sends the first and second notices on its own schedule", with disputes, payment plans, a board member's own home and every step after the second notice left to people. Homes on a hardship plan, in dispute, in bankruptcy or with a payment in flight are a person's.
+
+**Decision**: an automation the board turns on (off until then) with the most notices in a day, the amount above which a home is a person's, the most one letter may cost, and how old the bank information may be. The cited collection policy decides when a step is due. It can't be turned on before one collection notice went through PostGrid by a person's click.
+
+**No work where waiting is enough** (owner, 2026-12-25: lean toward automation and simplicity): a payment on its way, an unnamed deposit of what the home owes, a credit still to be made and a day with too many notices only delay the step. The page says why; My items asks nobody. Too many notices are spread over the next working days, the longest due first, instead of stopping them all; one that can't go takes nobody's place. A late fee that still waits at the end of the next month is not charged by itself. Late fees still stop above their limit, because charging only some homes would be unfair.
+
+**Holds**: the portal knew plans and attorney cases, but not hardship, a dispute or a bankruptcy. The board or the manager can now hold a home, with a reason; only the board lifts it. A hold also stops notices by hand, the courtesy email and late fees, so nobody writes to that home by mistake. Interest goes on. A hold that stands is not replaced: the board lifts it first. It ends with a sale, except that a bankruptcy still keeps every statement and notice about the old balance from the former owner until the board lifts it on Collections. Owners don't see it, a board member on their own home included, and the audit record doesn't hold the reason.
+
+**Statements to a home on hold** (2026-12-25): the paper statement that mails itself is held back for a person. The monthly email the owner chose goes on, except in a bankruptcy.
+
+**A letter to someone who just paid** is the risk. The job runs after the day's bank news, not at all when that news is old, and leaves a home alone while a payment is under way or an unmatched bank deposit may be theirs: it names them, or it names nobody and is exactly what they owe. An expense claim whose credit is still to be made counts too. A payment made that same afternoon can still cross with the letter; the letter says what was owed on its date.
+
+**Our choices**: a first notice waits a week after the reminder email, also when the policy's days are closer together; a second notice waits until the first was really mailed, plus the policy's days between them; the portal never opens a legal step.
+
+## D-LATE-FEE-AUTO. Late fees need a resolution, and can then post by themselves (owner, 2026-12-24)
+
+**Asked**: step 16. The Declaration provides for interest (§ 8.12) and names no late fee; the board adopts one by resolution first, and none may be posted for the 60 days without late fees.
+
+**Decision**: no late fee is charged by anyone, by hand or by the portal, without a citation on its amount, never above that amount, and never for a charge in the go-live period without late fees. The setting "Post late fees automatically" becomes an automation with limits (highest fee, most homes in a month, age of the bank information) and a second board member's approval. **A portal that had the setting on stops posting by itself** until the board approves the automation; the board's button works as before.
+
+**Paid on the day it was sent** (2026-12-25): a bank payment sent inside the grace days that pays the charge in full means no late fee while it is on its way, by hand, by the portal or at month close. If it fails, the fee follows. Fees that fall late in the next month (long grace days) are on Late this month too. The payment page stays open for a day, so a payment counts from when it was sent there, not from when the page was opened. A failed payment brings back only the fee of a charge it would have paid in full.
+
+**After a hold** (2026-12-25, chosen while building; the owner may change it): a late fee not posted yet is not charged after the board lifts the hold if the hold was on when the fee fell due or later in that month. A hold that ended before that day changes nothing. The hold was the association's own decision not to press that home. Interest was never stopped. A board member can still type a fee by hand. The manager may place a hold too, so theirs has the same effect, although only the board waives a fee on Month close; the hold is in the audit log and the board sees it.
+
+**A month posted late** (2026-12-25): a charge posted after its due day counts its grace days from the day it was posted, so owners get the days they were promised. This is for what the portal posts by itself; month close and the board's own button before the automation is on still go by the due day, and a person decides. A hold, or the time without late fees, on that later day counts as well. A fee a person typed from the due day on is never charged again.
+
+**Must be on record first**: the fee with its resolution, the grace days, the first charge date, and the period without late fees for every charge.
+
+**Unlike the notices**, a board member's own home is charged as every other is: leaving it to a person would be favor, and the waiver stays another member's decision.
+
+## D-NOTICE-AUTO. Adopting the budget or calling a board meeting sends its standard notice (owner, 2026-12-24)
+
+**Asked**: step 17: "adopting the budget or calling the meeting approves its standard notice. Email and paper go out together, with the estimated cost shown at the decision", for standard wording only.
+
+**Decision**: an automation with the most a notice may cost to mail and how many days before a board meeting it goes (never fewer than the notice rule). The budget's page, its agenda item and the meeting's notice step show the date, the numbers and the estimate. The adopted budget's notice goes the next working day, which leaves time to stop it. A meeting's notice whose day falls on a weekend goes the Friday before, never later than the notice rule allows.
+
+**Changing the words is drafting it yourself**: any draft a person made for that budget or meeting, even one canceled, makes the notice a person's.
+
+**Not included**: annual and special owners' meetings (68 Pa.C.S. § 5308 sets what their notice must say, and a flaw can undo the vote), the proposed budget, special assessments, a meeting nobody on the board that day put on the calendar, and one with no place or too few days left.
+
+**All or nothing**: if the paper letters can't go, the emails don't either.
+
+## D-POSTGRID-BILLS. PostGrid may bill more than once a month (owner's first real bill, 2026-12-24)
+
+**Seen**: PostGrid's first real bill covered one day of "wallet spend", at exactly the portal's estimate, for a letter the portal sent the evening before. The bill step took one bill a month and counted by calendar month.
+
+**Decision**: a bill is entered with its own number, dates and total, any number a month. It covers named mailings. The page checks those sent in the bill's dates or up to 3 days before, because PostGrid's day is not the community's, and the person confirms the list. A mailing is on one bill in force at most, which the portal checks when the bill is entered. The same number is refused, and so are meeting dates when either bill has no number. Whole months entered before this keep covering what was mailed until they were entered; a numbered bill of later days is another bill.
+
+**Not chosen**: matching by dates alone. The first real bill would have missed its own mailing and entered the cost a second time.
+
+## D-AUTOMATIONS. One page for everything the portal does by itself (owner, 2026-12-24)
+
+**Asked**: "I'm trying to get to the most level of automation as possible", "can we have these configurable and on/off somehow, and within tolerances?", and who sets the tolerances: "Don't make it one role, the president as well, and this should be in the permissions matrix".
+
+**Decision**: Settings, **Automations** lists each automation with its switch, its limits, what still comes to a person and what it did lately. Everything starts off. Turning one on, adding a vendor or raising a limit needs a second board member (Approval rules, `automation.turn_on`). Any board member turns one off or lowers a limit alone, at once. Within the largest tolerance the board approved, the offices ticked for "Set the tolerance of an automation" on Board permissions (President and Treasurer at the start) set it alone, and the board is emailed each time.
+
+**A changed approval** keeps the tolerance an officer set, up to the new maximum. One that only lowers a limit stands on the approval it replaced: its people, its resolution.
+
+**One board member alone** (setup mode, or the only one): the Approval rules' usual fallback. What was set alone is marked, with a place for the board resolution that covers it.
+
+**Tolerance**: a percent, dollars or both; with both, the smaller amount counts.
+
+**The board matrix**: this is its first action that doesn't start ticked for everyone. An office is narrowed from the start, never given anything the board doesn't have.
+
+**Records**: approvals, steps and tolerances are append-only; a change is a new approval.
+
+**Turning one off is a power of its own** (2026-12-25, #645, #741): `automation.stop`, every board member's and never narrowed on Board permissions, opens the page and turns one off or declines it. Before, narrowing "Change governing rules" would also have kept the other board members from stopping an automation. Turning one on, or changing a limit, stays with whoever may change the rules.
+
+**Off means off**: an action asks again, in the transaction that saves it, whether the approval and its limits are still the ones it started under (`standing.hold`). Otherwise nothing is saved, and the item waits for the next run or a person. A letter or email already handed to its service can't be called back.
+
+## D-ROUTINE-BILLS. The board approves routine bills once (owner, 2026-12-24)
+
+**Asked**: "auto approve an invoice for a lawn care company if within x% or y$, same for service invoices that are within a tolerance."
+
+**Decision**: for a vendor, the board approves the expense line, the expected amount, the tolerance and the most for a fiscal year. A bill inside all of it is approved when it is submitted, by that decision (Declaration § 8.6, § 7.4(a)). A person still pays it.
+
+**Still for a person**: any other vendor, line or fund, over the year's limit or the budget, a vendor whose record changed lately, a possible duplicate, a warning at entry, a bill under a contract, an interest in the vendor of anyone who set it up (D-OWN-BILL), and an amount that needs more approvals than the list has. Also a bill the portal didn't read itself, one whose number, date, amount or name was typed differently from what it read, and one that prints bank or payment app details: with nobody approving it, the portal's own reading is the check that the bill exists.
+
+**Segregation of duties** (owner, 2026-12-24: "a submitter can't approve their own"): whoever entered, sent in or submitted a bill doesn't count among the people behind the list. A bill needs somebody else's approval, given on the list or by hand. The exceptions are the same as by hand (D-OWN-BILL).
+
+**The expected amount never moves by itself**: tolerance is always measured from what a person set. After three bills in a row above it, the next one goes to the board, so a slow climb is seen.
+
+**Trade-off**: a wrong bill inside the tolerance is approved without a look. The year's limit bounds it, and a person sees every bill when paying it.
+
+## D-BILL-AUTO. Clear bills enter themselves (owner, 2026-12-24)
+
+**Decision**: with it on, an uploaded or emailed bill that reads clearly, from a vendor whose bills the board has approved before, is entered on the vendor's usual line, linked to its contract and submitted. Anything unclear stays on Check the bill with the reason: a new vendor, new or changed payment details, a possible duplicate, or an amount above the usual by more than the limit.
+
+**A vendor's first bill** always waits, also under a contract: nobody has yet seen what its bills look like.
+
+**Bank details printed on a bill always go to a person**: the portal keeps no account numbers, so it can't compare them. A vendor that prints them on every bill is never entered by itself.
+
+**An emailed bill** is taken only from an address on a vendor's record, one that sent a bill the board approved, or a board member's or the manager's own, with the sender's mail checks passed. A bill from another address than the vendor's usual one still waits with that warning.
+
+## D-BILL-SETTLE. The bank line is the payment (owner, 2026-12-24)
+
+**Decision**: a line on the primary operating account that names one vendor and is exactly one of its approved bills, or all its open bills together, records the payment and the match in one step. Another amount, two bills or two lines that fit, a line that doesn't name the vendor, and a payment with no bill wait at the top of Invoices.
+
+**Naming the vendor**: every telling word of its name, or two words where the name has two, or the words of a line a person matched to that vendor before, when they say who was paid and no other vendor fits. One shared word ("Smith") waits for a person once. So does a line with other words beside the name: a transfer to somebody else can carry the vendor in its memo.
+
+**A payment recorded already**: a line also waits when a payment of that amount to the vendor is recorded and not seen at the bank, whatever its date, or when its check number is already used. Another vendor's recorded payment of the same amount doesn't hide a line that names this vendor, and the bank feed's own match leaves such a line.
+
+**Paid before the bill arrived** (a vendor that takes its money from the bank): a line already booked as an expense, naming the vendor, for the bill's amount within 45 days of its date counts as a possible duplicate wherever a bill is entered, so nothing enters or approves that bill by itself.
+
+**Another amount is never settled by itself here**: an ordinary bill is exact, so a difference is more likely a mistake. A vendor that charges for use has its own automation with a tolerance, and its exceptions are in the same list (`settle.OWN_MATCHERS`, `settle.MORE_ROWS`).
+
+**Undo** takes back the match and the payment together, as reversing records; the portal then leaves that line to people. Not in a closed month or on a reconciled statement. Reversing a wrong statement import takes its payments back too.
+
+## D-SEND-AUTHORIZES. A board member's send authorizes its cost (owner, 2026-12-24)
+
+**Asked**: "if letters are sent, then show an estimated cost, by a board member approving the send, that should be sufficient to consider it authorized. Auto-match the invoices and only show exceptions - this should be the rule for all of these services."
+
+**Decision**: the send page shows the estimated cost. A board member's send approves the invoice it makes, and nobody approves it again. An append-only record keeps who, the estimate and when. A mailing the portal sends under an automation the board approved is authorized by that approval. The manager's send still goes to a board member, with a page saying what was sent, since only the board spends money.
+
+**How far a send reaches**: the estimate counts the pages the portal expects, so a send covers its estimate and up to half again, or $25 more if that is larger. A mailing that costs more goes to the board like the manager's. The send also stands in for the second person a vendor's first bill needs (D-SIMPLER): the portal works that amount out from the letters it handed over and nobody types it.
+
+**Kept**: an amount that needs two approvals gets both, a sender with an interest in the vendor doesn't approve it, and a vendor the board hasn't approved holds the invoice until it is. Trouble with the invoice never undoes a send. No new approvals.
+
+**Where no price is shown first**: a single letter sent as part of another step (an address change, an ownership transfer) is authorized at the estimate then.
+
+**Emailed bills**: PostGrid's own bill goes to its page and can't become a second invoice for the same letters.
+
+## D-USE-CHARGES. A vendor that charges as it is used (owner, 2026-12-24)
+
+**Asked**: "The postgrid charges needs to be for any vendor that does that." and "if your mailing estimate is $44 and it comes up as $44.64 and the tolerance is $1, it'll auto match? What happens to the $0.64"
+
+**Decision**: one automation per vendor, off until two board members turn it on, with the most one charge may be and a tolerance (percent, dollars or both; the smaller counts). A charge takes the vendor's oldest open invoices that add up to it, exactly or within the tolerance. The $0.64 goes on the mailing's own expense line, split in proportion to the cent when there are several, and the payment then adds up exactly. The books show what the bank took. A lower charge is booked by voiding the largest invoice of the line and entering it again at what was charged; nothing is edited in place.
+
+**A person decides** when the difference is larger, two sets of invoices fit about equally well or none does, an invoice isn't approved, the charge is over the limit or may be a second one, and when money comes back. Accepting it there is one press by one board member. Charges inside the tolerance make no task; they are in the automation's recent actions and on the monthly Disbursement register, which now lists top-ups and refunds too.
+
+**An owner's collection charge doesn't change** with the actual postage: the notice already said the amount.
+
+**The difference is money too**: it settles by itself only while the board members behind the automation could approve that amount and none has an interest in the vendor. A PostGrid bill within the tolerance is approved the same way only when it lists a mailing the portal sent; a bill with none waits for the board.
+
+**Undo** takes back the payment and the difference together, and the portal then leaves that line to people. A PostGrid bill whose invoice a lower charge entered again is corrected only after that payment is undone.
+
+## D-MAIL-PRICES. Mailing prices follow what PostGrid charges (owner, 2026-12-24)
+
+**Asked**: "Can the estimates be automatically updated, or pricing refreshed to account for cost increases on things like mailing letters?"
+
+**Decision**: PostGrid reports no prices, so the portal works them out from its bank charges once those settle by themselves (D-USE-CHARGES). It changes a price only when the charge leaves one explanation: letters of one kind, or a mix whose other prices a charge confirmed in the last 14 days. Prices are kept to a tenth of a cent, since PostGrid's letter is $1.059.
+
+**A person is asked** when more than one price could have moved, or when a price moves further than the tolerance (never more than a tenth) from the one a person last approved, so small steps can't add up unseen. The board enters the four prices from one PostGrid invoice on Print and mail service. A price a person sets later always wins, also over a charge that arrives afterwards for letters sent before it.
+
+**Owners**: later collection notices are charged at the new price where the board's rule allows. A notice already sent doesn't change.
+
+## D-EXPENSE-LINE. The approver changes the expense line; nobody approves their own bill (owner, 2026-12-24)
+
+**Asked**: "The approver needs to be able to recategorise as needed." and "segregation of duties needs to play - a submitter can't approve their own".
+
+**Decision**: whoever may approve a waiting invoice can first move it to another expense line, on the approval box. The page then checks the budget of the new line, and an approval over it needs a reason as before. Who moved it, from which line to which, is kept (append-only) and shown. Once a board member has approved, the line is fixed: an approval is for the line it saw. An approval sent from a page showing the old line is refused.
+
+**Submitter**: whoever entered an invoice, uploaded or forwarded its bill, or pressed Submit does not approve it or change its line. Before, only the person who entered it was barred. The exceptions are in D-OWN-BILL. Submitting somebody else's entry is refused when too few board members would be left to approve it.
+
+**An interest in the vendor** bars approving its bills, moving them, and proposing, approving or setting tolerances for it.
+
+**Shared**: `operations/expense_lines.py` keeps the change for invoices and members' expense claims.
+
+## D-CLAIM-CREDIT. An expense claim paid back as a credit on the claimant's home (owner, 2026-12-24)
+
+**Asked**: "Can the startup costs/board or committee costs be dispersed as a credit to homeowners account rather than a cash payout?" and "Make the option say 'credit my homeowner account to offset future assessments' (or dues or whatever the word is defined as in the settings) so it's clear."
+
+**Decision**: once a claim is approved, a claimant who owns a home here may ask for it as a credit on that home's account. They agree to the words first, and the words are kept: the credit belongs to the account, so to every owner on it, pays what is owed there, then future charges, and stays with that account after a sale (also one recorded late) or a refund. Another board member makes the credit. Until then the claimant may ask to be paid out instead.
+
+**Books**: 2150 Due to board and committee members against owner receivables. The expense was booked when the claim was approved, so nothing is an expense twice. No cash moves: the payment has its own method, is left out of the bank balance, uncleared items, matching and cash flow, and the Treasurer's Disbursement register lists it as "credited, no cash".
+
+**Both sides together**: the credit and the payment are one step, and undoing it reverses both. The account's side can't be reversed alone, because the claim would then read as paid with nothing behind it.
+
+**Not chosen**: an ordinary credit on the account beside the claim. The association would still owe the claim on the books, and could pay it a second time.
+
+## D-CLAIM-DUTIES. Nobody decides their own expense claim, with no exception (owner, 2026-12-24)
+
+**Asked**: "Segregation of duties needs to play: a submitter can't approve their own."
+
+**Seen**: the claimant was already refused, also in setup mode with other board members. The only board member was the exception (D177): after confirming it's them, they could approve their own claim, though not pay it.
+
+**Decision**: the claimant, and anyone who entered the claim for them, never approves, declines, credits or pays it. No setting changes that: not setup mode, the only board member's fallback, or an approval that has waited too long. Their claim waits for another board member, and the page says so. This narrows D177 for claims only.
+
+**Trade-off**: a board of one can't settle its own startup costs in the portal until a second member has a login. Nothing is lost: the claim stays on the books as owed once approved, and waits before that.
+
+**A co-owner's claim** (2026-12-25, chosen while building; the owner may change it): a board member who is on a deed together with the claimant today benefits from the claim too. So they leave approving, declining, changing its line, paying, crediting and voiding its check to another board member who can do it: one with an active login and a second factor, who holds the permission, isn't a co-owner as well and hasn't decided the claim yet. When nobody else can, they take the step as before, so no claim gets stuck on a small board. A refused try is on record. The page and My items say who it waits for.
+
+## D-CLAIM-ITEMS. Several items on one reimbursement request (owner, 2026-12-24)
+
+**Asked**: "Do you have to do a reimbursement for each item or can you put multiple items on a reimbursement request?" and "The approver needs to be able to recategorise as needed."
+
+**Decision**: a request holds up to 10 items, each a claim of its own (amount, date, expense line, receipt, books). Every step is taken on the request: one decision that can decline single items with a reason, one check or bank transfer, or one step that credits the homeowner account (a line for each item). A step on one item alone is refused.
+
+**The approval limit** counts the request's total as submitted, also when an item is declined later. So putting an expense in parts never avoids the second approval.
+
+**The bank** sees one amount. The books keep one payment for each item, on its expense line, and `RequestPayout` holds them together: one bank line matches them whole, and undoing the match, or voiding the check, takes them all.
+
+**The expense line** (D-EXPENSE-LINE): whoever approves can change it until someone has approved. The budget is judged on the new line; a claim that goes over budget now needs a note to approve, as an invoice does. The claimant can never change it, and is told of the change.
+
+**Not chosen**: one invoice with several expense lines. The books, the budget, the 1099 worksheet and the register all read one line from an invoice.
+
+## D-OWN-BILL. Approving a bill one entered oneself (owner, 2026-12-24)
+
+**Asked**: "I don't know why someone couldn't process an invoice themselves", then yes to: up to a dollar limit the board sets, a second person above it, "As long as they aren't the vendor and there's no conflict of interest".
+
+**Decision**: the Approval rules row "Approve a vendor invoice" has its own value, "May approve a bill they entered, up to" ($500 suggested, off until the board sets it). Up to and including it, whoever entered a bill may approve it; above it, somebody who did not enter or submit it. Where two approvals are needed ($2,500 today), or were when the bill was submitted, nothing changes. Setting or raising it is a loosening, lowering it applies at once. It is separate from the two-approval amount, which contracts share, so neither moves the other. While there is only one board member, that person may approve any bill they entered. Each time a fresh passkey or app check, recorded and marked. Setup mode alone no longer allows it for vendor bills.
+
+**Never**, at any amount and also as the only board member: a bill whose vendor's disclosure names them, that pays their own expense claim, or whose vendor has their own name (its legal and trade names too) or email address. Such a bill waits for somebody else. A contract approved by somebody with an interest in its vendor doesn't pre-approve its bills with that approval.
+
+**Trade-off**: below the amount one person can enter and approve a bill. The mark, the email to the board and the Treasurer's monthly register show it. A bill split in two isn't caught by the amount.
+
+## D-CHILD-ENV. One way to start another program with its own environment (2026-12-25)
+
+0.178.0, 0.179.2 and 0.183.0 each lost a CI run of about 50 minutes to one cause: code or a test started a second Python with a small environment, and the Python on one of the owner's test computers cannot start without `LD_LIBRARY_PATH` (D160). It worked everywhere else, so nobody saw it before CI, and each place was mended alone.
+
+**Choices**:
+- *One helper* (`core/child_env.py`) gives a child what it is handed plus that one variable, and nothing else of this process. The readers of uploaded files still get none of the portal's settings or keys. New for them: the folder of the running Python's own library is added when the variable is not set, a fixed path and no secret.
+- *The guard reads the source* and asks it of every start with an environment of its own, also a shell script's, since a script may start Python further on. What it can't follow, it names. Test files from before the helper are listed there with their number of starts, which may only go down: they pass on the stand-in, and move to the helper in a later release.
+- *A stand-in for that Python*, asked for with `HOA_RUNNER_PYTHON=1`, not always on: it is for a person or a release looking for this fault, and the usual runs stay as they were.
+
+**Not chosen**: changing the owner's test computer, which stays his to decide.
+
+## D-SWEEP-MONEY. Automatic payments, refund checks, late fees and the reserve (catch-up builder, 2026-12-25; #650, #652, #656)
+
+**Whose card, whose choice**: an automatic payment's amount, how often it runs, its cap and its method can be changed only by the person whose card or bank account it charges. Another owner of the home may still turn it off or take the installments out, which only ever charges less; the person whose method it is hears of it by email, and so does the one whose method is replaced by somebody else's.
+
+**The first automatic payments wait for the opening balances.** On and after the first charge day nothing is charged until the board has posted the opening balances or recorded that no home has one (`golive.no_opening_balances`, cited, yes or no). A portal without a first charge day is not held. A home whose own balance still waits for approval is not charged either. My items says so from 14 days before; Online payments and the owner's page say so from the first charge day. The payments held go out on the next run after the hold ends when that is within a week of their due day, as any automatic payment does; later than that, owners pay the month themselves. A board member's own home, left out of the file they posted, stays on My items until another member loads it.
+
+**Refund checks**: the ledger entry of a check that is still out can't be reversed on its own: void the check, which reverses it. A check whose entry was already reversed by hand can still be voided, and uses that reversal. A new refund check shows the home's online payments of the last 10 days, because a bank can still take those back; it warns and doesn't refuse.
+
+**A bank payment on its way is no late payment**: a home gets no late fee for a charge that a bank payment started within the grace period covers. What was paid late by other means still counts as late. The close lists those homes. If the bank refuses the payment, the home is listed as late; once the month is closed the fee is under Late this month on Owner accounts. **Interest** follows the same rule: what the owner sent by the posting day pays its part of the balance that day, also when it only pays some. The portal therefore posts the interest from the day after the posting day, dated the posting day. If the bank refuses the payment the same month, the next daily run posts that month's interest; one refused in a later month is left, which favors the owner.
+
+**The same statement file twice**: every waiting import looks again at what arrived since it was read, when it is opened and once more when it is recorded.
+
+**The Act's text** (68 Pa.C.S. § 5315, read on the legislature's site on 2026-12-25): the lien ends after four years (§ 5315(e)), where the portal's notes said three. A payment on a past-due account goes to interest, late fees, collection costs and then the assessment unless the Declaration sets another order (§ 5315(i)); the note at the rule `ledger.assessments_before_fees` now says so, and that the portal pays the oldest charge first. The order itself is not changed here: that is the owner's choice, before the first charge.
+
+**A transfer to the reserve that covers two months** (#656): what is left of it pays the months recorded after it, a row for each part, never more than it moved. Only a transfer the board made itself: what the November sweep moves beyond what is owed is surplus the board gave the reserve, and pays nothing later. **Books that already left a part out** are put right by the next daily run, in new rows dated the month each part pays for (the first open day when that month is closed). Nothing recorded before is changed, and no closed month's figures move.
+
+## D-BANK-TAKEN-BACK. A bank payment taken back after it cleared (2026-12-25)
+
+A bank can take an ACH payment back for some weeks after it cleared. Stripe reports that as a dispute and leaves the charge "succeeded" (docs.stripe.com/payments/ach-direct-debit); the portal had expected the charge to turn "failed".
+
+- **The portal reverses it by itself**, as it does a failed charge: Stripe says such a dispute is final and always for the whole amount, so there is nothing for a person to decide. The charges are open again, the payer is emailed and the board gets an item.
+- **A card dispute stays with the board**: it can be answered and won.
+- **An inquiry** (the bank asks before it takes anything) reverses nothing. The board is asked to answer it, and the payment is followed until 120 days after the question.
+- **No fee is added.** The returned-check fee rule covers checks and payments recorded by hand; charging it for online payments would be a board decision.
+- **Not chosen**: reversing on any dispute, whatever its status, since an inquiry or a won dispute takes no money.
+
+## D-AUTOPAY-LATE. Automatic payment of a month posted late (2026-12-25)
+
+A month's charge posted more than a week after its due day was never charged automatically, and nobody was told.
+
+- **Told first, then charged**: the payers get an email with the amount and the day, three days ahead, and My account shows it. No charge without an email that went out, and a larger amount is told again.
+- **Only recent postings**: a month posted in the last 30 days, due after automatic payments were set up. Older ones stay with the owner.
+- **Not chosen**: charging at once, since the usual day has passed and the owner may have made other plans; and only telling, since the owner asked for automatic payment.
+
+## D-REFUND-HOLD. Credit approved for an online refund is kept for it (2026-12-25)
+
+Credit the board had approved to refund still paid the next charge posted before the refund was made. The balance was right, but the owner was left owing on a line called a refund, which automatic payments never pay.
+
+- **Kept aside** from approval until the refund is recorded or canceled. The month stays open under its own name and automatic payments charge all of it.
+- **Only while the home owes something.** When the balance says that nothing is due, the credit pays the charge as before, so nobody gets a reminder or a late fee for a charge they were told they don't owe. In that case the refund, once made, is still a line of its own.
+- **A request still waiting for approval keeps nothing**: it may be refused.
+- **Not chosen**: moving the money afterwards, when the refund is recorded, since an automatic payment made in between would already have charged too little.
+
+## D-MONEY-FIGURES. Checks the bank has paid, and budget figures that agree (money check, 2026-12-25; #713, #714, #715)
+
+**A check matched to its bank line has cleared**, as one on a reconciled statement: refund checks and vendor checks. No press is needed. Undoing the match makes it an issued check again.
+
+**A check cashed late** is matched at any time after it was written when the bank line carries its number. Without the number the 45 days stay. A check that was voided is never matched: if the bank pays it after all, its line waits for a person.
+
+**One bank line, one place in the books**: a line that has a category isn't offered for matching and can't be matched or recorded as an owner's payment until the category is undone.
+
+**The next yearly payment** My account names leaves today's credit for the months before it, which use it up. The amount taken never was wrong, only the sentence.
+
+**Budget lines are the operating fund's.** What the reserve pays uses nothing of the operating budget, on the invoice, the budget page and the statements; the statements list it apart, "(reserve fund)". Owners' Budget and money reads Other income from all its accounts, and shows the reserve contribution apart from other transfers such as the November sweep.
+
+**Next year's draft from actual spending** says which days the figures cover when that is not a whole year. It doesn't project them to twelve months: some bills come once a year, and a made-up figure is harder to check than a plain note.
+
+**An adopted budget always puts its monthly amount on the schedule** for its first month, also when it keeps today's amount, so raising this year's amount later never carries into the adopted year. An unchanged amount is not announced as a change. A budget adopted in its own year at the same amount schedules nothing, as before.
+
+**The November sweep** takes off what operating still owes the reserve on a loan, on a row of its own, before it works out what goes to the reserve and to owners. The loan counts toward the reserve's target, so its repayment never overfills it.
+
+**Left as they are**: the points money.md lists as accepted, such as a yearly payer with one month of credit, whose page names the yearly payment while one month's payment comes first.
+## D-REACH. Every message reaches the people it is for, once (2026-12-25)
+A check of everything the portal sends found places where a message was lost, sent twice or prepared for the wrong co-owner.
+- **Refused for now is not refused for good.** An announcement goes on past an address the email service refuses, and only that address is tried again. Held mail that can't go when the hold opens keeps its copy for six more days instead of being marked skipped. Six days, because a release is resumed for seven.
+- **A notice that can't go by email goes on paper**, whichever email service is used, and when a held one is skipped. While Bounced email is on, a new notice to an address known to bounce goes straight on paper. With it off nobody could see or clear a bounce, so the portal tries the address again and mails the letter when it bounces.
+- **Paper only for who needs it.** A failed statement email makes a letter for the owners left without a statement, not for the whole home (the owner's rule: post as little as possible).
+- **A letter to co-owners follows the deed.** One who has left it is no longer named and their address is not used; a letter already mailed keeps its names.
+- **People added to a conversation stay for the owners they were added under.** The board can add someone again.
+- **A login is optional** (owner's rule, 2026-12-17), so an announcement also goes to owners who chose email and can't sign in, with its whole text instead of a link.
+- **Statements go on paper while an owner's email bounces** (bounces are one of the owner's exceptions to posting as little as possible), while Bounced email is on, and by email again once the address is fixed or marked fixed. The paper statement fee is never charged for them: it is for owners who chose paper. A household member's bouncing address changes nothing.
+**Not changed**: a statement that bounces is not sent again that month; the next one goes on paper.
+
+## D-FIRST-DAY. An owner's first day: a setup link by email, and pages that say what happened (owner, 2026-12-25)
+
+A trial of an owner's first day (issues #657 to #673) found places where a homeowner stopped. Two were the owner's to decide.
+
+- **A new setup link by email (#658, amends D59, D62).** Asked whether an owner who never added a way to sign in may send themselves a new link, the owner chose "Yes, by email". *Why it is safe*: until something is set up, the mailbox is all that login ever proved, and the link goes only to the address it confirmed, while that is still the one on the record. *Limits*: never a login that ever had a passkey, app, phone codes, a reset or a recovery (`setup_again_refusal`, checked in the worker and again when the link is used); never a seat, office or staff role, now or in the last 30 days (the board still sends theirs); 3 a day and 6 in 30 days, then the board; the page's own rate limit; audited `auth.setup_link_self_sent`, ids only. The answer on the page is the same for every address.
+- **Checks (#663).** The owner chose "As today, no check wording": while the first charge is ahead, the Paying step says to pay the way owners do today and does not mention checks. From the first charge day it says again that they are no longer accepted.
+- **D-INVITE-WHY (#659).** A used, replaced or expired invitation says which it is and what to do. Only the whole link or code learns it, never a name, address or home; a mailbox the board has since corrected learns nothing. The invitation keeps the hashes of its earlier links for this; they open nothing.
+- **D-LAUNCH-LETTER (#664).** Owners who lived here before the portal opened (on the deed 90 days or more, or the home's first owner on record while the first charge is ahead) get "First letter for owners already here", not a welcome to the neighborhood. A board that saved only its own welcome letter keeps sending that one: a default never replaces its words. The printed invitation has one QR code, the activation code's.
+- **Texts (#667).** A number confirmed for sign-in codes by text (not by a call) within the last hour gets urgent texts without a second code. The checked box is still the consent; where a code was texted, typing it is.
+
+## D-LETTER-TENANT. A printed invitation never reaches a tenant unasked (issue #676, 2026-12-25)
+
+A printed letter carries a code that activates the owner's account, and whoever holds it chooses the email address. For a rented home with no other address on record it was printed to the home, where the tenant opens the mail.
+
+- **Held first**: where the home has a tenant on record today and the owner's letter would go to that home, nothing is made. The page asks for the owner's own mailing address, or for a checked box per home that says it goes there anyway (audited). A home left unchecked is left out; the others go on. When a co-owner has an address of their own, the home's letter goes to them.
+- **A sale ends the letter**: it is good only while the person owns the home it was made for. An owner who stays can still use it, unless they hold a seat, office, role or another home: whoever left the deed may hold the same letter, so the board invites them itself.
+- **A first email recorded by one board member**: when a login is made at it within 30 days, the whole board is told, with the name of the member who recorded it. The owner has no extra step. Only an email set on the person's page: a register import would tell the board once per home at go-live, and a merge of two records already tells it.
+
+**Not covered**: the portal knows a home is rented only from a tenant on its record. A letter already waiting in Paper mail when a tenant is added is not held.
+
+## D-GOLIVE-FIXES. What the go-live rehearsal found (2026-12-25)
+
+A rehearsal of the whole go-live on made-up data found six places where the portal let a step fail without saying so. The owner wants automation over extra steps, and any failed process reported to the board with a clean way to recover.
+
+- **The first charge posts itself**: recording `golive.first_charge_on` also records `dues.auto_post` = yes, with the same citation. A yes or no already recorded stays. If the date was recorded before this change, My items asks from two weeks before the day.
+- **A month nobody posted is told even with automatic posting off**, once a first charge date is on record: My items and one email a month from the 2nd. The 1st is left for posting by hand. It is no health fault: posting by hand is the board's choice.
+- **Post to every home offers this month when it is on no home**, never next month in its place, once the portal has begun the monthly charge. A portal that never posted, and a month on some homes only, are offered as before.
+- **An owner's invitation is refused while sign-ups are closed.** The message hold never keeps sign-in mail, so an invitation "sent" then was lost while the page said Invited. Board members and sysadmins, whose mail passes the hold, are still invited. Printing letters is not refused: paper on a desk is no message.
+- **A printed invitation is "Letter not mailed yet" until it is mailed**, whether it waits, was only printed, was a test, or the service refused it.
+- **Automatic payments are not stopped while mail is held.** Owners agreed to them; the board is told in My items that no statement goes out.
+- **The first import keeps the phone and mailing address of people already in the portal** when they have none on record, after a fresh passkey or app check and only when the name matches too. It never replaces a choice, an address typed before the one address for post, or one saved while the import runs; what differs is listed on the check.
+- **An import never guesses who somebody is.** An email two owners share stays with the one who already has it. The importer is matched on the email alone only when a single name in the file has it; with several names and none of them the importer's, the check stops and asks. Two different middle names are two people. An owner with no email is recorded as listed, and the check names each one who may be a second record. A contact detail the portal refuses is listed on the result and never stops the other homes.
+- **Clearing the first charge date takes back the posting it switched on**, before anybody was charged and only while nobody has recorded a yes themselves (the change history says which yes came with the date). Otherwise it stays on and the page says so. A date saved after the 1st of its own month posts on that day, and a try that fails that day is told the same day.
+- **Where it is**: `community.services._auto_post_with_first_charge` and `_auto_post_without_first_charge`; `ledger.autopost.missed` (also a month on no home with automatic posting off); `ledger.services.this_month_missed` chooses the month offered; `ledger.go_live.board_items` warns of held mail and undecided posting.
+
+## D-OWNER-EASE. Owner pages made easier to use (2026-12-25)
+
+**Why**: every owner page was tried as an older owner on a phone, at 200% text, by keyboard and as a screen reader is given it (#719 to #722, 0.183.0).
+
+**Decided** (from the owner's standing wish for ease of use):
+- *A form with something to fix opens at the message naming it* (`toErrors` in `static/js/app.js`), for every form with the shared summary. A refused booking comes back filled in.
+- *Status labels*: a label never wraps (0.88.0), also with very large text on a phone; the parts around it give way instead.
+- *Autopay's words say what it pays*: the regular charge, special assessment installments only when the owner includes them, never late fees or fines.
+- *An appeal shows its answer* ("Appeal denied"), worked out from the board's decision; the stored state is unchanged. A due date shows only while a decision is still to come.
+- *A midnight deadline is written as the end of the day before.* The time itself is unchanged.
+- *Fees and fines*: owners see what isn't charged as one list. The board keeps a card for each, with its setting.
+
+**Left as is**: the statement's print size, which D43 and D-ONE-SHEET set together with its table widths; the volunteering notice on every page (D-VOLUNTEER); the reporting basis on Budget and money (D139).
+
+## D-ARC-LOOK. A person looks at every document uploaded for an ARC request (owner, 2026-12-25)
+
+**Asked**, on the list of things to leave as they are, about a permit that nobody checks when an approval is automatic: "I want to keep the arc process to have a human in the loop so they should review and uploaded documents".
+
+**Decision**: no uploaded permit or signed form counts until a person has looked at it. Two places skipped that:
+- *The review time running out* (`arc.deemed_approval`) with a township permit uploaded gave the full approval. It is now an approval pending the permit check: the request goes to **Check the permit** by itself, the committee is told, and one member confirms, returns or denies it with one press. The owner's letter and email say not to start yet and that nothing has to be uploaded again. No second approval is asked for.
+- *Scanned acknowledgment forms* could be accepted without a person when the board turned `arc.signoff_auto_confirm` on (it was off by default). The setting is gone; whoever checks forms confirms each signature that was read, as before with the setting off.
+
+**What stays automatic**: a request nobody decided in time, with no permit uploaded and none required, is still approved when the board has turned that rule on, because it then follows the Declaration; that includes plans nobody opened. A community whose Declaration asks for a written approval keeps that rule off (the default), and then only people approve.
+
+**Trade-off**: a committee that never looks holds up an owner whose review time has run out. The approval itself stands from that day; the check shows in My items, and any one member can do it. When every committee member is recused, the board appoints another one first.
+
+## D-PRACTICE-YEAR. What the practice first year found (2026-12-25)
+
+**Asked**: a practice run of January 2027 to March 2028 on made-up data found points in statements, reminders, dead-end pages and board work (issues #653, #654, #655, #674). The amounts were right to the cent; what people were told was not.
+
+**Decisions** of the first part, none of which changes a charge or a rule the board sets:
+
+- **Never ask for money that is already coming.** The statement email and the friendly reminder leave out a bank payment on its way, what an automatic payment will pay, and the later installments of a payment plan that is being kept. Once a plan misses an installment, or automatic payments are paused or on hold (by the board, after a restore, or until the opening balances are loaded), everything due is asked for as before. "Amount due now" leaves out only a kept plan's later installments; the sentence under it says what is left to do. The printed statement keeps the whole amount and says how much of it is in the plan and not due yet. A reminder a person sends leaves out bank payments on their way too, and is refused when they cover it all. The portal's own collection steps and late fees also wait for a failed automatic payment's second try, and for a month posted late that automatic payments charge a few days after telling the owner. The resale certificate's copy of the statement never speaks of the seller's plan or automatic payments: it goes to the buyer.
+- **A friendly reminder reaches owners without a login** who chose email, with how to pay and to sign up in place of the account link. It carries no pay code: the owner approved one for statements only (D-PAY-CODE), and it opens a page without signing in. Owners who chose paper read the same on their printed statement. It is not sent for debt a formal notice already asks for.
+- **A prepaid year and a new assessment**: the statement, My account and the adopted-budget notice say that a raise uses the prepaid money up sooner, in which month it runs short, by how much, and when to pay the rest. The yearly automatic payment's estimate takes off only the credit left after the months before it.
+- **A re-elected board member**: the new seat may start on the day the present term ends or before. Recording or approving it ends the present term that day in the same step. The approver reads this before approving. Only for a seat that was elected or has its second approval.
+- **ARC reviewers are emailed** when a review starts, and 10 and 3 days before the deadline while they have not voted; the reviewers and the board are told of an approval by the deadline. Who chose a digest gets the start there and only the last reminder at once. A review referred to a board meeting says it is voted on there. Before, a request could approve itself with nobody having heard of it.
+- **The first year's Form 1120-H worksheet names the months the books don't hold**, says the tests can't be judged yet, and quotes imported history for those months when all of them were imported.
+- **The weekly "haven't signed up" email stops** 4 weeks after it first goes out, unless somebody still waiting is invited or reminded again (with 14 days' wait, about 6 weeks after the last invitation). A login is optional; the My items line stays.
+- **Two invoice numbers one digit apart** are "the same number retyped" only within the duplicate window (Community setup): 1041 and 1042 a month apart are a vendor's next bills.
+
+**Four points first left as they were, then built on our recommendation (2026-12-25)**, for the owner to change:
+
+1. *Late fee over the gap after a raise* (#674): no late fee on a month that a payment made ahead of it would have covered, while no more is open than the monthly amount rose by since (`ledger.prepaid_gap.only_the_rise_is_open`). A payment covers as many months, from the first one it paid, as it holds of the amount in effect that day: $480.00 at $40.00 is twelve, also when a raise to $44.00 uses it up by November. The difference is still owed, still carries interest under the board's rule and still gets reminders. Whoever paid nothing ahead, or paid after the raise took effect, is late as before.
+2. *Formal collection notices* (#655) count their days from the day after the go-live grace period, for charges it held; the same for charges held until the portal's first charge, and for former owners (`ledger.go_live.notices_count_from`). A charge the period never held counts from its own day; where a home owes both, the notices start on the first day the charges that have started counting reach the policy's smallest amount, so a small new charge doesn't bring one for the opening balance. As decided on 2026-12-01, a notice a new charge does bring shows all that is past due. A home the previous manager already gave a formal notice keeps its place (D169). The friendly reminder keeps its days, so it can go soon after the period ends. The Collections page says from which day the notices count. Notice periods checked: the Declaration sets none for these notices (§ 8.12 starts interest on the thirtieth day after a default), and 68 Pa.C.S. § 5315 asks for no notice before its lien; a claim must be started within four years of the due date (§ 5315(e)). Counting later only gives owners more time.
+3. *ARC approval reminders* (#655, D-ARC-ACK) end after 12 emails (`arc.approval_notice.MAX_REMINDERS`), about seven weeks at every 3 days, then weekly. The twelfth says it is the last. The request's page then tells the owners that no more emails come and that they can still acknowledge; it stays on the owner's My items, and on the board's from that day until the board takes it off.
+4. *Sign-up links* (#655): in the last two days of an emailed invitation the portal emails the invitee once, by itself, the board's gentle reminder with a fresh link (`accounts/invite_last_days.py`, daily, paused on the test box). Links still last 7 days. Never to somebody with a login, a bouncing address, a printed letter, somebody who left every home they were on record for, while the pre-launch message hold would drop it, or whoever first opened the link in the past day; the daily cap counts it. One whose email failed is sent again the next day. It invites nobody new.
+
+**Open, for the owner to decide before 2028** (#674): collecting the gap after a raise with the yearly payer's automatic payment, in the month it falls due and after notice. It takes money from owners by itself, so nothing was built. Until then those owners are told to pay it themselves.
+
+## D-LAW-ORDER. Payments follow the order the law sets (owner 2026-12-25: "Follow the law")
+
+68 Pa.C.S. § 5315(i): unless the declaration sets another order, a payment on a past-due account goes to interest, then late fees, then collection costs, then the assessment, whatever the payer writes on it. The Declaration is silent, so this replaces "oldest charge first" (D32-payments).
+
+1. **The order** (`ledger/allocation.py` `LotBook._charge_key`, `_law_first`): interest, late fees, collection costs, then every other charge, oldest first. A payment with chosen charges pays the first three and past-due dues (more than the late fee's grace days old) before a chosen charge that isn't past due; among past-due dues, the chosen month first. Among charges that aren't past due the payer still chooses. *Why the grace days*: § 5315(i) puts a payment against "the delinquent assessment", and covers what is received in connection with the lien. The Act doesn't say how many days make an assessment delinquent, so the portal takes the community's own line, the days after which it calls a payment late (`late_fee.grace_days`; 30 when none is set). Taking the due day itself would let a payment sent for this month's dues go to a special assessment due the same day. An opening balance carried over from before the portal is one sum of unknown parts, so it is paid by age like any other charge, never ahead of what the payer chose.
+2. **Not the account's debt**: a payment made for a resale certificate fee or a buyer's capital contribution pays that. A credit or a write-off goes to the charge the board names, as before.
+3. **No new late fee when the month's dues were paid in full** (`payments/bank_status.py` `paid_but_for_fees`, `allocation.month_paid`): a month, or an installment, counts as paid in time when what the owner paid for it pays it (from 10 days before it was due until the grace days end), or when all they ever paid would, fees left out. A payment without a chosen charge whose amount is exactly an open installment, or all there was to pay, was for that, the fees in it included: those are not dues paid ahead. Any other is for the dues first. Money refunded since counts for nothing, and a charge due after the month is paid after it unless the payer chose it. So someone a month behind who then pays every month in full gets no further late fee. A payment the owner sent for something else, a fee included, counts for that. What an older fee or month took is still owed.
+   *Trade-off*: a payment sent late for one month, without naming it, can count for the next, and a choice the fees left nothing for isn't recorded, so it can't be read later. Both spare an owner a fee and never add one. Interest (off until the board turns it on) does count what stays open of a month's dues, also the part a fee took: the Act allows it, and leaving it out would need a second set of books.
+   A payment plan's installment counts as met when it was paid in full although a new fee took part of it, and the plan ends when all of them are met and the last grace days are over; what the fee took is then owed like any charge. The same holds for a month paid ahead (`ledger/prepaid_gap.py`).
+4. **The rule `ledger.assessments_before_fees`** stays for a Declaration that puts dues first; off now means the law's order.
+5. **Nothing recorded changes**: the order counts for money applied from the release on, and the release goes out before the portal's first charge. The total owed is the same either way.
+6. **What owners see**: the payment page lists what a payment pays before the payer picks a way to pay; receipts, statements and open charges read the recorded applications, so they show the same.
+
+## D-GOV-CHECK. Notices, votes, hearings and dates put right (governance check of 0.183.0, 2026-12-25)
+
+Issues #678, #679, #682 and #683, found by a read-only check against the Act and the recorded Declaration.
+
+- **Notice of a meeting** states the agenda, proposed amendments and the owners' votes and elections (68 Pa.C.S. § 5308(a)); it counts from the later of its release and the day its letters are marked mailed; a canceled or past meeting's waiting notice can't go out, nor an owners' meeting's more than 60 days ahead. The notice keeps which votes, amendments and elections it named: one set afterwards needs a second notice, and a Bylaws, Declaration or removal vote won't open without it. The first notice's day stands for everything it named; notices sent before this count for every matter. Days are whole calendar days.
+- **Votes**: amending the Declaration and removing a director need a noticed owners' meeting, as a Bylaws amendment did (Declaration § 13.1, § 5303(f)). A proxy holder casts the home's ballot on the meeting's votes, as in elections. Two-thirds is exact for removals and capital improvements; an amendment set at 67% stays 67%, the words of § 5219(a)(1). A home that gets its first owner while a vote is open and votes joins the total.
+- **Elections** keep the quorum they opened with; homes that voted and homes represented at the meeting count; without a quorum nobody is elected, and the certified record says so. Certifying without a quorum waits until the meeting is marked held or canceled.
+- **Violations**: a hearing has a date and place, checked against the rule; the owners are emailed at the hearing and at the decision, whatever their weekly summary, and each has a letter to send; an answer keeps the hearing. A notice keeps its day and its rule's words. A former owner can't open the buyer's letters; the owners at the time of the decision can open the matter, a later buyer can't.
+- **Dates**: votes typed in later take the meeting's day (resolution, its number, budget, published private outcome). A written consent is dated the day of its last signature, as before.
+- **Paper ballots** keep "the first ballot received counts" and now say that an online ballot cast before the teller checks the paper one counts, which is what the portal does.
+
+**Left as they were, for the owner or the association's lawyer**: whether homes with no owner count in amendment majorities (D175); a consent called unanimous with a director left out for their own matter; an earlier ARC approval after a size correction; the notice of a candidates' session; a vote cast before a recusal; a former officer signing in the office's place. Not built: the notice and 30 days for capital spending (§ 5303(b)).
+
+## D-FAILED-WORK. What fails is tried again, and otherwise told to the board (owner, 2026-12-25)
+
+**Asked**: "Any failed process should report to the board that it failed, and have the ability to cleanly recover", and the same morning "I want to err more on automation and simplicity, ease of use, over absolute security".
+
+**Before**: a background job that failed was shown to the sysadmins only. A job cut off by a restart stayed "running" for ever and could block later ones. A daily or monthly run the server slept through was simply missed.
+
+**Decision**: one list, `core/failed_work_kinds.py`, says for each background job, page run, server task and health check what its failure means and how it recovers, and a test fails for a new one without an entry. `core/failed_work.py` follows it every five minutes:
+
+- Where running again is safe, because the job marks each thing it finishes, the portal runs it again after 10, 30 and 90 minutes. Anything that writes to people waits for the daytime.
+- A job a restart cut off is freed and run again. A daily, weekly or monthly run that never started starts late, once.
+- Only then is the board told: an item in My items and one email for everything new, at most one an hour. The Failed work page has the button or the steps. What recovered by itself is listed there and nowhere else.
+- What people could get twice (a committee's announcement, an urgent text) is never run again by itself or by the button. The page says who to check and where.
+- When no worker runs, the server's health timer still tells the board. When email is what failed, My items has it.
+
+**One person presses.** Running again repeats what was already allowed, with the same amounts and people, so there is no second approval and no passkey check. This includes a backup, which a board member can otherwise not start.
+
+**A new run, not the old one.** Running a job again starts a new job with the same arguments, copied unread: a few jobs read their own count of tries as "sent before". What waits for its turn for more than three hours is told as well.
+
+**A statement email refused for everyone in a home** is sent again for six days (D-REACH). Then the board gets one item with the number of homes and sends those statements from each home's account.
+
+**After a restore** nothing runs again by itself for a day, nor while the automatic jobs wait for the payments made since the backup: the portal's marks of what it sent and charged are then those of the backup. The board presses, after a look, once the jobs have resumed.
+
+**Trade-off**: a failure is told up to two and a half hours after it happened, or later when it waits for the morning, in exchange for silence when it repairs itself. The words are for the job, not the cause; the cause stays in Error reports, for the sysadmin.
+
+- **A month's statement is not lost while mail is down.** What the email service refused is sent again five times a day for six days, only to the people it was refused for. After that, or at once when the address itself was refused, the board gets one item a month with the number of homes. An owner without a sign-in is not emailed again, because their letter was prepared the first time.
+- **A statement that bounces goes on paper the same month**, once, to the owner whose email it was, with a sign-in or without one, also while Bounced email is off. Marked as spam is no letter: it arrived. A household member's bounce makes none.
+
+**Trade-off**: the statement sent again shows the balance of that day, not of the first try.
+
+**Not changed**: a former owner's statement keeps its own rules.
+
+## D-STAFF-CELL. A former manager's or board member's cell number is cleared after 90 days (owner, 2026-12-25)
+
+**Asked**: "Clear a former manager's or board member's cell number after how long?" The owner chose 90 days after the role ends (#623). The contact retention rule looks only at people who once had a home, so this number was kept for good.
+
+**Decision**: the nightly retention task clears the cell number for texts, and its text choices, of a person who was a manager or on the board, never had a home here (as an owner or on an account), and whose last seat, office, role and committee place ended 90 days ago. It stays while any of them stands or is due to start. Only that number is cleared, no other contact detail. People who had a home keep the board's rule (`retention.former_owner_contact_days`). A fixed number of days, not a setting; it also runs while that rule is off. The audit records how many, never who.
+
+**Limit**: as for the rule, an earlier number stays in the insert-only change history (D8).
+
+## D-SWEEP-PART-41. Private records, interest and recovery (catch-up builder, 2026-12-25; #590, #595, #606, #615, #618, #622, #635, #643)
+
+1. **Interest is never above 15% a year.** 68 Pa.C.S. § 5314(b) caps it, and Declaration § 8.12 names the same limit. The setting takes no higher rate, and at one saved before that is higher nothing is charged until the board sets another: Fees and fines and the interest page say so. Before, the portal allowed 24%.
+2. **Board packets** (#615): only the newest build of a member's or the auditor's own copy is handed out, because an older one may hold what was withheld since. Making an agenda item private rebuilds its meeting's packets, each on its own, also when nobody is recused, the owners' packet included, however it was published, and a rebuild that fails is tried again.
+3. **Filed minutes** (#615): each night, minutes of a private session filed before are closed to the members who were kept from a part of them. It only hides more. The form that offers minutes for approval names withheld ones by their meeting alone.
+4. **Certified copies** (#590, #622): "everyone in person except Pat Lee (by phone)" counts Pat Lee as there. An officer without a seat never counts toward the quorum. An older copy stays replaced while a second correction waits.
+5. **A vote record gives the day the meeting was held** (#622), which can differ from the day the result was entered. Records and certified copies made before keep the day they print.
+6. **The emergency sheet** (#643): changing its first lines asks for a fresh sign-in check, as its answers do.
+7. **A flagged file** is in the audit log whoever files it, the portal included (#635).
+8. **The lien time limit** is four years (§ 5315(e)), put right in the money part (D-SWEEP-MONEY).
+
+## D-SWEEP-PART-42. The bank's balance on the day of an import, texts and ARC emails after a sale (catch-up builder, 2026-12-25; #590, #595, #615, #622, #635, #637)
+
+1. **A statement file's line on the same day as a balance** (#595): the portal can't see whether the bank's balance already had it. The bank's next balance settles it: with the line or without, or with some of several. Until there is one, or when neither fits, the reconciliation says it is not sure instead of guessing. *Trade-off*: that month can't be closed until the next balance arrives or a person settles the line.
+2. **After a sale** (#637): the decision email about a request goes to who owned the home when it was made, never to the buyer.
+3. **A neighbor's answer** belongs to the round it was given in. When the project changes and neighbors are asked again, an answer from before no longer counts, whatever the times say.
+4. **A scanned ARC form with a file nobody can see** (a photo that wasn't kept, a scan without an answer) stays in the Inbox for a person.
+5. **Texts** (#637): an urgent text to a number two owners share goes while one of them still gets urgent texts. A payment text waits no longer than the person is on that account.
+6. **Photos** (#635) are converted before a record is locked.
+7. **A board member's email reply to an appeal notice** waits for them to confirm in the portal. It never goes on the owner's thread by itself.
+8. **A returned payment** is where its deposit is until it has a match of its own, also when a match is refused because the month is closed.
+9. **Server scripts' locks** (#592, #619) are files in `/run/hoa-portal-locks`, which only root can open. Before, any local account that may read the portal's folder could hold up updates and settings changes. One masked copy is sent at a time.
+10. **Cloudflare's way back** (#619) keeps today's order of other services' routes, puts the portal's routes before any wildcard made since, reads the tunnel before it touches DNS, and points only to rollback files of the same tunnel and names.
+
+## D-SWEEP-PART-47. What owners are told about a budget, and buttons at the top (catch-up builder, 2026-12-25; leftovers of PR 738 and PR 739)
+
+1. **The adopted budget's notice names the owners' right to reject it**, with the last day and the vote it takes from the board's own rules (68 Pa.C.S. § 5303(b)). A notice sent again after that day leaves it out.
+2. **An approved capital project reminds the board, for 30 days, to tell every owner** (the same section), with a link to write the announcement. A reminder only: the portal can't tell which announcement it was, and a bill or contract isn't treated as a capital expenditure by itself.
+3. **"Add" is a button at the top** of Board agenda, Invoices, People, Reserve plan, Vendors, Tasks and Recurring deadlines; it opens the form further down. Announcements follows once PR 738 is in.
+4. **Recording a bill's payment** has no method picked beforehand, so one press never marks a bill as paid by check, and the page says what was recorded.
+5. **A meeting whose last day for the notice has passed** says so and what to do, instead of naming a day already gone.
+6. *Left as they are* (`accept-as-is.md` in the project files): who a removal vote is about (its title says it) and two thirds counted over the ballots cast (offer Abstain among the options, and record whoever is present and does not vote under it); entries made in the evening as checks (the board can change the hours).
+
+## D-SWEEP-PART-43. Written consents, minutes, ARC denials and signatures (catch-up builder, 2026-12-25; #680, #681, #684, #685, #686, #703)
+
+From the governance check of 0.183.0.
+
+1. **Who signs a unanimous written consent** (#680, 15 Pa.C.S. § 5727(b)): every director in office when it takes effect. Someone seated while it is open is asked too, by email; when the last missing signer leaves, the resolution is recorded under whoever approved it last, but only when a majority of the directors it was sent to approved it (otherwise one member could end the others' seats and adopt it alone; it then goes to the next meeting); someone who left without signing no longer is, and it is adopted if everyone else has signed. A merged record's place is the kept one's. A majority consent (only with a Bylaws citation) keeps the list it was sent with. A director whose own matter it is stays left out (D65); whether that is still "unanimous" is a question for the association's lawyer, so nothing changed there.
+2. **Private written consents** are in the board-only part of the next board meeting's minutes, the same for a meeting run live as for one on paper. Executive, owners' and committee meetings list none and don't count as the meeting before.
+3. **Minutes, copies and recordings** (#681) go by the day the meeting was held, name who called it to order and who took the chair later, and call a vote "by phone" only when that was the last one the member cast. Copies of minutes that already name the planned day keep it. "Mark held" stays available at any time, also for a meeting still to come (owner, 2026-11-26).
+4. **An ARC denial names its own section** (#684): the review period's citation is never filled in for it. A denial voted at a board meeting needs none, since there is no field for it there; its letter names the meeting. *Trade-off*: a reviewer who leaves the section blank is stopped, where before the letter cited the wrong one.
+5. **Votes that already agree decide a request**, also when the board lowers the number needed after they were cast. The daily job applies them before it looks for automatic approvals, so a denial can't turn into an approval at the deadline.
+6. **Conditions can be appealed until the last day** (#684): staff can't mark such a project complete before that. The owner can, and is told it ends the right to appeal. A request sent back lapses the day after the last day the owner was told, not during it.
+7. **Someone who left can't sign and isn't asked to** (#685): whoever sent the document sees it on My items, to replace them or cancel. Verify says when a signed document was replaced by a newer signed one (signed in, also when a changed version waits for signatures), names people as they signed, and tells someone who only has the code nothing of an executive session's papers.
+8. **What the portal says the law is** (#686) follows the text in `docs/reference`. The time limit on liens and the order payments are applied in aren't in there yet, so those texts are as they were.
+9. **A notice that carries over a sale** (#703): the buyer doesn't see the photos the seller added, nor find the seller's messages by searching, and the seller doesn't see the buyer's. Photos from the board or the manager stay for both.
+10. **The privacy policy's "how long" list** also names the list of sent email, email people send in, and a former owner's address. What is kept is unchanged.
+
+## D-SWEEP-PART-46. Correcting a month, closing a month, and the fiscal year (catch-up builder, 2026-12-25; #708, #645)
+
+1. **A month's charge that was reversed can be posted again** with *Charge again* beside it on the home's account, at the amount in effect for that month now, by whoever may post the monthly charge. It is dated the day it is posted, so nobody is late for it at once, and goes on the account of whoever owned the home for that month. It never happens by itself: a reversal may be meant to stay, so the monthly posting and Upcoming charges leave the month alone. `LedgerEntry.again` numbers them, so the database still refuses the same charge twice.
+2. **A home with no owner on the 1st** isn't charged, so closing the month no longer asks for its charge.
+3. **The year-end owner credit** goes by what each home paid; what the board wrote off as bad debt isn't paid, unless the owner paid it later. *Left*: a charge the board forgave with a credit still counts, because credits also carry an owner's own money (an expense claim, last year's surplus).
+4. **The month the fiscal year starts in** can't change once a budget is adopted or a month is closed: budgets, closed years and the tax worksheet go by the year's number and would move to other months. A change before that is audited.
+5. **After 0.185.0** (#645): a bank line that paid a bill clears no check as well; a payment typed in while the lines are being matched stops the match; a bill isn't entered by itself when the automation was changed meanwhile; two-letter names on a bank line count when the portal decides whether it names another payee; a board member with an interest in a bill doesn't count as someone who could approve it.
+
+## D-SWEEP-PART-44. Messages, letters, Duncan's answers and ARC files (catch-up builder, 2026-12-25; #687, #688, #689, #690, #711, #712, #725)
+
+From the messages check and the rest review of 0.183.0. Points 1 to 3 of #689 are the sending thread's.
+
+1. **One phone, one text** (#687): two people who share a number get each reminder and payment text once. The same urgent text again within a day, or a letter already mailed, is asked about first with a "Send it again" box.
+2. **A moved event** is told to everyone marked Going, and its reminder goes again. People marked Going without a login are written to at the email on record; someone who has moved away is not.
+3. **Emails that arrive** (#688): every part the sender wrote is kept, answers between quoted lines too. An attached email is never posted as the sender's own words. Files over the limit are named. A mailbox's place is kept by server, account and folder.
+4. **A letter PostGrid cancels after taking it** (#689) is on My items with any mailing cost charged for it, which a person takes back: nothing is reversed by itself.
+5. **Letters** (#690): "the board" stands where no contact is set, a name the letter can't print is "The Owner", and a letter with a placeholder nobody knows is refused with its name. The violation notice says how to answer without a login. Only emails that take no replies say not to reply.
+6. **Duncan's own sentence** (#711) is checked by whole numbers. When it allows what the quoted rule forbids, the quote stands alone. A quote from a scan nobody compared says to check the figures on the page.
+7. **What leaves a question** also covers Social Security and employer tax numbers and a name after a title. *Left*: a name typed in lower case, since no list could tell it from an ordinary word.
+8. **Failed tries**: a person's first ten a day are free, as before; more count against their own limit, because each is paid for from the community's allowance.
+9. **Resolutions** (#712): an executive session is no choice when recording a resolution by hand, since every owner sees it. An outcome the board publishes from one still becomes a resolution.
+10. **ARC files**: a signed form is added only while the request is open, and a plan can't carry a signed form's name, which would hide it from the neighbors.
+11. **A request waiting for a board meeting** keeps its review clock. The agenda item now says the date it would be approved by itself. *Not chosen*: stopping the clock, which would change the Declaration's time limit.
+12. **After 0.184.0** (#725): a line typed into the emergency sheet while the server's keys are being replaced is no longer lost: the check after the restart finds it and the old keys go back, so the replacement runs again. The daily matcher leaves a top-up that waits for a person alone. The rest of #725 and #643 stay as they are: each needs several unlikely things at once, or changes a shown figure only.
+13. **Committee announcements** reach owners who chose email and have no sign-in, with the whole text, as the association's own do: email never needs a login (owner, 2026-12-17).
+
+## D-FIRST-MONTH. A new board member's or reviewer's first month (2026-12-25; #692, #693, #694, #695, #697, #698, #700)
+
+Tried on 0.183.0 as a new president, treasurer, secretary, board member and ARC reviewer.
+
+1. **First-month lists** (`community/first_month.py`): one per office held, on Getting started. The person ticks the steps off; a step whose page they can't open is left out. No permission follows from it.
+2. **Announcements** stay append-only. A correction is a new announcement the old one links to; taking one down is a record of its own (`AnnouncementChange`), and the board always sees it. A committee's announcement can be taken down, not corrected, because its replies go to the committee.
+3. **ARC votes**: the outcome starts empty, and one press votes the stored words of another reviewer's conditions. Reviewers see each other by name; the owner and the letters name nobody, as before.
+4. **Decisions due within a week** come before anything overdue: only this person's vote can settle them.
+5. **Decisions page**: choosing and recording are two pages with one button each. *Not chosen*: any new approval or confirmation.
+
+## D-SIMPLER. Fewer approvals, waits and checks (owner, 2026-12-25)
+
+Owner: "I want to err more on automation and simplicity, ease of use, over absolute security"; "we're also running a HOA not a nuclear power plant. We need to be mindful of the full risk profile". He answered a list of ten changes one by one. This is the part that changes who approves, how long a step waits and when the portal asks again. The automations are a later part.
+
+**What changed** (starting values at Medium and Low; every approval rule at High keeps what applied before; a value the board recorded itself stays, and one recorded for notices goes on applying to announcements. The owners' sign-in settings are the same at every level):
+- *Announcements by mail* have their own rule: the board member who wrote one sends it, after the page shows the letters and their price. Meeting, budget and special assessment notices keep a second reader, since a mistake in one can void a vote or a charge. The pre-launch send keeps two others.
+- *New vendors and work-order estimates*: one board member, who may be the one who entered them. **A vendor's first bill always needs a second person**, whatever its amount and whatever the rule says: a made-up vendor is caught when money would first leave. A contract counts as that second person only when somebody approved it who neither entered it nor sent in the bill, and the "Starter may finish it after" days never do.
+- *Waits of 7 days became 24 hours*: loosening an approval rule, lowering the level, a longer check, removing a login, changing the reporting basis. Reopening a month has none. The board is still emailed and any member can cancel. Disposing of records and keeping fewer backups keep 7 days, because nothing brings those back.
+- *Owners' sign-in*: recovery waits 24 hours and locks sensitive steps for 24 hours after (both were 48); a remembered device lasts a year; a new passkey or app works at once, and the email about it has a link that removes it and signs everyone out.
+- *Board and staff sign-in*: a new passkey or app added after a text code still needs another board member's confirmation, which now ends the 24-hour wait (owner, the same day).
+- *The check* lasts 30 minutes, not 15 (High 5), and is not asked for closing an agenda topic with a reply, recording an owner's email or mail choice, or saving an emailed address. Fewer "Are you sure?" boxes come with the automations.
+
+**Not changed**: bills and contracts of $2,500 or more keep two approvers besides the one who entered them, and the quarterly access review stays (the owner said no to both); own matters; refunds, write-offs and opening balances; the 72-hour wait to move a bank account; two-step sign-in; the 12-hour board session.
+
+**Trade-offs, accepted**: someone who has an owner's phone number and email can use a passkey of theirs until the owner opens the email's link, where before they had a day's delay; they could already sign in as that owner, and money and board powers are not reachable that way. They could also sign a document electronically with it, which a phone code alone never allows. A board member acting in bad faith has 24 hours of notice against them instead of seven days, with every other member emailed. The confirmation boxes stay for money, mass mailings, deleting and taking access away.
+
+**The link that removes a new passkey** is public, signed, lasts 7 days and is asked for by button, since mail scanners open links. It can only take access away, never give it: the new method, everything added after it and a sign-in phone changed since go, also when the method itself was removed meanwhile. A login with no email on file can't be told, so its new passkey still waits.
+
+## D-SIMPLER-AUTO. Automations on from the start, and the rest set up together (owner, 2026-12-25)
+
+**Asked**: "I want to err more on automation and simplicity, ease of use, over absolute security", and from the list of changes: "yes but keep arcs with the human" (helper automations on from the start), yes to one page and one approval for the ones that spend or write to owners, and yes to one board member for small things from the start. Changes D-AUTOMATIONS ("everything starts off") and D-ONE-APPROVER ("off until the board turns it on").
+
+**On from the start**: clear bills entered, bill payments recorded from the bank, bank rules learned, vendors asked for papers, meetings prepared, owners' requests acknowledged, the budget drafted, the recovery test counted as the drill, and one board member for a journal entry or charge-back up to $100, a letter to one person, and a payment plan up to $1,000 over six months. Each turns on when it can work. One that the board ever proposed, declined, set or turned off is left alone. At the High level the four that spare a second approver don't start: High keeps the approvals it had. One the portal had started goes off again, with an email, when the board raises the level to High or records a rule that wants another board member for that step. A payment plan the manager prepares still waits for the board until the board has approved the terms itself: the manager decides nothing. Also on by default: the welcome letter to a new owner with a login.
+
+**Stay with people**: everything of the ARC (requests checked in, neighbors' scanned answers), and the lighter access review.
+
+**Set up together**: paper statements, the first two collection notices, late fees, standard notices, vendors' certificates and routine bills. One page with the limits filled in, one approval by a second board member, one resolution. Each is still its own approval with its own limits, and any one can be turned off.
+
+**The board hears** of every switch on or off by email, in one email when several change together.
+
+**Posting the monthly assessment stays as it was**: recording the date of the first charge turns it on (D-GOLIVE-FIXES). A default of "on" would add nothing to that, and on a portal without that date it would have charged every home on the morning after the update.
+
+**Trade-off**: nobody approves the helper automations first. They spend nothing, send no bill, fee or notice, and what they do is listed on the page. A small journal entry or charge-back can be entered and finished by one person; the board is emailed each time and the total in 30 days is limited.
+
+## D-ASK. One "are you sure" before a formal communication, and no second approval for it (owner, 2026-12-25)
+
+**Asked**: "Anything that is a communication doesn't need an second approval (you've building this already) but I do want an 'are you sure, clicking yes will send this XYZ via ABC methods' type of message, and I'd like these to become stylised like the site, not what appears to be system warning boxes in edge." Then: "I'm trying to avoid the accidental sending of things. Maybe it should have a type SEND type of confirmation to stop fat fingers", and "I'm thinking about formal comms. This doesn't apply to the inbox function."
+
+**No second approval** (starting values at Medium and Low; High keeps what applied before; a value the board recorded itself stays): notices about meetings, budgets and special assessments; the announcement sent before the portal opens; the Annual Board Letter; the wording of a board letter. The one who wrote it finishes it. This replaces the second reader D-SIMPLER kept for notices and the two approvals of D-PRELAUNCH. Still in place: the fresh check that it's them, the name on record, the email to the board each time one person does it, nobody sending a notice about their own home, and the manager never sending.
+
+**One question first**: the portal's own box says what goes out, to whom, how and the postage where known, and its button works only once SEND is typed. It covers formal communications, and anything that goes to several homes or is printed and mailed. The Inbox, message replies and automations never ask. The word is one setting in the code (`core.send_confirm.TYPE_THE_WORD`).
+
+**Every other browser box** (delete, withdraw, unsaved changes, files too large) uses the same box without the word. The browser's own box remains only for closing the tab, Back or a typed address with unsaved changes: browsers don't allow a site to draw that one. Without the portal's script the server asks on a page, so a formal send never goes unasked.
+
+**Trade-off, accepted**: one person's mistake in a legal notice (a wrong date, a missing item) is no longer caught by a second reader, and a notice with a wrong date can mean sending it again or moving the meeting. The typed word stops slips, not mistakes in the wording or bad faith; the board is emailed at once and can ask for a second reader again on Approval rules.
+
+## D-DRAFTS. Save as draft on what a person writes and sends (owner, 2026-12-25)
+
+**Asked**: "Can we save for draft on things?", then "Inbox replies are fine not saving if it's too much work".
+
+**Built**: Save as draft beside the send button of announcements (mailed ones too), corrections, urgent texts and message replies, and in the "Leave without saving?" box of the first three. Saving sends nothing and asks nothing. A draft is seen only by its writer, whatever anyone's role, and goes when it is sent or deleted. At most 20 of a kind; a correction or a reply has one each. Text too long to keep is refused, never cut. An internal note's draft never fills a box that would post it publicly, and a choice no longer offered is said when the draft is opened.
+
+**Not a record**: a draft is nobody's decision and reached nobody, so it may be changed and deleted, goes by itself 60 days after its last save, and is not in the audit log. It never travels to the test box in real words. Letters, notices and the Annual Board Letter already keep their own drafts.
+
+## D-SWEEP-LEFT-1226. What issues of earlier releases left (catch-up builder, 2026-12-25)
+
+1. **Interest is posted from the day after the posting day**, by hand too: a payment sent later that day still counts as in time. The posting day is 27 at the latest, so the day after is in the same month, and dues are due on a day from 1 to 28.
+2. **A refund on its way is not asked for again.** While Stripe calls a refund pending, the request says so, nobody is reminded and the page no longer says how to make it. When it fails, the board is asked to make it again.
+3. **A bank line that cleared a check is that check's only.** It gets no category and matches no other payment, however late the check cleared.
+4. **A former owner's read-only login is a note in the access review**, not a problem to fix: they keep it by design to see their own time.
+5. **Sign out my other devices.** One press, no approval, for the login's own holder: every session but this one ends and no device is remembered.
+6. **Money set aside for the reserve is not spending** in the budget's words and charts; it has its own heading.
+7. **A stop that only counts differently is not news.** "3 homes have no email" and then "4 homes" is one line in the log of an automation, not two.
+8. **The board is emailed when an automation is turned on or off**, so nobody finds out only by opening Automations.
+
+## D-JOB-TIMES. Scheduled jobs on one page, and a restart window (owner, 2026-12-26)
+
+Owner: "Can we have a feature that allows the sysadmin to set the restart window and the application restart if there's a need for it to. It would be good to see on one page all the scheduled jobs and be able to adjust them (so a restart doesn't affect the assessment posting)". The assessment "was just an example": no scheduled job may be cut by a restart.
+
+**What was built**
+- *One page*, System administration, Scheduled jobs and restarts. The board reads it; one sysadmin changes it, and each change is audited. No approval: a time of day changes neither what a job does nor who approves it.
+- *Only the time of day moves*, never the day: the 1st, the appeal and notice periods and the weekdays come from the rules. Each job has limits (messages stay in the daytime, a charge posts by 8:00 AM) and an order (bank feed, late fees, collection notices).
+- *A new time counts from the next day*. A change during the day could otherwise give a day two runs or none.
+- *The restart window* (1:00 to 2:00 AM to start with; no job had a time in that hour) replaces the fixed 4:00 AM of Install tonight, which had jobs all around it. The portal refuses a job, the backup or a window that would put one in the other.
+- *A restart when it is needed* is off until a sysadmin turns it on: before, the server never restarted itself. On, it happens once a night at most, only when nobody is using the portal.
+- *Any restart waits for running jobs*, up to 20 minutes, key changes and address changes on the server included. Before, the worker had ten seconds, so a restart at the wrong moment cut a job off, and Failed work had to repair it.
+- *The weekly update of the server's own software* moves from Sunday 04:30 on the server's clock (Saturday night here) to the middle of the window: restarts begin with the window, and one would cut it off. A week in which the server was off then is skipped, not made up for in the daytime.
+
+**Trade-offs, accepted**: a restart asked for now can take up to 20 minutes longer when a long job runs; one that runs longer than that is cut, and Failed work runs it again. Jobs that run every few minutes have no time to set. Times on the test portal and the live portal are separate settings (Compare portals shows them).
+
+*Not chosen*: free cron entry (one typing mistake would stop a charge), moving days, a second approver, and restarting every night whether needed or not.
+
+## D-FINAL-FIXES. The final fixes before the opening (owner, 2026-12-26)
+
+**Asked**: after a last look at what earlier releases left: "Do them all and do them today".
+
+1. **The days to fix a violation count from the day its letter goes out.** Recording the notice sets a first date; the first email, or the first mailing recorded as mailed, starts the days again from that day, and the letter names that date. Later copies change nothing, nor does a letter that goes out after the board decided. A letter handed over by hand keeps the date on the page. Notices from before this change keep their dates. An email the pre-launch hold kept is drawn again when it is released and counts from that day; one from before a newer notice isn't sent. *Trade-off*: a letter printed one day and mailed the next names a day less than the record, in the owner's favor.
+2. **An item made private leaves every packet that shows it**, also when it was taken off the meeting first. Each packet keeps which public items it shows, so only those are built again; building every open meeting's packet would publish changes nobody chose to publish. Packets from before this change don't have the list: make the item private before taking it off, or build the packet again.
+3. **After a raise, the yearly automatic payment collects what is left** of the months paid ahead at the old amount, with its own twelve months and nothing else: no fee, fine or month the owner simply didn't pay. The amount named on My account and the statement includes it from the day the new amount is adopted, and the authorization says so. No owner had set up automatic payments on the live portal when this wording changed. The board's review limit applies to the whole amount. Until then no reminder, collection step or interest the portal does by itself counts what is left, because My account says the owner may leave it for that payment; a failed, declined or paused automatic payment ends that. What a board member sends by hand still names everything open.
+4. **The payoff page lists no late fee the daily job won't post** for a month still to come that is short only by the raise.
+5. **Each October the board is reminded to compare the owners on record with the county's deed records.** A sale without a resale certificate (68 Pa.C.S. § 5407) reaches the board only when somebody says so. It is on the agenda 45 days before October 31; 0 days switches it off.
+
+## D-BOARD-PHONE. The board's pages on a phone (owner, 2026-12-26)
+
+Owner: "fix them", on the list of what a phone tryout of the board's pages found.
+
+**What was tried**: over 500 board pages at 320 and 390 px wide, light and dark, and with text at twice the size, and 13 jobs acted out from start to end on a phone (a bill and its approval, an ARC request, a claim, a records request, the Inbox, a home sale, statements, a vote and a live meeting among them).
+
+**What was decided**
+- *A row's button goes under its text* on a phone (My items). Beside it, the text was left a column one word wide.
+- *A report is a list of cards on a phone*, each figure with its column's name. Before, the CSV file was the phone's way to read a report; a table scrolled sideways away from the address each figure belongs to.
+- *The live meeting's page order is what a phone shows*: the item being discussed, its vote and the chair's Next button, then the agenda, then who's here. A computer keeps its three columns.
+- *A label (chip) holds a few words, never a sentence*: chips never wrap, so a sentence made the page wider than the phone. The sentence stands beside it as text. Only when the reader has set the browser's own text to about double may a chip take two lines.
+- *Forms that share a page have ids of their own.* Two boxes with one id left the second without a name for a screen reader.
+- *A new person or committee that isn't saved* comes back with what was typed.
+
+*Left as it is*: the board permissions grid scrolls sideways on a phone (a wide table, rarely changed), and the reminder to add a backup sign-in stays its full size on the first day.
+## D-SWEEP-LEFT-1227. The best of the small points left in 0.189 to 0.204 (owner, 2026-12-26)
+
+1. **A hearing or decision email is tried again** by the worker, for the owners the mail service failed, while the step still stands. A hearing decided meanwhile is not announced.
+2. **A changed event is told once, ten minutes after the first change**, with its final time and place; put back in that time, nobody is told. An event within a day is told at once, as before.
+3. **Taking down or correcting a mailed announcement stops its emails that still wait.** Its letters stay on Paper mail for a person to cancel, because one may already be in an envelope. A correction is sent as its own.
+4. **A statement refused at an old address goes to the corrected one**, within the same six days. Its pay link opens the amount the statement asks for, not the whole balance.
+5. **After a sale, a seller's bankruptcy hold still stops their letter**; the new owners' hold says nothing about it.
+6. **The email with "This wasn't me" is tried again** when nobody on file got it: without it nobody could undo a sign-in method they did not add.
+7. **A refused urgent text is kept as a draft** and a refused reply is given back on the page: what someone wrote is never lost to a refusal.
+8. **Another term, or the same office again, is no first month.** A new office is one.
+
+**Left as they are, on their issues**: points that need an unusual order of events or a second person acting in the same second, wording for people who changed a file by hand, and anything that adds an approval.
+
+## D-JOB-PLAN. The scheduled jobs as a timeline, and Autoschedule (owner, 2026-12-26)
+
+Owner: "can the scheduled jobs piece show a timeline, daily and weekly/monthly? I'd also like it to show the job and the duration, plus if I'm changing something, what it conflicts with - it would be good if there was an "autoschedule" feature that would adjust the schedule to be operable with spacing between jobs, without me having to move each one individually."
+
+**What was built**
+- *Lengths are measured*, from the worker's own record of the last two weeks: the longest run, without the one odd one once there are five, so a single slow night does not push every other job away. Nothing new is stored. A job without a run there counts as one minute and says it is an estimate.
+- *An overlap is advice*. Two jobs at once have always worked: the worker runs two and the rest wait. Refusing them would block changes for no gain. The rules of D-JOB-TIMES still refuse.
+- *Autoschedule moves as few jobs as it can*. A job with room stays, money jobs before the others; each other one goes to the free time nearest its own, those with the least choice first. Every single step keeps the order and the limits, so a job without a free time can stay where it is and is named.
+- *Jobs that run every few minutes or hours are never moved* (owner, 2026-12-27: "make sure it doesn't move anything that is designed to operate every X minutes"). Only a job with one time on its day is known to Autoschedule, and a test holds that.
+- *Shown before it is saved*. The page signs the times it shows, and Apply saves exactly those, all or none, and nothing when a time, the backup or the window changed meanwhile, even when it was changed back. Each moved job has its own line in the activity log.
+- *One press back* to the usual times, also for jobs moved by hand before. No second approval, as for a single time.
+
+
+## D-MANUALS-MATCH. The manuals match the portal, and tests keep them so (2026-12-26)
+
+A read of every manual, how-to and help page against a running portal found steps that had moved, setup steps in the old order, missing optional features and approvals that the Approval rules now decide.
+
+- *Corrected*, and four parts are now tested: the table of optional features, the setup guide's steps, the menu section a how-to or the feature index names, and links between the manuals.
+- *An owner's list is For you to do.* My items is the name of the board's and staff's list only.
+- *The word search offers the nearest how-to* when none covers most of the question but one shares two of its words and a quarter of its weight. It stands in when the AI can't be asked or picks nothing, and it is shown as "this looks close". A few questions about other subjects now get a how-to that doesn't help; before, more questions about the portal got nothing.
+- *The question set doubled.* The new questions were written before the search was changed, and are kept with those it still misses.
+
+*Not chosen*: a search by meaning for the fallback (another service or a larger image for the days the AI is off), and a test of every label on every page in the manuals (it would fail on each wording change).
+
+## D-PRACTICE-YEAR-2. What the practice year on 0.205.0 found (2026-12-27)
+
+A year of an association's life was acted out on 0.205.0. No owner was charged wrongly. Of its ten small points (#808) these are fixed:
+
+1. **The yearly limit offered for a regular vendor is a full year of bills**, reckoned from the pace they came at (weekly at most), plus a tenth. It was the sum of the bills so far, which a new vendor passed within months. The board can still type another.
+2. **Statements posted before a restore wait for a person.** A restored portal has forgotten what it emailed after its backup, and a month's statements went out twice. The run now stands on Failed work, with where to look, until somebody presses Run it again or Dealt with. A month that could not have been posted before the restore goes out as always. *Trade-off*: one press after a restore, which is rare.
+3. **The email about differences with the payment processor** comes when something is new and otherwise on Mondays; the open item stays until they are gone. A payment the board recorded again with the reference it was given counts as the same payment, card surcharge or not.
+4. **The portal's own mailing invoices are not compared with each other** for look-alike numbers: it numbers them in a row. Any a person enters are compared as before.
+5. **A charge that is exactly one invoice from the last days settles**, though an older invoice of that vendor was never charged. Two that fit, or a charge for several letters, still wait for a person.
+6. **A mail service (PostGrid, DocuPost, Click2Mail) is asked for no W-9 or insurance**, whatever kind of work was chosen for it, as other online services are.
+7. **"Set up the vendor and approved its invoice" is said once a year** for a vendor and a person, and again when the vendor's payee details change.
+
+**Left as they are, on the issue**: matching a payment recorded again *without* its reference (it would loosen the check that finds a missing payment), a button that records all such payments at once, and one rare order of events.
+
+## D-STILL-NEEDED. A reminder goes only while it is still needed (owner, 2026-12-27)
+
+"If an ARC has been approved ahead of the neighbors acknowledgement, don't send the reminder - make this a rule for all, before sending reminders, check whether the reminder is needed."
+
+- *One list of reminders* (`core/reminders.py`): who is reminded of what, the functions that send it, and the check, which lives in the module that owns the record and reads it afresh. A test fails for a function that reminds people and is not listed.
+- *Asked at every moment a reminder can wait*: when the job reaches it, after its commit, at each later try of a board notice, when a weekly summary or board digest is put together, and when the message hold is opened. The last two were the real gap: a neighbor on the weekly summary could be reminded days after the approval.
+- *A decided request asks its neighbors nothing*, first request or reminder, and nobody is then recorded as not having answered. While an appeal is open, the committee can still ask by hand.
+- *A check that fails sends the reminder*. One too many does less harm than one that is lost.
+- *Not covered*: an email already handed to the mail service, letters already printed or queued for mailing, a combined email about several deadlines or renewals of which some are still to be done, a weekly summary the message hold already keeps, and, in the message hold, a colleague's request to vote and reminders outside home change requests, because what they are about is not kept with them.
+
+## D-JOB-FREED. A job that hangs or is cut off frees itself, without an alarm (owner, 2026-12-27)
+
+**Asked**: the owner forwarded a health alert from the live portal: the weather job "started 53 minutes ago and has not finished. Restarting the worker (or the server) frees it". His rules: "Any failed process should ... have the ability to cleanly recover" (D-FAILED-WORK) and more automation. That server ran a release from before D-FAILED-WORK, which freed no job at all.
+
+**Before**: since 0.192.0 a job whose worker was gone was freed, but a job that hung in a live worker held one of its two places until a person restarted the portal. And a freed job was then reported as "failed" for a day, though a restart is no fault of the job.
+
+**Decision**:
+
+- The worker watches its own jobs (`core/worker_watch.py`). Past 45 minutes, the limit restarts already used, it takes no new job, lets the others finish for up to five minutes, and ends itself, also when the database stops answering meanwhile. Docker starts it again, and Failed work frees the job and runs it again where that is safe. A thread that waits for ever can be ended no other way.
+- Reading a long scan may take hours, so its limit is 8 hours (`LONG_MINUTES`), also for restarts.
+- The health check says a job hangs only when it is still there 15 minutes later, and does not count a job cut off by a restart as failed; nor do Error reports and the trend of failed jobs. One left from more than a week before, or from before the watch began, that no next run makes good is still reported there. When such a job can't be run again, or keeps being cut off, Failed work tells the board as before.
+- The weather and radar reads end the connection when an answer is not whole after a fixed time. Their time limit was for each piece, so a service that sends a few bytes now and then could hold the job for ever.
+
+**Trade-off**: a job that rightly runs longer than 45 minutes and has no entry in `LONG_MINUTES` is cut off. Nothing else is known to take that long for 44 homes.
+
+## D-CF-ACCOUNT. The domain moved to the association's own Cloudflare account (owner, 2026-12-27)
+
+The domain, its registration, the tunnels, Access and the off-site backups were in a personal Cloudflare account. The owner chose a direct move between Cloudflare accounts. The new account was built and compared first, and the portal was unreachable for about nine minutes.
+
+- *`apply.py` picks the zone by account.* After a move the domain is listed once in each account, and the tool took the first one. Now the zone the domain left is never used, and two others are refused until `--account` names one. The account's id is not kept in the repository.
+- *DNSSEC stays part of the plan, and leaving it alone is a choice for one run* (`--leave-dnssec`). The default did not change: without the option the plan still turns it on.
+- *The test site's Access application has a new id* (`policy.json` `access.test_site_app_id`), because Access applications don't move between accounts.
+- *A rollback file from another account puts nothing back*: its tunnel and records are that account's.
+
+*Not chosen*: a default account in `policy.json` (the live zone is found without it), and turning DNSSEC on by itself some days after a move (someone must first see that the old nameservers are no longer in use).
+
+## D-FULLCHECK-GREEN. The weekly full check can pass again (owner, 2026-12-22 and 2026-12-27)
+
+**Asked**: the owner, 2026-12-22, on trimming what the weekly check repeats: "Yeah fix all of it and clean up, but be sure you're cleaning up properly before you do"; 2026-12-27: as much useful work as possible, this check first among it. It had failed on all four of its Sundays.
+
+**Found** (run of 2026-12-27, 0.206.0): no portal fault. The tests ran out of their four hours and the simulation out of its 4 h 40 min, in month 8 of 18, because both shared one four-core machine with the page walk. 49 layout points came from the machine's font, 11 page timeouts from the load: the nightly walk of the same commit had none. CI's own Sunday run failed only on five made-up keys in two old branch commits.
+
+**Decision**:
+
+- *The tests and the page crawl are not run twice* (D-RETIRE-REPEATS, the weekly check's half of it): CI's Sunday run does both on main the same day. The simulation, the walk, the quick checks and the reviewers' briefs stay, and the report says which stages ran elsewhere.
+- *The walk reads pages in Liberation Sans* (`regression/fonts.conf`), which has Arial's widths. GitHub's machine answers "the reader's own font" with DejaVu Sans, wider than any reader's.
+- *What the walk found once its font was right* (0.217.0): on a phone, the Scheduled jobs page and each job's page squeezed "Takes" into what the job's title left free. The title keeps its own line now. Three smaller points went with it: the long status on Keys and connections is a short one with a line beside it, the email limits keep each label over its box, and a yearly limit has its own row on Automations.
+- *In the simulation a job runs at most 8 times a day, not 24* (owner, 2026-12-27: "Yes, 8 times a day"). 35 jobs fire every hour or oftener: 840 of a day's 940 runs. Repeats of such a job are tested less often; the events and the checks after each day stay.
+- *What all 18 months showed* (2 h 54 min on four cores): 398 checks passed and three failed, each a gap in the simulation. Jobs that ask which try they are on got no answer, so no ARC review email was sent; the board tried to draft a meeting notice the portal had drafted that morning, instead of approving it; and the buyer of the sold home, elected to the board in month 17, was reported for seeing what the board sees. The privacy check now looks at the buyer's homeowner side.
+- *The two commits are named in `.gitleaks.toml`*, as one was before; no pattern is allowed and main builds such values from parts.
+
+**Trade-off**: the full check alone no longer holds a week's test results; Monday's review reads them from CI's Sunday run.
+
+
+## D-FIRST-CHARGE-WAITS. What the second go-live rehearsal found (2026-12-27)
+
+The go-live run sheet was followed again on 0.213.0, with 44 made-up homes, from the owner import to the first charges and the end of the period without late fees.
+
+- *On the live portal automatic posting waits for the first charge date.* The board switched automatic posting on in January, before it had recorded the first portal charge date, and the portal charged all 44 homes for February. Now nothing posts by itself until that date is recorded, or until a month is posted by hand (by the board, or by the manager, who may post charges too) and it is not reversed. A yearly automatic payment waits with it: it would have taken twelve months that nobody had posted. An earlier month posted by hand starts the next 1st, never the current month at once. My items asks for the date, and Owner accounts offers the months to post by hand. No run goes back to a month already past (the date was recorded, or an earlier month posted, too late for it), so My items and Owner accounts name that month for three months or until it is posted.
+- *Not chosen*: tying it to the pre-launch message hold (opening mail, or switching the hold on later, would have changed what is charged), or refusing to switch automatic posting on (the order of two settings should not matter). *Trade-off*: a live community that has never posted a charge records one date more.
+- *Two owners, one inbox* (D-SHARED-INBOX): a login belongs to one person and one address, so the second owner needs an address of their own. The page behind the emailed link says so. Only whoever reads that inbox sees it, so it tells no stranger who has an account. A printed letter lets the owner type another address, so the board is offered one: D151's rule for letters (no login, and no email or a bouncing one) now also covers an email that signs in to another account. Its other limits are unchanged.
+- *The reminder to finish the setup is account mail while sign-ups are open*, like the invitation before it (D-GOLIVE-SIGNUP).
+
+## D-SPEED-SHARED. Pages with every automation on read each thing once (coordinator, for the owner, 2026-12-27)
+
+**Asked**: make the most-used pages quicker without changing what they show. With every community-wide automation on, the treasurer's front page took 715 database reads and My items 621, on every page a board member opens, because the menu counts My items.
+
+**Before**: D-SPEED-NAV brought My items down by sharing the budget and the books. Since then each new part of the page read for itself what another part had read: the journal once per card, the automations' approvals once per automation, the homes recused from an ARC request once per request, a vendor or a name once per row.
+
+**Decision**: while a page is only read, what two parts of it both need is read once (`core.request_cache`), and rows of a list are read together where each asked for itself:
+
+- The journal is read once per basis, from the start of the books to the end of the year, and each card takes the lines of its days (`ledger.books.journal`).
+- The approvals of the automations, names, vendors and their papers, statement clearing, home balances, the official basis, the votes a home has cast and the accounting setup are each read once.
+- The files and bill readings of the invoices waiting for approval, and the recused homes of the open ARC requests, are read together.
+- Which feature an address belongs to is worked out once per process: only the fixed list of addresses decides it. Whether the feature is on is still read on every page.
+
+Nothing is kept between pages or shared between people. A form that is sent and the worker still read everything afresh, and a record saved or deleted on the way drops what the page has read (except the note of a dashboard visit, which nothing shared is made from; a bulk update sends no signal, so a page read that makes one calls `forget_all()`), so no permission, approval or limit is ever decided on an older value.
+
+**Checked**: the same My items for all 20 people of the demo before and after. `core/tests/test_page_reads.py` holds the reads per role with every automation on, and compares what is shared with what is read afresh.
+
+**Not done**: about half of the reads that are left return nothing, because each kind of waiting work is asked for by itself. One question for all of them would save more, but every kind would then have its rule in two places.
+
+## D-LAUNCH-REVIEW. What the review of security and money code before launch changed (2026-12-27)
+
+Four independent reviewers read everything changed from 0.183.1 to 0.215.0, with random runs of homes over many months. No critical or high finding. Each point below was first shown by a failing test.
+
+- **D-PLAN-KEPT. A kept payment plan asks for nothing more.** Payments go to the oldest charge, which is the plan's, so the money for this month's charge paid the plan instead. The month then read as unpaid: statements and reminders asked for it again, more each month, and the plan ended early. Now the portal reads what was paid since the plan began in the order it came (`ledger/plan_money.py`): the installments due by then, the other charges due by then, and only the rest the installments still to come. A fee or cost added during the plan, which the law takes out of a payment first, still waits for the plan's end. A payment from before the plan that is returned opens its month again, and credit kept for a refund counts once the books use it. Money that came up to ten days before a month was charged pays that month, as for late fees (D-LAW-ORDER). Where the money was recorded doesn't change, nor the total owed. A plan never ends as unpaid while the account owes nothing. A plan is over early only when the debt and everything else due are paid. *Not chosen*: putting plan payments on newer charges, which would leave the law's order (D-LAW-ORDER).
+- **D-PAID-ONCE. Money that paid an opening balance or a fine pays no later month.** The rule that spares an owner a late fee when all they ever paid covers the months (D-LAW-ORDER, point 3) also counted what had paid other charges, so a home that once paid an opening balance got no late fee for months. What paid a charge owed when the money came is now left out, unless the payment was one or more months' dues to the cent and not all there was to pay: that was for the months, wherever the law put it. A charge made afterward that used up money paid ahead still costs the owner no late fee.
+- **The friendly reminder asks for no more than the account's balance.** Credit kept for an approved refund (D-REFUND-HOLD) leaves a charge open for that much, and the reminder asked for it as well as the statement's amount.
+- **D-RULE-ONCE. A bank rule never books what is recorded.** Money out that names a vendor or an expense claim's person, for the amount of one or several recorded payments or approved claims, is left for the match or for a person. *Trade-off*: a second, separate payment of exactly that amount to the same payee waits for a person too.
+- **D-NOTICE-OVER. A canceled meeting's notice stops.** Emails not sent yet are stopped, the board is no longer reminded to mail the letters, and My items asks to stop them. The portal doesn't throw the letters away, because the board may still want owners to have them. The same holds for an announcement taken down.
+- **D-RECOVERY-SEEN. An owner still signed in sees that a recovery of their account waits**, on every page, with the way to cancel it. The emails about it go to the mailbox, which whoever started it may be reading.
+- **A printed letter used while sign-ups are closed** says so and sends no code. It used to promise one that the message hold dropped. The answer is the same for any address but the invited person's own on record, so it tells nobody who has an account. *Not chosen*: refusing to print letters before sign-ups open (the board may want them ready).
+- **D-MERGE-ELECTION. A candidate's record is not merged away** until the results are certified and the seat is recorded, or the seat would go to the hidden record.
+- **D-SOLD-MIDWAY. A sale doesn't undo what was agreed with the seller.** While the seller keeps their payment plan, nobody is asked to send them a notice, and their statement says what is not due yet. While their case is with the attorney, also one the previous manager had handed over (D169) with that balance still open, the portal writes to them no more; the board writes a letter by hand if it must. A bank payment on its way is named and not asked for again. The buyer's own arrears wait until the seller's case is closed (as before), and Collections now says so, and that closing it starts the seller's statements again.
+- **D-STAGE-KEPT. Uploading the owner register again never replaces a collection stage corrected by hand**, nor the previous owners' stage. The check page says that the portal's was kept. A stage that itself came from a file is still changed by a newer file.
+
+## D-UPDATES-ADDRESS. Updates come from the association's own address (owner, 2026-12-27)
+
+The owner renamed the GitHub account and asked for updates to come from `updates.oakcreekhoa.com`.
+
+1. **What it is.** Two redirect rules on the association's Cloudflare zone: `/HOA-Portal(.git)` and everything below it (such as `/HOA-Portal/releases`) goes to the repository, `/raw/HOA-Portal/` to its raw files. The code stays on GitHub; if the account changes again, only the rules change, never a server. Both servers' git remote was moved to it by hand on 2026-12-27.
+2. **What uses it.** The update check and download (the git remote), a fresh install (`install.sh`, `provision-vm.sh`), the install command on the emergency sheet and in the guides, and the link to all release notes.
+3. **Unchanged.** Which release is picked, the refusal of a tag that moved and the check of the commit are as before.
+4. **If the domain is down.** A fresh install (`install.sh`) falls back to GitHub for its first download, also when an earlier run stopped right after it, then sets the git remote to the default address; `provision-vm.sh` on its own takes `REPO_URL`. The emergency sheet and the guides print the GitHub address too.
+
+**Trade-off** (approved by the owner, 2026-12-27, for new servers too): whoever controls the association's Cloudflare zone could now point installs and updates at other code (before, only whoever controls the GitHub account). An installed server still refuses a changed tag or a history that doesn't follow its own, but not a new release made up on top of it. The same goes for whoever gets the domain itself. That code runs as root, so this is more than control of the portal's address. They could also hide a new release. The domain and its Cloudflare zone are in one account of the association: keep its holders few.
+
+## D-BALANCE-UNKNOWN. No balance is stated before the old ones are loaded (2026-12-27)
+
+In the second go-live rehearsal a home was sold in March, before the balances from the earlier records were loaded. The portal wrote to the seller that nothing was owed, with a settlement statement to match. It could not know that.
+
+- *Until the opening balances are loaded, or the board records that there are none*, the notice to previous owners states no balance and has no settlement statement, and a resale certificate or payoff page can't be issued. An account statement and My history say that the older balances aren't loaded yet. So do the monthly email, a statement for a period and the opening statement: "Nothing to pay through the portal", never just "Nothing to pay", and My history promises no refund. A month posted in the meantime changes nothing about that. A certificate that says nothing is owed can bind the association (68 Pa.C.S. § 5407(c)).
+- *Not chosen*: a warning only. The person who reads the certificate never sees the board's warning.
+- *One home's balance reversed*: that home's balance is unknown again, also when all others are loaded; one moved to another account of the home stands. The board loads the file again for it, or, when it had none, records on Community settings that there are none left to load. Automatic payments don't wait for it: the board that reversed it corrects it.
+- *One or the other*: no file can be checked or sent while "there are none to load" is recorded; the page names the setting. Otherwise the homes a file leaves out would count as known.
+
+## D-SWEEP-MONEY-1228. Small faults in payments, late fees and the books (2026-12-28)
+
+Points left on the issues of earlier reviews, each checked against today's code. All were rare; none charged an owner twice.
+
+- *Refunds*: a refund of another amount than the approved one keeps its credit until the board records it or closes its item, because that money has left. A surcharge given back by itself no longer stops the approved refund, and an item about a payment already reversed says there is nothing to record.
+- *A month posted late* is charged only when the person who pays was reached; a co-owner's email isn't enough, also after the board approved the amount. No day is promised while nothing would be charged on it (setup mode, a balance still to load), and an amount that grew past the approved one goes to the board. After seven refusals the board gets one item and the payer is asked to pay that month themselves.
+- *Late fees*: a payment the bank refuses months later brings its month back to Late this month for two months (looking four months further back), and is judged by the account as it stood on the last day in time, with the other bank payments sent by then that cleared later. A payoff page looks at the same months. *Trade-off*: a refusal later than that, or for one of those older months from before the automation was turned on, is left to the board.
+- *Opening balances*: "there are none to load" is refused while a file waits for its second board member, and the board is told when it is recorded. It still needs one board member: a new approval step was not worth it for a setting used once.
+- *Recorded by hand after a restore*: a bank payment recorded with its Stripe reference while it was on its way is asked about daily for 30 days, and reversed when Stripe itself says it failed, with one item for the board for each entry. Nothing else is taken off an account this way.
+- *What a raise left open* for the yearly automatic payment is no longer called past due on the printed statement, as My account and the reminders already had it.
+- *A payment that can't be read* no longer stops the day's reconciliation for every home. The step still ends as failed, and the look back stays as wide until that payment is read.
+- *Authorized costs*: an invoice that waited for its vendor is approved only while the automation or person behind it still could; else it needs the usual approvals, and its fund and expense line can be changed until then. An automation counts while it was on without a break, by the approval in force now: a changed limit doesn't turn it off. The difference of a bank charge is judged once, as a difference, never again for the whole invoice.
+- *"Pay by"* is printed on a statement only when something is due that no sentence above it asks for.
+
+**Left, and why**: a late fee typed for a month also spares the home's late installments (it favors the owner, and the board can post that fee on the assessment); PDF files of a meeting packet that was rolled back (a few files, no harm); a statement cut off in the second between its mark and its email; interest of a few cents after a yearly payment cleared; which charges a card payment pays while a bank payment is on its way (the page says so now); a "Record all" button after a restore (the homes and surcharges would be guesses).
+
+## D-SWEEP-RECORDS-1228. Catch-up: records, minutes, home sales and backups (issues #513, #640, #706, #746, #756, #765, #768, #771, #773, #775, #788)
+
+**Privacy first**
+
+- A private written consent stays withheld from the member whose own matter it is once an earlier meeting is marked held. The consents the minutes are about are now also read from the minutes as written (`agenda.private_consents_listed`), so no new field was needed. The title is matched as the minutes wrote it; a line the chair rewrote falls back to today's reckoning, as before.
+- No log line holds an exception's own words; a test reads every log call. Four kinds of the portal's own errors are allowed by name.
+
+**Home sales**
+
+- A seller reads their notice as it stood: their own date to fix it by (kept in the sale's history note), the letters of their own time, and the Open and Closed lists and yearly summary by the status when they left. A notice sent after the deed's date, before anybody recorded the sale, stays the seller's.
+- The board can't send the letter of a notice that was set aside at the sale; the buyer gets one of their own.
+- One rule says what a former owner reads of a notice (`community.services.former_period_at`): the page, lists, letters, files, messages and the yearly summary all ask it. It goes by who was the owner on record when each thing happened. A sale recorded late leaves the seller what came until it was recorded, steps and outcome included; an owner between two sales recorded late together never reads the first owner's notice.
+- The seller's letter keeps the days and rules it named until the buyer is sent a notice; after that the record holds the buyer's rules, so the seller's copy keeps the date and leaves the rules out. The sale's history note now also says the date of the letter.
+- The sellers' waiting requests to add, remove or rename someone close as declined with the sale, and the owner who asked is told. Approving them was already impossible. For a sale dated ahead they stay open until that day; the daily pass closes them then.
+- A sale and a decision on such a request take the home's row first, so two board members never wait for each other.
+- An owner who stays is never sent the letter for new owners.
+
+**Votes, budget and minutes**
+
+- A home that got its first owner between Open voting and a later start counts on both sides of an election's quorum. The moment is the audit record of the press, not a new field.
+- A proxy is locked with the ballot it casts. The base calendar follows the day the budget was adopted. A certified copy's "Office on" heading names the day its offices are of; the text approved then doesn't change.
+- "Approve and publish" is not offered while a phone vote is disputed, and a page that said the approval waits never publishes once the dispute is settled.
+
+**Files, backups and the server**
+
+- A form that fails removes the file it stored, also one stored a step further down (`core/leftover_files.py`). A flagged file is on record whichever form it came through, once: the record is made again after the form was handled if the form's own changes were undone (`documents.services.FlaggedUploadsMiddleware`), so a new form cannot miss it.
+- The warning on an old paper form gives no reason for asking again (the home may only have been put back on the list), and also shows while the neighbors still have to be asked again.
+- Word files are read in a process of their own with time and memory limits (`community/docx_text.py`), as PDFs are. *Trade-off*: a file it can't finish in 20 seconds has no text; before, it could hold the worker.
+- Backups leave out the rows that say who was using the portal at that moment. The table itself is kept, so a restore needs nothing.
+- Owner setup reminders, signature reminders and new board members' standing acknowledgments wait after a restore and on the test portal, like the other people-facing jobs. Finishing what everybody signed does not wait.
+
+**Left, and why**
+
+- #746 point 4 (same household as a trust): the portal can't tell that from a sale; the board opens the request again. Point 8 (collection notices after a restore): feature-sized, and the board is told to look. Point 10: needs two sales and a late record. Point 16: the restored records don't know of the later key change, so the mark has to live outside the database. Point 21: ledger wording, in work elsewhere.
+- #771 points 5, 6 and 7: each needs two things in the same second and heals at the next page or build.
+- #768 point 3: the 15-second limit contains it. #793 points 2 and 3: a pause of at most 20 minutes, and one friendly reminder too many.
+- #706 point 10: a certificate for a sale is meant for the buyer too, so it can still be sent after the closing. Bookings: there is no bookable place today.
+- #612 SEC-003: nothing recorded says whether a failed import's file had left before it failed. #710: voiding a secret vote is a feature of its own.
+
+## D-SWEEP-MESSAGES-1228. Small points left on messages, requests and sign-ups (2026-12-28)
+
+Low points from the reviews of 0.186.0 to 0.215.0, each checked against today's code. No new page, setting, approval or migration.
+
+- *A stop is final for that run.* Whoever an announcement's email run recorded as "not emailed" stays so, also when the announcement is put back a moment later: the page and what happened agree. *Not chosen*: sending to them after all, which the page would not say.
+- *One correction shows at a time.* A correction taken down is not put back while another one, posted for the same announcement, stands.
+- *An invitation job sends only while no link is out.* Every new send first clears the old link, so a job tried again, or run late, finds a link and leaves it alone. The daily cap counts a reminder sent again.
+- *No letter whose code would be refused.* Where a home has other owners, an owner who also has a role, a seat or another home needs an email of their own; Invitations says so instead of offering a letter.
+- *One approval reminder in the message hold.* While one waits there, the daily run keeps no second copy, so a release can't go over the most allowed.
+- *A code by call within ten minutes before a text counts as a call.* The record doesn't say which number each code went to, and keeping the number, even hashed, in the audit log for this would be worse than one more code.
+- *Setup mode asks for the fresh check first*, where one person can finish an approval alone, instead of recording half of it.
+- *A passkey made in Safari on a Mac is named "Mac or iPad"*: an iPad says it is a Mac.
+
+*Left as it is*: a second day-before reminder when an event is moved and moved back while email is down; a co-owner on the board who gets no approval reminder while another owner's copy waits in the hold before go-live; a chain of five or more corrections with the ones between taken down (785 point 2: each step further doubles the time of every announcement query); an earlier "This wasn't me" link after a later one was used (780 point 5; needs more than the event's order); a reply address told by its mailbox (777 point 5: an address of an earlier mailbox would show again); the number a waiting text went to (777 point 6: needs a stored number); a STOP kept per person (756 point 4: a new record); an email about several deadlines naming one finished since (818 point 2); what a weekly summary in the message hold still lists (818 point 3); a second violation decision's phone alert (810 point 8: its email goes).
+
+## D-ASSISTANT-SOURCES. The helper names its sources instead of printing them (owner, 2026-12-28)
+
+**What.** An answer is the short answer and the names of its sources, each a link to its page. The passages stay available, closed, behind "Read the exact words". Owner 2026-12-28, with a phone picture of an answer whose steps were followed by a long piece of the Rules: "the documents and sources would be kept available but not in the answers with the full text". This replaces the quotes shown under an answer since 0.130.0.
+
+**Details**
+
+- The same in the panel, on the Ask page, for the Help guides, the How it works pages, settings and the board's manuals, and in the conversation a person sends to the board (sources by name).
+- Where the portal drops the AI's sentence because the rule says otherwise, the answer says the document is best read in its own words, with the fold right under it. It never guesses.
+- "Read from a scan. Check the figures on the page itself." stands beside the source, so nobody has to open the fold to see it.
+- A board's **Exact answer** in the Community guide still shows in full: the board wrote it as the answer.
+
+**Trade-off.** One more tap to see the rule itself. The checks on the sentence are unchanged, and the welcome still says to check the linked source.
+
+## D-FULL-REVIEW-1228. What the review of the whole portal changed, first part (owner, 2026-12-28)
+
+Eight independent readers took the joined code area by area (home sales in the middle of something, owner money and the go-live figures, sign-in and public pages, governance, messages and the hold, install and set-up, bills and the bank, data crossing between people) and proved each finding with a test. Nothing critical or high; 39 findings. The owner asked for the faults to be fixed (2026-12-28). Weighed as always for 44 homes: no fix adds an approval, a wait or a step. Reports: project files `deep-checks/full-review-1228/`. This release carries the ones that matter for setting a new portal up and the small ones; the second part (moving or calling off a sale, changing a sign-in email, elections, invoice payments) follows.
+
+- **D-SETUP-HOMES-REAL. Homes and owners is done by its data only.** "Save and next" pressed with no owned home loaded reads as passed over, so the review never says "Ready to open" and initial setup mode (D112) doesn't end on an empty portal. **D-SETUP-EMAIL-REAL**: the same for Server and email while no email service can send; "not set up" is a state shown amber, not a failed health check, and a plain mail server from the environment counts as set up.
+- **D-OPENING-TWO. With exactly two board members, the member who agrees may post their own home's opening balance.** The sender's own homes are still left out, and with three or more members so are the agreeing member's (D65). With two, nobody else could ever agree, the home waited for good with its automatic payments held, and the page sent the board in a circle; the other member checked and sent the amount. The owner may change this.
+- **D-PAYER-LEFT-TOLD. Automatic payments that end because their payer left are said at once.** When the person whose card or bank account is charged can no longer pay for the home (left the deed, contact ended), the enrolment ends when the ownership changes, not on the next due day, with an alert for the board and an email to the owners still on the account. **D-SALE-AHEAD-SAID**: the notice of a sale dated ahead says automatic payments stop on that day and a payment due before it is still made.
+- **D-START-AFTER-LINES. The lock on the books' start protects a start that exists.** While there is no start, or an account has no opening balance on record, bank lines do not lock it (a closed month still does); lines dated on or before the start stay outside the books. An account that got a figure before the start existed counts as having one.
+- **D-BANK-WAY. A column that says DEBIT or CREDIT gives the sign** (also DR/CR, Withdrawal/Deposit) when it is the only such column, every line with an amount has one of those words, and no amount carries a minus sign. No new mapping field. **D-FILE-BALANCE-DAY**: a statement file's balance belongs to its own date and closes a period only when dated inside the days the file covers. The preview lists the rows it left out.
+- **D-RULE-NOT-A-MATCH. A rule leaves alone every line the match can take by a reference** (a recorded check's number, a deposit's reference, an expected payout), and a rule is only suggested for words that say who, not how. A bare-word rule that books income or a cost is flagged with a button to end it; a transfer rule on such words is left alone. Short or generic payee names are no longer suggested; a board member can still make that rule by hand.
+- **D-MERGE-INVITE. Open invitations never stay on a record merged away.** The newest open one moves to the kept record when that record has no login and no open invitation and the invitation is good there; the others are closed. A merged record can't be invited or signed up. Undoing the merge closes a moved invitation that is still open.
+- **D-SALE-RECORDED-LATE. A record made on the portal belongs to whoever was the owner on record when it was made.** The buyer's time for records begins when the sale was recorded, and the seller's ends then; a sale recorded ahead still gives the buyer the whole day. The dated ledger, home documents (D194), `policy.sale_day_split` and violation notices keep their own rules (`late=False`). What the board filed about the home in those days stays with the seller too.
+- **D-SALE-NOTICE-HELD. The notice of a sale is written to people who have left**, so the release of the hold doesn't drop it as "no longer an owner"; nor any held message whose person had already left when it was written. A held notice never emailed puts "Mail the notice of the transfer" on My items, with the home. **D-HOLD-SAME-RULE**: the release applies the rule the original send applied; the email choice is asked again only of mail sent because of it. Trade-off: an ARC approval to the home's other owners or a violation notice's email copy held before the choice was withdrawn still goes once. **D-PRELAUNCH-BOUNCE-LETTER**: a paper copy made for a released pre-launch send has that send's pass through the hold. **D-HELD-NOTICE-PAPER**: an owner notice whose held email will never go gets its paper copy, also after a deliberate "Send none" (the board discards letters for notices that are stale).
+- **D-ARC-DENIAL-LETTER. A denial emailed to nobody is on My items** for the board and Paper mail, never for someone recused, until the letter is mailed, the request leaves "Denied", or 60 days pass.
+- **D-ARC-BOARD-ANY-WAY. The board's decision on a referred ARC request or appeal carries over whichever way the board decides**: live vote, votes typed in, or written consent. The outcome is chosen on the form and kept on the board's decision record; only the outcomes the ARC rules offer can be chosen, so a person always decides and "deemed approved" stays off. A motion that fails or a consent that lapses decides nothing on the request (a denial needs its own motion). **D-RECUSAL-BY-PERSON**: own-matter recusal (D65) on board items goes by the person, not the login; a written consent waiting for someone who cannot sign in says so at the top.
+- **D-SALE-APPEAL. An open ARC appeal closes as withdrawn with the sale**, also an appeal against an approval's conditions. **D-ARC-STAYS**: when the applicant no longer owns the home, the request's emails go to today's owners who owned it when the request was made, never to a buyer.
+- Left for the second part or filed: the remaining findings are listed in the release's leftovers issue.
+
+## D-FULL-REVIEW-1228-2. What the review of the whole portal changed, second part (owner, 2026-12-28)
+
+The owner listed these faults and said they need to be fixed (2026-12-28). No fix adds a second approval.
+
+- **D-SALE-MOVED. A recorded sale can be moved or called off** with Change this sale on the home's page, for 180 days after the sale's day, by a board member who is not a party. Owners, accounts, monthly charges and the capital contribution follow by new reversing records; both sides are emailed. The contribution amount stays as recorded after a move, and the board is warned if the new day gives another amount. A called-off sale's closing payment already deposited, and any payment of the buyers' own, stays as credit on their account to refund. Automatic payments and requests the sale ended don't come back.
+- **D-SIGNIN-EMAIL. An owner changes their own sign-in email** on My profile after a fresh passkey or authenticator check: a code goes to the new address and every address on record is told; no device is signed out. **The board's version** (owner's choice on a card, 2026-12-28: one board member): on the person's page, for an owner who lost the mailbox, one board member with a fresh check, owners only, never their own household; the person and the board are told. Trade-off, approved: the rule had been that the board never changes a sign-in email. For 7 days after a board change, emailed recovery and new setup links are off for that login, and the same board member can't approve its reset (except a sole board member, D177).
+- **D-ALL-STAND. When every serving board member with a working login has accepted a nomination, any of them may take the election's steps** (open, extend, close, certify, move nominations, remind, record an acceptance, the candidates' session); otherwise a candidate still leaves them to another member (D87). The audit event carries `all_candidates`. A member only named by someone else counts as free; one who never answered is no candidate once voting has opened. Taking another nominee off the ballot stays refused. 15 Pa.C.S. § 5765 bars a candidate from being a judge of election: the page says to name a non-candidate if a judge is named. The certifier's own seat is proposed and another board member approves it. Left: on a two-member board where both are re-elected, the seat of the one who didn't certify waits (the owner's call to loosen the seat rule).
+- **D-ELECTION-MOVES. An election follows its owners' meeting to a new one.** Canceling stays possible at once; the election then waits, can't be certified without a quorum, and My items asks the board to choose the new meeting (an annual or special owners' meeting). Live proxies are copied with the day they were given; a home that gave or took back one for the new meeting keeps that; revoking either copy ends both. The new meeting's notice names the election and says the earlier proxies count. A meeting adjourned for lack of a quorum (68 Pa.C.S. § 5309(a)(2)) takes its proxies and any election without its own quorum along by itself.
+- **D-PAYMENT-UNDO. An invoice payment typed by mistake is undone by a reversal on the same day**, linked to the payment, after freeing its bank match; nothing is edited. Whoever may record payments may undo, never on a bill of their own or of a vendor that is them. Not once its month is closed, it is on a reconciled statement, or it came from a portal check or a bank line: the page says where to undo that instead.
+- **D-BILL-LESS. The rest of an invoice settled for less is closed** by one board member with a note, also the one who entered the bill; every board member is emailed. It is not cash: never matched to the bank, on a check, in the payment register or on the 1099 list. On the accrual books it takes the amount off what is owed and off the cost in the open month; closed months stay. Contract, work order, budget, routine bill and common area spending leave it out too.
+- **D-RESERVE-REPAID. A coded transfer from the reserve that arrived in operating pays back what the reserve owes for bills the bank shows as paid**, overnight and before a month closes, accrual books only; in a closed month the row is dated the first open day. A transfer up to 45 days before the bill is paid counts for it. Known limit: a bank-matched reserve bill undone after it was paid back leaves the repaid row, and the next reserve bill uses it up.
+- **D-CANARY-HOLD. The daily mail check waits under the pre-launch hold.** With the hold on and a canary address that is not a board member's or sysadmin's, nothing is sent and the check passes, saying it waits until mail to the community is opened.
+- Left on the leftovers issue: the default of Bounced email (C1: with it off, a bounced ARC decision is recorded but nobody is asked for a paper copy; the set-up guide turns it on).
+- **D-OFFSITE-ONE-PART. Files go to and from the off-site bucket one 8 MB part at a time** (`core/offsite.py`, `core/testcopy.py`): slower, but memory stays flat under the worker's 512 MB limit, which is unchanged. A copy that fails names the file; a stop from outside says that memory most likely ran out. The cause was reproduced in a memory-limited process, not on the server. Left: test copies are still written to a folder held in memory.
+
+## D-LETTER-WAYS. A board letter goes by mail, the way the owner chose, or by the board's own email (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28): "we should have the ability to send it by mail, or the homeowners communication choice, and a 'manually sent by email' option too. Some stuff will have to go in the mail, but other things can go via the HO choice."
+
+**How**: a letter can name the owner it is to. Once signed, its page offers the owner's own choice (the portal emails the signed PDF to an owner who chose email and whose address accepts mail; otherwise it says why the letter goes by mail), the two ways to mail it as before, and "Emailed by you", which records the date a board member sent the signed copy from their own email. The writer can mark a letter as one that has to go by mail; a certified letter always is. Those can't be emailed or marked as emailed.
+
+**Choices made**: the letter goes to the one owner chosen, not to every co-owner. Someone who is not an owner has no choice on record, so their letter is mailed or emailed by a board member. An emailed letter is finished, but can still be mailed, for example when the email did not arrive. The pre-launch message hold applies to the portal's email. The email's subject names the letter by its number only. Sending needs the same permission as mailing; no new approval. A board member never changes, agrees, sends or puts aside a letter another member wrote to themselves, their household or a vendor of theirs (own matters, D65), except in setup mode or as the only board member. An email that comes back is asked for on the letter's page and in My items, not a second time as a bounced notice.
+
+**Trade-off**: "Emailed by you" rests on the board member's word, like "Mailed by hand"; the portal has no copy of that email.
+
+## D-FINAL-REVIEW-1228. What the last review of the whole portal changed (owner, 2026-12-28)
+
+The owner asked for one last review and then for its fixes ("Build the fixes into a release", 2026-12-28). No fix adds an approval.
+
+- **D-SALE-CHANGED-ERA. After Change this sale, what was filed or sent stays with whoever was the owner on record then.** A co-owner who had already left the deed, or was not on it yet, was not on record. The change keeps those times on the home (`Lot.record_spans`) and marks a called-off sale (`Account.called_off_at`), so it is told apart from a home sold twice in one day. The other side never reads them, and the first keeps them, whatever the new dates say. A notice sent to buyers whose sale was called off or moved ahead is set aside by the daily pass, like a seller's after a sale. Household members and contacts go by the dates, and never read the other side's. Home documents keep D194 (both sides see an overlap). Sales changed on 0.221.0, before this, are not worked out again.
+- **D-SALE-MOVED-MONEY. A payment stays on the buyers' account when a sale is changed only if it was theirs from the start**, with the fee for its check or its return. One that an earlier, too early sale day had moved there goes back to the sellers with the month it paid. A capital contribution already in the bank keeps its day and pays the moved charge. A month that reaches an account through a changed sale has its grace days from that moment on the board's own late list too, as the automatic late fees already had.
+- **D-SALE-CHANGE-HELD. News of a changed sale kept by the pre-launch message hold is called "not sent yet"**, goes out when mail opens although its reader may own nothing here, and, if it never goes, asks the board on My items to tell that person, until a member says they did. The notice of a transfer called off since is no longer asked for.
+- **D-1099-BEFORE. For a year the portal has no or only part of the vendor payments for** (no start of the books yet, or a year up to the one they start in), the 1099 item and checklist send the board to the previous manager instead of saying "0 vendors".
+- **D-ACORN-OWN-STANDING. The helper never says as a fact that the asker's own request was approved or turned down.** When the AI service writes such a sentence, only the document's own words are shown.
+- **D-AMEND-TELLER. The board may name another teller for an open amendment ballot only when the present one can't finish it**: no longer an owner, now on the board or the manager, or a paper ballot waits that they may not check (their own home's, one they sent in, or any while they have no portal login). The database allows that one change until every question is certified, and nothing else on an open ballot. Never otherwise, so nobody can look for a friendlier count. The new teller meets the same tests; the first one stays in the record and the change is audited.
+- **D-AMEND-MEETING-HELD. The count of an amendment vote is certified only once its owners' meeting is running or was held.** A canceled meeting leaves no result: the amendments go on a new ballot. Canceling after voting closed stays possible (a meeting that can't take place must not be marked held), which differs from the review's proposal to refuse it.
+
+## D-MAIL-ATTACH. A PDF can go with a mailing (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28): "We might need the feature to be able to upload an attachment to go with a mailing", after a letter whose appendix is a table, which the portal's plain letters can't hold.
+
+**How**: a board letter, an announcement and a Paper mail mailing take one PDF. It goes behind every paper letter and with every email, and the text names it. This replaces "the email has no attachment" for mailed announcements (2026-12-07) when the writer adds one.
+
+**Choices made**: a PDF only; Word and Excel files are saved as a PDF first, so that everybody gets the same pages. At most 10 pages (five sheets) and 5 MB, because each home's envelope and email carries it. The portal keeps and sends its own copy of the pages, laid out again on letter sheets by a separate process without links, scripts, form fields or files inside, never the uploaded file itself. In a board letter it is part of the wording the board agrees and of the signed PDF. A delinquency notice and a combined envelope take none: their statements are checked page by page before they are mailed. Anyone who may read the announcement, notice, mailing or letter may open its attachment, and so may the person who uploaded it; nobody else.
+
+**Trade-off**: the pages are printed at about 94% to leave room for the line at the foot of a signed letter, and links in the PDF don't work in the copy owners get. Notices drafted from a meeting, a budget or a special assessment page don't offer it yet.
+
+## D-ONE-SHEET-UPLOADS. An uploaded PDF signed on its pages gets no certificate page (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28, about a letter uploaded to Signatures that came out as two pages): "I thought we were going to link the signature validation (page 2) to be online only once it's been signed - the code and link in the footer being the only way to see it? So it would only be one page." D-ONE-SHEET had done this for letters written in the portal only.
+
+**How**: when every signer has a place on the document's own pages, the signed PDF is those pages. The foot of each says where to check it and with which code; the public Verify page gives the signers, the times and a certificate. A signature given without a picture prints as "/s/" and the typed name, since no other page shows it. The full signing record is made on request, as for a letter.
+
+**The certificate page stays** for a signer without a place (a replacement by name included), for a page too narrow to carry the line, for a typed name too long to print whole in its place, for a document that already has the foot of an earlier signing (one line would print over the other), and for a document of an executive session, because the public page never tells someone with only its code who signed.
+
+**A signing already completed** ("Can we fix that on the generated PDF?"): a board member can make one copy without the certificate page. It is built from the same original, checked against its fingerprint, and the same recorded signatures, so nobody signs again. Nothing is edited: the first signed file, its fingerprint and its record stay, the copy is a record of its own and the signed document's newest version in the library; Records retention doesn't treat the first file as an old version. Verify answers genuine for exactly these two files and nothing else. A sealed signing gets only a sealed copy; its seal carries the day the copy was made.
+
+**Trade-offs**: the paper no longer prints when each person signed; Verify and the signing record do. One board member makes the copy, without a second approval, because it adds no signature and changes no words.
+
+## D-RIGHT-HOME. The right letter goes to the right house (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28): "we have to be absolutely sure that the right letter goes to the right house, we can't mail a letter to the wrong recipients. Include guards for this somehow."
+
+**How**, for everything a print-and-mail service gets:
+
+- **When it is sent, the recipient is looked up again.** A home's letter goes to its owners on record then. A former owner's letter never goes to the home they sold: without another address it is a problem to solve, on the page, before anything is sent. A board letter to an owner who sold, or whose mailing address changed since it was written, waits for a board member who sees both addresses.
+- **Before it goes, the finished PDF is read back**: its first page must name the person and the whole address the service is told, the house number and the apartment included. A form or certificate that prints no recipient (the ARC neighbor form, a resale certificate) goes behind a page that does. For a combined envelope, every part must be for the same people and address.
+- **After PostGrid took it, the recipient on PostGrid's record is compared.** USPS spellings and a corrected ZIP code are no difference; another name, number, street or town is. Then the letter is canceled, the mailing stops, the page says so and the audit log keeps it (ids only). When PostGrid won't say who it recorded, the letter is canceled too.
+- **A signed letter's file must have the fingerprint it was signed with**, or it is not sent.
+
+**Choices made**: no new approval and no new step for a letter that is right. Click2Mail and DocuPost answer without the recipient they recorded, so there only the check before sending is made (DocuPost's letter is made from the same record as its address).
+
+**Trade-off**: a letter the portal can't read back is not mailed by the service. It can be printed and mailed by hand.
+
+## D-ONE-PATH. One path for letters: written or uploaded, signed, then sent or only filed (owner, 2026-12-28)
+
+**Owner's requests** (2026-12-28, on Board letters and Signatures): "Aren't these starting to become the same feature?", "There should also be the option to just file a signed document as well. If we're going this way, we should let postgrid place the addresses on any document they receive?"
+
+**How**: a letter to a person or company starts as words written in the portal or as an uploaded PDF. Both are agreed by the board, signed, and then sent in the ways of D-LETTER-WAYS, or only filed. Signatures stays for what is signed and not mailed; when a letter was uploaded there, "Send this as a letter" asks who it is to and moves it across with its signatures. Letters signed before stay as they are.
+
+**An uploaded letter's addresses**: PostGrid prints both addresses itself and cancels a letter with anything in that place. The words there are left out of the mailed copy only when each belongs to the recipient's or the association's address. They are listed on the page and the mailed copy can be opened before sending. Anything else there (other words, a logo) stays, and PostGrid adds a page for the addresses. The signed file itself never changes.
+
+**Who it is to**: the first address on the PDF that isn't the association's own is compared with the recipient chosen, however it is typed ("Rd", a longer ZIP code). The recipient's name further down ("Re: ...") doesn't count. When it names somebody else, it can't be saved or sent, and both are shown. When the portal can't tell (a scan, the same address with another name, or another address first), a board member checks a box saying they compared the two.
+
+**Choices made**: an uploaded letter is agreed by the board like a written one, because the rule is about what the board says, not how it was typed. Its attachment is part of what the board agrees, goes behind it when it is sent and is not part of what is signed. A signing started from Signatures with the same PDF is never the letter's: the board agreed who signs. "Send this as a letter" takes no attachment, because nobody agreed one, and where Approval rules ask for a second member to agree a letter, it needs a second board member among those who sent, signed or moved the document. A filed letter can still be sent later. A PDF signed on paper or by another service can be filed without a signing round: the portal records who signed it and when as the person filing it says, and Verify doesn't know it.
 ## D-CONNECTOR. The Claude connector: board members use Claude with the portal, read only first (owner, 2026-12-21)
 
 **Owner's request** (Steve, 2026-12-21): "is there a benefit to building a MCP capability so that you can help me manage the HOA?", then "yes please, and make sure it's secure", and after the plan: "Build them both, full set of capabilities as you outlined." (the board connector in four stages and a sysadmin-only diagnostics scope).

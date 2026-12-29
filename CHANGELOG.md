@@ -11,6 +11,1465 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.226.0 — 2026-12-29
+
+Letters now have one path: write one in the portal or upload it as a PDF, have it signed, then mail it, email it or only file it. Every letter sent through a print-and-mail service is checked against the person and address it goes to, before it is sent and again after PostGrid took it. Nothing needs to be done after installing.
+
+### Added
+
+- Upload a PDF, on a new board letter to a person or company. The board agrees it and it is signed like a letter written in the portal.
+- Send this as a letter, on the page of a document everybody signed under Signatures. Nobody signs again.
+- File it, send nothing, for a signed letter that goes to nobody. It can still be sent later.
+- File a signed document, on Signatures, for a PDF signed on paper or by another service.
+
+### Changed
+
+- PostGrid places the addresses on an uploaded letter too. The letter's page lists the words left out of the mailed copy and shows that copy; the signed PDF never changes. When something other than the two addresses stands in that place, PostGrid adds a page for the addresses instead.
+- The association's return address on letters sent through PostGrid lines up with the letter's text.
+- The letter's page names the person and address the letter goes to, next to the button that sends it.
+
+### Fixed
+
+- A letter to an owner who sold their home is no longer mailed to that home. A letter whose owner has a new mailing address waits until a board member looked at both addresses.
+- A letter is no longer mailed to a former owner at the home they sold when the portal has no other address for them.
+
+### Security
+
+- The first page of every letter sent through PostGrid or Click2Mail must name the person and the whole address it is mailed to, or it is not sent.
+- After PostGrid takes a letter, the portal compares the recipient PostGrid recorded. If it is somebody else, the letter is canceled, nothing more is sent, and the page says so.
+- A signed letter whose file is not the one that was signed is never mailed or emailed.
+
+## 0.225.0 — 2026-12-28
+
+A PDF you upload and have signed no longer gets an extra page when every signature is on the document itself. Nothing needs to be done after installing.
+
+### Added
+
+- Make a copy without it, on the page of a signing already completed with a certificate page it didn't need. Nobody signs again, the first signed PDF is kept, and Verify accepts both.
+
+### Changed
+
+- When every signer has a place on the document, the signed PDF has only the document's own pages. The foot of each page gives the Verify address and the code; who signed and when is online there.
+- The line at the foot of a signed PDF's pages is a little higher, so a print-and-mail service no longer cuts it off.
+- Someone who signs with their typed name only now has it printed at their place on the document.
+- A certificate page is still added when a signer has no place on the pages, when a typed name is too long for its place, when the document was already signed here before, when a page is too narrow for the line at its foot, and for a document of an executive session.
+
+## 0.224.0 — 2026-12-28
+
+A PDF, such as a table or a checklist, can now go with a mailing, behind every paper letter and with every email. Nothing needs to be done after installing.
+
+### Added
+
+- Attachment (PDF) on a board letter, an announcement and a new paper mailing: up to 10 pages and 5 MB. Save a Word or Excel file as a PDF first.
+- The preview shows the attachment behind each letter, the price counts its pages, and the letter or email names it. Save as draft keeps it.
+- On a board letter, the attachment is part of what the board agrees and of the signed PDF, so it is mailed and emailed as one file.
+- An announcement's page has its attachment for owners to download.
+
+### Changed
+
+- A mailing with an attachment goes in its own envelope, not a combined one. DocuPost can't print it; PostGrid and Click2Mail can.
+
+### Security
+
+- An uploaded attachment is scanned and laid out again without links, scripts, form fields or hidden files. Only the person who uploaded it and people who may read what it goes with can open it.
+
+## 0.223.0 — 2026-12-28
+
+What the last review of the whole portal found: whose records and money are whose after a recorded sale is changed, and two gaps in counting a vote on the Declaration or the Bylaws. Nothing needs to be done after installing.
+
+### Added
+
+- When the independent teller of an open amendment ballot can't finish the count, because they joined the board, sold their home, or a paper ballot waits that they can't check (from their own home, or they have no portal login), the ballot page and My items ask the board to name another. A teller who can finish stays.
+
+### Changed
+
+- The count of an amendment vote is certified once its owners' meeting has started or is marked held. If the meeting is canceled, the vote has no result and the page says to put the amendments on a new ballot.
+- While the pre-launch message hold is on, Change this sale says its emails are not sent yet instead of naming people as emailed. If they are never sent, My items asks the board to tell each person.
+- In January, the Forms 1099 item says to ask the previous manager about a year whose vendor payments are not in the portal, instead of showing 0 vendors.
+
+### Fixed
+
+- After a sale is moved or called off, the previous and the new owners no longer see each other's architectural requests, resale requests, notices or messages, and each keeps its own.
+- A seller's check comes back to the seller's account, with the month it paid, when a sale recorded with too early a day is corrected.
+- The fee for a buyer's check, or for its return, stays on the buyer's account when the sale is changed.
+- A monthly charge that reaches an account because a sale was changed gets its grace days before it appears on the board's list of late homes.
+- A capital contribution already in the bank keeps its day in the books and still pays that contribution when the sale moves.
+- The help assistant no longer shows a sentence saying that an owner's own plans are approved or denied; it shows the document's own words.
+
+## 0.222.0 — 2026-12-28
+
+A signed board letter can now be emailed as well as mailed: the way the owner chose, or from a board member's own email. Nothing needs to be done after installing.
+
+### Added
+
+- A board letter can name the owner it is to. The owner's name and mailing address are filled in, and once signed the letter can go the way that owner chose. For an owner who chose email, Email the letter sends the signed PDF.
+- Emailed by you: after sending the signed copy from your own email, mark the letter as sent by email with the date. This works for anyone, not only owners.
+- A letter that has to go by mail can be marked so when it is written. It then can't be emailed or marked as emailed. A certified letter always goes by mail.
+
+### Changed
+
+- An emailed letter is finished, but can still be mailed from its page, and the page and My items say so if the portal's email did not arrive.
+- While the pre-launch message hold is on, the portal emails a letter only to an owner the hold lets through (a board member or system administrator); mail the others, or email it yourself and mark it as sent.
+- A letter to a board member, their household or a vendor of theirs is handled by another board member: they can't agree its wording, send it or put it aside themselves. Setup mode and a board of one are the exceptions.
+
+## 0.221.0 — 2026-12-28
+
+The second part of what the review of the whole portal found: a recorded sale can be moved or called off, a sign-in email can be changed, an election can be run when the whole board stands and can follow its meeting to a new date, and an invoice payment typed by mistake can be undone. Nothing needs to be done after installing.
+
+### Added
+
+- Change this sale, on a home's page for 180 days after the sale's day, moves a recorded sale to another day or calls it off. Owners, accounts, monthly charges and the capital contribution follow, and both sides are emailed. Automatic payments and requests the sale ended don't come back; the email says so.
+- Change my sign-in email on My profile: after a fresh check, a code goes to the new address, and every address on record is told.
+- On an owner's page, a board member can change the sign-in email of an owner who lost the mailbox. The owner and the board are told, and for seven days emailed recovery and new setup links are off for that login.
+- A payment recorded on the wrong invoice, or by mistake, has an Undo beside it on the invoice. The invoice waits for its payment again, a bank line matched to the payment is free for the right bill, and the board is told by email.
+- When a vendor takes less than the invoice, a board member presses Close the rest on the part-paid invoice and says why. The rest is no longer owed and doesn't count as spent; Undo makes it owed again.
+- If an owners' meeting is canceled, its election can be moved to the new meeting with one button. Nominations, ballots already cast and proxies come along, and the board is reminded until it is done.
+
+### Changed
+
+- When every board member is running for re-election, any of them can open, extend, close and certify the election. The election page says so, and the portal still does the counting.
+- The seat of the board member who certifies an election is proposed for another board member to approve instead of being left out.
+- When the reserve's bills are paid from the operating account and the reserve pays that back by a bank transfer, the books clear the debt between the funds, overnight and before a month closes.
+
+### Fixed
+
+- A closed election on a canceled meeting without a quorum waits to be moved instead of being certified with nobody elected.
+- While the pre-launch message hold is on, the daily mail check no longer reports a mail fault or adds a held message every hour; it waits until mail to the community is opened.
+- Large files go to and from the off-site backups one part at a time, so a long upload no longer uses up the server's memory. When a copy fails, the message names the file that was not sent.
+
+### Maintenance
+
+- The simulated 18 months answer the portal's question for Amazon's bill, and the page check knows the printed letters are a PDF, so the weekly full check no longer reports either.
+
+## 0.220.0 — 2026-12-28
+
+Faults found by a review of the whole portal, the ones that matter for setting a new portal up first: the Setup guide, the books' start, bank files, opening balances, automatic payments, home sales, the message hold and architectural decisions. The help assistant's answers now link their sources instead of printing them.
+
+### Changed
+
+- The help assistant's answers name and link their sources instead of printing the documents' text. Read the exact words, under the sources, opens the passages. A board's exact answer still shows in full.
+- A conversation sent to the board names the sources of each answer instead of copying them.
+- When the board decides an architectural request or appeal that was referred to it, by written consent or by typing in a meeting's votes, the request is decided with it and the owner gets the decision letter and email. The form asks what the board decides on the request.
+- A board member who has not signed up to the portal is left out of a board vote on their own home's matter, like one who has. A written consent waiting for a board member who cannot sign in yet says so at the top of the item's page.
+- When a sale is recorded some days after its date, what the seller filed in those days stays the seller's. The new owner's time for requests and other records begins when the board records the sale.
+- A sale recorded while the pre-launch message hold is on says that the previous owner's email is held. It is sent when mail to the community is opened, and if it is never sent My items asks the board to mail it.
+- An owner notice whose held email is never sent (left out, or older than 60 days) gets its letter in Paper mail.
+- When the committee denies a request whose applicant has no email address, My items shows "Mail the decision letter" with the home until the letter is sent.
+- The preview of a bank statement file lists the rows it left out, with their row numbers.
+- Bank categories and rules suggests a rule only for words that name somebody, never for words like CHECK or DEPOSIT, and flags an existing rule on such a word with a button to end it.
+- With exactly two board members, the member who agrees to a file of opening balances may post their own home's balance, because the other member checked and sent that amount. With three or more members another member still agrees.
+- When the person whose card or bank account paid a home's automatic payments leaves the deed, the automatic payments end at once and the owners still on the account and the board are told.
+- The notice of a sale dated ahead says that automatic payments stop on the day of the sale and that a payment due before it is still made.
+- With no email service entered, System status and the Setup guide's Server and email step say "Not set up yet" instead of "OK".
+
+### Fixed
+
+- Pressing Save and next on the Setup guide's Homes and owners step with no home loaded, or on Server and email with no email service, no longer marks the step done, so initial setup mode does not end on an empty portal.
+- The books' start date and an account's first opening balance can be entered after bank lines are already in, from a bank feed or an uploaded statement.
+- A bank file whose amounts carry no sign and whose own column says DEBIT or CREDIT is read as money out and money in.
+- A balance in an OFX or QFX file dated after the days the file covers is no longer taken as the month's closing balance. The page asks for the statement's ending balance.
+- A bank line that carries the number of a recorded check or the reference of a deposit is matched to it and never booked by a rule as a second cost.
+- A doubled quotation mark in a bank file's row no longer makes the row disappear.
+- An invitation sent to a duplicate record no longer leads to an empty account after the duplicate is merged. It moves to the kept record or is closed, and a merged record can't be invited.
+- An appeal of an architectural decision that is still open closes with the sale of the home, like every other open request.
+- When the co-owner who filed an architectural request leaves the deed, Changes requested, Township permit needed and the project reminder go to the owners who stay.
+- After a "Send now, before launch" announcement, the letter for an owner whose email bounced can go through the print-and-mail service right away.
+- An architectural decision held for an applicant who chose paper is sent when mail is opened, instead of being skipped.
+
+### Maintenance
+
+- Tests for each fault above, and page read limits raised by one on board pages that draw My items.
+
+## 0.219.0 — 2026-12-28
+
+Small faults left all over the portal, most of them rare: payments, late fees, statements and the books; minutes, documents, home sales and backups; announcements, reminders, letters and sign-in. None charged an owner twice. One closes a privacy gap for board members' own matters. Nothing needs to be done after installing.
+
+### Changed
+
+- Until the opening balances are loaded, or the board records that there are none, the portal never states in writing that a home owes nothing: no resale certificate or payoff page is issued, and statements, emails and the notice to a previous owner say that the older balances aren't loaded yet.
+- When the email about a month that was posted late can't reach the person who pays, the automatic payment waits, and after a week the board gets an item to ask them to pay that month themselves. A co-owner's copy no longer counts.
+- "There are no opening balances to load" can't be recorded while a file of opening balances waits for its second board member, and the whole board gets an email when it is recorded.
+- A bank payment recorded by hand after a restore, with its Stripe reference, is followed: when the bank refuses it, the portal takes it off the account and tells the board.
+- When the bank refuses a payment months later, the month it was for shows on Late this month again for two months.
+- An invoice that waited for its vendor's approval is approved by itself only while the automation or person behind it still could do so.
+- The yearly summary, My requests and the Violation notices list show a former owner each notice by the status it had when they left.
+- When a home is sold, the sellers' waiting requests to add, remove or rename someone close by themselves on the day of the sale, and the owner who asked is told.
+- Reminders to finish setting up and reminders to sign wait after a restore from a backup, like the other reminders.
+- Backups no longer keep who was using the portal at that moment.
+- Invitations offers no printed letter to an owner whose code would be refused (the home has other owners, and this owner also has a role, a seat or another home). It asks for their own email instead.
+- While the portal is in setup mode, "Approve and send" on an owner notice asks for the passkey or app check first, instead of recording one of two approvals and sending nothing.
+- When a review ends with a permit already uploaded, the committee's email says the review time ran out, not that the homeowner sent the permit.
+- A passkey made in Safari on a Mac or an iPad is named "Mac or iPad", because an iPad says it is a Mac.
+
+### Fixed
+
+- One payment that can't be read no longer stops the day's reconciliation for every home.
+- Clearing the first portal charge date says what happens now: automatic posting waits for the date.
+- My items stops asking for a month that was never charged once its books are closed.
+- A yearly payment's second try also waits for the first portal charge date.
+- A refund of another amount than the approved one keeps its credit until the board records it; closing its item frees the credit at once.
+- Giving back only the card surcharge no longer stops an approved refund from being recorded by itself.
+- "Dispute to answer" closes when the bank closes its question in the association's favor.
+- When every opening balance was reversed, the board reads why automatic payments wait again.
+- The next automatic payment shown is the first one to be charged when two months were posted late.
+- No late fee is lost because a month was posted while a failed bank payment was on its way, and no home that is behind is spared one after the monthly amount went down.
+- An owner reads why, when a higher monthly amount uses up the money they paid ahead exactly.
+- "Send reminder now" leaves out what a kept payment plan or an automatic payment covers.
+- The printed statement no longer calls past due what a raise left for the yearly automatic payment, nor asks at once for what waits until the end of a payment plan.
+- A statement sent by hand for an older month no longer stops this month's refused statement from being sent again, and a letter for a bounced statement is not made once a newer statement went.
+- The treasurer reads when a payment was recorded as the closing's, and refusals about a payoff page call it that.
+- Undoing a reserve transfer that paid two months takes each back on its own day.
+- The refund page also names recent bank payments the board moved to another account.
+- A co-owner of the claimant who may only decline a claim sees the Decline button.
+- A check is voided only together with the email that tells its holder not to cash it.
+- Saving a mailing price without changing it keeps what the portal learned from the charges.
+- "Accept the difference" is not offered on a charge whose difference another invoice already holds.
+- A tax number after "Fed. ID No." or "SS No." is recognized, so such a page is not read by the AI service.
+- Privacy: a board member could read the title and outcome of a private written consent about their own home, once an earlier meeting was marked held.
+- Home sales: the seller's copy of a violation letter keeps the date they were given, and they can open the hearing and decision letters of their own time again. A notice sent just before the sale was recorded no longer disappears from their history.
+- Home sales: a notice that was set aside at the sale can't be sent to the buyer by mistake; the buyer gets one of their own.
+- A co-owner added after a violation notice finds the later hearing and decision letters under the home's documents.
+- An owner who stays on the deed no longer gets the letter for new owners when a spouse is added.
+- Approving a new person whose login can't sign in any more now says so, and where to help them.
+- Elections: a home that gets its first owner after Open voting is pressed, before voting starts, counts in the total too. The sentence about a vote's quorum shows the same number of homes as its result.
+- A proxy taken back at the moment its ballot is saved no longer votes, in votes and in elections.
+- The base calendar counts the days to send the adopted budget from the day it was adopted.
+- Minutes: "Approve and publish" is not offered while a vote taken by phone is disputed; the page says what they wait for.
+- Certified minutes name the day the offices in the table are of.
+- Board letters: the page says why a letter to its own writer waits for another board member.
+- Architectural requests: the committee is told when a paper form was signed before the neighbors were asked again about a changed project.
+- Dues: an old page can't charge a month again that was charged and reversed twice, and a first part month stays with the right owner.
+- Search finds an owner's older messages behind many of an earlier owner's.
+- Owner import: a person's own email on somebody else's row is no longer taken for them when their own row is in the file.
+- Files: a form that fails leaves no stray copy behind, a file refused by the malware scan is always on record, and Word files are read with a time limit.
+- Announcements: people recorded as not emailed because an announcement was taken down are not emailed later without the page saying so. A correction can't be put back beside another one posted in its place.
+- Reminders: a phone alert already waiting is not sent once its event is canceled. An event changed and changed back before anyone was told is announced to nobody. A hearing that was moved is not announced twice after a failed email. While outgoing mail is held, only one reminder of an approval waits.
+- Invitations: no reminder goes to an address another account uses by now, reminders sent again count toward the daily limit, and a failed invitation tried again no longer replaces the link the board has sent since.
+- Printed letters: a letter that was never printed marks no other owner as mailed, and a mailing address with a unit number is recognized as the home it belongs to.
+- Drafts: Delete keeps a draft that was saved again since the page was opened. A reply too long to keep, a correction's changed title and an urgent text that can't be kept are given back.
+- Sign-in: a new sign-in phone is not saved when "This wasn't me" is used at the same moment, and the refusal is on record. Texts stopped in another tab are not turned on again without a new code.
+- My account shows no empty "How to pay" heading before the first charge. The opening statement says when the first charge is paid automatically. Two bank payments on their way are said as two.
+- The words about disposing of records, sign-in resets and approving a vendor follow today's Approval rules instead of always naming two board members. The helper understands "log out".
+- Sending permits asks its question once, and the check of a scheduled job's time says when it could not be made.
+
+## 0.218.0 — 2026-12-28
+
+What a review of the security and money code before launch found. Nothing serious: owners who keep a payment plan are asked only for what is due, and the bank rules, late fees and meeting notices handle a few rare cases correctly. New servers download the portal from the association's own address.
+
+- Action needed: Print the emergency sheet again from System administration, put it in the envelope and shred the old one. Its install address and some of its steps changed.
+
+### Changed
+
+- When a meeting is canceled, its notice emails not sent yet are stopped, the board is no longer reminded to mail the letters, and My items asks to stop the letters still waiting. The same holds for the letters of an announcement taken down.
+- The Invitations page says that a printed letter's code works only once owner sign-ups are open.
+- New servers download the portal from updates.oakcreekhoa.com, and from GitHub if that address doesn't answer. The emergency sheet and the setup guide print both addresses.
+
+### Fixed
+
+- An owner on a payment plan who pays each installment and each month's charge on time is no longer asked for the month again, reminded, or taken off the plan early.
+- A home that paid an opening balance or a fine, and later stops paying, gets its late fees. The old payment counted a second time for the later months.
+- Co-owners who split a month and pay it well ahead are treated like one who pays it alone: no late fee.
+- The friendly reminder never asks for more than the account owes while a refund waits to be paid.
+- A bank rule no longer books an expense claim's repayment, or one transfer that paid several bills, a second time.
+- A printed invitation letter used while sign-ups are closed says so. It promised an emailed code that never came.
+- Uploading the owner register again keeps a collection stage the board corrected on the Collections page, and the check page says so. The file's older stage replaced it, also when a home was already with the attorney.
+- A former owner who keeps a payment plan after selling gets no collection notice for the whole balance. Their statement says what is not due yet and names a bank payment on its way.
+- A former owner whose case is with the attorney gets no more statements or notices from the portal.
+- When the previous owners' case is still with the attorney and the new owners fall behind, Collections says to close that case first. It said that the new owners were with the attorney.
+- A duplicate record can't be merged away while it stands in an election or waits for a board seat. The seat would have gone to the hidden record.
+- The update page links to all release notes again.
+
+### Security
+
+- An owner who is still signed in sees on every page that a recovery of their account was asked for, and can cancel it.
+
+## 0.217.0 — 2026-12-27
+
+The weekly full check of the portal can finish and report again, and a page it found squeezed on a phone is fixed.
+
+### Fixed
+
+- On a phone, Scheduled jobs and restarts and each job's page show how long a job takes on a line of its own. Many were squeezed into a column one letter wide.
+- On a phone, the status of an email service that is chosen but not set up fits its box on Keys and connections.
+- The email limits keep each label above its box, and the yearly limit of an automation has a row of its own.
+
+### Maintenance
+
+- The weekly full check no longer repeats the tests and the page checks that the other weekly run does the same day, so the simulated 18 months and the page walkthrough have the time they need.
+- The report of the full check names the parts that ran elsewhere and where to read their results.
+- The page walkthrough reads pages in a font as wide as the one readers see, so it no longer reports overflowing text that nobody has.
+- In the simulated 18 months, jobs that run all day run at most 8 times a simulated day.
+- The simulated 18 months send the emails about home change requests to reviewers and the board meeting notices the portal drafts, which they skipped before.
+- The secret scan of the full history recognizes five made-up test values in old commits.
+
+## 0.216.1 — 2026-12-27
+
+The project's GitHub account has a new name, and every install and recovery address uses it. No page changes.
+
+- Action needed: print the emergency sheet again. The command on an older print names the old account.
+
+### Changed
+
+- A board member's front page reads their passkey from the database once instead of once for each waiting item. Forms still read it every time.
+
+### Security
+
+- The install command, the emergency sheet and the setup guide fetch the portal from the account's new name, so they don't depend on GitHub passing the old name on.
+- The example install commands name this release: older ones still fetch the portal from the old name.
+
+### Maintenance
+
+- The build, the nightly walk and the weekly scan use the new name, and a test keeps the old one out of the install addresses.
+
+## 0.216.0 — 2026-12-27
+
+Pages open faster, above all for the board and the manager. Nothing on them has changed.
+
+### Changed
+
+- The front page, My items and every page with the menu ask the database for each thing once, also when all automations are on. The treasurer's front page needs about a quarter fewer reads than before.
+
+### Maintenance
+
+- Tests hold how much the front page and My items may read with the automations on, and check that My items and the shared figures are the same as when everything is read afresh.
+
+## 0.215.0 — 2026-12-27
+
+What a second go-live rehearsal found: no month is charged by itself before the board records the first portal charge date, and owners who share an email address are told what to do.
+
+### Changed
+
+- On the live portal, automatic posting of the monthly charge waits until the first portal charge date is recorded or a month is posted by hand. Yearly automatic payments wait with it. My items and Owner accounts say so. They also name a month already past that no home was charged for.
+- The Invitations page marks an owner whose email already signs in to another account, and offers them a printed letter in place of an emailed invitation or reminder.
+
+### Fixed
+
+- An owner whose email already signs in to another account now reads why the invitation can't be used and what to do. Before, Continue only repeated the same message.
+- The reminder to finish setting up an account goes out while owner sign-ups are open. The message hold kept it back.
+- The question before invitation letters are mailed says that they go through the mail service. It said they would wait in Paper mail to be printed.
+- The sign-up pages and the printed letter name a text code only where owners can use one.
+- Someone who is signed in and opens another person's invitation can sign out on that page.
+- When part of an amount owed is already on its way from the bank, the owner's first page says so beside the balance.
+
+## 0.214.0 — 2026-12-27
+
+The Cloudflare set-up tool knows that the domain is now in the association's own Cloudflare account.
+
+### Added
+
+- DNSSEC can be left alone for one run of the Cloudflare plan, for the days around a move to another account.
+- The sysadmin manual explains how to move the domain to another Cloudflare account or registrar.
+
+### Changed
+
+- The Cloudflare plan ignores the account the domain left. While two accounts list the domain before a move, it stops and asks for the account.
+- The plan names the test site's new sign-in lock.
+
+### Fixed
+
+- A saved Cloudflare state from another account is refused, so it can't put back records that point to that account.
+
+## 0.213.0 — 2026-12-27
+
+A background job that hangs, or that a restart cuts off, now recovers by itself and no longer raises a false health alert.
+
+### Changed
+
+- A background job that hangs is freed by the portal itself. Before, somebody had to restart the portal.
+- The Background jobs health check reports a job that hangs only when the portal could not free it.
+- Reading a long scanned document may take up to 8 hours before it counts as hanging, so a restart waits for it like for any other job.
+
+### Fixed
+
+- A job cut off by a restart is no longer reported as failed for a day. It runs again by itself where that is safe, and Failed work lists it.
+- A weather service that answers very slowly can no longer hold the weather job for ever.
+
+## 0.212.0 — 2026-12-27
+
+A reminder is sent only while it is still needed. Neighbors are no longer reminded to answer a home change request that has already been decided.
+
+### Changed
+
+- Neighbors are not reminded about a home change request once it is approved, denied or withdrawn, whether the reminder would come from the daily job, from the Send button, or in a weekly summary.
+- Every reminder checks right before it goes that what it asks for is still to be done. This covers approvals to acknowledge, reviews and votes, appeals, projects to mark complete, events, volunteer turns and shifts, inspections, deadlines, renewals, refunds and account setup.
+- The weekly summary and the board's daily or weekly digest leave out reminders of things done since.
+- Reminders about tomorrow's event or a volunteer turn, and notices that a turn was missed, are emailed at once, also to people who get the weekly summary, which could name them too late.
+- When mail to the community is opened after the message hold, held automatic reminders about home change requests that are already answered or decided are skipped, and the page says why.
+
+### Maintenance
+
+- A test compares the list of reminders with the portal's code, and fails for a new one without a check.
+
+## 0.211.0 — 2026-12-27
+
+Corrections from a practice year: better limits for regular bills, no second set of statements after a restore, and fewer repeated warnings.
+
+### Changed
+
+- The yearly limit offered for a regular vendor's bills covers a full year of them, plus a tenth. A limit already approved is not changed.
+- After a restore, statements that the portal may have sent before it wait on Failed work until somebody presses Run it again or Dealt with.
+- The email about differences between the portal and the payment processor comes when something is new, and otherwise only on Mondays.
+- The warning that one person set up a vendor and approved its invoice is given once a year for that vendor and person, and again when the vendor's payment details change.
+
+### Fixed
+
+- The portal's own invoices for mailings are no longer reported as possible duplicates of each other.
+- A payment recorded again by hand after a restore, with the reference given, is no longer reported as a difference.
+- A mailing invoice that was never charged no longer stops a later charge for exactly one newer invoice from settling.
+- A mail service is no longer asked for a W-9 or proof of insurance.
+
+## 0.210.0 — 2026-12-27
+
+The manuals, step-by-step guides and help pages match today's portal, and the helper finds the right guide for more everyday questions.
+
+### Added
+
+- Step-by-step guides for signing out a lost or sold phone, charging a month again after it was reversed, and restarting the portal.
+
+### Changed
+
+- When Google Gemini can't be asked or picks nothing, the helper's own search finds the right guide for about three in four questions it was not prepared for, up from about half. A question told as a story gets the nearest guide, marked as close.
+- The sysadmin manual explains all 45 steps of the setup guide in their order.
+- The feature index lists every optional feature with its starting state.
+
+### Fixed
+
+- The manuals and help pages name today's menu paths, buttons and approvals. They no longer send owners to My items, which is the board's list; an owner's is For you to do.
+- The descriptions of six optional features say what they do today: the Neighbor directory, common area reservations, records retention, vendor onboarding, sign-in codes by phone and the encouragement to stronger sign-in.
+- Email addresses in the sysadmin manual's examples have their @ again.
+
+### Maintenance
+
+- Tests compare the manuals and guides with the portal: optional features, setup steps, menu sections and links.
+## 0.209.0 — 2026-12-27
+
+The scheduled jobs are shown as a timeline by day, week and month, with how long each one takes and what it overlaps. Autoschedule spaces all jobs out in one press.
+
+### Added
+
+- Scheduled jobs and restarts has a Day, Week and Month view. Day shows the whole 24 hours and each job in its hour, with how long it takes and any job that runs at the same time.
+- How long a job takes comes from its own runs in the last two weeks. A job that did not run in that time is marked as an estimate.
+- While a job's time is changed, the page names what else runs then and offers the nearest free time.
+- Autoschedule proposes new times that leave 3, 5 or 10 minutes between all jobs. It keeps the order of the jobs, messages in the daytime, and the restart window and the backup free. Jobs that run every few minutes or hours are never moved. One press applies what the page shows, from the next day.
+- Every job can be put back to its usual time in one press.
+
+### Changed
+
+- The jobs are listed by the hour they run in instead of by subject. A color shows the subject.
+
+## 0.208.0 — 2026-12-27
+
+Emails that did not go out are sent again, and a set of small corrections across the portal.
+
+### Changed
+
+- When the time or place of an event is changed several times within ten minutes, the people going receive one email with the final time and place. A change to an event within the next day is still sent at once.
+- Taking down or correcting an announcement that was also mailed stops its emails that have not been sent yet. Its letters on Paper mail are still canceled there by hand.
+- A request to swap a volunteer turn says until when it can be accepted, and the Accept button goes away after that.
+- The pay link in a monthly statement email opens the amount the statement asks for, not the whole balance, when part of it is covered by a payment plan or a payment already on its way.
+- Five buttons on the server pages no longer ask "Are you sure?" before an action that changes nothing lasting.
+- The architectural requests report shows the same status and decision date as the request's page.
+
+### Fixed
+
+- A violation hearing or decision email that the email service did not accept is sent again, only to the owners still without it.
+- A monthly statement refused at an old email address is sent to the corrected address.
+- The email about a new passkey or authenticator app, with its "This wasn't me" link, is sent again when the email service did not accept it.
+- An urgent text that is refused keeps its words as a draft, and a reply that cannot be posted is given back on the page.
+- An urgent text held back because its announcement was taken down says so in the list of sent texts.
+- The board is told when the invoice of a mailing could not be sent on for approval.
+- A board member who is re-elected, or keeps the same office, is not shown the first month list again.
+- After a payment from a saved bank account is refused, the page opens at that home.
+- Importing a configuration file says when its first charge date turned automatic posting on or off.
+- The closing page of a home sale links to Invitations when sign-ups are still closed.
+- The settings workbook keeps a due day saved before the latest allowed day was lowered.
+
+### Security
+
+- After a home is sold, a seller's bankruptcy hold still stops letters about the seller's account.
+
+## 0.207.0 — 2026-12-27
+
+The board's pages are easier to use on a phone and with large text. The vendors' 1099 checklist also covers tax withheld for Pennsylvania.
+
+### Changed
+
+- On a phone, the button of an item in My items, on the agenda and in similar lists is under its text instead of squeezing it into a narrow column.
+- The live meeting page starts with what is happening now: the current item, the vote and the next step. The agenda and the notes follow.
+- Reports show each row as a card on a phone, with the name of every figure beside it.
+- The list of ARC requests says "Permit sometimes needed". The full advice is on the request.
+- The checklist for vendors' 1099s asks whether Pennsylvania income tax was withheld from individuals and single-member LLCs outside the state. It is optional below $5,000 a year, and the portal does not withhold it.
+- The 1099 checklist says that an association that doesn't have to file electronically may mail Pennsylvania's copy.
+
+### Fixed
+
+- The activity log, budgets, vendor onboarding, work orders, notices and several other pages were wider than a phone's screen.
+- With very large text, labels and boxes ran past the edge of the page, and the link to Homeowner Mode covered the text beside it.
+- Adding a person or a committee kept nothing of what was typed when one box was wrong.
+- Boxes on a person's page, a home's account, My profile and an insurance policy have names of their own, so a screen reader and voice control find the right one.
+
+## 0.206.0 — 2026-12-27
+
+The days to fix a violation count from the day the letter goes out, a raise no longer leaves a small amount for yearly payers to pay by hand, and small points from earlier releases are put right.
+
+### Added
+
+- Each October the board agenda has a reminder to compare the owners on record with the county's deed records, for sales nobody reported. It can be switched off in Community settings.
+
+### Changed
+
+- The days to fix a violation start when its letter is emailed or mailed, not when the notice is recorded, and the letter names that date. A second copy keeps the first date. Notices already recorded keep theirs.
+- After a rise in the monthly amount, the next yearly automatic payment also collects what the rise left open of the months paid ahead. My account and the statement name the whole amount beforehand, and until then the portal sends no reminder or notice for it by itself and charges no interest on it.
+- The helper says which address letters go to, and names the next meeting of the kind that was asked for.
+
+### Fixed
+
+- An agenda item that is taken off a meeting and then made private also leaves the owners' packet already published for that meeting.
+- The payoff page no longer lists a late fee for a coming month that is short only because the monthly amount rose.
+- A check cleared by a bank line has the bank's date.
+- The vendor form keeps the cents of an insurance amount, and an insurance policy with 12 parts can be saved.
+- Board updates held for a digest are sent when the member goes back to an email for each one.
+- Download my data names the homes a person sold, and a former owner's account history is no longer empty; it shows their own time on the deed.
+- A file over the size limit gets the page that says so. Remove photo also works after a new photo was chosen.
+
+### Maintenance
+
+- Two database changes, both small. They run by themselves during the update.
+
+## 0.205.0 — 2026-12-26
+
+One page lists every scheduled job and when it runs, and a sysadmin can change the times. Restarts and updates have a window of their own that no scheduled job falls in, and every restart lets running jobs finish first, for up to 20 minutes.
+
+- Action needed: After installing, open System administration, Scheduled jobs and restarts, and check the restart window (1:00 AM to 2:00 AM to start with). Try Restart the portal on a test portal before relying on it: the changed server scripts have not been tried on a real server yet.
+
+### Added
+
+- Scheduled jobs and restarts, under System administration, shows each job with its time, last run and next run. The board can read it. A sysadmin can change the time of day of any job that runs once on its day.
+- A new time counts from the next day. The page refuses a time that is too late for a charge, that would write to people at night, or that breaks the order of the jobs.
+- The restart window can be changed there. A window with a scheduled job or the backup in it is refused, and the page names the job.
+- The portal or the server can restart in the window by itself when a restart is needed and nobody is using the portal. This is off until a sysadmin turns it on.
+- Restart the portal can wait for the next restart window, and can be canceled until then.
+
+### Changed
+
+- Install tonight and Restart the server start at the beginning of the restart window instead of 4:00 AM.
+- The weekly update of the server's own software runs halfway through the restart window, on the night chosen there, instead of early on Sunday by the server's clock.
+- Every restart, update and key change first waits up to 20 minutes for the background jobs that are running.
+
+### Removed
+
+- The `UPDATE_NIGHTLY_HOUR` setting. A value left in the server's settings file has no effect.
+
+## 0.204.0 — 2026-12-26
+
+Refunds on their way, home sales, interest dates and payment plans behave as people expect, along with smaller corrections.
+
+### Added
+
+- Sign-in and security has a Sign out my other devices button for a lost or sold phone. Every other device is signed out and forgotten; the one in use stays signed in.
+- The review of a home sale says when a seller also holds a board seat, an office or a role, because the sale does not end it.
+
+### Changed
+
+- A refund that Stripe still shows as pending is marked "Made, waiting for the bank". Nobody is asked to make it again unless it fails, and the request can't be canceled while the bank has it.
+- Interest is posted from the day after the posting day, by hand as well, so a payment made on the posting day counts in time. The posting day can be 27 at the latest, and assessments are due on a day from 1 to 28. A later day already saved stays until it is changed.
+- Payment plans and special assessments that start on the 29th, 30th or 31st fall on the same day each month, or the month's last day, instead of the 28th.
+- Money set aside for the reserve has its own heading in the budget's wording and charts and is not counted as spending.
+- Only a home's own owners can take back its proxy.
+- An owner's agenda topic that is taken off a meeting is considered again, and the owner hears the new date.
+
+### Fixed
+
+- After a home is sold, payment plan letters, lien releases, the amounts owed to the association and moved entries go by each owner's own account.
+- A bank line that already cleared a check can no longer be given a category or matched to another payment.
+- An entry moved to another account no longer lands in a closed month.
+- The statements of a closed month whose filing failed are filed by the daily check.
+- A former owner's statement gives the address for checks unless the board accepts no checks.
+- Taking a common area out of use from its form is refused while it has upcoming bookings, and a booking past midnight names the day it ends.
+- Every kind of welcome letter moves to a new portal, and merging two records keeps the choice of mail to the home.
+- Vote records' emails and citations give the day a meeting was held when it started on a later day than planned.
+- The finish page of a home sale says when the closing agent's copy could not be sent.
+- Adding lines from the base calendar keeps a board member in Board Mode.
+
+### Security
+
+- A sale recorded late no longer shows the buyer what was decided about the seller's violation, on the page or in the yearly summary.
+- An agenda item no longer links the manager to a tax page that refuses them.
+
+## 0.203.0 — 2026-12-26
+
+What you write can be saved as a draft and finished later.
+
+### Added
+
+- Announcements, corrections, urgent texts and replies to messages have a Save as draft button. Nothing is sent, only the writer sees the draft, and it goes away once it is sent or deleted, or 60 days after it was last saved. Leaving an announcement or an urgent text with unsaved words offers it too. The Inbox is not included.
+
+### Changed
+
+- The manual, the "Who can do what" page and the board's email about an announcement sent before the portal opens now say that the board member who wrote a communication may send it.
+
+## 0.202.0 — 2026-12-26
+
+The portal asks once, in its own style, before anything formal goes out, and a communication no longer waits for a second person.
+
+### Added
+
+- Before a formal communication goes out, a box says what is being sent, to whom, how, and the postage where it is known. Its button works once SEND is typed. The Inbox, replies to messages and automatic messages never ask.
+
+### Changed
+
+- Meeting, budget and special assessment notices, the announcement sent before the portal opens, the Annual Board Letter and the wording of a board letter can be sent by the board member who wrote them. The board is emailed each time a notice goes out this way. At the High security level, or where the board set its own approval rule, a second person still approves. Approvals of money and decisions are unchanged.
+- The portal's warning boxes are its own instead of the browser's, on computers and phones. The browser still draws the one for closing a tab with unsaved changes.
+
+## 0.201.0 — 2026-12-26
+
+A board member who sends a mailing approves its cost by sending it. Bank charges of a vendor that bills as it is used, such as PostGrid, can settle themselves, and the prices letters are estimated with follow what PostGrid really charges.
+
+- Action needed: Once the association's own card or account pays PostGrid, open Settings, Automations, find "Settle charges of a vendor that bills as you use it", choose PostGrid with the most one charge may be and a tolerance, and propose it; another board member approves it. Until then nothing settles by itself.
+
+### Added
+
+- Automations can settle a vendor's bank charges. Each charge is matched with that vendor's oldest unpaid invoices, exactly or within the tolerance the board approved, and the difference goes on the same expense lines. The President or the Treasurer can change the tolerance up to what the board approved.
+- A larger difference, a charge that fits two sets of invoices or none, one over the limit, a possible double charge and money back wait in Bank payments to check, where a board member accepts the difference or chooses other invoices.
+- Print and mail service shows what PostGrid charges for each kind of letter. Settled charges update a price by themselves only when one price explains the difference and it stays within the tolerance, never more than a tenth from the price a person last approved. Otherwise the board is asked to enter the prices from one PostGrid invoice.
+- Paper mail settings has a usual expense line for each type of mailing.
+- The monthly Disbursement register lists top-ups of prepaid services and their refunds.
+
+### Changed
+
+- The send page of a mailing or a board letter shows its estimated cost and says that sending it approves that cost. The invoice is then approved, with a record of who sent it, the estimate and when, as long as it is no more than half again or $25 over the estimate. A mailing sent by an automation is covered by the board's approval of that automation.
+- A mailing the manager sends, one that costs more than that, an amount that needs two approvals and a sender with an interest in the vendor still go to the board for approval.
+- PostGrid's own bill, uploaded or emailed, opens on PostGrid's bill page and can't become a second invoice for the same letters.
+- A Disbursement register signed earlier for a month with top-ups shows that it changed since it was signed, because it now lists them. Its other lines are the same.
+- Estimates count tenths of a cent, and later collection notices use the newest price. Letters already sent keep their cost.
+
+## 0.200.0 — 2026-12-26
+
+The automations that only save work are on from the start. The ones that spend money or write to owners are set up on one page, with one approval by a second board member and one board resolution.
+
+- Action needed: After installing, read the email that lists the automations turned on, and turn off any the board does not want. Then open Settings, Automations, Set them up together, and propose the ones the board wants; another board member approves them there.
+
+### Added
+
+- Automations has a page, Set up automations together, with the limits filled in for paper statements, the first two collection notices, late fees, standard notices, vendors' insurance certificates and routine bills. Another board member approves them all with one button, and the page gives the wording of one resolution that covers them.
+- Routine bills are suggested for vendors with at least three similar approved bills in the last year.
+- The board gets an email whenever an automation is turned on or off.
+
+### Changed
+
+- These turn themselves on once they can work: entering clear bills, recording bill payments from the bank statement, learning how to book bank lines, asking vendors for missing papers, preparing board meetings, acknowledging owners' requests, drafting next year's budget and counting the quarterly recovery test as the restore drill. An automation the board has already set, declined or turned off is left as it is.
+- One board member can finish a journal entry or charge-back of up to $100 and a letter to one person, and a payment plan of up to $1,000 over six months needs no other approval. A plan the manager prepares still waits for a board member until the board has approved the terms. These are on from the start at the Medium and Low security levels, unless the board set a rule that wants another board member for that step. At High they are off until the board turns them on.
+- A new owner who already has a login gets the welcome letter by email after a sale.
+- Many "Are you sure?" questions are gone. They stay for money, mailings to many homes, server updates, deleting and taking access away.
+- Nothing in architectural review is turned on by itself.
+
+## 0.199.0 — 2026-12-26
+
+Fewer approvals and shorter waits: one board member sends a mailed announcement or approves a vendor, most seven-day waits are 24 hours, and an owner's new passkey works at once. These are starting values at the Medium and Low security levels. At High the approval rules stay as they were, and so does any rule the board set itself. The changes to how owners sign in apply at every level.
+
+### Added
+
+- A mailed announcement's page shows how many emails and letters go out and what the letters cost before anyone sends it.
+- The email about an owner's new passkey or authenticator app has a "This wasn't me" link. It removes the new method, anything added after it and a changed sign-in phone, and signs everyone out of the account. It works for 7 days without signing in.
+
+### Changed
+
+- The board member who wrote a mailed announcement sends it alone after confirming it's them, and the board is emailed. Meeting, budget and special assessment notices still need another board member, and a pre-launch send still needs two others.
+- One board member approves a new vendor or a work order estimate, including one they entered themselves.
+- A vendor's first bill always needs a board member other than the one who entered it, whatever its amount.
+- Loosening an approval rule, lowering the security level, a longer sign-in check, removing a login and changing the reporting basis wait 24 hours instead of 7 days. Reopening a closed month has no wait. Destroying records and keeping fewer backups still wait 7 days.
+- An owner who recovers a lost sign-in waits 24 hours instead of 48, and sensitive steps stay locked for 24 hours afterwards instead of 48.
+- An owner's new passkey or authenticator app works at once, and an owner's device is remembered for a year instead of 90 days.
+- When another board member confirms a board or staff member's new passkey, it works right away instead of after 24 hours.
+- Confirming it's you lasts 30 minutes instead of 15. It is no longer asked for when closing an agenda topic with a reply, recording an owner's email or mail choice, or saving an address from the inbox.
+
+## 0.198.0 — 2026-12-26
+
+A new board member or reviewer gets a short list for the first month, decisions about to lapse come first, and a published announcement can be corrected or taken down.
+
+### Added
+
+- Getting started opens with a first-month list for the president, treasurer, secretary, other board members and architectural reviewers. Each line opens its page, and the Dashboard shows one line about it while the role is new.
+- Search finds the how-tos by the words of the task and opens the steps on a page of their own. There are new ones, among others on moving a board meeting, correcting published minutes, waiving a late fee and leaving the board.
+- A board member can correct a published announcement. The correction goes out as a new announcement and the old one links to it.
+- An announcement can be taken down and put back. Owners no longer see one that was taken down; the board does. Emails and letters already sent can't be taken back.
+- A reviewer who agrees with another reviewer's conditions votes for the same words with one press.
+- My items has a Decisions waiting for you button.
+
+### Changed
+
+- The decisions page has Check my decisions, then Record my decisions for the board. Nothing is saved before the second button, and Change my choices keeps what was chosen.
+- Decisions due within a week come before overdue items. Minutes and owner notices waiting for approval are listed with the other decisions.
+- The outcome of an architectural review starts empty instead of on Approve. The page says when the votes don't match, when no plans are attached and which reviewer is being reminded.
+- A long Waiting for you list shows the five most urgent items and folds the rest.
+- After the first day, the reminder to add a second way to sign in is one line.
+- Pages and messages say how many board members approve an owner notice under the current approval rule.
+
+### Fixed
+
+- The how-tos, the board guide and the board manual name the buttons as they are on the pages.
+- The review of held messages says when the mailing behind a message was marked as mailed or not sent after the message was held. The warning never appeared before.
+
+## 0.197.0 — 2026-12-26
+
+People going to an event hear when it moves or is canceled, letters and texts are not sent twice by mistake, and letters name the board where no contact is set.
+
+- Action needed: After installing, enter the contact for letters under Letters and certificates, if it is still empty. Without it, letters say to write to the board.
+
+### Added
+
+- Everyone marked Going is emailed when an event's time or place changes or the board cancels it, also people without a login. The reminder goes again for the new date.
+- Sending the same urgent text again within a day, or mailing a letter that already went out, is refused until the person confirms that a second copy is meant.
+- A letter the mail service cancels after accepting it shows on My items, with any mailing cost still on the owner's account.
+- An email that arrives with more files than the Inbox takes shows the names of the files left out.
+
+### Changed
+
+- Letters refer to the board, not to a management office, when no contact is set.
+- Owners who chose email and have no login receive a committee's announcement with its whole text.
+- A violation notice says how to answer without a login and is addressed to everyone on the deed.
+- Emails to people without a login no longer point them to My profile. Only emails that take no replies say not to reply.
+- The agenda item for an architectural request that waits for a board meeting gives the date the request would be approved by itself, where that rule is on.
+- The first ten failed answers of the help assistant a day don't count against a person's questions; later ones do.
+- An executive session is no longer offered when a resolution is recorded by hand, because every owner can see a resolution.
+
+### Fixed
+
+- People who share a phone number or an email address get each reminder, text and email once.
+- An email that arrives keeps everything its sender wrote, also answers between quoted lines and text after a photo. An attached email is no longer shown as the sender's own words.
+- A letter to someone whose name can't be printed is addressed to "The Owner", and a letter with an unknown placeholder is refused with the name of the placeholder.
+- The receipt of a refund that failed no longer says that the money was returned.
+- The help assistant never says something is allowed when the rule it quotes forbids it, and compares whole numbers. A quote from a scan that nobody compared says to check the figures on the page.
+- A signed form is added to an architectural request only while the request is open.
+- A line typed into the emergency sheet while the server's encryption key is being replaced is no longer lost.
+- A missing file no longer stops the virus scan of the files behind it, and opening one explains what happened.
+- The daily matching of bank lines leaves a top-up that waits for a person alone.
+
+### Security
+
+- A plan on an architectural request can't carry the name of a signed form, which would have hidden it from the neighbors.
+- Social Security numbers, employer tax numbers and names after a title are removed from questions before they go to the AI service.
+
+## 0.196.0 — 2026-12-26
+
+A unanimous written consent asks the directors in office now, a reversed monthly charge can be charged again, and closing a month asks only for the late fees and charges that are really due.
+
+- Action needed: Before installing, open Community settings and check the month the fiscal year starts in. After installing, it can't change once a budget is adopted or a month is closed.
+
+### Added
+
+- A monthly charge that was reversed has "Charge again" beside it on the home's account. It posts the month at the amount now set for that month, dated that day, on the account of whoever owned the home for that month. It never happens by itself.
+- Verify says when a signed document was replaced by a newer signed version, with the day.
+- A person who sent a document for signatures sees on My items when someone asked to sign no longer can, and can replace them or cancel.
+- The privacy policy also says how long the list of sent email, email people send in and a former owner's address are kept.
+
+### Changed
+
+- A unanimous written consent needs every director in office. Someone who joins the board while it is open is emailed and asked too, and someone who left without signing no longer holds it up. When the last missing signer leaves and most of the directors first asked have approved, the decision is recorded under the last person who approved it.
+- A denial of an architectural request names the section of the governing documents it rests on. The section for the review period is no longer filled in for it. A denial voted at a board meeting names the meeting instead.
+- Votes on an architectural request that already agree decide it, also when the board lowers the number needed after they were cast.
+- The committee and staff can mark a project approved with conditions as complete only after the last day to appeal the conditions. The owner can do so at any time and is told that it ends the right to appeal.
+- The first month of the fiscal year can't change once a budget is adopted or a month is closed. An earlier change is recorded in the audit log.
+- Month and year close and Reconcile say in words whether the books are higher or lower than the bank, and say when only a bank account is missing from the books.
+- The year-end owner credit no longer counts what the board wrote off as bad debt, unless the owner paid it later.
+
+### Fixed
+
+- Closing a month asks only for late fees that can be posted now, and says how many homes were late but owe none. It no longer asks for the monthly charge of a home that had no owner on the 1st.
+- Minutes, their copies and recordings go by the day the meeting was held. They name who called it to order and who took the chair later, and mark a vote as by phone only when that was the member's last vote.
+- Private written consents are in the board-only part of the next board meeting's minutes, also when the meeting was run live.
+- An architectural request sent back for changes stays open through the last day the owner was told.
+- The decision letter no longer prints a neighbor's answer about an earlier version of the project.
+- A bank line that paid a bill can't clear a check as well, and a bill isn't entered by itself when that automation was changed while the bill waited.
+- The guidance on Pennsylvania law beside the settings follows the text of the law more closely, among others on removing a board member, rejecting a budget and amending the Bylaws.
+
+### Security
+
+- After a sale, the buyer no longer finds the seller's messages on a violation notice in Search. The buyer's own photos of the fix no longer share a limit with the seller's.
+- A request for changes to an architectural project never goes to an owner who has sold the home.
+- Someone who enters the code of a paper from an executive session on Verify learns nothing about it unless they may open it.
+
+### Maintenance
+
+- Tests open every restricted page as a tenant, an authorized contact, a former owner, a committee member and someone whose roles ended.
+
+## 0.195.0 — 2026-12-26
+
+Emails about an architectural request after a sale reach only the owners it concerns, a bank reconciliation says when it can't be sure of a balance, and owners are told of their right to reject a budget.
+
+- Action needed: After installing, a month whose reconciliation says it is not sure whether the bank's balance includes a line can't be closed until the bank's next balance arrives. To close it sooner, enter the balance from the bank statement.
+
+### Added
+
+- The notice of an adopted budget names the owners' right to reject it, with the last day and the vote it takes (68 Pa.C.S. § 5303(b)). A notice sent again after that day leaves it out.
+- For 30 days after the board approves a capital project, its page reminds the board to tell every owner, with a link to write the announcement.
+- Board agenda, Invoices, People, Reserve plan, Vendors, Tasks and Recurring deadlines have their "Add" button at the top of the page.
+
+### Changed
+
+- When a statement file brings a line for the same day as the bank's balance, the bank's next balance settles whether it was included. Until then the reconciliation says it is not sure instead of guessing.
+- A returned payment stays in the bank account that holds its deposit until it is matched itself.
+- Recording a payment of an invoice has no method picked beforehand, and the page confirms the amount recorded.
+- An urgent text to a number that two owners share goes out while one of them still gets urgent texts.
+- A meeting whose last day to send the notice has passed says so and what to do.
+
+### Fixed
+
+- A neighbor's answer to an architectural request counts only for the round it was given in, and two answers in the same moment are taken one after the other.
+- A neighbor who answers on a page opened before the project was changed is asked to look at it again first.
+- An approval email no longer asks for an acknowledgment the home already gave.
+- A scanned architectural form with a file nobody can see stays in the Inbox for a person to look at.
+- iPhone photos are converted before a record is locked, and many emails with slow photos no longer hold up one check of the mailbox.
+- Two inspected places with the same name are told apart, and a volunteer's missed-turn and taken-over emails are each recorded and tried again.
+- When two records of one person are merged, what either received about a vote is kept.
+
+### Security
+
+- The emails about an architectural request made before a sale never go to the buyer, and a payment text stops when its reader has left the account.
+- A board member's email reply to an appeal notice waits for that person to confirm it in the portal.
+- The server scripts' locks are in a folder only the server's administrator can open, and one masked copy is sent at a time.
+- Undoing the Cloudflare set-up keeps the current order of other services' routes and uses only the rollback files of the same tunnel. It still restores the domain's records when the tunnel was deleted.
+
+## 0.194.0 — 2026-12-26
+
+Private matters stay closed in meeting packets and minutes built or filed earlier, interest on overdue balances keeps to the limit Pennsylvania law sets, and a restore or restart that is interrupted recovers cleanly.
+
+- Action needed: After installing, open Community settings and check the yearly interest rate. A rate above 15% now charges no interest until the board sets a lower one.
+
+### Changed
+
+- Interest on overdue balances is at most 15% a year, the limit in 68 Pa.C.S. § 5314(b). Community settings takes no higher rate, and Fees and fines says when a rate saved earlier is too high.
+- The cell number for texts of a former manager or board member who never had a home in the community is cleared 90 days after their last role ends. Contact retention and the privacy policy say so.
+- A vote record gives the day the meeting was held. Records and certified copies made earlier keep the day they print.
+- A reserve purchase that the board member who recorded it may finish alone is in that person's My items.
+- The minutes page says when an earlier meeting was never marked as held, since a written consent can then be listed twice.
+- When the portal can't tell who else is using it, it says so, and a restart or an update can still be asked for.
+
+### Fixed
+
+- A packet that could not be rebuilt after an agenda item was made private is tried again, and listed under Failed work if it still fails.
+- "Everyone in person except" one member who joined by phone counts that member as present in certified minutes, and an officer without a board seat no longer counts toward the quorum.
+- Approved minutes put back in the library never cover a correction uploaded at the same moment.
+- Undoing a merge of two people keeps a seat's end reason that was changed since, and an office that would begin after a seat's new end never begins.
+- Photos printed behind the Architectural Review Committee form keep their colors, and exchanged pages in a signed PDF are named.
+- A restore that stops before the portal does, or whose portal does not start, leaves the server in a known state, and a second restart no longer disturbs one that is waiting.
+- The off-site clean-up removes a backup whole or not at all, and stays with the storage it began with.
+- A test email to the administrators alone is counted, and an inspection plan starts within ten years.
+
+### Security
+
+- Making an agenda item private rebuilds the packets of its meeting, the owners' packet included, and a packet drawn just before that is never saved over them. Only the newest build of a member's own copy or the auditor's copy can be downloaded.
+- Each night, private minutes filed earlier are closed to members who were kept from a part of them.
+- Changing the first lines of the emergency sheet asks for a fresh sign-in check, and a safe's combination is refused in more wordings.
+- A file flagged by the malware scan is in the audit log whoever files it.
+- Server logs hide a quoted secret in full.
+
+## 0.193.0 — 2026-12-26
+
+Emails, bills and work orders that arrive or go out through the portal are handled once and say truthfully where they stand. An email about a person's own private matter is closed to that person, with the bills it brought.
+
+### Changed
+
+- While paper ballots are out, and for 14 days after the vote closes, an emailed scan or photo that the portal can't look through waits for a person to press Read it and suggest. Scanned bills wait too during those weeks.
+- A work order says when its email is still held, when it was sent once released, and when it was never sent.
+- An emailed file opened as an insurance policy by mistake can be opened as something else.
+- A capital project or an insurance claim saved from an older page changes only what that person changed.
+
+### Fixed
+
+- One file makes one bill, even when the portal restarts while the bill is made, and pressing save twice on a cost charged back to a home records one cost.
+- An email is read whole or waits for the next day's allowance, and its retries count from the first try.
+- A notice that is tried again reaches each person once, in the summary email and as a phone notification.
+- An AI key that was deleted or has expired is reported as a refused key, and waiting mail is read once a new key is saved.
+- Payouts to a bank account that used to be the main one are still found.
+- The person who recorded a quote hears when its file is refused.
+- Bill numbers, amounts and the warning about changed payment details are read exactly.
+- A PDF cut into parts keeps every name its pages use.
+
+### Security
+
+- An email that brought a paper of someone's own private matter is closed to that person, Architectural Review Committee reviewers included, and so is every bill made from the same email until it is entered as an invoice.
+- A neighbor's email about a board member's own home is closed to that member in the Inbox, with its sender, its files and any bill opened from it. The rest of the board reads it as before.
+
+## 0.192.0 — 2026-12-26
+
+When something the portal does by itself fails, it now tries again where that is safe, and tells the board only what it could not fix. A monthly statement email that was refused is sent again, and one that bounced goes on paper.
+
+- Action needed: Nothing to set up. Once the test server has run this version for a day, shut it down for a night and start it in the morning: Failed work (search for it) then lists the night's jobs as ran late.
+
+### Added
+
+- Failed work, a page for the board and the system administrators, lists what the portal could not finish: what it means, what to do, and Run it again where that is safe. One person presses, and whatever was already sent or charged is skipped.
+- What the portal could not fix alone is an item in My items, and the board gets one email for everything new, at most one an hour. When the background worker itself stops, the server still tells the board.
+- A monthly statement the email service refused is sent again for six days, only to the people it was refused for. An address the email service refuses for good is not tried again. If nobody in a home could be reached, the board gets one item with the number of homes.
+- A monthly statement email that bounces becomes one letter that month, for the owner whose address it was. It waits in Paper mail.
+
+### Changed
+
+- A failed background job runs again after 10, 30 and 90 minutes where it skips what it already did. Anything that writes to people waits for the daytime.
+- A daily, weekly or monthly job that never ran because the server was off starts late, once.
+- After a restore from a backup, nothing runs again by itself for a day, nor while the automatic jobs wait for the payments made since the backup.
+- One reminder, digest or signed document that fails no longer hides the failure: the others still go, and the failed one is tried again.
+
+### Fixed
+
+- A job that a restart cut off no longer stays "running" and holds up the later ones.
+- An announcement email that did not reach everyone continues with only those who missed it.
+
+## 0.191.0 — 2026-12-26
+
+Meeting notices say what will be decided, and votes that belong at an owners' meeting are held only there. An election without a quorum elects nobody. Owners hear when a violation hearing is set and what the board decided, and decisions typed in later carry the day they were made.
+
+- Action needed: After installing, create any draft vote to amend the Declaration or remove a director again, with its owners' meeting chosen. Such a vote opens only once that meeting's notice was given.
+- Action needed: Before the first real violation hearing, schedule one for a practice home and check its two letters.
+
+### Added
+
+- A violation hearing has a date, a time and a place, no sooner than the notice the board's rule asks for. Owners with a login are emailed when it is set or moved and when the board decides.
+- The hearing notice and the decision each have their own letter, sent by email or paper mail from the violation's page, which says by when to mail the hearing notice.
+- The holder of a home's proxy casts that home's ballot in the meeting's formal votes and amendment ballots, marked "by proxy".
+
+### Changed
+
+- A meeting notice lists the agenda, the proposed amendments and the owners' votes and elections. An owners' meeting without an agenda can't be noticed.
+- A vote, amendment or election set after the notice went out needs a second notice that names it, and so does a notice whose letters were closed as not sent. The first notice's day stands for everything else.
+- Notice counts from the day its letters are marked mailed. An owners' meeting's notice goes out no more than 60 days ahead.
+- Votes to amend the Declaration or remove a director need a noticed owners' meeting, as votes to amend the Bylaws already did.
+- An election keeps the quorum it opened with, and homes represented at the meeting count toward it. Without a quorum nobody is elected, and certifying waits until the meeting is marked held or canceled.
+- A vote to reject the budget closes within 30 days of the budget's adoption.
+- Two-thirds is counted exactly for removing a director and for capital improvements.
+
+### Fixed
+
+- Votes typed in after a meeting give the resolution, its number, the budget and its deadlines the day of that meeting.
+- An owner's written answer no longer cancels the hearing.
+- The waiting notice of a canceled or past meeting can no longer go out.
+- A vote led by "Against" is shown as voted down, not passed.
+- A capital improvement approved by exactly two-thirds of the homes can be linked to its special assessment.
+- Resuming the automatic jobs after a restore says when an online payment is still being recorded, so nobody records it twice.
+- Helpers are no longer told that a request is short of people once its time has come.
+
+## 0.190.0 — 2026-12-25
+
+Payments on an overdue balance follow the order the law sets, and paying a month in full never brings a new late fee. A payoff page for the closing goes with the resale certificate or out by itself. A new officer sees what to change outside the portal, and the tax deadlines name Pennsylvania's own 1099 copy.
+
+- Action needed: Install this before the portal posts its first monthly charge. The new order counts for payments recorded from then on.
+- Action needed: Before the first real closing, issue a payoff page for a practice home, print it and check who the check is payable to and where it is sent.
+
+### Added
+
+- A payoff page follows every resale certificate: today's balance, what comes due by the good-through date, the certificate fee, the buyer's capital contribution and one total to pay at closing, with where to send the money. The certificate itself is unchanged.
+- Payoff page only, under Resale certificates, for a refinance or once the date has passed. It is free, due in ten business days, and issued in one step when the board or manager asks, never for their own home.
+- Record the closing check, on the request's page, fills in the account and the amount. That payment has no check fee, and one check pays a page.
+- For 60 days after an office starts, the officer's page lists what to change outside the portal, with links.
+- The tax deadlines and the 1099 checklist name Pennsylvania's own copy (January 31), the IRS access code to ask for in November and, in the first year, what the previous manager paid.
+
+### Changed
+
+- A payment on an overdue balance pays interest first, then late fees, then collection costs, then the oldest dues (68 Pa.C.S. § 5315(i)), whatever the payer chose. Among charges that are not past due the payer still chooses. The total owed is the same either way.
+- The payment page lists what a payment will pay before the owner picks a way to pay.
+- A month, or a payment plan's installment, counts as paid when the owner paid it in full, although an older fee took part of the money. What the fee took is still owed. A plan ends when every installment was paid.
+- Money the association refunded no longer counts as having paid a month.
+
+### Fixed
+
+- A closing check dated on the day of the sale stays on the seller's account when it is recorded from the payoff page.
+- A month posted late and paid in full by its own later deadline brings no late fee.
+- An old late fee paid from money sent ahead no longer brings a late fee for the last month that money covers.
+
+## 0.189.8 — 2026-12-25
+
+Follow-ups for the automatic collection notices, late fees and notices, and for the automations and expense claims of the last week. A hold on a home's account now stops everything up to the last moment, and a late fee is charged only when an owner really had the grace days.
+
+### Added
+
+- Any board member can open Automations and turn one off or decline it, whatever Board permissions says. Turning one on and changing its limits stay with the members who may change the community's rules.
+- The claimant of an expense claim is told when their check is voided: not to cash it, and that the amount is owed again.
+- The nightly backup warns when it has no off-site copy because the key to write one is missing on the server.
+
+### Changed
+
+- No late fee is charged for a month that fell late while the home's account was on hold, also after the board lifts the hold. The button that lifts it says so.
+- A month posted after its due day gives owners the full grace days from the day it was posted before the portal charges a late fee by itself. While the portal charges them, Late this month lists the home from that day too. A list without the automation, and month close, still go by the due day.
+- A bank payment counts for late fees from the day it was sent, not from the day its payment page was opened.
+- When two owners of one home are involved in an expense claim, another board member decides, pays or credits it if one can. If nobody else can, the co-owner still may.
+- A bank line that names a vendor is matched to a bill of that vendor, never to another vendor's bill of the same amount.
+
+### Fixed
+
+- A hold placed while notices, reminders or statements are being sent stops the ones not sent yet, up to the moment the mail service takes the letter. My items no longer asks anybody to mail a notice a hold stopped.
+- A hold placed while nobody owned a home ends when somebody buys it, also when the sale is recorded late.
+- A bank payment that fails or is returned brings a late fee back only when it would have paid that charge.
+- Grace periods longer than a month still reach the month they belong to.
+- An automation that is turned off, or whose limits change, while it is working saves and sends nothing more.
+- The only board member can lift a hold on their own home. The page doesn't say why it was placed.
+- The notice of a meeting canceled meanwhile isn't sent.
+- The meeting packet is built again when a file on its agenda passes its virus scan. Draft minutes sent again for the next meeting carry the edits made since.
+- A vendor certificate waits for the board when the vendor's address changed while the certificate was read, and the board is emailed when the reading can't start.
+- An automatic paper statement waits when a deposit could belong to any of more than three homes. A charge dated later no longer counts as a jump in the balance.
+- No bank transfer form is offered for an expense claim while a printed check for it is still open.
+
+## 0.189.7 — 2026-12-25
+
+What a practice run of the portal's first full year found. Statements and reminders ask only for what an owner still has to pay, reviewers of architectural requests are emailed before a deadline passes, and formal collection notices and late fees leave more room at the start.
+
+- Action needed: After installing, tell the architectural reviewers that the portal now emails them when a review starts, and again 10 and 3 days before its deadline while they have not voted.
+
+### Added
+
+- Reviewers are emailed when an architectural review starts and before its deadline. The reviewers and the board are told when a request is approved because the deadline passed.
+- An owner whose emailed sign-up link is about to run out gets one reminder with a fresh link, by itself, in the link's last two days. Links still last 7 days.
+- An owner who paid ahead is told when a new assessment uses the money up sooner, in which month, by how much, and when to pay the rest.
+- A friendly payment reminder reaches owners who chose email and have no sign-in.
+- A former owner who still owes money sees the balance on the home page, with how to pay it.
+- The first year's Form 1120-H worksheet and the 1099 list name the months the books don't hold.
+
+### Changed
+
+- No late fee is charged on a month paid ahead that is short only because the assessment was raised later. The difference is still owed.
+- Formal collection notices count their days from the end of the grace period at the start, also for former owners. The Collections page says from which day. A home the previous manager already gave a formal notice keeps its place.
+- Reminders to acknowledge an architectural approval end after 12 emails. The owner can still acknowledge it, and the board can take it off its list.
+- Statement emails and reminders leave out a bank payment on its way, what an automatic payment will pay, and the later installments of a payment plan that is being kept.
+- The weekly email to the board about owners who haven't signed up stops four weeks after it first goes out, unless somebody is invited or reminded again.
+
+### Fixed
+
+- A re-elected board member's next term can be recorded and approved while the present one still runs. It ends the present term on the day the new one starts.
+- A vendor's next monthly bill is no longer reported as the same number typed twice.
+- The yearly automatic payment's estimate takes off only the credit that is left after the months before it.
+
+## 0.189.6 — 2026-12-25
+
+An owner's first day, part two: setting up, paying and the first letter. Owners who already live in the community get a letter of their own instead of a welcome to the neighborhood, and no document uploaded for an architectural request counts until a person has looked at it.
+
+- Action needed: After installing, open Letters and certificates, read "First letter for owners already here" and save it. If the board saved its own welcome letter, owners already here keep getting that one until then.
+- Action needed: After installing, check in Settings, Community settings that "Request is deemed approved if not decided in time" is off, because the Declaration (§ 6.1(a)) asks for approval in writing. It is off unless the board turned it on.
+
+### Added
+
+- "First letter for owners already here" on Letters and certificates, with its own wording and preview. Invitations to owners who lived here before the portal opened use it.
+- A photo, plan or permit chosen but not added to an architectural request stops the sending once and asks whether to add it or send without it.
+- "Find a document" is among the tasks on an owner's dashboard.
+
+### Changed
+
+- When the review time of an architectural request runs out and a township permit was uploaded, the request waits at Check the permit until one committee member has looked at it. The owner is told not to start yet and that nothing has to be uploaded again.
+- The setup steps count on from the three steps of activating the account. Afterwards the list is called "More to set up" and shows the same count on every page.
+- Urgent texts need no second code when the owner confirmed the same number by text for signing in within the last hour.
+- The step about statements and notices is one form, so Continue also takes the code from a text message. It says so when neither email nor mail was picked.
+- Before the first portal charge the step about paying no longer says that checks are not accepted.
+- A bank payment on its way is named first on the dashboard, ahead of the balance.
+- A printed invitation has one QR code, the one that activates the account.
+
+### Removed
+
+- The setting "Accept neighbor acknowledgments read from scanned forms without a person checking". A person now confirms every signature read from a form.
+
+### Fixed
+
+- A refused payment amount opens the page at the reason.
+- Owners asked to acknowledge an approval that still waits for the permit check are no longer told that they may start the work.
+
+## 0.189.5 — 2026-12-25
+
+Go-live steps that could fail without a word now say so, the first portal charge posts by itself, the owner import keeps every phone number and mailing address, and the owners' pages are easier to use on a phone, with large text, by keyboard and with a screen reader.
+
+- Action needed: After installing, if a first portal charge date is already recorded, open Settings, Community settings and check that "Post the monthly charge automatically" says Yes.
+
+### Added
+
+- From two weeks before the first portal charge, My items tells the board when the message hold would keep statements back, or when nobody has chosen whether the charge posts by itself.
+- With automatic posting off, the board is told in My items and by one email when a month is on no home from the 2nd on.
+- The owner import adds the phone number and mailing address in the file to people already in the portal who have none on record. A different one is listed on the check, and the one on record is kept. They are told by email, as when the board changes their details by hand.
+- The check of an owner import names each owner who may be recorded twice because the file has no email for them, and each phone number or mailing address it would not use.
+
+### Changed
+
+- Recording the first portal charge date also turns on automatic monthly posting, unless the board already chose yes or no. Clearing the date before anybody was charged turns it off again.
+- In the owner import, an email that two owners share stays with the one who already has it in the portal, and owners whose middle names differ are two people.
+- Owners can't be invited while sign-ups are closed. The page says so and how to open them. Board members and system administrators can still be invited.
+- A printed invitation letter shows "Letter not mailed yet" until it is mailed.
+- An appeal shows its answer, such as "Appeal denied", and an architectural request shows "Decision due" only while a decision is still to come.
+- Volunteering deadlines at midnight read as the end of the day before.
+- The pages about automatic payments say what they pay: the regular charge, never late fees or fines, and special assessment installments only when the owner includes them.
+- Fees and fines lists the fees that are not charged in one place.
+
+### Fixed
+
+- "Post to every home" offers the current month while it is on no home, instead of the next one.
+- An invitation that the message hold would have stopped is no longer shown as sent.
+- An owner import no longer takes someone else for the only board member because their row has the same email, no longer adds a home to a record that was merged into another, and is no longer stopped by one phone number that can't be added.
+- An owner whose printed letter was never mailed can be invited by email once an address is on record.
+- A form sent with a mistake opens at the message that names it, and a refused common area booking keeps everything that was typed.
+- On a phone the calendar menu stays on the screen, and more pages fit when the text is very large.
+- Moving by keyboard, the item in use no longer hides behind the bottom bar, and a screen reader reads a choice's error with its question.
+
+## 0.189.4 — 2026-12-25
+
+An owner's first day, part one: activating an account and signing in. Invitations say what happened and what to do next, an owner who stopped halfway can go on without waiting for the board, and a printed invitation no longer reaches a tenant unasked.
+
+- Action needed: Before printing invitation letters, add the owner's own mailing address for every rented home. The letters page now asks for it.
+
+### Added
+
+- An owner who stopped before choosing a way to sign in can have a new setup link sent to the email address they confirmed. Board members, staff, and anyone who ever had a way to sign in still ask the board.
+- A printed invitation for a home with a tenant waits until someone adds the owner's own mailing address or confirms that the letter goes to the home.
+- The whole board is told when a login is made at an owner's first email address that one board member recorded on the owner's page shortly before.
+
+### Changed
+
+- An invitation that was used, replaced or expired says which it is and what to do.
+- A mistyped code from a letter stays in the box, and the page says what is wrong with it.
+- The page that asks which owner you are no longer picks someone beforehand, and a co-owner's invitation names the person who asked for it.
+- The second step of signing in asks only for what the owner has set up. The passkey page uses plainer words, and a new passkey is named after its device.
+- On a phone, setting up an authenticator app starts with a button instead of a QR code.
+
+### Fixed
+
+- The box about setting up a passkey no longer appears again and again during sign-up.
+
+### Security
+
+- Printed invitation letters, with their code and QR link, stop working when the ownership ends, also on the day a planned sale takes effect. An owner who stays can still use the home's shared letter.
+
+## 0.189.3 — 2026-12-25
+
+Checks, budget figures, emails and letters, and recovery. A check that the bank has paid counts as cleared by itself, announcements and notices reach everyone they are for once, and a server that lost power in the middle of an update starts the portal again by itself.
+
+- Action needed: After installing, print the emergency sheet again under System administration, Backups and recovery, because its words changed.
+- Action needed: After installing, and before owners start signing up, turn on the Bounced email feature. Notices and statements to an address that no longer accepts mail then go on paper.
+
+### Added
+
+- Owners who chose email and have no sign-in receive the whole text of an announcement by email.
+- An owner notice that bounces becomes a paper letter with Amazon SES and SMTP2GO too. The next notice to an address known to bounce goes on paper straight away.
+- Statements go on paper, without the paper statement fee, while an owner's email address bounces.
+- After a power failure in the middle of an update, the server starts the portal by itself after about 10 minutes. It never starts a portal that a person stopped or a restore that did not finish.
+- The draft of next year's budget says which months its actual figures cover.
+- The Form 1120-H worksheet shows money moved to the reserve on a line of its own.
+
+### Changed
+
+- A check matched to its line on the bank statement counts as cleared, with nothing more to press. One cashed months later is found by its number.
+- People added to a conversation stay for the owners they were added under. After a sale the board can add someone again.
+- A letter to co-owners goes to the owner who is still on the deed, at that owner's own address.
+- Budget pages show the yearly contribution to the reserve and the November sweep on separate rows, and Other income shows what came in.
+- An adopted budget keeps its monthly amount when the current year's amount is raised later.
+
+### Fixed
+
+- One refused address no longer stops an announcement for everyone after it, and a second try goes only to the addresses that were missed.
+- Emails kept by the message hold are tried again for six days when the email service is down, instead of being marked as skipped. The page says how many wait.
+- A failed statement email makes a paper statement only for the owners who were left without one.
+- A bank line that already has a category can no longer be matched to a check or an owner's payment too.
+- My account names the next yearly payment that will really be taken.
+- Bills paid from the reserve no longer use up the operating budget, and the November sweep leaves borrowed money out of what goes back to owners.
+- The Form 1120-H worksheet no longer counts money moved to the reserve as spent. It counts when the reserve spends it.
+- A first installation waits while the empty database is set up, instead of stopping with an error.
+- A backup and a restore work while the web site or the background worker is stopped.
+- A restore no longer ends with a false mismatch on Records integrity.
+- An update that changes the database goes on when only the off-site copy of its backup fails.
+- An update that changes the database takes its backup first even when the web site is stopped. Only a stopped database prevents it.
+
+## 0.189.2 — 2026-12-25
+
+Corrections for the first import of owners, for homes that are sold, and for the hours after a restore from a backup. Daily jobs also catch up when the portal was off at the moment they were due.
+
+- Action needed: After installing, make a new recovery kit under System administration, Backups. It now carries two more server keys.
+
+### Added
+
+- When a home is sold, the seller's open architectural requests close as withdrawn, and the committee gets one email.
+- When a home is sold with a violation notice open, the notice goes back to Reported without a date and the board is told. The new owner sees nothing until the board presses Send notice.
+- When a home is sold, a volunteer turn the seller still held opens again and the backup list is asked. The seller's answers, guests and volunteer slots for coming events stop counting.
+- After a restore from a backup, automatic payments, late fees, reminders and most scheduled emails to owners wait until the portal has checked which online payments were made since that backup. With none missing they resume by themselves; otherwise the board gets the list and a sysadmin presses Resume automatic jobs.
+- An update that changes the database takes a backup on the server first, by itself, whenever the database and the web site are running.
+- Owner accounts and the draft budget say when a month was posted at the old amount, and when a home's monthly charge was reversed and not charged again.
+
+### Changed
+
+- Import homes and owners matches an email to a person only when the name agrees too. Two owners who share an email are both added, the second without the email, and the check page lists them.
+- Item 10 of the resale certificate states every violation record of the home that was not withdrawn or marked cured, including one still under review and one upheld and later closed. The request page shows these lines before the certificate is issued.
+- Item 9 of the resale certificate lists every insurance policy in force.
+- The board can mark a notice cured after upholding it, and record a notice closed as upheld as put right, so the resale certificate stops stating it.
+- The restore list marks backups made before the last change of the key-encryption key.
+
+### Fixed
+
+- Adding someone who already signs in to a home's deed makes that same person the owner, instead of a second record.
+- Adding a spouse or a trust with Transfer to new owner no longer switches the owner who stays from email to paper.
+- An architectural request is never approved by the deadline for someone who no longer owns the home.
+- A change waiting out its notice period that can't be carried out ends as "Did not take effect" and the board is told. It no longer holds up later changes.
+- The monthly charge, volunteer reminders and the rain watch catch up after the portal was off, and one storm that runs over midnight counts as one.
+
+### Security
+
+- The new owner of a home never sees the former owner's answers and photos on a violation notice, and the former owner sees nothing recorded after the sale.
+
+## 0.189.1 — 2026-12-25
+
+Corrections to payments and the books before owners pay through the portal. Automatic payments wait for the opening balances, a bank payment counts on the day it was sent, and refunds, returned payments and transfers to the reserve are recorded more exactly.
+
+- Action needed: After installing, and before the first portal charge day, post the opening balances, or record in Community settings that no home has one. No automatic payment is taken from that day on until one of the two is done. My items asks for it from 14 days before.
+
+### Added
+
+- The setting Go-live: there are no opening balances to load, with its citation, for a community that starts with every account at zero.
+- A month's charge posted more than a week after its due day is paid by automatic payment too. An email names the amount and the day first, and nothing is charged without that email.
+- A refund shows bank and check payments received in the last 10 days, because the bank can still take them back.
+
+### Changed
+
+- Only the person whose card or bank account pays can change how often it is charged. Another payer of the home can still turn automatic payments off, and the person who pays gets an email.
+- The month's interest is posted the day after the posting day, dated the posting day, so a bank payment sent that day counts in time.
+- Credit approved for an online refund is kept for that refund while the account owes something, and later charges no longer use it up.
+
+### Fixed
+
+- Interest is no longer charged on what a bank payment sent in time pays while the bank is still working on it. If the payment fails in the same month, the interest follows.
+- One transfer to the reserve that covers two months pays both, so what operating owes the reserve is no longer too high.
+- Bank payments returned after they were recorded, and refunds made while the portal was offline, are picked up more reliably.
+- A bank statement uploaded twice can't add its lines twice: lines that came in since the preview are marked and unchecked.
+- A refund paid by check is taken back only by voiding the check, never by reversing its entry.
+- A refund that Stripe shows as made is not asked for a second time. My items and the request's page say to cancel the request instead.
+- The time limit of the assessment lien reads four years, as in the Uniform Planned Community Act, instead of three.
+
+### Security
+
+- A scanned certificate waits for the board instead of being read by Gemini, because it could be a W-9 with its tax ID.
+
+## 0.189.0 — 2026-12-25
+
+The portal can send the first two collection notices, post late fees and send the standard notices of an adopted budget or a board meeting. Every part is off until the board turns it on, and anything unusual still waits for a person. A home can be put on hold so that nobody writes to it by mistake, and a late fee now always needs the board resolution that sets it.
+
+- Action needed: After installing, no late fee can be charged, by hand or by the portal, until the board resolution that sets it is recorded as the citation of the late fee amount in Community settings.
+- Action needed: After installing, late fees that post automatically today stop. To go on, a board member proposes Post the late fees on Settings, Automations, and another board member approves it.
+
+### Added
+
+- Collection notices: on working days the portal can send the collection policy's reminder email, first notice and second notice, on paper and by email. The final notice and everything after it stay with people.
+- A home with an open billing question, a payment plan, a payment on its way, a high balance or a board member in it waits for a person, and the page says why. Where waiting is enough, nobody is asked. Old bank information stops the whole day; too many notices for one day go out over the next ones.
+- Hold collection for a home: hardship, a dispute, a bankruptcy or a payment on its way. The board or the manager places the hold; only the board lifts it. No reminder, notice or late fee goes out while it stands.
+- Late fees can post by themselves within limits the board approves: the highest fee, the most homes in a month and the age of the bank information.
+- Adopting the budget or calling a board meeting can send its standard notice, by email and on paper together. The estimated cost shows at the decision. Annual and special owners' meetings are never included.
+
+### Changed
+
+- A late fee can't be more than the amount the board set, and can't be charged in the period without late fees at the start.
+- A home on hold gets no paper statement by itself, and in a bankruptcy no monthly statement email. A person decides whether to write.
+
+### Removed
+
+- The setting Post late fees automatically. An automation with limits and a second board member's approval takes its place.
+
+### Fixed
+
+- A bank payment sent inside the grace days counts on the day it was sent, so no late fee is charged while it is on its way. If the payment fails, the fee follows.
+- When the grace days end in the next month, the late fee is posted then. Until now that month was never charged.
+
+## 0.188.0 — 2026-12-25
+
+An approved expense claim can be credited to the claimant's homeowner account instead of being paid out. One reimbursement request can hold several items, decided and paid in one step. Nobody approves, credits or pays their own claim, also as the only board member.
+
+- Action needed: After installing, note that expense claims made by the only board member wait until another board member can sign in.
+
+### Added
+
+- An approved claim can become a credit on the home's account: the claimant asks for it on the claim and agrees to what it means, and another board member credits it. The claimant can ask to be paid instead until then.
+- Undo the credit takes back both the account's side and the claim's payment, with a reason, and the claim is owed again.
+- One reimbursement request holds up to 10 items, each with its own amount, date, expense category and receipt. The board decides them together, and can decline a single item with a reason.
+- One check, bank transfer or credit covers everything approved on a request, and one bank line matches it.
+- An approver can move a claim to another expense line before anyone has approved it. The budget is checked on the new line and the claimant is told.
+
+### Changed
+
+- Whether a claim needs a second approval goes by the request's total, not by each item.
+- The Disbursement register lists a credited claim as credited, no cash. Bank balances, deposits and cash flow leave it out.
+- A bank transfer for a claim is refused while a printed check for it could still be cashed: the check is recorded and voided on Checks first.
+
+### Security
+
+- The claimant, and whoever entered the claim, never approve, decline, credit or pay it, also in setup mode or as the only board member. An owner of the same home never credits it.
+- A former owner's login, which is read-only, no longer withdraws an expense claim.
+
+## 0.187.0 — 2026-12-25
+
+The portal can prepare board meetings and take routine board steps by itself: booking bank lines it has seen before, sending complete home change requests to review, acknowledging owners' requests, drafting next year's budget and counting the recovery test as the restore drill. One board member can finish small things alone. Every part is off until the board turns it on.
+
+- Action needed: After installing, confirm the year's meeting calendar, then open Settings, Automations, and turn on the parts the board wants. A second board member approves each one. The restore drill part can be turned on once a recovery test has passed.
+
+### Added
+
+- Prepare board meetings: a set number of days ahead, the portal puts what waits for the board on the next meeting's agenda, drafts the notice to owners, builds the packet and lists what is missing. A person sends the notice, and motions, votes and minutes stay with the board.
+- Learn how to book bank lines: a line that people booked the same way several times becomes a rule for that bank account and amounts near those seen. Only money out. The board gets a list of new rules each month.
+- Check home change requests in: a request with every required item goes straight to the committee's review. A request with something missing, or made from paper or an email, still waits for a person.
+- Answer routine owner requests at once: the owner is told that the request arrived and is offered documents about it that every owner may open. The request stays open until a person answers it.
+- Draft next year's budget: each line is the higher of this year's budget and spending, and at least what the contracts in force cost. The board changes and adopts it.
+- Count the quarterly recovery test as the restore drill, for 100 days after it passed.
+- One board member can finish a small journal entry, a small charge to a home or a board letter's wording, and a standard payment plan can start without another approval. Each has its own switch and, for money, its own limits.
+
+### Changed
+
+- When complete home change requests are checked in by the portal, the committee's time to answer starts at once, so it also ends sooner.
+
+### Security
+
+- Letting one board member finish small things has its own approval rule: another board member turns it on after a passkey or app check. Each use asks for a fresh check and is emailed to the board. The reserve fund, transfers between funds, refunds, write-offs, the Annual Board Letter and a member's own matters keep their approvals.
+
+## 0.186.0 — 2026-12-25
+
+The portal can mail the monthly paper statements by itself, and ask vendors for a missing W-9 or a new insurance certificate. Each part is off until the board turns it on in Settings, Automations, and anything unusual still waits for a person.
+
+- Action needed: After installing, nothing changes until the board turns a part on. Before Mail the paper statements can be turned on, send one batch of statements through PostGrid by hand and look at what arrives.
+- Action needed: The emergency sheet will show as out of date, because one of its steps is now clearer. Print it again.
+
+### Added
+
+- Mail the paper statements: each month's batch goes to PostGrid once the month's assessment is posted, up to the cost the board set for a batch. The whole batch waits, and the board is emailed, when it costs more, is much larger than the last one, or is mostly out of the ordinary.
+- One home's statement is held back when its balance jumped, a deposit at the bank may be that owner's payment, its account is with the attorney, or its address can't be used. My items lists each with the reason.
+- Ask vendors for insurance certificates and W-9s: a vendor is emailed its secure form before its certificate runs out, or when its W-9 is missing, and reminded twice. My items says when it doesn't answer.
+- Accept a vendor's clear insurance certificate: the certificate is read and compared with the vendor's record, what it typed and the board's minimum cover. One that isn't clear in every point waits for the board, with the points listed.
+
+### Changed
+
+- While the portal asks a vendor for a certificate, the board isn't reminded about the same one.
+- A statement that was held back can be marked as not needed, though not by a board member for their own home.
+
+### Fixed
+
+- A restore goes on when its safety backup is complete on the server but can't be copied off-site, and says so. Until now, a new server set up from the recovery kit refused every restore.
+
+### Security
+
+- A vendor's W-9 isn't sent to be read, because it holds a tax ID: a form that asked for one, or a certificate file whose text shows one, goes to the board.
+- A board member with a declared interest in PostGrid can't turn on or change the mailing of statements.
+
+### Maintenance
+
+- The programs that read uploaded files start the same way on every test computer, and a check finds one that wouldn't.
+
+## 0.185.0 — 2026-12-25
+
+The portal can take over the routine steps of paying and matching bills: entering a clear bill, approving one the board already agreed to, and recording its payment from the bank statement. Every part is off until the board turns it on, and anything unusual still waits for a person. An invoice can be moved to another expense line when it is approved, and there are clearer rules for a bill approved by whoever entered it.
+
+- Action needed: After installing, a bill entered by a board member needs somebody else to approve it, unless they are the only board member. To allow it for small bills, open Settings, Approval rules, Approve a vendor invoice, and set May approve a bill they entered, up to.
+
+### Added
+
+- Settings has an Automations page: every automation with its switch, its limits, what waits and what it did lately. Turning one on or raising a limit needs a second board member; any board member can turn one off at once.
+- Enter and submit clear bills: an uploaded or emailed bill that reads clearly, from a vendor whose bills the board has approved before, becomes an invoice waiting for approval.
+- Approve routine bills: for each vendor, the board sets the expense line, the expected amount, a tolerance and a yearly limit. A bill inside all of them is approved when it is submitted, if the portal read it itself.
+- Record bill payments from the bank statement: a bank line that names one vendor and is exactly its open bill, or all its open bills together, is recorded as the payment. Other lines wait under Bank payments to check on Invoices.
+- The President and the Treasurer can each set a tolerance within the most the board approved, and the board is emailed. Board permissions says who may.
+- An approver can move an invoice to another expense line first. The change is recorded and the budget is checked again.
+
+### Changed
+
+- Whoever entered, sent in or submitted an invoice needs somebody else to approve it, except up to a limit the board sets for this, or while they are the only board member. Each such approval asks for a fresh passkey or app check and is marked.
+- Setup mode no longer lets somebody approve a bill they entered themselves.
+- The invoice page names who can approve instead.
+- Decisions waiting for you shows each invoice's expense line, and refuses an approval when the line has changed since.
+- The bank feed's automatic match no longer gives a line that names one vendor with an open bill to another vendor's payment of the same amount.
+
+### Security
+
+- Nobody approves a bill of a vendor they are, are paid by or have a declared interest in, at any amount, also as the only board member.
+- A bill that prints bank or payment app details, or comes from a vendor whose details changed lately, always waits for a person.
+- A bill of an amount the bank already paid to its vendor, booked as an expense without a bill, is pointed out when it is entered and always waits for a person.
+
+## 0.184.0 — 2026-12-25
+
+Outside services that are topped up in advance, such as Twilio, can be matched from the bank statement: the top-up is the expense. The board first says how each service is paid, and nothing is entered for one that somebody still pays personally. The emergency sheet can be printed with the places where each login is kept, typed in instead of handwritten.
+
+- Action needed: After installing, a board member opens Outside service costs and answers How each service is paid. Until then no service's monthly bill is entered as an invoice, also where that was already switched on. Reject or void any invoice listed there that the association doesn't owe.
+
+### Added
+
+- Outside service costs asks how each service is paid: topped up in advance, billed afterward, or not on the association's account yet.
+- For a service topped up in advance, a rule says which bank lines are its top-ups, the expense line, and the most for one top-up and for a month. Another board member approves it, and from then on the portal books each top-up within the limits by itself.
+- Only exceptions are shown to the board, on the page and in My items: a top-up over a limit, one that looks already entered, one that was undone, and money coming back.
+- The emergency sheet's lines for where each login is kept can be typed in, on Where things are kept, and are printed on its back.
+
+### Changed
+
+- A service's monthly bill is entered only when the board says it is billed afterward, from the first month the association pays.
+- PostGrid's bills can be entered as often as they come, each with its own number and dates. The page lists the mailings that are not on a bill yet, and a mailing is on one bill at most.
+- PostGrid's mailings enter no invoice while PostGrid is topped up in advance or not on the association's account yet.
+- A bill, an uploaded bill or an expense claim for the same money as a booked top-up is pointed out before it is approved.
+
+### Fixed
+
+- A bank rule no longer books a payment of an approved invoice as a second expense when the bank line names the invoice's vendor.
+
+### Security
+
+- The emergency sheet's typed lines are saved encrypted, are shown and printed only for a system administrator after a passkey or app check, and what looks like a password, code or key is refused.
+
+## 0.183.1 — 2026-12-25
+
+Approvals of a vendor count only for the record they were given for. Papers about a board member's own matter are withheld in more places, and a server update that was put off is checked again by itself.
+
+### Changed
+
+- When a vendor's record changes, earlier approvals stop counting and those board members approve again. Approvals given before this update count as before.
+- A board packet for a coming meeting is made again overnight when a paper in it became withheld from one of its readers. Packets of past meetings stay as they are.
+- "Check and send the minutes" shows in My items to everyone who may do it.
+- A server update that was put off during a network outage is checked again after a restart and every week.
+- An update started by hand on a server that runs a release taken back says so and installs nothing.
+- Correction to the notes of 0.177.1: a former owner with no working email and no mailing address is not told of a balance. My items tells the board instead.
+
+### Fixed
+
+- While a corrected certified copy of the minutes waits for its malware scan, the earlier copy, still valid, can be downloaded.
+- A board packet is made again even when a document in it was archived since, or when the member who built it no longer serves.
+- A volunteer whom the runners take off a list counts as one who dropped out, so the runners hear again once the place is filled.
+- A deed change that keeps the owner's account keeps the hours at which it was first recorded.
+- An opening balance moved to another owner's account by a backdated sale still counts as loaded.
+- A sole board member can read the records that were withheld from them while there were other members.
+
+### Security
+
+- The PDF record of a private decision is closed at once to the board member or manager whose own matter it is.
+- The scan reader takes work only from the portal's worker, never from a program inside its own container.
+- On a server where a restore stopped halfway, no server task starts, and new backup keys are kept beside the earlier ones.
+
+### Maintenance
+
+- Tests that run over midnight no longer mix two days.
+- The clean-up script for test databases refuses a server address that is not written plainly.
+
+## 0.183.0 — 2026-12-24
+
+Architectural (ARC) decisions are plainer. A denial says not to start the work and shows how to appeal, once, by the deadline. An approval letter asks for the acknowledgment in a box under the decision. A neighbor's objection stands out to the people who decide. Text messages are no longer only for homeowners.
+
+- Action needed: After installing, print one ARC denial letter and one approval letter from a test request and scan each code with a phone before mailing real ones. Each should open the request after sign-in.
+
+### Added
+
+- A denial's letter has an "If you disagree" box with the appeal deadline, the steps and a code that opens the appeal form.
+- One reminder email goes out a week before the appeal deadline, while the denial has not been appealed.
+- Board members who may decide an appeal are emailed when an owner files one, and are asked in My items until they vote.
+- Household members, tenants, view-only contacts, board members and the manager can sign up for urgent texts without owning a home. Reminders and payment texts are only for owners and household members.
+- Whoever checks an ARC paper form that came by email sees who sent it: the requester, a homeowner by name and home, or an address not on the association's records.
+- The Text messages card on My profile says what is missing when there is nothing to switch on.
+
+### Changed
+
+- Every denial letter and email says in plain words that the work is not approved and must not start.
+- A denial is emailed to the applicant and to the home's other owners who chose notices by email.
+- The appeal is a section of its own at the top of the request, with a required reason that the board reads before it votes.
+- A request can be appealed once. The board's decision on the appeal is final, and the letter, email and page say so.
+- An approval letter asks for the acknowledgment in a bordered box with a code, right under the decision. Letters already sent print as they did.
+- A neighbor's objection has a red label and comes first on the request, objections on signed paper forms included. Reviewers also see it in the review queue, in My items, beside the vote form and in the board packet.
+- Reviewers who are not recused read a neighbor's whole comment on the request.
+- The texting terms and the standard privacy policy say who can get which texts.
+
+### Security
+
+- The link to a home or the role is read again before every text, so texts stop when it ends.
+- Texts also stop when the person's login is switched off.
+- A board member recused from a request is not pointed to its objections: no notice, no mark in the queue, nothing in My items and no email.
+
 ## 0.182.0 — 2026-12-24
 
 iPhone photos (HEIC) and WebP pictures can be uploaded wherever a photo is taken, and are kept as ordinary JPEGs. The paper form neighbors sign for a home change (ARC) request now prints with the request's plans and photos behind it.

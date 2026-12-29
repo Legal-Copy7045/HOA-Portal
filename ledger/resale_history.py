@@ -43,7 +43,9 @@ class Entry:
     kind: str = "step"  # step, issued, emailed, mailed, downloaded
 
 
-def _certificate(number) -> str:
+def _certificate(number, obj) -> str:
+    if obj.payoff_only:
+        return "the payoff page"
     return f"certificate {number}" if number else "the certificate"
 
 
@@ -62,7 +64,9 @@ def history(obj, user) -> list[Entry]:
         out.append(
             Entry(
                 e.created_at,
-                step_label(e),
+                services.PAYOFF_ISSUE["label"]
+                if obj.payoff_only and e.action == "issue"
+                else step_label(e),
                 f"Now {state_label(e.to_state).lower()}",
                 who=e.actor,
                 note=e.note,
@@ -72,7 +76,11 @@ def history(obj, user) -> list[Entry]:
     first_issued = revisions[0].issued_at if revisions else None
     for r in revisions:
         what = (
-            "Certificate 1 issued" if r.number == 1 else f"Corrected certificate {r.number} issued"
+            "Payoff page issued"
+            if obj.payoff_only
+            else "Certificate 1 issued"
+            if r.number == 1
+            else f"Corrected certificate {r.number} issued"
         )
         detail = f"Signed by {r.issuer_name}" if r.issuer_name else ""
         if r.number > 1:
@@ -98,7 +106,7 @@ def history(obj, user) -> list[Entry]:
             before_issue = first_issued is None or e.occurred_at < first_issued
             preview = m.get("preview", before_issue)
             if not preview:
-                what = f"Downloaded {_certificate(number)}"
+                what = f"Downloaded {_certificate(number, obj)}"
             elif before_issue:
                 what = "Draft downloaded (before issue)"
             else:
@@ -115,7 +123,7 @@ def history(obj, user) -> list[Entry]:
                 out.append(
                     Entry(
                         e.occurred_at,
-                        f"Emailed {_certificate(number)}",
+                        f"Emailed {_certificate(number, obj)}",
                         detail,
                         who=e.actor,
                         kind="emailed",
@@ -128,7 +136,7 @@ def history(obj, user) -> list[Entry]:
                 out.append(
                     Entry(
                         e.occurred_at,
-                        f"Sent {_certificate(number)} by mail",
+                        f"Sent {_certificate(number, obj)} by mail",
                         detail,
                         who=e.actor,
                         kind="mailed",
@@ -139,7 +147,7 @@ def history(obj, user) -> list[Entry]:
             out.append(
                 Entry(
                     e.occurred_at,
-                    f"Mailed {_certificate(number)}",
+                    f"Mailed {_certificate(number, obj)}",
                     "Recorded as mailed in Paper mail"
                     + (f" ({n} home{'s' if n != 1 else ''})" if n else ""),
                     who=e.actor,

@@ -28,10 +28,11 @@ from django.http import Http404
 from django.utils import timezone
 
 from audit.services import record_event
-from core import policy
+from core import policy, reminders
 from core.locks import lock
 from core.scoping import system_access
 from operations import volunteering as vol
+from operations.tasks import send_volunteer_replaced
 from operations.volunteering import VolunteerError
 from operations.volunteering_models import (
     ActivityKind,
@@ -134,7 +135,8 @@ def _make_room(shift, actor, request) -> None:
     for place in [p for p in places if p.pk not in here][: max(over, 0)]:
         _end(place, actor)
         _audit("volunteer.shift_place_ended", shift, actor, request)
-        transaction.on_commit(lambda pid=place.person_id: _tell_replaced(shift, pid))
+        # Kept with the change itself: a worker that stops can't lose it (#622).
+        send_volunteer_replaced.defer(kind="shift", record_id=shift.pk, person_id=place.person_id)
 
 
 def summary(activities) -> dict[int, dict]:
@@ -616,6 +618,11 @@ def _tell_taken_off(shift, person_id) -> None:
 
 
 def _tell_replaced(shift, person_id) -> None:
+    # A later try: too late to say, canceled, or signed up again since.
+    if starts_at(shift) <= timezone.now() or shift.canceled_at is not None:
+        return
+    if any(p.person_id == person_id for p in _filling(people_on(shift))):
+        return
     vol._send(
         vol._emails_of([person_id], also_off=True),
         f"You're off a shift: {shift.activity.title}",
@@ -701,6 +708,29 @@ def event_canceled(event) -> None:
         )
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the shift is still to be reminded about (``core.reminders``): (shift, its
+    day, "on" it starts, "short" of people, or "late": nothing recorded)."""
+    pk, day, what = args
+    shift = (
+        VolunteerShift.objects.select_related("activity")
+        .filter(pk=pk, day=day, canceled_at__isnull=True, activity__state__in=vol.RUNNING)
+        .first()
+    )
+    if shift is None or VolunteerWorkRecord.objects.filter(shift=shift).exists():
+        return False
+    if what == "late":
+        return True
+    if starts_at(shift) <= timezone.now():
+        return False
+    if what == "on":
+        return True
+    coming = [
+        p for p in people_on(shift) if p.asked_off_at is None and vol._person_takes_part(p.person)
+    ]
+    return shift.activity.state == ActivityState.OPEN and len(coming) < shift.people_needed
+
+
 def send_reminders(today) -> int:
     """The daily run: people on a shift a week and a day before; the backup
     list and the runners when a shift is still short; the runners when
@@ -732,18 +762,29 @@ def send_reminders(today) -> int:
         days_to = (s.day - today).days
         # The day is part of the key: a shift moved to another day reminds again.
         key = f"{s.pk}:{s.day.isoformat()}"
-        for ahead, words in ((7, "in a week"), (1, "tomorrow")):
-            if days_to == ahead and people and vol._once(a, None, f"shift_{ahead}d:{key}"):
+        on_it, short, late = (
+            reminders.ref("volunteer_shift", s.pk, s.day.isoformat(), what)
+            for what in ("on", "short", "late")
+        )
+        # A morning's run that was missed is made up on the next (vol.REMINDER_WINDOWS).
+        for ahead in (7, 1):
+            if (
+                vol.reminder_due(days_to) == ahead
+                and people
+                and starts_at(s) > timezone.now()
+                and vol._once(a, None, f"shift_{ahead}d:{key}", on_it)
+            ):
                 url = _page(s)
                 vol._send(
                     vol._emails_of(p.person_id for p in people),
-                    f"Your shift is {words}: {a.title}",
+                    f"Your shift is {vol.starts_words(days_to)}: {a.title}",
                     f"{when(s)}{_label(s)}."
                     + (f" Where: {a.places}." if a.places else "")
                     + " If you can't make it, sign in to say so.",
                     url,
                     {url: "See your shift"},
                     time_bound=True,
+                    reminder=on_it,
                 )
                 sent += 1
         if (
@@ -751,7 +792,7 @@ def send_reminders(today) -> int:
             and 0 <= days_to <= a.open_alert_days
             and starts_at(s) > timezone.now()
             and len(people) < s.people_needed
-            and vol._once(a, None, f"shift_short:{key}")
+            and vol._once(a, None, f"shift_short:{key}", short)
         ):
             asked = _tell_backups(s)
             held = any(p.asked_off_at is not None for p in on.get(s.pk, []))
@@ -768,9 +809,10 @@ def send_reminders(today) -> int:
                 + "If nobody signs up, a committee member covers it.",
                 vol.link("volunteer_manage", a.pk),
                 time_bound=True,
+                reminder=short,
             )
             sent += 1
-        if -days_to >= max(a.late_days, 1) and vol._once(a, None, f"shift_late:{key}"):
+        if -days_to >= max(a.late_days, 1) and vol._once(a, None, f"shift_late:{key}", late):
             vol._send(
                 vol.runner_emails(a),
                 f"Record what was done: {a.title}",
@@ -778,6 +820,7 @@ def send_reminders(today) -> int:
                 "came and what was done, or cancel the shift if it didn't happen.",
                 vol.link("volunteer_manage", a.pk),
                 time_bound=True,
+                reminder=late,
             )
             sent += 1
     return sent

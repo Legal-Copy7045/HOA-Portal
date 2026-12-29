@@ -145,6 +145,8 @@ def books_close(request):
     setup = next((c for c in ev.checks if c.key == "setup"), None)
     first = setup.open_items[0] if setup and setup.open_items else None
     setup_url = first.obj if first and isinstance(first.obj, str) else reverse("books_accounts")
+    # Books that are set up but lack a bank account say so, never "not set up".
+    left_out = bclose.accounts_left_out(setup)
     return render(
         request,
         "ledger/books/close.html",
@@ -155,6 +157,7 @@ def books_close(request):
             # "Not checked yet" line on every check that reads the books.
             "needs_setup": bool(first) and not ev.is_closed,
             "setup_check": setup,
+            "setup_missing_account": bool(left_out),
             "waiting_checks": sum(1 for c in ev.checks if c.status == "pending"),
             "months": _month_list(),
             "years": _year_list(),
@@ -212,7 +215,13 @@ def books_action(request):
                 and category.key != coding.REFUND_CATEGORY
             ):
                 text = coding.rule_text(line.description)
-                if text:
+                if text and not coding.names_somebody(text):
+                    messages.success(
+                        request,
+                        f'Coded. No rule was made: "{text}" says how the money moved, not '
+                        "who it went to or came from, so a rule would take every such line.",
+                    )
+                elif text:
                     coding.save_rule(
                         name=text.title(),
                         contains=text,
@@ -303,8 +312,16 @@ def books_action(request):
                 actor=user,
                 request=request,
                 skip_lots=bclose.waived_late_fee_lots(period),
+                only_lots={r["lot"].pk for r in bclose.late_fee_rows(period)[0]},
             )
-            messages.success(request, f"{n} late fee(s) posted.")
+            if n:
+                messages.success(request, f"{n} late fee{'' if n == 1 else 's'} posted.")
+            else:
+                messages.info(
+                    request,
+                    f"No late fee was posted: no home owes one for {start:%B %Y} now (paid "
+                    "since, waived, on a payment plan, or posted already).",
+                )
         elif action == "close":
             if period.startswith("FY"):
                 bclose.close_year(int(period[2:]), actor=user, request=request)
@@ -316,7 +333,19 @@ def books_action(request):
             periods.request_reopen(
                 close, reason=request.POST.get("reason", ""), actor=user, request=request
             )
-            messages.success(request, "Reopen requested; another board member decides.")
+            from core import approval_rules
+
+            own = approval_rules.could_fall_back(periods.RULE, user) or (
+                policy.can(user, "books.reopen_approve")
+                and approval_rules.starter_may_approve(periods.RULE)
+                and not approval_rules.wait_hours(periods.RULE)
+            )
+            messages.success(
+                request,
+                "Reopening asked for. Finish it below, or another board member does."
+                if own
+                else "Reopen requested; another board member decides.",
+            )
         elif action in ("reopen_approve", "reopen_decline"):
             req = get_object_or_404(PeriodReopenRequest, pk=request.POST.get("request_id") or 0)
             periods.decide_reopen(
@@ -587,6 +616,7 @@ def books_coding(request):
             "rules": CodingRule.objects.select_related("category", "connection"),
             "waiting": coding.unhandled_lines()[:100],
             "suggestions": coding.rule_suggestions(),
+            "bare_rules": coding.bare_rules(),
             "recent": GLEntry.objects.select_related(
                 "transaction__connection", "category", "rule"
             ).order_by("-id")[:30],
@@ -1024,6 +1054,9 @@ def tax_worksheet(request):
             "calendar_year": end.year,
             "w": tax.form_1120h(year) if ready else None,
             "vendors": tax.vendor_1099s(end.year),
+            "missing_1099": tax.missing_months(
+                datetime.date(end.year, 1, 1), datetime.date(end.year, 12, 31)
+            ),
             "checklist": tax.checklist_1099(end.year),
             "due": datetime.date(end.year + 1, 1, 31),
             "show_last4": policy.can(request.user, "vendor.w9_view"),

@@ -12,6 +12,11 @@ An approval (D-ARC-ACK, owner 2026-12-04) also goes to every owner of the
 home who owned it at the decision, with the decision letter attached (PDF)
 and "About this approval" in the text, asking them to acknowledge it on the
 request's page (arc/approval_notice.py); a denial stays link-only.
+
+A denial (D-APPEAL-CLEAR, owner 2026-12-24) goes to the applicant and to the
+other owners of the home who chose notices by email, says by when and how to
+appeal, and is followed by one reminder a week before the appeal deadline
+(arc/appeals.py), which also tells the board when an owner appeals.
 """
 
 from __future__ import annotations
@@ -57,8 +62,7 @@ def _recipients(decision, req) -> tuple:
 
     notice = approval_notice.notice_for(decision)
     if notice is None:
-        applicant = req.applicant
-        return notice, [(applicant.pk, a) for a in _addresses(applicant)]
+        return notice, denial_recipients(decision, req)
     # D-ARC-ACK (owner 2026-12-04): an approval is an official notice
     # to every owner of the home then and now, by email only to those
     # who chose it (D44, review H1) and never to a bounced address;
@@ -66,6 +70,22 @@ def _recipients(decision, req) -> tuple:
     owners = approval_notice.owners_still(req, decision)
     targets = approval_notice.email_targets(owners)
     return notice, [(pid, a) for pid in owners for a in targets.get(pid, [])]
+
+
+def denial_recipients(decision, req) -> list[tuple[int, str]]:
+    """[(person id, address)] of a decision sent without the approval wording:
+    the applicant and, for a denial (D-APPEAL-CLEAR), every other owner of the
+    home then and now who chose notices by email (D44), never at a bounced
+    address. The caller holds system access."""
+    from arc import approval_notice
+    from arc.models import ArcState
+
+    out = [(req.applicant_id, a) for a in _addresses(req.applicant)]
+    if decision.outcome == ArcState.DENIED:
+        others = [p for p in approval_notice.owners_still(req, decision) if p != req.applicant_id]
+        targets = approval_notice.email_targets(others)
+        out += [(pid, a) for pid in others for a in targets.get(pid, [])]
+    return out
 
 
 def send_decision_email(decision_id: int) -> int:
@@ -89,22 +109,33 @@ def send_decision_email(decision_id: int) -> int:
                 "address_hash", flat=True
             )
         )
+        covered = notice is not None and approval_notice.covered_earlier(decision)
     letters = approval_notice.Letters(req, decision) if notice is not None else None
-    sent = 0
+    sent, failed = 0, None
     seen: set[str] = set()
     for person_id, address in recipients:
         if address.lower() in seen or bounces.address_hash(address) in done:
             continue  # this address already got it (a retry, or twice listed)
         seen.add(address.lower())
         data = letters.for_person(person_id) if letters is not None else None
-        subject, body = decision_email(decision, req, attached=data is not None)
+        subject, body = decision_email(
+            decision, req, attached=data is not None, applicant=person_id == req.applicant_id
+        )
         with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
             if notice is None:
-                sent += send_mail(subject, body, None, [address])
+                message = EmailMessage(subject, body, None, [address])
+                button = _denial_button(decision)
+                if button:
+                    message.portal_buttons = {page_link(req): button}
+                try:
+                    sent += message.send()
+                except Exception as exc:  # one refused address never stops the rest
+                    failed = exc
                 continue
             message = EmailMessage(subject, body, None, [address])
-            # Owner 2026-12-12: the link's button says what it is for.
-            message.portal_buttons = {ack_link(req): ACK_BUTTON}
+            if not covered:
+                # Owner 2026-12-12: the link's button says what it is for.
+                message.portal_buttons = {ack_link(req): ACK_BUTTON}
             if data is not None:
                 message.attach(
                     approval_notice.letter_filename(req, decision), data, "application/pdf"
@@ -112,6 +143,8 @@ def send_decision_email(decision_id: int) -> int:
             # A failure raises, as send_mail does: the worker retries, and an
             # address that already got it is skipped then.
             sent += message.send()
+    if failed is not None:
+        raise failed  # the worker tries again, only where it did not go
     return sent
 
 
@@ -126,10 +159,19 @@ NEXT_STEP = {
         "confirms it and gives the full approval."
     ),
     "denied": (
-        "Do not start the work. Read the reasons in the decision letter; if you disagree, the "
-        "letter says how to appeal and by when."
+        "Do not start this work. It has not been approved. The decision letter gives the reasons."
     ),
 }
+
+# D-ARC-LOOK: the review time ran out with the permit uploaded and not yet looked at.
+PERMIT_CHECK_STEP = (
+    "Do not start the work yet: a committee member checks the permit you uploaded and then gives "
+    "the full approval. You don't need to upload it again. Keep the decision letter."
+)
+
+# D-APPEAL-CLEAR (owner 2026-12-24): a denial's button says what it is for.
+DENIAL_BUTTON = "Read the decision or appeal"
+APPEAL_DENIED_BUTTON = "Read the board's decision"
 
 
 # Owner 2026-12-12: an approval's email asks for the acknowledgment first.
@@ -151,8 +193,20 @@ ACK_STEP = {
 }
 
 
+def page_link(req) -> str:
+    return settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+
+
 def ack_link(req) -> str:
-    return settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk]) + "#approval-notice"
+    return page_link(req) + "#approval-notice"
+
+
+def _denial_button(decision) -> str:
+    from arc.models import ArcState
+
+    if decision.outcome != ArcState.DENIED:
+        return ""
+    return APPEAL_DENIED_BUTTON if decision.is_appeal else DENIAL_BUTTON
 
 
 def _letter_holds(decision) -> str:
@@ -175,10 +229,34 @@ def _home(req) -> str:
     return lot.street_address if lot is not None and lot.street_address else ""
 
 
-def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
-    """The applicant's decision email: the project and home, who decided and
-    when, the outcome, what to do next and the link (the letter itself, with
-    the reasons and conditions, stays behind the sign-in)."""
+def _denial_body(decision, req, happened: str) -> str:
+    """A denial's email (D-APPEAL-CLEAR): the outcome and the appeal deadline
+    first, then the link, then how to appeal in steps. The reasons stay in the
+    letter, behind the sign-in. With no deadline set (``arc.appeal_days``
+    blank) it names none, as the letter does."""
+    from arc.services import long_date
+
+    due = decision.appeal_by or req.appeal_due_on
+    by = f"Appeal by: {long_date(due)}\n" if due else ""
+    send = f"Send it by {long_date(due)}. " if due else ""
+    return (
+        f"{happened}\n\nOutcome: Denied\n{by}\n{NEXT_STEP['denied']}\n\n"
+        f"Sign in to read the letter or to appeal:\n{page_link(req)}\n\n"
+        "If you disagree\n\n"
+        "- Open the request with the link above.\n"
+        "- Say why you disagree and press Appeal to the board.\n"
+        f"- {send}You can appeal once: the board's decision on your appeal is final.\n\n"
+        f"-- \n{settings.SITE_NAME}"
+    )
+
+
+def decision_email(
+    decision, req, *, attached: bool = True, applicant: bool = True
+) -> tuple[str, str]:
+    """The decision email: the project and home, who decided and when, the
+    outcome, what to do next and the link (the letter itself, with the reasons
+    and conditions, stays behind the sign-in). ``applicant``: False words a
+    denial for another owner of the home."""
     from django.utils import timezone
 
     from arc.models import ArcState
@@ -190,16 +268,32 @@ def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
     home = _home(req)
     at = f" at {home}" if home else ""
     day = timezone.localtime(decision.decided_at)
-    how = "decided your appeal on" if decision.is_appeal else "decided your request on"
+    if applicant or decision.outcome != ArcState.DENIED:
+        how = "decided your appeal on" if decision.is_appeal else "decided your request on"
+    else:
+        what = "the appeal" if decision.is_appeal else "the request"
+        how = f"decided {what} for your home on"
     happened = f"{who} {how} {day:%B} {day.day}, {day.year}: \u201c{title}\u201d{at}."
     if decision.deemed:
         happened = (
             f"Your request \u201c{title}\u201d{at} is approved because the review period "
             f"ended on {day:%B} {day.day}, {day.year} without a decision (deemed approval)."
         )
+    from arc.services import permit_to_check
+
+    # Sent back meanwhile (a queued or retried email): the owner does have to upload it.
+    waits = permit_to_check(decision) and req.state != ArcState.APPROVED_PENDING_PERMIT
     todo = NEXT_STEP.get(decision.outcome, "Read the decision letter.")
+    if waits:
+        todo = PERMIT_CHECK_STEP
     if decision.is_appeal:
         todo = "Read the board's decision letter on the request's page."
+        if decision.outcome == ArcState.DENIED:
+            todo = (
+                "Do not start this work. It has not been approved. The board's decision letter "
+                "gives the reasons. This is the final decision on this request; it cannot be "
+                "appealed again."
+            )
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
     short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
     subject = f"[{short_name()}] Architectural request \u201c{short_title}\u201d: {outcome.lower()}"
@@ -209,6 +303,7 @@ def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
 
     with system_access("ARC decision email: approval wording"):
         notice = approval_notice.notice_for(decision)
+        covered = notice is not None and approval_notice.covered_earlier(decision)
     # D-ARC-APPEAL (owner 2026-12-12): only a denial or an approval with
     # conditions may be appealed; a plain approval never mentions an appeal.
     inside = _letter_holds(decision)
@@ -219,22 +314,43 @@ def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
         # wording on the request's page (sign-in needed, no one-click link).
         # Owner 2026-12-12: "What to do" starts with the acknowledgment, and
         # the button reads Acknowledge Approval (send_decision_email names it).
-        todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
+        # ``covered``: an earlier approval with the same wording was already
+        # acknowledged, so this one asks for nothing, as its letter
+        # (approval_notice.covered_earlier).
+        if not covered:
+            todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
+            if waits:
+                todo = f"Acknowledge the approval. {PERMIT_CHECK_STEP}"
+        if decision.is_appeal and decision.outcome == ArcState.APPROVED_WITH_CONDITIONS:
+            from arc.services import APPEAL_FINAL
+
+            todo = f"{todo} {APPEAL_FINAL}"
         body = (
             f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
-            "Please acknowledge this approval: sign in, read \u201cAbout this approval\u201d "
-            f"on the request's page, check \u201c{approval_notice.CHECKBOX}\u201d and press "
-            f"{ACK_BUTTON}:\n{ack_link(req)}\n\n"
-            f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
+            + (
+                "Your home already acknowledged this approval's wording: there is nothing more "
+                f"to acknowledge. The request's page:\n{link}\n\n"
+                if covered
+                else "Please acknowledge this approval: sign in, read \u201cAbout this "
+                f"approval\u201d on the request's page, check \u201c{approval_notice.CHECKBOX}"
+                f"\u201d and press {ACK_BUTTON}:\n{ack_link(req)}\n\n"
+            )
+            + f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
             + (
                 f"The decision letter is attached (PDF){inside_colon}. "
                 if attached
                 else f"The decision letter{inside_paren} is on the request's page. "
             )
-            + "Until someone from your home acknowledges the approval, we will remind you every "
-            f"few days.\n\n-- \n{settings.SITE_NAME}"
-        )
+            + (
+                ""
+                if covered
+                else "Until someone from your home acknowledges the approval, we will remind you "
+                f"now and then, {approval_notice.MAX_REMINDERS} times at most."
+            )
+        ).rstrip() + f"\n\n-- \n{settings.SITE_NAME}"
         return subject[:200], body
+    if decision.outcome == ArcState.DENIED and not decision.is_appeal:
+        return subject[:200], _denial_body(decision, req, happened)
     body = (
         f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
         f"Sign in to read the decision letter{inside_paren}:\n"
@@ -284,6 +400,9 @@ def unsent_for(req, user) -> dict:
 
     from django.utils import timezone
 
+    from arc import approval_notice
+    from arc.models import ArcState
+    from comms import bounces
     from comms.models import OutgoingEmail
 
     if not delivery_for(req, user):
@@ -291,21 +410,36 @@ def unsent_for(req, user) -> dict:
     out = {}
     with system_access("ARC decision email: who"):
         decisions = list(req.decisions.all())
-        sent = set(
-            OutgoingEmail.objects.filter(about__in=[about(d) for d in decisions]).values_list(
-                "about", flat=True
-            )
-        )
+        sent: dict[str, list] = {}
+        for name, person_id, address_hash in OutgoingEmail.objects.filter(
+            about__in=[about(d) for d in decisions]
+        ).values_list("about", "person_id", "address_hash"):
+            sent.setdefault(name, []).append((person_id, address_hash))
         for d in decisions:
-            if about(d) in sent:
+            rows = sent.get(about(d), [])
+            if d.outcome != ArcState.DENIED and rows:
                 continue
             notice, recipients = _recipients(d, req)
-            if not recipients:
+            # A denial also goes to the home's other owners: the applicant
+            # still needs their own email or the letter, whoever else got one.
+            own = {bounces.address_hash(a) for pid, a in recipients if pid == req.applicant_id}
+            # A receipt that names nobody at another owner's address is theirs.
+            others = {bounces.address_hash(a) for pid, a in recipients} - own
+            if any(
+                pid == req.applicant_id or h in own or (pid is None and h not in others)
+                for pid, h in rows
+            ):
+                continue
+            missed = notice is None and not own
+            if missed or not recipients:
                 out[d.pk] = {
                     "label": "Not emailed",
                     "tone": "neutral",
                     "text": (
-                        "no email goes out, because the owners of the home get official "
+                        "no email goes out, because the home was sold while the request was in "
+                        "review or since."
+                        if notice is not None and approval_notice.sold(req, d)
+                        else "no email goes out, because the owners of the home get official "
                         "notices on paper. Mail the letter once: it waits in My items for "
                         "whoever sends Paper mail (or use Send by paper mail here)."
                         if notice is not None
@@ -341,12 +475,15 @@ def unsent_for(req, user) -> dict:
     return out
 
 
-def notify_permit_submitted(req) -> None:
+def notify_permit_submitted(req, *, time_ran_out: bool = False) -> None:
     """D119: the owner sent the township permit; the committee (not recused)
-    is told through the usual update email (comms.notify.send_update)."""
+    is told through the usual update email (comms.notify.send_update).
+    ``time_ran_out``: nobody sent it now, the review ended with it on file (#756)."""
     from comms import threads
 
-    threads.notify_staff("arc", req, event="permit_submitted")
+    threads.notify_staff(
+        "arc", req, event="permit_to_check" if time_ran_out else "permit_submitted"
+    )
 
 
 def notify_permit_returned(req) -> None:
@@ -458,13 +595,18 @@ def send_permit_requested_email(request_id: int, about_id: int | None = None) ->
     return _send_return(subject, body, addresses, about_id)
 
 
-def late_acknowledgement(req) -> None:
+def late_acknowledgement(req, *, objects: bool = False, late: bool = True) -> None:
     """0.48.0: a neighbor answered after the deadline, once the request had
     gone to the committee: the committee (not recused) is told, and the
-    request shows the late answer before it decides."""
+    request shows the late answer before it decides. ``objects``: the email
+    says that the neighbor objects. ``late`` False: an objection that came
+    before the deadline but after the request went to the committee."""
     from comms import threads
 
-    threads.notify_staff("arc", req, event="late_acknowledgement")
+    event = "late_acknowledgement"
+    if objects:
+        event = "late_objection" if late else "new_objection"
+    threads.notify_staff("arc", req, event=event)
 
 
 def notify_changes_requested(req) -> None:
@@ -486,7 +628,10 @@ def send_changes_requested_email(request_id: int, about_id: int | None = None) -
         req = ArcRequest.objects.filter(pk=request_id).select_related("applicant").first()
         if req is None:
             return 0
-        addresses = _addresses(req.applicant)
+    # Never to the seller once the home is sold (#684).
+    from arc.completion import _addresses as owner_addresses
+
+    addresses = owner_addresses(req)
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
     title = single_line(req.title)
     short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"

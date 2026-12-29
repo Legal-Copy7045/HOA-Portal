@@ -165,6 +165,14 @@ HUBS = {
             "fallbacks; stricter at once, looser after a second board member and a notice.",
         ),
         (
+            "Automations",
+            "automations",
+            "refresh",
+            "automation.stop",
+            "What the portal does by itself: each switch, its limits and tolerance, and what it "
+            "did lately.",
+        ),
+        (
             "Board permissions",
             "board_permissions",
             "users",
@@ -177,7 +185,7 @@ HUBS = {
             "records_retention",
             "clock",
             "records_retention.manage",
-            "How long each type of document is kept, disposal by two board members, legal holds.",
+            "How long each type of document is kept, disposal by the board, legal holds.",
         ),
         (
             "Export configuration",
@@ -258,7 +266,14 @@ SETTINGS_GROUPS = (
     ("Look and features", ("branding_settings", "lot_map_settings", "feature_settings")),
     (
         "Board rules and backup",
-        ("approval_rules", "board_permissions", "config_export", "config_compare", "demo_data"),
+        (
+            "automations",
+            "approval_rules",
+            "board_permissions",
+            "config_export",
+            "config_compare",
+            "demo_data",
+        ),
     ),
 )
 
@@ -439,8 +454,14 @@ SUBPAGES = {
         "provider_checks",
         "backup_restore",
         "backup_schedule",
+        "scheduled_jobs",
+        "job_time",
+        "autoschedule",
+        "restart_window",
         "backup_now",
         "emergency_sheet",
+        "emergency_sheet_lines",
+        "failed_work",
         "testers",
         "server_update_log",
     ],
@@ -452,6 +473,8 @@ SUBPAGES = {
         "server_tasks",
         "sysadmin_area",
         "emergency_sheet",
+        "failed_work",
+        "scheduled_jobs",
         "incidents",
         "incident_detail",
     ],
@@ -467,6 +490,7 @@ SUBPAGES = {
         "welcome",
         "getting_started",
         "getting_started_step",
+        "howto",
         "faq",
         "who_can_do_what",
         "role_map",
@@ -1583,7 +1607,7 @@ def side_of(name: str, get, path: str, own: bool | None) -> str | None:
     key = _page_key(name, get)
     if key in board:
         return BOARD_MODE
-    if key in home:
+    if key in home and name not in BOARD_ONLY_PAGES:
         return HOME_MODE
     # A page hanging under one side's entries (a detail page: /finance/
     # invoices/6/ under Invoices). Under a board entry only: Board Mode
@@ -1641,6 +1665,8 @@ BOARD_ONLY_PAGES = frozenset(
         "added_document",
         "added_letter",
         "added_arc",
+        # Marks the Calendar entry current, which owners have too (SUBPAGES).
+        "base_calendar",
     }
 )
 

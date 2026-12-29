@@ -29,7 +29,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
-from core import policy
+from core import policy, reminders
 from core.policy import SYSTEM
 from operations.inspection_models import (
     CHECKLIST_MAX,
@@ -271,6 +271,9 @@ def answered_rounds(plan: InspectionPlan) -> set[_dt.date]:
         .exclude(reason=Reason.STORM)
         .values_list("round_due", flat=True)
     )
+
+
+LATEST_START = 10 * 366  # days ahead; far beyond any real plan, far before the last date
 
 
 def next_round(plan: InspectionPlan, today: _dt.date | None = None) -> _dt.date | None:
@@ -581,6 +584,7 @@ def start_inspection(
             started_by=actor,
             checklist=plan.checklist,
             places=[p.name for p in plan.places.all()],
+            place_ids=[p.pk for p in plan.places.all()],
         )
         record_event(
             "inspection.started",
@@ -625,6 +629,7 @@ def _begin(inspection: Inspection) -> None:
         inspection.checklist = inspection.plan.checklist
     if inspection.places is None:
         inspection.places = [p.name for p in inspection.plan.places.all()]
+        inspection.place_ids = [p.pk for p in inspection.plan.places.all()]
 
 
 JOINED_MAX = 5 * NOTE_MAX
@@ -917,7 +922,9 @@ def _send_owed(row, tell_rain) -> int:
     return tell_rain(inspection.pk) if what == RAIN else _tell_board_urgent(inspection.pk)
 
 
-def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=False) -> int:
+def _mail_each(
+    mark: dict, emails, *, subject: str, body: str, due=None, urgent=False, reminder=""
+) -> int:
     """One email per person who does not have this one yet (``mark``), each
     remembered as it goes, so a later try mails only those whose email failed
     (catch-up #321). Marked done once everyone has it. Returns how many went.
@@ -940,7 +947,12 @@ def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=
         with transaction.atomic():
             held_before = _marked(mark, InspectionReminderMark.HELD)
             new = hold_for_board_digest(
-                direct - held_before, subject=subject, body=body, area="Inspections", due=due
+                direct - held_before,
+                subject=subject,
+                body=body,
+                area="Inspections",
+                due=due,
+                reminder=reminder,
             )
             if new:
                 _mark(mark, InspectionReminderMark.HELD, new)
@@ -956,6 +968,7 @@ def _mail_each(mark: dict, emails, *, subject: str, body: str, due=None, urgent=
             due=due,
             urgent=urgent,
             audience=to,
+            reminder=reminder,
         ):
             went += 1
         elif mailhold.active() and not mailhold.address_allowed(address):
@@ -1072,7 +1085,10 @@ def add_report(inspection: Inspection, *, actor, uploaded, request=None):
     removed: it is part of the record."""
     from documents import attachments
     from documents.services import DocumentError
+    from documents.validation import convert_ahead
 
+    _require_record(actor, inspection.plan, filed=inspection.state == InspectionState.FILED)
+    convert_ahead(uploaded)  # before the inspection is locked
     with transaction.atomic():
         # Read again under its lock: discarded in another tab meanwhile refuses (#321).
         inspection = (
@@ -1123,41 +1139,28 @@ def add_photo(
     """One photo for a checklist item (or the visit). Checked, scanned, then
     re-encoded so no location or camera data is kept; the original is never
     stored."""
-    from community.models_vendor_reviews import PHOTO_MAX_BYTES
-    from community.vendor_review_photos import (
-        PhotoError,
-        _scan_original,
-        reencode,
-    )
+    from community.vendor_review_photos import PhotoError, made_safe
     from documents import attachments
     from documents.services import DocumentError
 
-    with transaction.atomic():
-        inspection = _draft_for_update(inspection, actor)
+    def check(inspection):
         keys = {i["key"] for i in checklist_of(inspection)}
         if item_key and item_key not in keys:
             raise InspectionError("That checklist item is not on this inspection.")
         if _photos(inspection).count() >= PHOTOS_PER_INSPECTION:
             raise InspectionError(f"An inspection can have {PHOTOS_PER_INSPECTION} photos at most.")
-        size = getattr(uploaded, "size", 0) or 0
-        if size == 0:
-            raise InspectionError("The photo is empty.")
-        if size > PHOTO_MAX_BYTES:
-            raise InspectionError(
-                f"Photos must be {PHOTO_MAX_BYTES // (1024 * 1024)} MB or smaller."
-            )
-        uploaded.seek(0)
-        data = uploaded.read(PHOTO_MAX_BYTES + 1)
-        if len(data) > PHOTO_MAX_BYTES:
-            raise InspectionError(
-                f"Photos must be {PHOTO_MAX_BYTES // (1024 * 1024)} MB or smaller."
-            )
-        try:
-            _scan_original(data)
-            made = reencode(data)
-        except PhotoError as exc:
-            raise InspectionError(str(exc)) from exc
-        del data
+
+    # Whose inspection it is, before the photo is read; all of it again under the lock.
+    now = Inspection.objects.select_related("plan").get(pk=inspection.pk)
+    _require_record(actor, now.plan)
+    check(now)
+    try:
+        made = made_safe(uploaded)
+    except PhotoError as exc:
+        raise InspectionError(str(exc)) from exc
+    with transaction.atomic():
+        inspection = _draft_for_update(inspection, actor)
+        check(inspection)
         if inspection.checklist is None:
             _begin(inspection)
             inspection.save()
@@ -1365,12 +1368,20 @@ SPENT_STATES = ("approved", "paid")
 
 
 def _spent(rows) -> dict:
+    from operations.spending import closed_unpaid
+
     out = {"operating": 0, "reserve": 0, "total": 0, "invoices": []}
     for inv in rows.select_related("vendor", "work_order").order_by("-invoice_date", "-pk"):
         fund = "reserve" if inv.fund == "reserve" else "operating"
         out[fund] += inv.amount_cents
         out["total"] += inv.amount_cents
         out["invoices"].append(inv)
+    for fund, less in (
+        ("reserve", closed_unpaid(rows.filter(fund="reserve"))),
+        ("operating", closed_unpaid(rows.exclude(fund="reserve"))),
+    ):
+        out[fund] -= less
+        out["total"] -= less
     return out
 
 
@@ -1526,6 +1537,8 @@ def owner_status() -> list[dict]:
     def looked_at(inspection, place) -> bool:
         if place.pk in added and added[place.pk] > (inspection.filed_at or timezone.now()):
             return False  # not there yet, whatever it is called now
+        if inspection.place_ids is not None:
+            return not inspection.place_ids or place.pk in inspection.place_ids
         # A name no place has any more was renamed: which one is not known, so it counts.
         names = places_of(inspection)
         if not names or any(n not in known for n in names):
@@ -1634,6 +1647,17 @@ def my_items(user, today=None) -> list:
     return out
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether the round is still to be filed (``core.reminders``): (plan, reason, day)."""
+    pk, reason, day = args
+    storm = reason == Reason.STORM  # one without a day of its own is due "today"
+    return any(
+        d.reason == reason
+        and (d.when.isoformat() == day or (storm and d.inspection.round_due is None))
+        for d in due_list(InspectionPlan.objects.filter(pk=pk, active=True), window=False)
+    )
+
+
 def send_reminders(on=None) -> int:
     """Email once when a round enters its reminder window and again on the
     due day: to the plan's assignee, else the board; weekly once overdue. A
@@ -1652,6 +1676,9 @@ def send_reminders(on=None) -> int:
         mark = {"plan": due.plan, "reason": due.reason, "due_on": due.when, "sent_on": day}
         if InspectionReminderMark.objects.filter(**mark, kind=InspectionReminderMark.DONE).exists():
             continue  # already sent for that day (the task's lock keeps runs apart)
+        needed = reminders.ref("inspection", due.plan.pk, due.reason, due.when.isoformat())
+        if not reminders.still(needed):
+            continue  # filed, or its plan retired, since the list was read
         to = set()
         if reminder_email(due.plan):
             to.add(reminder_email(due.plan))
@@ -1667,7 +1694,7 @@ def send_reminders(on=None) -> int:
             + f".\n\nWhat to do: open Inspections & upkeep and start it:\n{url}\n\n"
             f"-- \n{settings.SITE_NAME}"
         )
-        sent += _mail_each(mark, to, subject=subject, body=body, due=due.when)
+        sent += _mail_each(mark, to, subject=subject, body=body, due=due.when, reminder=needed)
     return sent
 
 

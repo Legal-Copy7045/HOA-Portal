@@ -175,10 +175,15 @@ def test_the_item_page_offers_closing_a_stuck_consent(board, client):
     assert item.state == "lapsed"
 
 
-def test_a_signer_who_left_the_board_is_a_signature_that_cannot_come(board):
+@pytest.mark.parametrize("majority", [False, True], ids=["unanimous", "majority"])
+def test_a_signer_who_left_the_board_is_a_signature_that_cannot_come(board, majority):
     from community import services as cs
     from community.models import BoardSeat, SeatEndReason
 
+    if majority:
+        community.set_rule(
+            key="board.action_without_meeting", value="majority", citation="Bylaws", actor=SYSTEM
+        )
     item = agenda.add_item(
         title="Adopt a tree policy", kind="policy", needs_decision=True, actor=board[0]
     )
@@ -186,8 +191,10 @@ def test_a_signer_who_left_the_board_is_a_signature_that_cannot_come(board):
     gone = agenda._person(board[2])
     seat = BoardSeat.objects.unscoped("t").active().get(person=gone)
     cs.end_board_seat(seat, reason=SeatEndReason.RESIGNED, actor=SYSTEM)
-    assert [p.pk for p in agenda.unreachable_signers(decision)] == [gone.pk]
-    assert agenda.consent_unreachable(decision)
+    # A unanimous one needs the directors in office, so it no longer asks them (#680).
+    # Under a majority rule the list stays as it was sent: that signature can't come.
+    assert [p.pk for p in agenda.unreachable_signers(decision)] == ([gone.pk] if majority else [])
+    assert (gone.pk in agenda.asked(decision)) == majority
 
 
 def test_under_the_majority_rule_a_consent_is_stuck_only_when_a_majority_cannot_come(board):

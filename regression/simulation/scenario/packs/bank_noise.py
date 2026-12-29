@@ -172,7 +172,9 @@ def _dispute(sc, st):
         card = st.notes["card"]
         fake = sc.fakes.stripe
         dp = fake._id("dp")
-        fake.disputes[card["ch"]] = [{"id": dp, "amount": card["amount"]}]
+        fake.disputes[card["ch"]] = [
+            {"id": dp, "amount": card["amount"], "status": "needs_response"}
+        ]
         _bt(fake, "adjustment", dp, -card["amount"], DISPUTE_FEE)
         st.notes["dispute_on"] = timezone.localdate().isoformat()
         return f"dispute of {card['amount']}"
@@ -184,8 +186,7 @@ def _return(sc, st):
     def run():
         b = st.notes["bank"]
         fake = sc.fakes.stripe
-        fake.charges[b["ch"]]["status"] = "failed"
-        _bt(fake, "payment_failure_refund", b["ch"], -b["amount"])
+        fake.take_back(b["ch"], reason="debit_not_authorized")
         st.notes["return_on"] = timezone.localdate().isoformat()
         return f"return of {b['amount']}"
 

@@ -154,11 +154,49 @@ def cash_locator() -> CashLocator:
 
 
 def journal(start: datetime.date, end: datetime.date, basis: str = "modified_cash") -> list[JLine]:
+    from core import request_cache
     from ledger.accounting import journal_lines
 
     if end < start:
         return []
-    return journal_lines(start, end, basis)
+    if not request_cache.active():
+        return journal_lines(start, end, basis)
+    first, last, lines = _page_journal(start, end, basis)
+    if (first, last) == (start, end):
+        return list(lines)
+    return [line for line in lines if start <= line.date <= end]
+
+
+def _page_journal(
+    start: datetime.date, end: datetime.date, basis: str
+) -> tuple[datetime.date, datetime.date, list[JLine]]:
+    """One reading of the journal for everything a page works out from it
+    (D-SPEED-SHARED): the invoices' budget lines, the fund balances at the last
+    close and the year so far each read every source again, about 40 database
+    reads a time. The first one asked for reads from the books' start to the end
+    of this fiscal year, and the others are the lines dated within their days: each
+    source keeps the lines of the days asked for, the same as in
+    ``activity_by_month`` (``core/tests/test_page_reads.py`` checks that both ways agree).
+    Only while a page is read, and dropped at any write (core.request_cache)."""
+    from django.utils import timezone
+
+    from core import request_cache
+    from ledger.accounting import journal_lines
+    from ledger.books import periods
+
+    readings = request_cache.remember("books.journal", dict)
+    kept = readings.get(basis)
+    if kept is not None and kept[0] <= start and end <= kept[1]:
+        return kept
+    today = timezone.localdate()
+    _first, year_end = periods.year_bounds(periods.fiscal_year_of(today))
+    books = funds.books_start()
+    first = min(start, books + datetime.timedelta(days=1)) if books else start
+    last = max(end, year_end)
+    if kept is not None:
+        first, last = min(first, kept[0]), max(last, kept[1])
+    readings[basis] = (first, last, journal_lines(first, last, basis))
+    return readings[basis]
 
 
 def with_interfund(lines: list[JLine]) -> list[JLine]:
@@ -401,7 +439,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     """Every cash-book item after the books' start through ``through``."""
     from ledger import accounting as acc
     from ledger.bankfeeds.matching import active_matches
-    from ledger.books.coding import coded_entries
+    from ledger.books.coding import coded_entries, reconciled_check_lines
     from ledger.books.models import GLEntry
     from ledger.models import (
         BankTransaction,
@@ -416,15 +454,15 @@ def cash_items(through: datetime.date) -> list[CashItem]:
     if start is None or through <= start:
         return []
     locate = CashLocator()
-    line_dates = dict(
-        BankTransaction.objects.filter(
-            pk__in=list(active_matches().values_list("transaction_id", flat=True))
-        ).values_list("pk", "posted_on")
-    )
-    match_line = {
+    match_line = reconciled_check_lines() | {
         (kind, obj): line
         for kind, obj, line in active_matches().values_list("kind", "object_id", "transaction_id")
     }
+    line_dates = dict(
+        BankTransaction.objects.filter(pk__in=list(match_line.values())).values_list(
+            "pk", "posted_on"
+        )
+    )
 
     def bank_on(kind, obj):
         line = match_line.get((kind, obj))
@@ -455,7 +493,11 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 bank_on("payout", p.pk),
             )
         )
-    for p in InvoicePayment.objects.filter(paid_on__gt=start, paid_on__lte=through):
+    # A payment taken back the same day it was on is no cash movement (D-BILL-SETTLE).
+    from ledger.bankfeeds.settle import undone_payment_ids
+
+    paid = InvoicePayment.cash.filter(paid_on__gt=start, paid_on__lte=through)
+    for p in paid.exclude(pk__in=undone_payment_ids()):
         out.append(
             CashItem(
                 "payment",
@@ -550,6 +592,10 @@ class AccountRec:
     unhandled: int
 
     @property
+    def bank_unsure(self) -> bool:
+        return self.bank_cents is None and self.bank_source == UNSURE
+
+    @property
     def adjusted_bank(self) -> int | None:
         if self.bank_cents is None:
             return None
@@ -559,6 +605,13 @@ class AccountRec:
     def difference(self) -> int | None:
         adjusted = self.adjusted_bank
         return None if adjusted is None else adjusted - self.book_cents
+
+    @property
+    def difference_words(self) -> str:
+        """The same words on every page: "books are $45.00 higher than the bank"."""
+        from ledger.books.workbench import direction
+
+        return direction(self.difference) if self.difference else ""
 
     def summary(self) -> dict:
         return {
@@ -576,13 +629,16 @@ class AccountRec:
         }
 
 
+UNSURE = "not sure yet"  # in place of the source (``bankfeeds.services.balance_on``)
+
+
 def bank_balance(connection, on: datetime.date) -> tuple[int | None, str]:
     """The bank's balance at the end of ``on`` and where it came from."""
-    from ledger.bankfeeds.services import feed_balance, live_balances
+    from ledger.bankfeeds.services import balance_on, live_balances
 
-    cents = feed_balance(connection, on)
+    cents, unsure = balance_on(connection, on)
     if cents is None:
-        return None, ""
+        return None, UNSURE if unsure else ""
     row = (
         live_balances()
         .filter(connection=connection, as_of__gte=on)

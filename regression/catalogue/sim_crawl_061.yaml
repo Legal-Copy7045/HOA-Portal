@@ -7,7 +7,7 @@
 - feature: "The crawl expects a former owner's My requests (/requests/?mine=1) to open My history, where their old requests live"
   since: "0.61"
   docs: regression/README.md
-  match: ["^unit:regression/tests/test_simulation\\.py::test_the_crawl_expects_a_former_owners_requests", "^unit:operations/tests/test_requests\\.py::test_former_owner_reads_old_requests_in_my_history"]
+  match: ["^unit:regression/tests/test_simulation\\.py::test_the_crawl_expects_a_former_owners_requests", "^unit:regression/tests/test_simulation\\.py::test_the_crawl_never_opens_the_letters", "^unit:operations/tests/test_requests\\.py::test_former_owner_reads_old_requests_in_my_history"]
 - feature: "Job health on simulated time: the simulation puts the queue's events (dated by Postgres's clock) on its moved clock after each drain, so failures age out of the last day and hung or waiting jobs show; production's job health is unchanged"
   since: "0.61"
   docs: regression/README.md

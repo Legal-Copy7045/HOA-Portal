@@ -21,7 +21,7 @@ from core import features
 from core.my_items import items_for
 from core.policy import SYSTEM
 from core.scoping import system_access
-from ledger import allocation, cashflow, interest, legal
+from ledger import allocation, cashflow, fee_schedule, finance_overview, interest, legal
 from ledger import services as ledger
 from ledger.cashflow import Inputs, Scenario, add_months, apply_scenario, project, spread
 from ledger.models import EntryKind, LedgerEntry
@@ -113,9 +113,26 @@ def test_nothing_is_posted_without_the_feature_or_a_cited_rate(w):
 
 
 def test_rate_above_the_declarations_ceiling_is_refused(w):
-    _interest_setup("1800")
-    _rule("interest.max_annual_rate_bp", "1500")
+    _interest_setup("1300")
+    _rule("interest.max_annual_rate_bp", "1200")
     assert "above" in interest.current_policy().problem
+
+
+def test_no_rate_above_the_laws_fifteen_percent_is_taken_or_charged(w):
+    """68 Pa.C.S. § 5314(b): at most 15% a year."""
+    from community.models import GoverningRule
+
+    _interest_setup("1500")
+    assert interest.current_policy().problem == ""
+    for key in ("interest.annual_rate_bp", "interest.max_annual_rate_bp"):
+        with pytest.raises(community.CommunityError, match="at most 15%"):
+            community.set_rule(key=key, value="1501", citation="Decl. 9.2", actor=SYSTEM)
+    # A higher rate saved before the portal knew the limit charges nothing.
+    GoverningRule.objects.filter(key="interest.annual_rate_bp").update(value="1800")
+    assert "15% a year the law allows" in interest.current_policy().problem
+    assert finance_overview._interest(None).startswith("Nothing is charged. The interest rate")
+    fee = next(f for f in fee_schedule.schedule() if f.key == "interest")
+    assert fee.status == fee_schedule.NOT_CHARGED and "above the highest one" in fee.why_not
 
 
 def test_interest_posts_once_per_account_and_month_on_the_past_due_principal(w):
@@ -734,3 +751,22 @@ def test_budget_vs_actual_counts_only_finished_months(w):
     assert line.actual_ytd == 4500 * 3 * len(billed)  # three homes billed
     funds = owner_finance.fund_balances()
     assert funds.closed is False
+
+
+def test_the_lien_release_reads_the_cases_own_account_after_a_sale(w):
+    """#394: the buyers' debt hid that the sellers had paid, and the buyers' credit
+    asked for the release of a lien nobody had paid."""
+    _on("collections_legal")
+    case = _referred_case(w)
+    legal.record(case, kind="referral", firm="Example LLP", actor=w["board"])
+    legal.record(case, kind="lien", lien_filing="statement", reference="LN-2", actor=w["board"])
+    community.transfer_lot(
+        w["lot_b"],
+        new_owners=[make_member().person],
+        transfer_date=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    ledger.record_payment(
+        lot=w["lot_b"], amount_cents=9_999_00, received_on=timezone.localdate(), actor=w["board"]
+    )
+    assert ledger.balance(w["lot_b"].pk) < 0 and not legal.release_due(case)

@@ -251,7 +251,11 @@ class SeatForm(forms.Form):
 
 
 class EndSeatForm(forms.Form):
-    reason = forms.ChoiceField(choices=SeatEndReason.choices)
+    # Shown without a visible label beside the seat, so it names itself.
+    reason = forms.ChoiceField(
+        choices=SeatEndReason.choices,
+        widget=forms.Select(attrs={"aria-label": "Why the seat ends"}),
+    )
     ended_on = forms.DateField(widget=DateInput, initial=today)
 
 
@@ -489,6 +493,17 @@ class OwnerRemoveRequestForm(forms.Form):
         if value and value > today():
             raise forms.ValidationError("The deed date cannot be in the future.")
         return value
+
+
+class SaleChangeForm(forms.Form):
+    """The new day of a recorded sale (``community.sale_change``)."""
+
+    new_date = forms.DateField(
+        label="New transfer date",
+        widget=DateInput,
+        error_messages={"required": "Enter the new transfer date."},
+        help_text="The previous owners own the home until the start of this day.",
+    )
 
 
 # --- Transfer to new owner (one guided flow, owner 2026-12-01) ----------------------

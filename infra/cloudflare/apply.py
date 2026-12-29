@@ -18,6 +18,8 @@
                                         # Mode and the sign-in rate limit on every code page
     ... --healthz-bypass <dev host>     # the test site: /healthz past Access (D-EDGE)
     ... --static-bypass <dev host>      # a dev host's /static/ past Access (Clarity replays)
+    ... --account <account id>          # the domain is in two Cloudflare accounts: this one's
+    ... --leave-dnssec                  # report DNSSEC, never turn it on (around a move)
 
 Dry run by default: it only reads, then prints item by item what it would
 change and what it could not read (with the token permission that item needs).
@@ -468,7 +470,9 @@ def edge_hsts_item(cf, zone_id, wanted: dict) -> Item:
     return item
 
 
-def dnssec_item(cf, zone_id) -> Item:
+def dnssec_item(cf, zone_id, leave: bool = False) -> Item:
+    """DNSSEC on, unless ``leave`` (``--leave-dnssec``): around a move of the domain it
+    must stay off, or people can't reach the portal until the registry forgets it."""
     item = Item("DNSSEC", PERM_DNSSEC)
     try:
         current = cf.get(f"/zones/{zone_id}/dnssec") or {}
@@ -478,13 +482,28 @@ def dnssec_item(cf, zone_id) -> Item:
             return item
         raise
     status = current.get("status")
+    if leave and status in ("active", "pending"):
+        item.status = "note"
+        item.lines.append(
+            f"{status}; left as it is (--leave-dnssec): before a move, turn it off and wait "
+            "until the registry no longer lists its DS record"
+        )
+        return item
     if status in ("active", "pending"):
         item.lines.append(status)
         if current.get("ds"):
             item.lines.append(f"DS record for the registrar: {current['ds']}")
         return item
+    if leave:
+        item.status = "note"
+        item.lines.append(f"{status}; left as it is (--leave-dnssec): turn it on after the move")
+        return item
     item.status = "change"
     item.lines.append(f"{status} -> active")
+    if status == "pending-disabled":
+        item.lines.append(
+            "it is being turned off now, and this cancels that (--leave-dnssec leaves it)"
+        )
     item.lines.append(
         "then add the DS record Cloudflare shows to the domain's registrar "
         "(Cloudflare does it itself when it is the registrar)"
@@ -909,22 +928,49 @@ def static_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
     )
 
 
-def build_plan(cf: Client, args) -> list[Item]:
-    policy = load_policy(args)
+def pick_zone(cf, args) -> tuple[dict | None, Item | None]:
+    """(zone, None), or (None, the line that says why there is none). A domain that
+    changed accounts is listed once in each: the one it left ("moved") is never picked,
+    and with two left the run is refused until ``--account`` names one, so a plan is
+    never made for, or applied to, the wrong account."""
+    item = Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused")
     try:
         zones = cf.get(f"/zones?name={args.zone}") or []
     except ApiError as exc:
         if exc.denied:
-            return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="unreadable")]
+            item.status = "unreadable"
+            return None, item
         raise
-    if not zones:
-        return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused", lines=["not found"])]
-    zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
+    live = [z for z in zones if z.get("status") != "moved"]
+    if args.account:
+        zones = [z for z in zones if z["account"]["id"] == args.account]
+    here = [z for z in live if z in zones]
+    if len(here) == 1:
+        return here[0], None
+    if here:
+        item.lines.append("in more than one Cloudflare account: name one with --account")
+        item.lines += [f"account {z['account']['id']}: {z.get('status')}" for z in here]
+    elif zones and live:
+        item.lines.append("it left that account: leave out --account, or name the one it is in")
+        item.lines += [f"account {z['account']['id']}: {z.get('status')}" for z in live]
+    elif zones:
+        item.lines.append("it moved to another Cloudflare account, which this token can't see")
+    else:
+        item.lines.append("not found in that account" if args.account else "not found")
+    return None, item
+
+
+def build_plan(cf: Client, args) -> list[Item]:
+    policy = load_policy(args)
+    zone, problem = pick_zone(cf, args)
+    if zone is None:
+        return [problem]
+    zone_id, account_id = zone["id"], zone["account"]["id"]
     hosts = [args.portal_host, *args.alias_host, *args.dev_host]
     plan = [
         settings_item(cf, zone_id, policy["zone_settings"]),
         edge_hsts_item(cf, zone_id, policy["edge_hsts"]),
-        dnssec_item(cf, zone_id),
+        dnssec_item(cf, zone_id, args.leave_dnssec),
         dns_item(cf, zone_id, [*hosts, *args.old_host], (args.portal_host, *args.alias_host)),
         ruleset_item(
             cf,
@@ -1087,12 +1133,10 @@ def _ingress_matches(rule: dict, host: str) -> bool:
 def cutover_plan(cf, args, policy, fetch=default_fetch):
     """(items, state): the cutover's items and what --apply needs (rollback data)."""
     hosts = [args.portal_host, *args.alias_host]
-    zones = cf.get(f"/zones?name={args.zone}") or []
-    if not zones:
-        return [
-            Item(f"Zone {args.zone}", PERM_ZONE_READ, status="refused", lines=["not found"])
-        ], {}
-    zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
+    zone, problem = pick_zone(cf, args)
+    if zone is None:
+        return [problem], {}
+    zone_id, account_id = zone["id"], zone["account"]["id"]
     items: list[Item] = []
     state = {"zone": args.zone, "zone_id": zone_id, "account_id": account_id}
 
@@ -1276,31 +1320,61 @@ def write_rollback(path: str, state: dict) -> None:
 
 def _rollback_ingress(saved: dict, now: dict, hosts) -> dict:
     """The tunnel's configuration with the portal hostnames' rules as saved and every
-    other rule as it is today: a route another service got since stays. In the saved
-    order, because the first rule that matches is used; a new route stays before the rules
-    it is before today, so a wildcard after it doesn't take it over."""
+    other rule as it is today, in today's order: a route another service got since stays.
+    The first rule that matches is used, so each portal rule goes back before the rules it
+    was before, and before any wildcard that would take its hostname (#619)."""
     was, rules = saved.get("ingress") or [], now.get("ingress") or []
     if not rules:
         return saved
+
+    def key(rule):
+        return rule.get("hostname"), rule.get("path")
+
+    def takes(rule, host) -> bool:
+        """A rule for every hostname, or a wildcard this one falls under."""
+        name = rule.get("hostname") or ""
+        return not name or (name.startswith("*.") and host.endswith(name[1:]))
+
     others = [r for r in rules if r.get("hostname") not in hosts]
     catch_all = [r for r in others if not r.get("hostname") and not r.get("path")]
-    rest = [r for r in others if r not in catch_all]
-    ordered = []
-    for old in was:
-        if old.get("hostname") in hosts:
-            ordered.append(old)
+    ordered = [r for r in others if r not in catch_all]
+    for i in range(len(was) - 1, -1, -1):  # from the last, so they keep their own order
+        old = was[i]
+        if old.get("hostname") not in hosts:
             continue
-        key = (old.get("hostname"), old.get("path"))
-        same = next((r for r in rest if (r.get("hostname"), r.get("path")) == key), None)
-        if same is not None:
-            rest.remove(same)
-            ordered.append(same)
-    for new in rest:
-        after = rules[rules.index(new) + 1 :]
-        at = next((i for i, r in enumerate(ordered) if r in after), len(ordered))
-        ordered.insert(at, new)
+        earlier, later = {key(r) for r in was[:i]}, {key(r) for r in was[i + 1 :]}
+        places = [
+            at
+            for at, r in enumerate(ordered)
+            if key(r) in later
+            or (
+                r.get("hostname") not in hosts
+                and key(r) not in earlier
+                and takes(r, old["hostname"])
+            )
+        ]
+        ordered.insert(min(places, default=len(ordered)), old)
     end = catch_all[-1:] or [{"service": "http_status:404"}]
     return {**now, "ingress": [*ordered, *end]}
+
+
+def _earlier_rollbacks(path, zone: str, state: dict) -> list[Path]:
+    """The rollback files beside ``path`` of earlier cutover runs of the same tunnel and
+    names, oldest first: another portal's file is no way back for this one (#619)."""
+
+    def names(data) -> set:
+        return {r.get("name") for r in data.get("records") or []} | set(data.get("created") or [])
+
+    out = []
+    for found in sorted(Path(path).parent.glob(f"cloudflare-rollback-{zone}-*.json")):
+        try:
+            data = json.loads(found.read_text())
+            same = data.get("tunnel_id") == state.get("tunnel_id") and names(data) & names(state)
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+        if same:
+            out.append(found)
+    return out
 
 
 def rollback_plan(cf, args) -> list[Item]:
@@ -1309,23 +1383,42 @@ def rollback_plan(cf, args) -> list[Item]:
         named = data.get("zone") or "no zone"
         line = f"it was written for {named}, not {args.zone}: nothing is put back"
         return [Item(f"Rollback file {args.rollback}", "", status="refused", lines=[line])]
+    zone, problem = pick_zone(cf, args)
+    if zone is None:
+        return [problem]
     zone_id, account_id, tid = data["zone_id"], data["account_id"], data.get("tunnel_id")
+    if (zone_id, account_id) != (zone["id"], zone["account"]["id"]):
+        # Its tunnel and records belong there: there is nothing to go back to here.
+        line = f"written for another zone or account (account {account_id}): nothing is put back"
+        return [Item(f"Rollback file {args.rollback}", "", status="refused", lines=[line])]
     created = data.get("created")  # None: an older rollback file (before 0.56.1)
     hosts = sorted({r["name"] for r in data.get("records", [])} | set(created or []))
     items: list[Item] = []
+    gone = False
     if tid and data.get("ingress"):
         ing = Item("Tunnel public hostnames: put back", PERM_TUNNEL, status="change")
         ing.lines.append(
             f"the rules of {', '.join(hosts) or 'the portal'} as saved; every other route stays"
         )
 
+        path = f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations"
+        try:
+            cf.get(path)  # before DNS goes back: a tunnel that can't be read stops it all
+        except ApiError as exc:
+            if exc.missing:  # deleted since: DNS can still go back
+                gone = True
+            elif exc.denied:
+                ing.status = "unreadable"
+            else:
+                raise
+
         def apply_ingress():
-            path = f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations"
             now = (cf.get(path) or {}).get("config") or {}
             cf.call("PUT", path, {"config": _rollback_ingress(data["ingress"], now, hosts)})
 
         ing.apply = apply_ingress
-        items.append(ing)
+        if not gone:
+            items.append(ing)
     # DNS first: the tunnel keeps its portal hostnames until the names stop
     # pointing at it. A name whose write fails gets its records back.
     dns = Item("DNS: put back the records from before the cutover", PERM_DNS_EDIT)
@@ -1338,6 +1431,8 @@ def rollback_plan(cf, args) -> list[Item]:
         raise
     now = [r for r in records if r.get("name") in hosts and r.get("type") in PORTAL_TYPES]
     dns.status = "change"
+    if gone:
+        dns.lines.append("the tunnel no longer exists, so its hostnames are not put back")
     dns.lines.append(
         f"remove {len(now)} record(s), restore {len(data.get('records', []))} record(s) "
         f"on {len(hosts)} name(s)"
@@ -1407,6 +1502,16 @@ def parse(argv):
     p = argparse.ArgumentParser(description="Plan or apply the portal's Cloudflare edge.")
     p.add_argument("--zone", required=True)
     p.add_argument("--portal-host", required=True)
+    p.add_argument(
+        "--account",
+        help="the Cloudflare account's id, when the token sees the domain in two accounts",
+    )
+    p.add_argument(
+        "--leave-dnssec",
+        action="store_true",
+        help="report DNSSEC but never turn it on: before and just after the domain moves "
+        "to another account or registrar",
+    )
     p.add_argument(
         "--alias-host",
         action="append",
@@ -1488,6 +1593,8 @@ def parse(argv):
         p.error("the portal host and its aliases are never a dev host, a bypass or an old host")
     if set(args.old_host) & others:
         p.error("an old host only redirects: never a dev, challenge or bypass host")
+    if args.leave_dnssec and (args.cutover or args.rollback):
+        p.error("--leave-dnssec belongs to the plan run: a cutover or rollback never touches it")
     if args.old_host and (args.cutover or args.rollback):
         p.error("--old-host belongs to the plan run, not a cutover or rollback")
     args.countries = [c.strip().upper() for c in args.country_allow.split(",") if c.strip()]
@@ -1544,7 +1651,7 @@ def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
         # A run that changes nothing has nothing to put back, and a file of it would
         # look like the way back while it holds the state after the cutover.
         if changes:
-            earlier = sorted(Path(path).parent.glob(f"cloudflare-rollback-{args.zone}-*.json"))
+            earlier = _earlier_rollbacks(path, args.zone, state)
             write_rollback(path, state)
             print(f"rollback file written: {path} (mode 600; --rollback {path} --apply restores)")
             if earlier:

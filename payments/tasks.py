@@ -26,6 +26,10 @@ def poll_open_checkouts(timestamp: int) -> int:
     # 2026-12-17); an approved refund request is recorded by itself then.
     count = close_before_first_charge()
     count += run() + poll_processing() + poll_saved_bank() + poll_recent_refunds()
+    # After a restore from a backup: are the payments made since it all here?
+    from payments import restore_catchup
+
+    restore_catchup.run()
     if _autopay_on():
         count += poll_setups()
     return count
@@ -38,13 +42,35 @@ def daily_sync(timestamp: int) -> int:
     disputes and returns on recorded payments; Stripe balance and
     payouts; then the reconciliation. (Bank payments still processing are
     asked about every 15 minutes, ``poll_open_checkouts``.)"""
+    from core.failed_work import run_all
     from payments import refund_requests, services, sync
 
-    count = services.end_sold_accounts() + sync.poll_recorded()
-    refund_requests.remind()  # approved refunds not made (D-REFUND-REQUEST)
-    sync.sync_balance()
-    sync.reconcile()
-    return count
+    def balance_refunds_and_reconcile() -> int:
+        # One step: the reconciliation reads the balance lines and says how far the next look
+        # back goes, so there is none when Stripe gave no balance or no list of refunds and
+        # disputes (poll_missed_refunds). One payment that can't be read doesn't stop it for
+        # every home: the step still ends as failed, and that payment is asked about again.
+        sync.sync_balance()
+        count, unread = 0, None
+        try:
+            count = sync.poll_missed_refunds()
+        except sync.PaymentsUnread as exc:
+            unread = exc
+        sync.reconcile()
+        if unread is not None:
+            raise unread
+        return count
+
+    ended, polled, by_hand, _reminded, refunds = run_all(
+        (
+            services.end_sold_accounts,
+            sync.poll_recorded,
+            sync.poll_recorded_by_hand,
+            refund_requests.remind,  # approved refunds not made (D-REFUND-REQUEST)
+            balance_refunds_and_reconcile,
+        )
+    )
+    return ended + polled + by_hand + refunds
 
 
 @app.periodic(cron="13 * * * *")  # hourly; charges only on the dues due day
@@ -57,6 +83,8 @@ def autopay(timestamp: int) -> int:
     from core import environment
     from payments.autopay import run
 
-    if environment.paused("autopay"):  # the test box (D132): no charges unless by hand
+    # The test box (D132): no charges unless by hand. Right after a restore the run
+    # itself charges nothing new (autopay_pause) and still follows what was sent.
+    if environment.is_test() and environment.paused("autopay"):
         return 0
     return run()

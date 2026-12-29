@@ -238,3 +238,27 @@ def test_claims_cover_the_d164_exception_guard_and_d163_mail():
     for claim in (guard, mail):
         for pattern in claim["code"]:
             assert (run.ROOT / pattern).is_file(), pattern
+
+
+def test_the_report_names_the_stages_ci_ran_instead(tmp_path, monkeypatch):
+    """The weekly full check leaves the tests and the page crawl to CI's weekly run
+    (D-RETIRE-REPEATS): the report says so, and only when a stage is missing."""
+    from regression import report
+
+    result = {"id": "X-001", "check": "x", "status": "pass", "detail": "", "evidence": ""}
+    monkeypatch.setattr(report, "OUT", tmp_path)
+    (tmp_path / "ci.json").write_text(json.dumps({"results": [result]}))
+    report.main()
+    text = (tmp_path / "report.md").read_text()
+    assert "Not part of this run: Automated tests, Every page in a browser. A feature" in text
+    for stage in ("simulation", "walkthrough"):  # the weekly full check
+        (tmp_path / f"{stage}-checks.json").write_text("{}")
+    report.main()
+    assert (
+        "CI's weekly run on main does them: check its commit and result."
+        in (tmp_path / "report.md").read_text()
+    )
+    for stage in report.CI_WEEKLY:
+        (tmp_path / f"{stage}.json").write_text(json.dumps({"results": [result]}))
+    report.main()
+    assert "Not part of this run" not in (tmp_path / "report.md").read_text()

@@ -28,6 +28,64 @@ class AudienceQuerySet(models.QuerySet):
         return self.filter(audience=Audience.MEMBERS)
 
 
+class AnnouncementQuerySet(AudienceQuerySet):
+    """Announcements, with what the board did to them after publishing (AnnouncementChange):
+    owners never see one that was taken down; the board does, marked."""
+
+    def _noted(self):
+        def down(of: str):
+            newest = AnnouncementChange.objects.filter(
+                announcement=models.OuterRef(of), correction__isnull=True
+            ).order_by("-at", "-id")
+            return models.functions.Coalesce(
+                models.Subquery(newest.values("taken_down")[:1]), False
+            )
+
+        def corrections(of: str, further: int):
+            """Those that count: a correction that was taken down only while one of its own
+            does (``further`` steps along), else the old one stands uncorrected."""
+            rows = AnnouncementChange.objects.filter(
+                announcement=models.OuterRef(of), correction__isnull=False
+            ).annotate(down=down("correction"))
+            counts = models.Q(down=False)
+            if further:
+                counts |= models.Exists(corrections("correction", further - 1))
+            return rows.filter(counts)
+
+        return self.annotate(
+            taken_down=down("pk"),
+            corrected_by=models.Subquery(
+                corrections("pk", 3).order_by("-at", "-id").values("correction_id")[:1]
+            ),
+        )
+
+    def standing_correction(self, pk):
+        """The correction to read instead: the first after ``pk`` that was not taken down."""
+        found = self.filter(pk=pk).first()
+        while found is not None and found.taken_down:
+            found = self.filter(pk=found.corrected_by).first()
+        return found
+
+    def for_user(self, user):
+        from core import policy
+
+        found = super().for_user(user)._noted()
+        if policy.can(user, "document.view_board"):
+            return found
+        return found.filter(taken_down=False)
+
+    def uncorrected(self):
+        return self._noted().filter(corrected_by__isnull=True)
+
+    def not_taken_down(self):
+        """What owners can open: also one that was corrected, which names its correction."""
+        return self._noted().filter(taken_down=False)
+
+    def current(self):
+        """What a dashboard or a link shows: not taken down, and not replaced by a correction."""
+        return self._noted().filter(taken_down=False, corrected_by__isnull=True)
+
+
 class Announcement(models.Model):
     """Published announcements are never edited; post a correction instead."""
 
@@ -74,8 +132,16 @@ class Announcement(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    # A PDF that goes with its email and its letter, and is on its page (D-MAIL-ATTACH).
+    attachment = models.ForeignKey(
+        "documents.MailAttachment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
-    objects = AudienceQuerySet.as_manager()
+    objects = AnnouncementQuerySet.as_manager()
 
     class Meta:
         ordering = ["-published_at", "-id"]
@@ -88,6 +154,26 @@ class Announcement(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Announcements are kept; publish a correction instead.")
+
+
+class AnnouncementChange(AppendOnlyModel):
+    """What the board did to a published announcement (issue 698), which itself never changes:
+    posted a correction (``correction``, a new announcement the old one links to), or took it
+    down or put it back (``taken_down``, the newest such row decides)."""
+
+    announcement = models.ForeignKey(Announcement, on_delete=models.PROTECT, related_name="+")
+    correction = models.OneToOneField(
+        Announcement, null=True, blank=True, on_delete=models.PROTECT, related_name="corrects"
+    )
+    taken_down = models.BooleanField(default=False)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"announcement change #{self.pk}"
 
 
 class AnnouncementRead(models.Model):
@@ -288,6 +374,8 @@ class DigestItem(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     subject = models.CharField(max_length=200)
     link = models.CharField(max_length=500)
+    # A reminder's reference (core.reminders): asked again when the digest goes.
+    reminder = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -306,6 +394,8 @@ class BoardDigestItem(models.Model):
     area = models.CharField(max_length=60)
     subject = models.CharField(max_length=200)
     link = models.CharField(max_length=500)
+    # A reminder's reference (core.reminders): asked again when the digest goes.
+    reminder = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -418,10 +508,17 @@ class TextMessage(models.Model):
     ``comms.texts``). Holds what it is about, never the number or the words;
     one per login and ``key``, sent at most once."""
 
+    # Its own login only (``OwnLoginQuerySet``), also when it is about an account.
+    scope_lot_path, scope_person_path = None, "user__person"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     kind = models.CharField(max_length=20)
     about = models.CharField(max_length=40)
     key = models.CharField(max_length=80)
+    # The ownership account a payment text is about.
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
     due_on = models.DateField(null=True, blank=True)
     state = models.CharField(
         max_length=10, choices=TextState.choices, default=TextState.QUEUED, db_index=True
@@ -541,8 +638,11 @@ class EventRsvpHousehold(ScopedModel):
         """The owners' side of a home its account's people see (from when
         their time on it began); the tenants' side only that home's tenants."""
         condition = models.Q(pk__in=[])
+        from core.scoping import owned_since_q
+
         for lot_id, since in roles.lot_since.items():
-            condition |= models.Q(lot_id=lot_id, tenant=False, created_at__date__gte=since)
+            # From the moment a sale was recorded, as every record of a home.
+            condition |= models.Q(tenant=False) & owned_since_q(roles, lot_id, since)
         if roles.tenant_lot_ids:
             condition |= models.Q(lot_id__in=roles.tenant_lot_ids, tenant=True)
         return queryset.filter(condition)
@@ -726,6 +826,9 @@ class PaperMailSettings(models.Model):
     # Print on both sides (D180: on by default, it saves paper): a letter
     # printed here starts on a front side; a service prints both sides.
     duplex = models.BooleanField(default=True)
+    # The usual expense line of each type of mailing (``print_mail.MAIL_TYPES``):
+    # {type: ExpenseCategory pk}. Chosen on the send form unless changed there.
+    expense_lines = models.JSONField(default=dict, blank=True, db_default={})
     # Intelligent Mail barcode (USPS-B-3200): off until a Mailer ID is entered.
     imb_enabled = models.BooleanField(default=False)
     mailer_id = models.CharField(max_length=9, blank=True)
@@ -826,8 +929,9 @@ class MailingEvent(ScopedAppendOnlyModel):
     mailing = models.ForeignKey(Mailing, on_delete=models.PROTECT, related_name="+")
     kind = models.CharField(max_length=10, choices=MailingEventKind.choices)
     mailed_on = models.DateField(null=True, blank=True)
+    # None: the portal sent it by itself (D-STATEMENT-AUTO).
     recorded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     recorded_at = models.DateTimeField(default=timezone.now)
     # D-COMBINE: closed together with this combined mailing (its envelopes
@@ -1412,6 +1516,8 @@ class ProviderMailing(ScopedAppendOnlyModel):
     double_sided = models.BooleanField(default=False)
     pieces_count = models.PositiveIntegerField(default=0)
     estimated_cents = models.PositiveBigIntegerField(default=0)
+    # How many of each price its pieces hold (``comms.mail_prices.parts``).
+    priced = models.JSONField(default=dict, blank=True, db_default={})
     category = models.ForeignKey(
         "operations.ExpenseCategory",
         null=True,
@@ -1422,8 +1528,9 @@ class ProviderMailing(ScopedAppendOnlyModel):
     invoice = models.ForeignKey(
         "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # None: the portal sent it under the board's standing approval (the send's ``standing``).
     sent_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     sent_at = models.DateTimeField(default=timezone.now)
     # DocuPost (owner 2026-11-30): ``estimated_cents`` holds DocuPost's exact
@@ -1442,6 +1549,39 @@ class ProviderMailing(ScopedAppendOnlyModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         return queryset.none()
+
+
+class MailPrice(AppendOnlyModel):
+    """One of the print-and-mail service's prices from a moment on (D-MAIL-PRICES), in
+    tenths of a cent: worked out from a bank charge, or set by a person."""
+
+    key = models.CharField(max_length=20)
+    tenths = models.PositiveIntegerField()
+    charge = models.ForeignKey(
+        "operations.VendorCharge",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    person = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(charge__isnull=False, person__isnull=True)
+                | models.Q(charge__isnull=True, person__isnull=False),
+                name="mail_price_one_basis",
+            ),
+            models.UniqueConstraint(fields=["charge", "key"], name="mail_price_once_a_charge"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Mailing price #{self.pk}"
 
 
 class ProviderPiece(ScopedAppendOnlyModel):
@@ -1549,19 +1689,22 @@ class HeldStatement(ScopedAppendOnlyModel):
 
 
 class HeldStatementMark(ScopedAppendOnlyModel):
-    """Somebody printed a held statement and mailed it: it leaves My items."""
+    """Somebody printed a held statement and mailed it, or looked at it and
+    decided none goes (``not_needed``): it leaves My items."""
 
     held = models.OneToOneField(HeldStatement, on_delete=models.PROTECT, related_name="+")
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
+    not_needed = models.BooleanField(default=False)
     recorded_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["recorded_at", "id"]
 
     def __str__(self) -> str:
-        return f"Held statement #{self.held_id} mailed by hand"
+        done = "not needed" if self.not_needed else "mailed by hand"
+        return f"Held statement #{self.held_id} {done}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -1590,15 +1733,32 @@ class ServiceSend(ScopedAppendOnlyModel):
     receipt = models.BooleanField(default=True)
     double_sided = models.BooleanField(default=False)
     quoted_cents = models.PositiveBigIntegerField(null=True, blank=True)
+    # The estimate when Send was pressed: what the send authorizes (D-SEND-AUTHORIZES).
+    shown_cents = models.PositiveBigIntegerField(null=True, blank=True)
     letters_total = models.PositiveIntegerField(default=0)
     pieces_total = models.PositiveIntegerField(default=0)
+    # Who authorized it: a person, or the board's standing approval (D-STATEMENT-AUTO).
     requested_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    standing = models.ForeignKey(
+        "operations.StandingApproval",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     requested_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["-requested_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(requested_by__isnull=False, standing__isnull=True)
+                | models.Q(requested_by__isnull=True, standing__isnull=False),
+                name="service_send_authorized_once",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"Service send #{self.pk}"
@@ -1655,6 +1815,39 @@ class ServiceSendStep(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Service send step #{self.pk} ({self.kind})"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class StatementRun(ScopedAppendOnlyModel):
+    """What the portal did with one period's paper statements under the board's
+    standing approval (D-STATEMENT-AUTO): sent the batch, or stopped for a person.
+    Once a period, so it never tries twice."""
+
+    QUEUED, STOPPED = "queued", "stopped"
+
+    period = models.CharField(max_length=12, unique=True)
+    standing = models.ForeignKey(
+        "operations.StandingApproval", on_delete=models.PROTECT, related_name="+"
+    )
+    mailing = models.OneToOneField(Mailing, on_delete=models.PROTECT, related_name="+")
+    outcome = models.CharField(max_length=8)
+    reason = models.CharField(max_length=300, blank=True)  # no names, no homes
+    letters = models.PositiveIntegerField(default=0)
+    held = models.PositiveIntegerField(default=0)
+    estimated_cents = models.PositiveBigIntegerField(default=0)
+    send = models.OneToOneField(
+        ServiceSend, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Paper statements {self.period}: {self.outcome}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -1751,12 +1944,20 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
     PostGrid invoice (when the bill is higher) for the normal approval, or an
     adjusting journal entry is prepared for it (when the bill is lower),
     waiting for a second board member.
-    Append-only: one per month; a mistake is put right by a new row that
-    ``reverses`` it (its amounts negated), after which the month may be
-    entered again. Owners' collection charges are never re-adjusted (they
-    paid the estimate shown when the notice was sent)."""
+    PostGrid may send several bills a month (D-POSTGRID-BILLS): each has its
+    own number and dates, and ``PostGridBillPiece`` says which mailings it
+    covers, each mailing on one bill in force at most.
+    Append-only: a mistake is put right by a new row that ``reverses`` it (its
+    amounts negated), after which the bill may be entered again. Owners'
+    collection charges are never re-adjusted (they paid the estimate shown
+    when the notice was sent)."""
 
-    month = models.DateField()  # the first day of the month
+    month = models.DateField()  # the first day of the month the bill ends in
+    # The bill's own dates and number. No dates: a whole month, entered before
+    # 0.184.0, covering what was mailed in it until it was entered.
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    bill_number = models.CharField(max_length=40, blank=True)
     bill_cents = models.BigIntegerField()
     estimated_cents = models.BigIntegerField()
     difference_cents = models.BigIntegerField()  # bill - estimated
@@ -1783,6 +1984,41 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"PostGrid bill {self.month:%B %Y}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class PostGridBillPiece(ScopedAppendOnlyModel):
+    """A live mailing or board letter a PostGrid bill covers, at the estimate
+    its invoice was entered at. A corrected bill's pieces are free again."""
+
+    bill = models.ForeignKey(PostGridTrueUp, on_delete=models.PROTECT, related_name="pieces")
+    mailing = models.ForeignKey(
+        ProviderMailing, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    letter_event = models.ForeignKey(
+        "documents.BoardLetterEvent",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    estimated_cents = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(mailing__isnull=False, letter_event__isnull=True)
+                | models.Q(mailing__isnull=True, letter_event__isnull=False),
+                name="postgrid_bill_piece_one_source",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Piece #{self.pk} of PostGrid bill #{self.bill_id}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -1930,8 +2166,22 @@ def _inbox_scope(queryset, roles, path: str = ""):
         return queryset.filter(
             (Q(**{kind_key: InboxTopicKind.ARC}) & ~Q(**{hold_key: InboxHold.OTHER}))
             | Exists(moved_to_arc)
-        ).exclude(_staff_hidden(roles, None, path))
+        ).exclude(_staff_hidden(roles, _login_of(roles), path))
     return queryset.none()
+
+
+def _login_of(roles):
+    """The login these roles belong to: whose own private matters are closed (#616)."""
+    from django.contrib.auth import get_user_model
+
+    from core import request_cache
+
+    if roles.user_id is None:
+        return None
+    return request_cache.remember(
+        f"inbox-login:{roles.user_id}",
+        lambda: get_user_model().objects.filter(pk=roles.user_id).first(),
+    )
 
 
 class InboxTopicAddress(models.Model):
@@ -2132,7 +2382,7 @@ def _inbox_staff_scope(queryset, roles, user):
       ``inbox_staff_reply.still_waiting_ids``, release review B3);
     * an email whose words became an internal note on a thread is hidden
       from anyone who may not read that thread's internal notes (the
-      auditor never sees internal notes)."""
+      auditor never sees internal notes, nobody those of their own matter)."""
     return queryset.exclude(_staff_hidden(roles, user, ""))
 
 
@@ -2166,6 +2416,11 @@ def _staff_hidden(roles, user, path: str = ""):
             inbound_email_id=OuterRef(f"{path}pk"), internal=True, subject_kind=kind
         )
         hidden |= Exists(noted)
+    # A note on a thread about the reader's own matter, such as a neighbor's email about their
+    # home: the thread keeps it from them, so the Inbox does too (#703).
+    own = own_noted_emails(user) if user is not None else ()
+    if own:
+        hidden |= Q(**{f"{path}pk__in": own})
     # A signed amendment ballot matched by its reference or QR code
     # (2026-12-18, D-AMEND-PAPER): only the ballot's independent teller reads
     # it, on the ballot, so nobody sees it in the Inbox, its text or its files;
@@ -2184,26 +2439,78 @@ def _staff_hidden(roles, user, path: str = ""):
     # closes it to them, so the email it came in is closed too, words and files, and
     # any email with the same file, whatever form it was filed with. The auditor reads
     # no paper of an executive session, so no email with one either.
-    from documents.models import (
-        DocumentVersion,
-        executive_session_document_ids,
-        own_item_document_ids,
-    )
+    papers = own_paper_email(user, OuterRef(f"{path}pk")) if user is not None else None
+    return hidden if papers is None else hidden | papers
 
-    own = set(own_item_document_ids(user)) if user is not None else set()
-    if user is not None and not policy.can(user, "meeting.view_executive"):
-        own |= set(executive_session_document_ids())
-    if own:
-        why = "inbox: papers of one's own private matter"
-        filed = InboxAction.objects.unscoped(why).filter(
-            email_id=OuterRef(f"{path}pk"), subject_kind="document", subject_id__in=own
-        )
-        same = InboundAttachment.objects.unscoped(why).filter(
-            email_id=OuterRef(f"{path}pk"),
-            sha256__in=DocumentVersion.objects.filter(document_id__in=own).values("sha256"),
-        )
-        hidden |= Exists(filed) | Exists(same)
-    return hidden
+
+def own_noted_emails(user) -> tuple[int, ...]:
+    """The emails that became an internal note on a request, ARC request or violation that is
+    ``user``'s own matter, by the test the thread itself uses (``threads.access``)."""
+    from core import request_cache
+
+    return request_cache.remember(f"inbox-own-notes:{user.pk}", lambda: _find_own_noted(user))
+
+
+def _find_own_noted(user) -> tuple[int, ...]:
+    from comms import threads
+    from core.scoping import system_access
+
+    with system_access("inbox: notes that came by email about the reader's own matter"):
+        emails: dict[tuple[str, int], list[int]] = {}
+        for kind, subject, email in ThreadMessage.objects.filter(
+            inbound_email__isnull=False, internal=True, subject_kind__in=threads.OWN_MATTER_KINDS
+        ).values_list("subject_kind", "subject_id", "inbound_email_id"):
+            emails.setdefault((kind, subject), []).append(email)
+        own: list[int] = []
+        for kind in {kind for kind, _pk in emails}:
+            ids = [pk for found, pk in emails if found == kind]
+            for obj in threads._model(kind).objects.filter(pk__in=ids):
+                if threads._recused(kind, obj, user):
+                    own += emails[kind, obj.pk]
+    return tuple(own)
+
+
+def closed_paper_ids(user) -> set[int]:
+    """The papers the library keeps from ``user``: of a private agenda item about their
+    own matter, or of any executive session when they read none."""
+    from core import policy
+    from documents.models import executive_session_document_ids, own_item_document_ids
+
+    closed = set(own_item_document_ids(user))
+    if not policy.can(user, "meeting.view_executive"):
+        closed |= set(executive_session_document_ids())
+    return closed
+
+
+def own_paper_email(user, email_id):
+    """A filter: the email ``email_id`` (a reference, or a number) brought one of those
+    papers, as a file or as its own words filed as a contract. None when there is none."""
+    from django.db.models import Exists, Q
+
+    from documents.models import Attachment, DocumentVersion
+    from operations.models import Contract
+
+    own = closed_paper_ids(user)
+    if not own:
+        return None
+    why = "inbox: papers of one's own private matter"
+    shas = DocumentVersion.objects.filter(document_id__in=own).values("sha256")
+    contracts = [
+        int(pk)
+        for pk in Attachment.objects.filter(
+            owner_type=Contract._meta.label_lower, sha256__in=shas
+        ).values_list("owner_id", flat=True)
+    ]
+    filed = InboxAction.objects.unscoped(why).filter(
+        Q(subject_kind="document", subject_id__in=own)
+        | Q(subject_kind="contract", subject_id__in=contracts),
+        email_id=email_id,
+    )
+    same = InboundAttachment.objects.unscoped(why).filter(
+        email_id=email_id,
+        sha256__in=shas,
+    )
+    return Exists(filed) | Exists(same)
 
 
 class InboundEmailPerson(ScopedAppendOnlyModel):
@@ -2808,6 +3115,7 @@ from comms.models_owner_comms import (  # noqa: E402,F401
     CommunicationReminder,
     DeliveryChannel,
     DeliveryReason,
+    NoticeAutoRun,
     OwnerCommunication,
 )
 from comms.models_threads import (  # noqa: E402,F401
@@ -2898,6 +3206,7 @@ class BoardNotice(models.Model):
     link = models.CharField(max_length=500, blank=True)
     area = models.CharField(max_length=60, blank=True)
     due_on = models.DateField(null=True, blank=True)  # within two days: never held for a digest
+    reminder = models.TextField(blank=True, default="")  # core.reminders: asked before each try
     created_at = models.DateTimeField(default=timezone.now)
     tries = models.PositiveSmallIntegerField(default=0)
     # The board addresses still to send to once the first try has held the digest copies
@@ -2930,3 +3239,6 @@ class AfterCommitSendAttempt(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Attempt #{self.pk} ({'done' if self.done else 'failed'})"
+
+
+from comms.models_drafts import *  # noqa: E402,F403

@@ -42,7 +42,7 @@ import logging
 from dataclasses import dataclass
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -72,6 +72,7 @@ from documents.models import (
     LegalHoldRelease,
     RenewalType,
     RetentionScan,
+    SignedCopy,
     SigningDraft,
 )
 
@@ -122,7 +123,7 @@ OTHER_KINDS = [
     ),
     (
         "Vendors' W-9 forms",
-        "Disposed of on Vendor W-9 retention with two board members (D79).",
+        "Disposed of on Vendor W-9 retention, as the board's Approval rules say (D79).",
     ),
     (
         "Uploaded homes-and-owners register files",
@@ -303,8 +304,12 @@ def _due(today: datetime.date) -> list[DueVersion]:
         # query for every category (0.54.0), grouped below.
         documents = Document.objects.unscoped("retention").filter(category__in=list(kept))
         by_category: dict[str, dict[int, list[DocumentVersion]]] = {}
+        # The first signed file of a signing with a copy without its certificate
+        # page (D-ONE-SHEET-UPLOADS) is not an old version: Verify needs both.
+        twin = Exists(SignedCopy.objects.filter(signed__version_id=OuterRef("pk")))
         for v in (
             DocumentVersion.objects.filter(document__in=documents)
+            .annotate(twin=twin)
             .select_related("document")
             .order_by("document_id", "number")
         ):
@@ -358,7 +363,7 @@ def _starts(document, versions, basis, contract_ends, linked):
         return [(v, doc_date) for v in versions]
     out = []
     for v in versions:
-        if v.pk == document.current_version_id or v.number + 1 not in numbers:
+        if v.pk == document.current_version_id or v.number + 1 not in numbers or v.twin:
             out.append((v, None))
         else:
             out.append((v, timezone.localdate(numbers[v.number + 1])))
@@ -900,9 +905,7 @@ def scan(today=None) -> RetentionScan:
 
         body = (
             f"{ready} file{'s are' if ready != 1 else ' is'} past the retention period in the "
-            f"document library. Nothing has been removed.\n\nWhat to do: one board member "
-            "proposes removing them on the retention page, and a second board member "
-            "confirms.\n\n"
+            f"document library. Nothing has been removed.\n\nWhat to do: {disposal_steps()}\n\n"
             f"{settings.PORTAL_BASE_URL}{reverse('records_retention')}\n\n-- \n{settings.SITE_NAME}"
         )
         mail_board(
@@ -912,6 +915,20 @@ def scan(today=None) -> RetentionScan:
             area="Records",
         )
     return row
+
+
+def disposal_steps() -> str:
+    """How files past their period are removed under today's Approval rules."""
+    from core import approval_rules
+
+    first = "a board member proposes removing them on the retention page"
+    if approval_rules.needs_second(RULE):
+        return f"{first}, and a second board member confirms."
+    hours = approval_rules.wait_hours(RULE)
+    if not hours:
+        return f"{first}."
+    wait = approval_rules.show_value(approval_rules.REGISTRY[RULE], approval_rules.WAIT, hours)
+    return f"{first}. It takes effect after a wait of {wait}, unless a board member cancels it."
 
 
 def my_items(user, today=None) -> list:
@@ -930,7 +947,7 @@ def my_items(user, today=None) -> list:
             Item(
                 "Records retention",
                 f"{n} file{'s' if n != 1 else ''} past the retention period",
-                "Review them; disposal needs two board members",
+                f"Review them: {disposal_steps()}",
                 reverse("records_retention"),
                 "info",
                 nav="records_retention",

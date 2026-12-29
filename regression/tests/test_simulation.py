@@ -49,6 +49,23 @@ def test_every_periodic_task_has_a_cron_the_simulation_reads():
         assert p.cron.per_day() >= 1
 
 
+def test_jobs_that_fire_all_day_are_thinned_the_daily_ones_never():
+    """35 jobs that fire every hour or oftener were 840 of a simulated day's 940 runs, and the
+    weekly simulation ran out of time in month 8 of 18 (2026-12-27)."""
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings.test")
+    from regression.simulation import engine, tasks
+
+    limit = engine.Options().max_per_day
+    assert limit == engine.RUNS_PER_DAY == 8
+    day = datetime.date(2026, 1, 14)
+    every = tasks.periodic_tasks()
+    ran = {p.name for _at, p in tasks.schedule_for(day, every, max_per_day=limit)}
+    assert ran == {p.name for p in every if p.cron.fire_times(day)}  # each still runs
+    hourly = Cron("13 * * * *").fire_times(day, max_per_day=limit)
+    assert [t.hour for t in hourly] == [0, 3, 6, 9, 12, 15, 18, 21]
+    assert len(Cron("20 9-16 * * *").fire_times(day, max_per_day=limit)) == 8
+
+
 def _data(**over):
     data = {
         "options": {"start": "2025-06-01", "months": 2},
@@ -443,6 +460,57 @@ def test_the_network_guard_refuses_and_records_outside_hosts():
     assert guard.blocked == {"fake-clamd:3310": 1, "93.184.215.14:443": 2}
 
 
+def test_the_network_guard_sees_a_call_that_a_proxy_would_hide(monkeypatch):
+    """A proxy on this machine is loopback, which the guard allows: while the guard is
+    on, an outside call goes straight out and is refused (the full check of 2026-12-28)."""
+    import os
+    import urllib.request
+
+    from regression.simulation import netguard
+
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("https_proxy", "http://127.0.0.1:9")
+    guard = netguard.Guard()
+    guard.install()
+    try:
+        with pytest.raises(netguard.OutboundBlocked):
+            urllib.request.build_opener().open("https://service.example.org/", timeout=1)
+    finally:
+        guard.uninstall()
+    assert guard.blocked == {"service.example.org:443": 1}
+    assert os.environ["HTTPS_PROXY"] == os.environ["https_proxy"] == "http://127.0.0.1:9"
+
+
+@pytest.mark.django_db
+def test_the_fakes_answer_amazons_bill(monkeypatch):
+    """The weekly read of the services' bills works in the simulation, and asks nobody outside."""
+    import datetime
+    from types import SimpleNamespace
+
+    from comms import ses
+    from core import service_bills
+    from core.models import ServiceBill
+    from regression.simulation.fakes import Fakes
+
+    cfg = SimpleNamespace(configured=True, key_id="AKIASIMFAKE", secret="sim-fake")  # nosec B106
+    monkeypatch.setattr(ses, "config", lambda: cfg)
+    monkeypatch.setattr(service_bills, "_wanted", lambda service: service == "amazon")
+    now = datetime.datetime(2026, 3, 15, 12, tzinfo=datetime.UTC)
+    fakes = Fakes()
+    real = service_bills.transport
+    fakes.install()
+    try:
+        assert service_bills.read_all(now) == {"amazon": "ok"}
+    finally:
+        fakes.uninstall()
+    assert service_bills.transport is real
+    assert fakes.outbound_blocked == {}
+    bills = {b.month: (b.amount_micros, b.final) for b in ServiceBill.objects.all()}
+    assert len(bills) == service_bills.MONTHS_BACK
+    assert bills[datetime.date(2026, 2, 1)] == (420_000, True)
+    assert bills[datetime.date(2026, 3, 1)] == (420_000, False)
+
+
 def test_the_fakes_answer_the_scanner_health_check_without_a_socket(settings):
     """EXP-001: the health check's ClamAV version query is faked; USPS (off)
     answers 503 (EXP-006); the guard is in while the fakes are."""
@@ -657,6 +725,26 @@ def test_the_money_audit_watch_flags_a_money_row_without_an_audit_event(monkeypa
 
 
 @pytest.mark.django_db
+def test_a_deferred_job_that_asks_for_its_context_runs(monkeypatch):
+    """A task that asks which try it is on (``pass_context``) gets what the worker would give it. Without
+    it every ARC review email failed in the simulation, and the weekly full check with them."""
+    from django.db import connection
+
+    from arc import review_emails
+    from regression.simulation import tasks
+
+    sent, failed = [], []
+    monkeypatch.setattr(review_emails, "send_started", lambda pk: sent.append(pk) or 1)
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO procrastinate_jobs (queue_name, task_name, args) "
+            "VALUES ('email', 'comms.tasks.send_arc_review_email', '{\"request_id\": 7}'::jsonb)"
+        )
+    tasks.drain(on_failure=lambda name, text: failed.append((name, text)))
+    assert (sent, failed) == ([7], [])
+
+
+@pytest.mark.django_db
 def test_job_health_reads_the_queue_on_the_simulated_clock():
     """0.47.0 backlog: Procrastinate dates its events with Postgres's clock,
     which the simulation cannot move. After each drain the simulation puts
@@ -678,7 +766,15 @@ def test_job_health_reads_the_queue_on_the_simulated_clock():
                 [task],
             )
             job_id = cur.fetchone()[0]
-            cur.execute("UPDATE procrastinate_jobs SET status = 'doing' WHERE id = %s", [job_id])
+            # A live worker runs it (its heartbeat is ahead of every moment looked at).
+            cur.execute(
+                "INSERT INTO procrastinate_workers (last_heartbeat) VALUES (%s) RETURNING id",
+                [day + datetime.timedelta(days=3)],
+            )
+            cur.execute(
+                "UPDATE procrastinate_jobs SET status = 'doing', worker_id = %s WHERE id = %s",
+                [cur.fetchone()[0], job_id],
+            )
             if finish:
                 cur.execute("SELECT procrastinate_finish_job_v1(%s, 'failed', false)", [job_id])
 
@@ -760,6 +856,19 @@ def test_the_simulation_stage_calls_the_snapshot_crawl(monkeypatch, tmp_path):
     monkeypatch.setattr(run, "crawl_snapshot", lambda st, data: called.append(data["snapshots"]))
     run.stage_simulation(_Rows())
     assert called and called[0][0]["month"] == 6
+
+
+def test_the_crawl_never_opens_the_letters_for_owners_without_email_as_a_page():
+    """Invitations links them once an owner has no email address: a PDF, not a page."""
+    import re
+
+    from django.urls import reverse
+
+    js = (ROOT / "regression" / "pages.js").read_text()
+    skip = re.search(r"/(\[\?&\]letters=1[^/]*)/", js)
+    assert skip is not None
+    assert re.search(skip[1], f"{reverse('invitations')}?letters=1")
+    assert not re.search(skip[1], reverse("invitations"))
 
 
 def test_the_crawl_expects_a_former_owners_requests_to_open_my_history():

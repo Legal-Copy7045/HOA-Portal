@@ -1,12 +1,12 @@
-# Owner communications (0.83.0, owner decisions 2026-12-07): one notice, one board
-# approval, email and paper as delivery channels of one record; announcements by mail;
+# Owner communications (0.83.0, owner decisions 2026-12-07): one notice, sent
+# once by the board, email and paper as delivery channels of one record; announcements by mail;
 # monthly paper statements; the email invitation box on every paper letter's first page.
 # `match` runs over "<stage>:<check>".
 - feature: "Owner notices are written once (subject, body, facts, notice date) and nothing goes out while a draft waits; one live draft per source; the special assessment, meeting and budget notices are drafted from their own pages by the manager or a board member (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_a_drafted_notice_sends_nothing", "^unit:governance/tests/test_notice_background.py::test_drafting_sends_nothing", "^unit:ledger/tests/test_sa_notice_background.py::test_the_press_drafts", "^unit:ledger/tests/test_budget_notice_background.py::test_the_press_drafts"]
-- feature: "Only a board member other than the writer approves an owner notice: the manager drafts and prints but gets 403 on approving; owners get 403/404 on every notice page and reach no rows; two board members at the High security level; initial setup mode lets one board member with a fresh second factor complete it alone (recorded); nobody approves a notice about their own home; withdraw and cancel are new append-only records (0.83.0)"
+- feature: "A board member, the writer included since 0.202.0, sends an owner notice, and another one approves it where the Approval rules ask for that; the manager drafts and prints but gets 403 on approving; owners get 403/404 on every notice page and reach no rows; two board members other than the writer at the High security level; initial setup mode lets one board member with a fresh second factor complete it alone (recorded); nobody approves a notice about their own home; withdraw and cancel are new append-only records (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_(the_manager_drafts_and_prints|owners_reach_nothing|the_writer_cannot_approve|high_security_needs_two|setup_mode_one_board_member|nobody_approves_a_notice_about|a_community_wide_notice|withdraw_and_cancel|a_sent_notice_cannot)", "^unit:governance/tests/test_notice_background.py::test_others_neither", "^unit:ledger/tests/test_sa_notice_background.py::test_others_neither", "^unit:ledger/tests/test_budget_notice_background.py::test_others_neither", "^unit:operations/tests/test_compliance.py::test_the_manager_drafts_budget_notices", "^unit:core/tests/test_url_matrix.py::"]
@@ -18,7 +18,7 @@
   since: "0.83.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_(reminders_on_day_3|a_missed_run|the_my_item_turns_overdue|no_reminder_once|reminders_stop_after|reminder_emails_and_audit|a_meeting_notice_warns)"]
-- feature: "Announcements: 'Also mail this to paper homes' makes an owner notice (approved by another board member, then published and sent to each home by its chosen method with the same text: the full text by email with a link to its page and no attachment, or a letter; the page offers Download as PDF to whoever may read it, 404 otherwise); unticked, a quick publish as before (0.83.0)"
+- feature: "Announcements: 'Also mail this to paper homes' makes an owner notice (sent by a board member, then published and sent to each home by its chosen method with the same text: the full text by email with a link to its page and no attachment, or a letter; the page offers Download as PDF to whoever may read it, 404 otherwise); unticked, a quick publish as before (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_(an_announcement_also_mailed|an_unticked_announcement|a_mailed_announcement|the_announcement_pdf)"]

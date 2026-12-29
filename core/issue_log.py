@@ -468,8 +468,10 @@ def failed_jobs(since) -> list[dict]:
             "SELECT j.task_name, count(DISTINCT j.id), min(e.at), max(e.at) "
             "FROM procrastinate_jobs j JOIN procrastinate_events e ON e.job_id = j.id "
             "WHERE j.status = 'failed' AND e.type = 'failed' AND e.at >= %s "
+            "AND NOT EXISTS (SELECT 1 FROM procrastinate_events c "
+            "WHERE c.job_id = j.id AND c.type = %s) "
             "GROUP BY j.task_name ORDER BY count(DISTINCT j.id) DESC, j.task_name LIMIT 50",
-            [since],
+            [since, job_health.CUT_OFF_EVENT],
         )
         found = cur.fetchall()
     return [

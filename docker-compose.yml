@@ -20,7 +20,6 @@ x-app-env: &app-env
   SEED_DEMO_ALLOWED: ${SEED_DEMO_ALLOWED:-false}
   HOST_APP_DIR: ${HOST_APP_DIR:-}
   APP_VERSION: ${APP_VERSION:-dev}
-  UPDATE_NIGHTLY_HOUR: ${UPDATE_NIGHTLY_HOUR:-4}
   DOCUMENT_MAX_BYTES: ${DOCUMENT_MAX_BYTES:-26214400}
   DOCUMENT_SCANNER: ${DOCUMENT_SCANNER:-none}
   DOCUMENT_CLAMD_ADDRESS: ${DOCUMENT_CLAMD_ADDRESS:-}
@@ -333,6 +332,9 @@ services:
     <<: *app
     command: ["worker"]
     mem_limit: 512m
+    # Running jobs finish before the worker stops (D-JOB-TIMES); the restart scripts
+    # wait longer when they must (infra/poc/lib.sh drain_worker).
+    stop_grace_period: 2m
     # The worker holds the root key and the off-site keys (D-KEYS): the
     # highest-value container by design. Besides the app hardening above, a
     # process limit (two job slots and their threads need far fewer), no
@@ -364,7 +366,8 @@ services:
       # that signs each copy. Made by start-portal.sh; never leave the server.
       TEST_COPY_SEED: ${TEST_COPY_SEED:-}
       MASKCOPY_SIGNING_SEED: ${MASKCOPY_SIGNING_SEED:-}
-      # D-SCAN-READER: people's PDF files are opened over there, not here.
+      # D-SCAN-READER: OCRmyPDF, Tesseract and Ghostscript open people's PDF files over
+      # there, not here.
       SCAN_READER_SOCKET: &scan-reader-socket /run/scan-reader/reader.sock
     volumes:
       - scan-reader:/run/scan-reader:ro

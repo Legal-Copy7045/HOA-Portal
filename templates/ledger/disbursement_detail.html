@@ -25,6 +25,7 @@
       {% for d in state.declines %}<li><span class="grow">Declined by {% actor_label d.approver %}: {{ d.note }}</span><span class="muted">{{ d.created_at|short_date }}</span></li>{% endfor %}
     </ul>
     {% if own_refund %}<p class="board-note" data-testid="own-home-note">This refund is to you. {% own_home_note %}</p>{% endif %}
+    {% include "ledger/_refund_recent.html" %}
     {% if can_approve or can_decline %}
       {% include "partials/form_errors.html" with form=decision_form %}
       {# WP-014: full-width fields; the required Reason belongs to Decline only, so it shows after "Decline" is chosen. #}

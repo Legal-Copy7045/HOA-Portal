@@ -1,13 +1,13 @@
 # Catch-up part 37 (D-SWEEP-0179-5): #568, #571, #574, #576, #580, #583.
-- feature: "A board member reads nothing of a private item about their own matter: its page, its vote record in the library, Verify, a disputed phone vote, the activity log and the email about its vote"
+- feature: "A board member sees only the title of a private item about their own matter, and reads nothing of it: its page, its vote record in the library, Verify, a disputed phone vote, the activity log and the email about its vote"
   since: "0.179.5"
-  match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_(a_private_item|its_vote_record|a_record_made|the_closing_email|a_disputed_vote|a_dispute_on|the_activity_log|a_source_records)"]
+  match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_(a_private_item|its_vote_record|a_record_made|the_closing_email|a_disputed_vote|a_dispute_on|the_activity_log|a_source_records|how_it_stands)"]
 - feature: "Whoever added a correction to an executive session's minutes reads it back, also after another member adds one"
   since: "0.179.5"
   match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_each_correction"]
 - feature: "A certified copy of the minutes is called ready once it can be downloaded, and stays in the board's folder"
   since: "0.179.5"
-  match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_a_certified_copy"]
+  match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_a_(certified|corrected)_copy"]
 - feature: "An ARC request that no longer waits for a board meeting offers no outcome there and says why; a vote that says it stays under the limit is filed as a general vote"
   since: "0.179.5"
   match: ["^unit:governance/tests/test_catch_up_part37\\.py::test_(a_request_no|other_ways|what_goes|a_long_bracket)"]

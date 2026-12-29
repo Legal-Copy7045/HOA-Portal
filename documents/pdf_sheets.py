@@ -26,6 +26,8 @@ from dataclasses import dataclass
 SECONDS = 15
 MEMORY = 384 * 1024 * 1024
 MAX_OUT = 30 * 1024 * 1024  # the child gives nothing back above this
+JOIN_ROOM = 4 * 1024 * 1024  # more for the form and its labels, in front of all the sheets
+MAX_PROFILE = 1024 * 1024  # of a photo's color profile; a camera's is under 10 KB
 LOCKED, TOO_LARGE = 11, 12  # the child's exit codes
 
 # What a drawing may use (PDF 32000-1, table 33); anything else is not taken along.
@@ -42,6 +44,7 @@ PHOTO_SIDE = 1650  # about 200 dots an inch across the sheet
 SHORT, LONG = 612.0, 792.0  # US letter, points
 EDGE = 36.0  # white at the sides and the foot
 LABEL_H = 54.0  # the strip at the top, for the label
+MAIL_FOOT = 44.0  # free at the foot of a sheet behind a mailed letter
 MAX_NOTES = 500  # marks drawn from one page
 
 
@@ -60,6 +63,13 @@ def sheets(data: bytes, pages: int, *, seconds: float = SECONDS) -> Sheets:
     return _run("pdf", data, int(pages), seconds)
 
 
+def mail(data: bytes, pages: int, *, seconds: float = SECONDS) -> Sheets:
+    """At most ``pages`` first pages of ``data`` as they go behind a mailed letter
+    (D-MAIL-ATTACH): nearly full size, each on an upright sheet. A wide page lies on its
+    side there, and is turned upright on a screen (its /Rotate)."""
+    return _run("mail", data, int(pages), seconds)
+
+
 def photo(data: bytes, *, seconds: float = SECONDS) -> Sheets:
     """A JPEG or PNG, upright and as large as an upright sheet allows."""
     return _run("photo", data, 1, seconds)
@@ -75,6 +85,7 @@ def join(form: bytes, attached: list[bytes], *, upright: bytes, wide: bytes) -> 
 
 
 def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
+    from core.child_env import loader_env
     from core.pdf_reader import shut_out_children
 
     shut_out_children()  # the child runs as this user: nothing of ours to read in /proc
@@ -87,7 +98,7 @@ def _run(kind: str, data: bytes, pages: int, seconds: float) -> Sheets:
             stderr=subprocess.DEVNULL,
             timeout=seconds + 1,
             check=False,
-            env={},
+            env=loader_env(),  # none of the portal's settings or keys
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         logging.getLogger(__name__).warning("not laid out", extra={"exc_type": type(exc).__name__})
@@ -111,6 +122,13 @@ def fit(width: float, height: float) -> tuple[float, float, float, float, float]
     scale = min(1.0, room_w / width, room_h / height)
     left = (across - width * scale) / 2
     return across, up, scale, left, up - LABEL_H - height * scale
+
+
+def fit_mail(width: float, height: float) -> tuple[float, float, float, float, float]:
+    """The same for an upright page behind a letter, with room at the foot for the line
+    a signed board letter has there."""
+    scale = min(1.0, SHORT / width, (LONG - MAIL_FOOT) / height)
+    return SHORT, LONG, scale, (SHORT - width * scale) / 2, LONG - height * scale
 
 
 # --- The child ---------------------------------------------------------------------------
@@ -258,18 +276,23 @@ def _hides_layers(reader) -> bool:
     return bool(off is not None and len(off.get_object())) or shown.get("/BaseState") == "/OFF"
 
 
-def _lay(writer, page) -> None:
+def _lay(writer, page, mail: bool = False) -> None:
     from pypdf.generic import (
         ArrayObject,
         DecodedStreamObject,
         DictionaryObject,
         FloatObject,
         NameObject,
+        NumberObject,
     )
 
     box = _seen(page)
-    turn, width, height = _turned(box, int(page.get("/Rotate", 0) or 0))
-    across, up, scale, left, bottom = fit(width, height)
+    rotate = int(page.get("/Rotate", 0) or 0)
+    turn, width, height = _turned(box, rotate)
+    on_side = mail and width > height
+    if on_side:
+        turn, width, height = _turned(box, rotate + 270)
+    across, up, scale, left, bottom = (fit_mail if mail else fit)(width, height)
 
     def stream(data: bytes):
         made = DecodedStreamObject()
@@ -303,11 +326,13 @@ def _lay(writer, page) -> None:
         drawn[NameObject(f"/Mark{n}")] = copy.indirect_reference or writer._add_object(copy)
         ops.append(f"q {_numbers(matrix)} cm /Mark{n} Do Q")
     sheet = writer.add_blank_page(width=across, height=up)
+    if on_side:
+        sheet[NameObject("/Rotate")] = NumberObject(90)
     sheet[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): drawn})
     sheet[NameObject("/Contents")] = writer._add_object(stream("\n".join([*ops, "Q"]).encode()))
 
 
-def _pdf_child(data: bytes, pages: int) -> tuple[object, int] | int:
+def _pdf_child(data: bytes, pages: int, mail: bool = False) -> tuple[object, int] | int:
     import pypdf
 
     reader = pypdf.PdfReader(io.BytesIO(data))
@@ -318,7 +343,7 @@ def _pdf_child(data: bytes, pages: int) -> tuple[object, int] | int:
         return 1
     writer = pypdf.PdfWriter()
     for page in reader.pages[:pages]:
-        _lay(writer, page)
+        _lay(writer, page, mail)
     return writer, total
 
 
@@ -334,6 +359,7 @@ def _upright(data: bytes):
         if not is_png:
             img.draft("RGB", (PHOTO_SIDE, PHOTO_SIDE))
         img.load()
+        profile = img.info.get("icc_profile") if img.mode in ("RGB", "RGBA") else None
         if img.mode in ("RGB", "RGBA", "L", "CMYK"):  # small first: a copy of it all is large
             img.thumbnail((PHOTO_SIDE, PHOTO_SIDE), Image.Resampling.LANCZOS)
         with contextlib.suppress(Exception):  # odd camera data: printed as it lies
@@ -346,7 +372,22 @@ def _upright(data: bytes):
         img.thumbnail((PHOTO_SIDE, PHOTO_SIDE), Image.Resampling.LANCZOS)
         bare = Image.new("RGB", img.size, "white")  # the pixels alone
         bare.paste(img, mask=img.getchannel("A") if clear else None)
-        return bare
+        return _standard_colors(bare, profile)
+
+
+def _standard_colors(img, profile):
+    """``img`` in the colors a page without a profile is printed in (sRGB): a phone's wider
+    ones would come out duller (#635). As it is when its profile can't be used."""
+    if not profile or len(profile) > MAX_PROFILE:
+        return img
+    with contextlib.suppress(Exception):  # an odd profile
+        from PIL import ImageCms
+
+        img = ImageCms.profileToProfile(
+            img, ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile("sRGB")
+        )
+        img.info.pop("icc_profile", None)
+    return img
 
 
 def _photo_child(data: bytes) -> tuple[object, int] | int:
@@ -421,13 +462,16 @@ def _child(kind: str, pages: int, seconds: int) -> int:
         if kind == "join":
             made = _join_child(data)
         else:
-            made = _photo_child(data) if kind == "photo" else _pdf_child(data, pages)
+            made = (
+                _photo_child(data) if kind == "photo" else _pdf_child(data, pages, kind == "mail")
+            )
         if isinstance(made, int):
             return made
         writer, total = made
         out = io.BytesIO()
         writer.write(out)
-        if out.tell() > MAX_OUT:
+        # The sheets of all files may come to MAX_OUT by themselves (arc.form_files).
+        if out.tell() > MAX_OUT + (JOIN_ROOM if kind == "join" else 0):
             return TOO_LARGE
     except MemoryError:
         return TOO_LARGE

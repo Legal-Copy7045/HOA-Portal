@@ -1,0 +1,19 @@
+# What the last review of the whole portal changed (D-FINAL-REVIEW-1228).
+- feature: "After a recorded sale is moved or called off, each household keeps what it filed or was sent while it was the owner on record, and never reads the other's"
+  since: "0.223.0"
+  match: ["^unit:community/tests/test_sale_change_records.py::"]
+- feature: "Checks, their fees, plans, the capital contribution and late fees stay with the right owners when a recorded sale is changed, and the books agree"
+  since: "0.223.0"
+  match: ["^unit:ledger/tests/test_sale_change_(money|books|plan).py::"]
+- feature: "News of a changed sale kept by the pre-launch message hold is called not sent yet, and My items asks the board to tell the person if it never goes"
+  since: "0.223.0"
+  match: ["^unit:community/tests/test_sale_change_hold.py::"]
+- feature: "The 1099 steps send the board to the previous manager for a year whose vendor payments the portal doesn't have"
+  since: "0.223.0"
+  match: ["^unit:ledger/tests/test_tax_before_portal.py::"]
+- feature: "The help assistant never says as a fact that the asker's own request was approved or turned down"
+  since: "0.223.0"
+  match: ["^unit:community/tests/test_assistant_own_standing.py::"]
+- feature: "Another teller is named for an open amendment ballot only when the first can't finish it, and no count is certified without the owners' meeting"
+  since: "0.223.0"
+  match: ["^unit:governance/tests/test_amendment_teller.py::", "^unit:governance/tests/test_statute_rules.py::test_the_vote_page_offers_no_certificate"]

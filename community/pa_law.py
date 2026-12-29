@@ -1,7 +1,7 @@
 """Pennsylvania guidance for each community setting.
 
 For every governing rule this records where the value normally comes from,
-what the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapter 54)
+what the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapters 51 to 54)
 says about it, and a worked example. Where the Act itself supplies a value
 when the community's documents are silent, that is a *fallback*: the portal
 uses it until the board records a value with its own citation.
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 ACT = "68 Pa.C.S."
 
 DISCLAIMER = (
-    "Summaries of the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapter 54) "
+    "Summaries of the Pennsylvania Uniform Planned Community Act (68 Pa.C.S. Chapters 51 to 54) "
     "for orientation only, not legal advice. Your Declaration and Bylaws may set stricter "
     "rules."
 )
@@ -86,7 +86,7 @@ GROUP_NOTES: dict[str, str] = {
     "Resale": (
         f"A selling owner must give the buyer a certificate; the association supplies its part "
         f"within 10 days of the owner's request. The buyer may cancel within 5 days of receiving "
-        f"it ({ACT} § 5407)."
+        f"it, or until conveyance, whichever comes first ({ACT} § 5407)."
     ),
     "Voting": (
         f"Unless the Bylaws say otherwise, a meeting has a quorum if owners holding 20% of the "
@@ -100,13 +100,14 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Privacy": (
         "The Act does not say how long an association keeps owners' contact details. Records "
-        f"the Act requires (financial records, minutes, ballots, {ACT} § 5316) are kept in "
-        "full; contact details of people who have left are a board privacy policy."
+        f"the Act requires (financial records, {ACT} § 5316), and the minutes and ballots the "
+        "association keeps, are kept in full; contact details of people who "
+        "have left are a board privacy policy."
     ),
     "Notices": (
         "Pennsylvania law generally lets an association give notice by electronic means to an "
         "owner who has agreed to receive it that way. See the notice provisions of the Uniform "
-        f"Planned Community Act ({ACT} Chapter 54) and of the Nonprofit Corporation Law "
+        f"Planned Community Act ({ACT} Chapter 53) and of the Nonprofit Corporation Law "
         "(15 Pa.C.S.). "
         "Owners who have not agreed get paper notices."
     ),
@@ -297,16 +298,10 @@ GUIDES: dict[str, Guide] = {
     "late_fee.cents": Guide(
         DECLARATION,
         f"The association may charge for late payment of assessments ({ACT} § 5302(a)(11)), "
-        "and late charges form part of its lien (§ 5315). The Act sets no amount. The portal "
-        "never applies them automatically unless the board switches that on.",
+        "and late charges form part of its lien (§ 5315). The Act sets no amount, and the "
+        "Declaration names interest only: adopt the fee by resolution and cite it here.",
         "$25.00 per late month: collection policy adopted by Board resolution under "
         "Declaration §6.5.",
-    ),
-    "late_fee.auto_apply": Guide(
-        BOARD,
-        f"The Act allows charges for late payment ({ACT} § 5302(a)(11)) but says nothing about "
-        "automation. Settle the amount, grace period and notice before switching it on.",
-        "Off: Board resolution 2027-02 (collection policy).",
     ),
     "collections.notice_days": Guide(
         BOARD,
@@ -322,7 +317,8 @@ GUIDES: dict[str, Guide] = {
     ),
     "accounting.1099_threshold_cents": Guide(
         BOARD,
-        "Federal, not Pennsylvania: the IRS sets when a 1099-NEC or 1099-MISC is required. "
+        "The IRS sets when a 1099-NEC or 1099-MISC is required, and Pennsylvania wants a copy "
+        "of each one that is required for income from Pennsylvania. "
         "For payments made in 2026 and later it is $2,000 (it was $600), adjusted for "
         "inflation from 2027. Check the IRS instructions each January.",
         "$2,000 for 2026 payments.",
@@ -415,19 +411,13 @@ GUIDES: dict[str, Guide] = {
         BOARD,
         "Not covered by the Act. How often the portal reminds owners to acknowledge the approval "
         "wording; the approval itself stands either way.",
-        "Every 3 days until acknowledged (Board choice).",
+        "Every 3 days, up to 12 emails (Board choice).",
     ),
     "arc.approval_unacknowledged_days": Guide(
         BOARD,
         "Not covered by the Act. When the board is told an approval is still not acknowledged; "
-        "reminders go on until it stops them.",
+        "reminders go on weekly until it stops them or 12 have gone out.",
         "30 days (Board choice).",
-    ),
-    "arc.signoff_auto_confirm": Guide(
-        BOARD,
-        "Not covered by the Act. Neighbor acknowledgments are information for the reviewers; the "
-        "decision stays with the committee under the Declaration.",
-        "Off: a person checks each acknowledgment read from a scanned form (Board resolution).",
     ),
     "arc.signoff_respond_days": Guide(
         BOARD,
@@ -501,8 +491,9 @@ GUIDES: dict[str, Guide] = {
     ),
     "records.response_days": Guide(
         BYLAWS,
-        f"Records must be reasonably available to owners ({ACT} § 5316); this setting is the "
-        "association's own response target.",
+        f"Records must be reasonably available to owners ({ACT} § 5316(a)). A copy of the annual "
+        "financial statements is due within 30 days of an owner's written request (§ 5316(b)). "
+        "This setting is the association's own response target for the rest.",
         "10 days to make records available: records policy, Board resolution 2027-03.",
     ),
     "resale.fee_cents": Guide(
@@ -514,7 +505,8 @@ GUIDES: dict[str, Guide] = {
     "resale.deadline_days": Guide(
         DECLARATION,
         f"Within 10 days of the owner's request ({ACT} § 5407). The buyer may cancel within "
-        "5 days of receiving the certificate.",
+        "5 days of receiving the certificate, or until conveyance, whichever comes first "
+        "(§ 5407(d)).",
         "10 days: 68 Pa.C.S. § 5407.",
         fallback="10",
         fallback_citation=f"{ACT} § 5407",
@@ -563,12 +555,13 @@ GUIDES["vote.show_turnout_to_owners"] = Guide(
 
 GUIDES["ledger.assessments_before_fees"] = Guide(
     DECLARATION,
-    "The Act does not say in what order an owner's payments pay their charges. Assessments, "
-    f"late charges, fines and interest are all part of the association's lien ({ACT} § 5302(a)(11) "
-    "and § 5315), so the Declaration or a board collection policy usually sets the order. "
-    "Oldest first is the common default; some policies pay assessments before fees.",
-    "Off (oldest first): Board collection policy, resolution 2027-03. On if the Declaration "
-    "says payments apply to assessments first (e.g. Declaration §7.6).",
+    "Unless the Declaration sets another order, the Act applies a payment on a past-due account "
+    f"to interest first, then late fees, then collection costs, then the assessment ({ACT} "
+    "§ 5315(i)), whatever the payer writes on it. The portal follows that order with this off. "
+    "It charges no new late fee when the month's assessment was paid in full and an older fee "
+    "took part of the money.",
+    "Off (the Act's order). On only if the Declaration says payments apply to assessments first "
+    "(e.g. Declaration §7.6).",
 )
 GUIDES["payments.credit_card_surcharge_bp"] = Guide(
     BOARD,
@@ -613,7 +606,7 @@ for _method, _words, _bp, _fixed, _cap in (
 GUIDES["notices.electronic_consent_required"] = Guide(
     BYLAWS,
     "Pennsylvania law generally permits notice by electronic means to an owner who has "
-    f"consented to it (Uniform Planned Community Act, {ACT} Chapter 54, and the Nonprofit "
+    f"consented to it (Uniform Planned Community Act, {ACT} Chapter 53, and the Nonprofit "
     "Corporation Law, 15 Pa.C.S.). "
     "Without consent, notices go by mail.",
     "On: owners choose email or mail at sign-up; Bylaws notice article.",
@@ -623,7 +616,7 @@ GUIDES["notices.one_owner_by_email_is_enough"] = Guide(
     DECLARATION,
     "Whether notice to one owner of a home counts as notice to all its owners is set by the "
     "Declaration or the Bylaws (many say notice to any co-owner is notice to all); the Act "
-    f"({ACT} Chapter 54) does not say so by itself.",
+    f"({ACT} Chapter 53) does not say so by itself.",
     "Off: every owner gets their own notice. On only with the Declaration's notice section "
     "as the citation.",
 )
@@ -869,7 +862,8 @@ GUIDES["tax.nonqualifying_accounts"] = Guide(
     BOARD,
     "Federal, not the Act: IRC § 528(c)(1)(C) and Treas. Reg. § 1.528-6 require at least 90% "
     "of expenditures to be for acquiring, constructing, managing, maintaining and caring for "
-    "association property; amounts put in reserves for that purpose count. The preparer "
+    "association property; money moved to the reserve counts when it is spent, not when it is "
+    "set aside (§ 1.528-6(a)). The preparer "
     "decides which accounts do not qualify.",
     "6400 6900: tax preparer's advice, 2027 (income taxes and penalties).",
 )
@@ -979,17 +973,17 @@ GUIDES["recovery.wait_hours"] = Guide(
     BOARD,
     "Not set by the Act; a board security policy. While the request waits, the person, every "
     "email address on file, their verified text number and the board are told, and any of "
-    "them can cancel it. The portal never allows less than 48 hours.",
-    "48 hours: Board security policy (sign-in recovery), resolution 2026-12.",
+    "them can cancel it. The portal never allows less than 24 hours.",
+    "24 hours: Board security policy (sign-in recovery), resolution 2026-12.",
 )
 
 GUIDES["recovery.lock_hours"] = Guide(
     BOARD,
     "Not set by the Act; a board security policy. Votes and ballots stay the owner's own "
-    f"(the association keeps ballots and records, {ACT} § 5316), so a recently recovered "
+    "(the association keeps its ballots), so a recently recovered "
     "sign-in cannot cast or change them, give a proxy, or change where notices go until the "
     "lock ends. The portal never allows less than 24 hours.",
-    "48 hours: Board security policy (sign-in recovery), resolution 2026-12.",
+    "24 hours: Board security policy (sign-in recovery), resolution 2026-12.",
 )
 
 GUIDES["recovery.shortened_wait_hours"] = Guide(
@@ -1094,8 +1088,8 @@ _RETENTION_GUIDES = {
 }
 GUIDES["records.keep_forever"] = Guide(
     BOARD,
-    f"Not required or forbidden by the Act ({ACT} § 5316 lists records an association must "
-    "keep, some permanently, and sets no date for disposal). Keeping records forever is "
+    f"Not required or forbidden by the Act ({ACT} § 5316 has an association "
+    "keep financial records and sets no date for disposal of any). Keeping records forever is "
     "allowed; the cost is storage, and old records can be asked for in a dispute. Personal "
     "data in them (for example tax ID numbers on W-9s) is the reason vendors' W-9s keep their "
     "own period.",
@@ -1130,20 +1124,19 @@ GUIDES["requests.household_staff_see_private"] = Guide(
 
 GROUP_NOTES["Interest on overdue balances"] = (
     f"Unpaid assessments, late charges, fines and interest are a lien on the lot ({ACT} § 5315), "
-    f"and the association may impose charges for late payment ({ACT} § 5302(a)(11)). The Act sets "
-    "no interest rate: interest may be charged only if the Declaration (or Bylaws) provides for "
-    "it, at the rate it states. Pennsylvania's usury law (Loan Interest and Protection Law, 41 "
-    "P.S. § 101 et seq., 6% legal rate) is written for loans; whether it reaches assessment "
-    "interest is not settled, so many associations stay at or below the Declaration's rate "
-    "and never compound."
+    f"and the association may impose charges for late payment ({ACT} § 5302(a)(11)). A past "
+    "due assessment or installment bears interest at the rate the association sets, at most 15% "
+    "a year (§ 5314(b)); a lower limit in the Declaration applies as well. The Act speaks of "
+    "assessments, not of interest on fees or on earlier interest, so the portal charges simple "
+    "interest and never compounds it."
 )
 GROUP_NOTES["Collections legal"] = (
     f"The association's lien for assessments arises automatically when an assessment is due "
     f"({ACT} § 5315(a)); recording the Declaration is notice of it, and no further filing is "
     f"required to perfect it. It is enforced like a mortgage foreclosure or by an action for the "
     f"debt, and costs and reasonable attorney fees are recoverable when the Declaration provides "
-    f"for them (§ 5315). The lien is extinguished unless proceedings are begun within three years "
-    f"after the assessments become due (§ 5315(d)). Counsel collecting the debt is subject to the "
+    f"for them (§ 5315). The lien is extinguished unless proceedings are begun within four years "
+    f"after the assessments become due (§ 5315(e)). Counsel collecting the debt is subject to the "
     f"federal Fair Debt Collection Practices Act and the Pennsylvania Fair Credit Extension "
     f"Uniformity Act."
 )
@@ -1155,7 +1148,10 @@ GROUP_NOTES["Capital projects"] = (
     f"The board acts for the association in contracting for and maintaining the common elements "
     f"({ACT} § 5302(a), § 5303). Spending reserve funds on the components they were set aside for "
     f"is a board decision recorded by resolution; the Declaration or Bylaws may require an owner "
-    f"vote above an amount, and a special assessment follows § 5302 and the Declaration."
+    f"vote above an amount, and a special assessment follows § 5302 and the Declaration. Owners "
+    f"get notice of any capital expenditure the board approves promptly after it does, and may "
+    f"reject it within 30 days, by a majority or any larger vote the Declaration specifies "
+    f"(§ 5303(b))."
 )
 GROUP_NOTES["Insurance claims"] = (
     f"The association must carry the insurance § 5312 of the Act and the Declaration require. "
@@ -1172,15 +1168,15 @@ GROUP_NOTES["Insurance claims"] = (
 
 GUIDES["interest.annual_rate_bp"] = Guide(
     DECLARATION,
-    "The Act sets no rate; interest forms part of the lien (§ 5315) only where the Declaration "
-    "provides for it. Pennsylvania's usury law (41 P.S. § 101 et seq.) is aimed at loans; "
-    "whether it limits assessment interest above 6% is not settled.",
+    f"The association sets the rate, at most 15% a year ({ACT} § 5314(b)); the portal takes no "
+    "higher one. A lower limit in the Declaration applies as well. Interest is part of the lien "
+    "(§ 5315).",
     "10% a year: Declaration §6.6 (interest on unpaid assessments).",
 )
 GUIDES["interest.max_annual_rate_bp"] = Guide(
     DECLARATION,
-    "Not set by the Act. A ceiling from the Declaration, or one the board chooses, "
-    "stops a typing mistake from charging more than allowed.",
+    f"The Act's ceiling is 15% a year ({ACT} § 5314(b)), which the portal always keeps to. Record "
+    "a lower one here when the Declaration sets it, or when the board chooses one.",
     "15% a year: Declaration §6.6 (the highest rate permitted by law).",
 )
 GUIDES["interest.grace_days"] = Guide(
@@ -1249,8 +1245,8 @@ GROUP_NOTES["Security"] = (
 GUIDES["security.confirm_window_minutes"] = Guide(
     BOARD,
     "Not covered by the Act; an internal control. Between 1 and 30 minutes; the security level "
-    "presets 5 (High) or 15 (Medium, Low).",
-    "15 minutes: Board resolution 2026-12 (sign-in controls).",
+    "presets 5 (High) or 30 (Medium, Low).",
+    "30 minutes: Board resolution 2026-12 (sign-in controls).",
 )
 
 GUIDES["security.owner_session_days"] = Guide(
@@ -1263,7 +1259,7 @@ GUIDES["security.owner_device_days"] = Guide(
     BOARD,
     "Not covered by the Act; a board security choice. Someone with both the remembered "
     "device and the owner's mailbox could sign in; owners cannot move money or keys.",
-    "90 days: owner's choice 2026-12-21 (sign-in friction review).",
+    "365 days: owner's choice 2026-12-25 (simpler approvals).",
 )
 GUIDES["vendor.onboarding_link_days"] = Guide(
     BOARD,
@@ -1394,6 +1390,13 @@ GUIDES["golive.first_charge_on"] = Guide(
     "owed and paid as before.",
     "2027-04-01: Board resolution 2027-02 (payments through the portal from April 1).",
 )
+GUIDES["golive.no_opening_balances"] = Guide(
+    BOARD,
+    "Not covered by the Act; whether any home owes or has paid ahead anything on the hand-over "
+    "day is a fact from the association's records, which the board confirms. It changes no "
+    "balance.",
+    "Yes: Board resolution 2027-02 (every home's account was at zero on March 31).",
+)
 
 
 def guide(key: str) -> Guide | None:
@@ -1510,7 +1513,16 @@ _GOVCAL_LAW = {
         "Form 1120-H is due the 15th day of the 4th month after the fiscal year "
         "(IRC § 6072(a)); confirm with your tax preparer.",
     ),
-    "tax_1099": (BOARD, "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c))."),
+    "iris_access": (
+        BOARD,
+        "Not a law: the IRS says an IRIS access code can take 45 days, so an application made by "
+        "December 1 is in time for the 1099s due January 31.",
+    ),
+    "tax_1099": (
+        BOARD,
+        "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c)). Pennsylvania's copy, "
+        "filed with the Department of Revenue, is due the same day.",
+    ),
     "pa_annual_report": (
         BOARD,
         f"Pennsylvania nonprofit corporations file an annual report with the "
@@ -1525,6 +1537,12 @@ _GOVCAL_LAW = {
         BOARD,
         f"Records the Act requires are kept ({ACT} § 5316); the board "
         "reviews what is past its retention period.",
+    ),
+    "county_sales": (
+        BOARD,
+        f"A board practice, not the Act: a seller has to give the buyer a resale certificate "
+        f"({ACT} § 5407), so most sales reach the board that way. A look at the county's deed "
+        "records once a year finds the ones that didn't.",
     ),
     "year_end_reserve": (
         BOARD,
@@ -1725,8 +1743,8 @@ GUIDES["ai.monthly_limit_cents"] = Guide(
 # The collection policy (0.55.0, ledger/collection_policy.py).
 GROUP_NOTES["Collection policy"] = (
     f"Unpaid assessments, late charges and fees are a lien on the home from the day they are due "
-    f"({ACT} § 5315(a)); the lien is extinguished unless proceedings begin within three years "
-    f"(§ 5315(d)). The Act sets no collection timeline: the board adopts a collection policy and "
+    f"({ACT} § 5315(a)); the lien is extinguished unless proceedings begin within four years "
+    f"(§ 5315(e)). The Act sets no collection timeline: the board adopts a collection policy and "
     f"should apply it the same way to every owner. Collection costs and attorney fees are charged "
     f"only where the Declaration provides for them (§ 5315). Counsel or an agent collecting for "
     f"the association follows the federal Fair Debt Collection Practices Act, and the "
@@ -1774,7 +1792,7 @@ GUIDES["statements.paper_frequency"] = Guide(
 )
 GUIDES["texts.dues_reminder_days"] = Guide(
     BOARD,
-    "Not covered by the Act. A courtesy to owners who asked for it, never a notice of a "
+    "Not covered by the Act. A courtesy to those who asked for it, never a notice of a "
     "balance owed; official notices still go by email or mail.",
     "3 days before the due day; 0 sends none.",
 )
@@ -1924,7 +1942,7 @@ GUIDES["welcome.after_sale"] = Guide(
     BOARD,
     "Not covered by the Act. A courtesy to a new owner; the resale certificate (§ 5407) is "
     "the seller's statutory duty, not this letter.",
-    "Off: the board turns it on by resolution if it wants every new owner welcomed by email.",
+    "On: no resolution is needed. The board turns it off if it doesn't want new owners emailed.",
 )
 
 # G-02 (owner 2026-12-12): the share needed to pass, per type of vote. Defaults follow
@@ -1943,8 +1961,9 @@ _VOTE_GUIDES = {
     ),
     "bylaws_amendment": (
         BYLAWS,
-        f"{ACT} § 5306(a)(6): the Bylaws say how they are amended; an amendment vote is taken "
-        "at an owners' meeting noticed at least 14 days ahead.",
+        f"{ACT} § 5306(a)(6): homes with at least 51% of the votes in the association, or the "
+        "larger share the Bylaws set, amend the Bylaws; an amendment vote is taken at "
+        "an owners' meeting noticed at least 14 days ahead.",
         "51% of all homes: Bylaws (amendment article).",
     ),
     "capital_improvement": (
@@ -1961,15 +1980,16 @@ _VOTE_GUIDES = {
     ),
     "director_removal": (
         BYLAWS,
-        f"{ACT} § 5303: owners may remove a board member at an owners' meeting; the Bylaws "
-        "set the share, commonly two-thirds of those voting.",
-        "67% of ballots cast: Bylaws (board article).",
+        f"{ACT} § 5303(f): owners may remove a board member, with or without cause, by a "
+        "two-thirds vote of all persons present and entitled to vote at an owners' meeting with "
+        "a quorum, whatever the Declaration or Bylaws say.",
+        f"67% of ballots cast: {ACT} § 5303(f).",
     ),
     "budget_rejection": (
-        BYLAWS,
-        f"{ACT} § 5303(b): owners may reject an adopted budget; the documents say what share "
-        "of all homes rejects it.",
-        "51% of all homes: Bylaws (budget article).",
+        DECLARATION,
+        f"{ACT} § 5303(b): owners may reject an adopted budget within 30 days, by a majority or "
+        "any larger vote the Declaration specifies.",
+        "51% of all homes: Declaration (budget article).",
     ),
 }
 for _vt, (_source, _law, _example) in _VOTE_GUIDES.items():

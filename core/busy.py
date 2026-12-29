@@ -138,6 +138,9 @@ def _write(row: dict, session) -> None:
                 unique_fields=["key"],
                 update_fields=["user", "role", "device", "seen_at"],
             )
+        # Signed out in that very moment: the sign-out may not have seen this row (#640).
+        if not session.exists(session.session_key):
+            PortalPresence.objects.filter(key=row["key"]).delete()
     except Exception as exc:  # the note is dropped, never the page
         logger.warning("presence not noted", extra={"error_type": type(exc).__name__})
 
@@ -186,6 +189,7 @@ class Busy:
     meeting: bool  # a live meeting is running
     you_elsewhere: tuple[str, ...]  # "phone", "computer": the reader's other browsers
     minutes: int = int(WINDOW.total_seconds() // 60)
+    unknown: bool = False  # it couldn't be looked up: said, and never in the way
 
     @property
     def active(self) -> bool:
@@ -223,7 +227,17 @@ def _words(counts: Counter) -> str:
 
 
 def current(request, now=None) -> Busy:
-    """Who else is active, as the person asking sees it."""
+    """Who else is active, as the person asking sees it. A look-up that fails never keeps
+    a restart or an update from being asked for (#640)."""
+    try:
+        with transaction.atomic():
+            return _current(request, now)
+    except Exception as exc:
+        logger.warning("presence not read", extra={"error_type": type(exc).__name__})
+        return Busy(0, "", 0, False, (), unknown=True)
+
+
+def _current(request, now=None) -> Busy:
     from core.models import PortalPresence
     from governance.live_meeting import running_now
 

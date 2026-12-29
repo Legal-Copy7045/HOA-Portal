@@ -8,6 +8,7 @@ import datetime
 import time
 from pathlib import Path
 
+import pytest
 import time_machine
 from django.utils import timezone
 
@@ -107,3 +108,24 @@ def test_shared_worlds_are_built_on_one_day_and_read_on_it():
         text = path.read_text(encoding="utf-8")
         if "seeded_copy.demo_module(" in text:
             assert "clock.at(" in text, f"{path}: hold the clock at the seed's moment"
+
+
+@pytest.mark.django_db
+def test_the_mail_hold_began_before_any_test_whose_clock_is_put_back(django_db_use_migrations):
+    """#598 to #605: near midnight a held message was older than the hold itself. Also in the
+    rows put back after a committed test."""
+    import json
+
+    from django.db import connection
+    from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
+
+    from comms.models import MailHold
+
+    if not django_db_use_migrations:
+        return  # no migration switched it on
+    before = timezone.now() - 2 * clock.LAST_STRETCH
+    assert MailHold.get().since < before
+    kept = json.loads(getattr(connection, "_test_serialized_contents", None) or "[]")
+    for row in (r for r in kept if r["model"] == "comms.mailhold"):
+        assert parse_datetime(row["fields"]["since"]) < before

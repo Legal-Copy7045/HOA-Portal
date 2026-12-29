@@ -226,6 +226,23 @@ def _backups(words: _Words) -> dict:
     }
 
 
+def _jobs(words: _Words) -> dict:
+    """The restart window, and the time of every job that has one (D-JOB-TIMES)."""
+    from core import job_health, job_times, restart_window
+
+    saved = restart_window.row()
+    out = {
+        "window": _item("Restart window", restart_window.current().words),
+        "software_day": _item(
+            "Night for the server's own software", restart_window.DAY_NAMES[saved.software_day]
+        ),
+        "when_needed": _item("Restart by itself when needed", saved.when_needed),
+    }
+    for name, at in job_times.coming().items():
+        out[f"job_{name}"] = _item(f"Time of: {job_health.what(name)}", job_times.clock(at))
+    return out
+
+
 TEST_KEY, LIVE_KEY = "test", "live"
 MODE_WORDS = {TEST_KEY: "Test", LIVE_KEY: "Live"}
 
@@ -375,6 +392,11 @@ def _board_permissions(words: _Words) -> dict:
     out = {}
     for action in sorted(board_matrix.narrowable()):
         cols = narrowed.get(action)
+        start = board_matrix.starting(action)
+        if cols is None and start != frozenset(board_matrix.COLUMN_KEYS):
+            cols = [c for c in board_matrix.COLUMN_KEYS if c in start]
+        elif cols is not None and set(cols) == set(board_matrix.COLUMN_KEYS):
+            cols = None
         out[action] = _item(
             board_matrix.label(action),
             "all" if cols is None else ",".join(cols),
@@ -444,9 +466,12 @@ def _wording(words: _Words) -> dict:
         out[f"letter.{kind}.certified"] = _yes(f"{title}: certified mail", t.certified, "Yes", "No")
     for kind, title in (
         (welcome_letter.OWNER, "Welcome letter"),
+        (welcome_letter.LAUNCH, "First letter for owners already here"),
         (welcome_letter.HOUSEHOLD, "Welcome letter for household members and tenants"),
     ):
-        subject, body, _version_row = welcome_letter.current(kind)
+        # Owners already here get the board's welcome letter until it saves theirs.
+        sent = welcome_letter.launch_or_owner() if kind == welcome_letter.LAUNCH else kind
+        subject, body, _version_row = welcome_letter.current(sent)
         out[f"welcome.{kind}"] = words(title, f"{subject}\n{body}")
     out["arc_approval"] = words("ARC approval wording", approval_notice.current_text())
     terms = VolunteerTerms.objects.order_by("-version").first()
@@ -838,6 +863,16 @@ SECTIONS: tuple[Section, ...] = (
         "system.view_status",
         True,
     ),
+    Section(
+        "jobs",
+        "Scheduled jobs and restarts",
+        _jobs,
+        ("system.view_status",),
+        "scheduled_jobs",
+        "Scheduled jobs and restarts",
+        "system.view_status",
+        True,
+    ),
 )
 BY_KEY = {s.key: s for s in SECTIONS}
 
@@ -852,6 +887,8 @@ COVERED = {
     "core.SetupModeEvent": "server",
     "core.FeatureSetting": "features",
     "core.BackupSchedule": "backups",
+    "core.JobTime": "jobs",
+    "core.RestartWindow": "jobs",
     "core.EnvironmentAppearance": "server",
     "core.UpdateStatus": "server",
     "core.FileStoreSwitch": "server",
@@ -885,6 +922,7 @@ _HISTORY = "tied to this portal's own books history"
 NOT_COMPARED = {
     "core.CredentialReseal": "sealed copies of a key",
     "core.CredentialDecision": _RECORD,
+    "core.AIKeyPlan": "an answer about this portal's own key",
     "core.DelayedAction": _RECORD,
     "core.DelayedActionEvent": _RECORD,
     "core.ApprovalRuleUse": _RECORD,

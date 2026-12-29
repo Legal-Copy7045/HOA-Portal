@@ -1,0 +1,154 @@
+{
+ "branch": "claude/project-thread-jwfrvn",
+ "reviewed_commit": "066603028ddc4de1e3f7eecf5c5fd6924b347d2f",
+ "reviewed_at": "2026-12-26 14:22 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Changing an approval to a denial prefills the review-period citation, so the denial can go out citing the wrong section",
+   "file": "arc/views.py",
+   "line": 321,
+   "outcome": "fixed",
+   "note": "The form starts on a citation only when the vote was itself a denial (tested)."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Taking down a corrected correction puts the first, wrong announcement back on owners' dashboards",
+   "file": "comms/models.py",
+   "line": 49,
+   "outcome": "fixed",
+   "history": [
+    "fixed: A correction that was taken down still counts while its own correction stands (tested)."
+   ],
+   "note": "Corrections are followed up to four steps along (tested)."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The one-line backup sign-in reminder still takes two rows on a phone: the stylesheet looks for a class the page never sets",
+   "file": "static/css/site.css",
+   "line": 328,
+   "outcome": "fixed",
+   "note": "The phone rules use the attribute the page sets."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Reviewers are told Messages is \"committee only\", but a message there goes to the owner unless Internal note is checked",
+   "file": "arc/views.py",
+   "line": 338,
+   "outcome": "fixed",
+   "note": "The three texts say to use an internal note, which the owner doesn't see."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Announcement emails kept by the pre-launch message hold can still be released after the announcement is taken down or corrected, with no warning",
+   "file": "comms/mailhold_release.py",
+   "line": 443,
+   "outcome": "fixed",
+   "history": [
+    "fixed: The review of kept messages says the announcement was taken down or corrected (tested)."
+   ],
+   "note": "Marked in the review of kept messages, also for an announcement mailed as an owner notice (tested)."
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "Taking down a correction puts the original, wrong announcement back on owners' dashboards without saying so",
+   "file": "comms/models.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "The board is told when the earlier announcement shows again (tested)."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Changing a denial to an approval starts on the denial's section, so the approval letter can cite it",
+   "file": "arc/views.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "A denial's section never goes with another outcome (tested)."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Taking down or correcting an announcement that was also mailed does not stop its emails still being sent",
+   "file": "comms/tasks.py",
+   "line": 38,
+   "outcome": "catch-up",
+   "note": "The page now says that emails not sent yet still go out; stopping them is queued.",
+   "issue": "#785"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Correcting an announcement before its urgent text goes out cancels the text for everyone, and nobody is told",
+   "file": "comms/sms.py",
+   "line": 700,
+   "outcome": "fixed",
+   "note": "Only a taken-down announcement stops its text; one about a corrected announcement goes (tested)."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Adding a neighbor now takes the request's two locks in the opposite order to file uploads and the affected-homes card: a deadlock is a 500",
+   "file": "arc/signoffs.py",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "Fixed in 0.197.0, whose code it is: uploads and the affected-homes card take the locks in the same order."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A mailed announcement's emails keep going out after it is taken down or corrected",
+   "file": "comms/owner_comms.py",
+   "line": 1140,
+   "outcome": "catch-up",
+   "note": "The page now says that emails not sent yet still go out; stopping them is queued.",
+   "issue": "#785"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Correcting a mailed announcement never says the wrong letters still go out",
+   "file": "comms/views.py",
+   "line": 411,
+   "outcome": "fixed",
+   "note": "Both pages say that waiting emails and letters still go out (tested)."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An urgent text dropped because its announcement was corrected tells nobody",
+   "file": "comms/sms.py",
+   "line": 700,
+   "outcome": "fixed",
+   "note": "Only a taken-down announcement stops its text; one about a corrected announcement goes (tested)."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A home removed and asked again after the letters were made is still counted as asked by them",
+   "file": "comms/sendable.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "Fixed in 0.197.0, whose code it is: a home put back counts from the day it is asked again."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A re-elected or re-appointed member is told about 'Your first month' again",
+   "file": "core/policy.py",
+   "line": 1133,
+   "outcome": "catch-up",
+   "note": "Shows a reminder only; queued.",
+   "issue": "#785"
+  }
+ ]
+}

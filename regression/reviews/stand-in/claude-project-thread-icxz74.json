@@ -1,0 +1,390 @@
+{
+ "branch": "claude/project-thread-icxz74",
+ "reviewed_commit": "cc272921bffa8792b63a133d430166fc73248967",
+ "reviewed_at": "2026-12-25 20:36 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Sole board member's import: a co-owner or another home listed first with the shared email is recorded as the importer, with that person's phone and mailing address",
+   "file": "community/register_import.py",
+   "line": 890,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "Shared email with the other co-owner listed first: someone already in the portal is recorded a second time, without login, email or contact details",
+   "file": "community/register_import.py",
+   "line": 607,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "The import can match a record that was merged away and put the ownership and contact details on the hidden duplicate",
+   "file": "community/register_import.py",
+   "line": 789,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "Choosing \"Use the file's\" phone on a recorded home fails the whole import when the same owner also gets a new home in the file",
+   "file": "community/register_import.py",
+   "line": 1457,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "Contact details of a matched owner are dropped without a note when two portal records share the email",
+   "file": "community/register_import.py",
+   "line": 977,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "Two people with different middle names or initials and one email are merged into one owner, with no note",
+   "file": "community/register_import.py",
+   "line": 723,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "A second row for the same owner on one home loses its different phone or mailing address, called a repeat",
+   "file": "community/register_import.py",
+   "line": 518,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "An owner of two homes without an email of their own is recorded as two people, without a note",
+   "file": "community/register_import.py",
+   "line": 1603,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "One owner's contact detail that cannot be added stops the whole import",
+   "file": "community/register_import.py",
+   "line": 1037,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-010",
+   "severity": "low",
+   "title": "go_live.notices_start and notices_count_from are shipped but nothing calls them: formal notices still count from a held balance's original date",
+   "file": "ledger/go_live.py",
+   "line": 95,
+   "outcome": "not-real",
+   "note": "Both functions are used by the practice-year release 0.189.7, which builds on this one"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The register import records a phone or mailing address for an existing owner without a login and tells nobody",
+   "file": "community/register_import.py",
+   "line": 1028,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The owner import adds a phone or mailing address to someone already on record without telling them when they have no login",
+   "file": "community/register_import.py",
+   "line": 1028,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Choosing \"Use the file's\" for a phone now makes the whole import fail when the same owner also gets another home in the file",
+   "file": "community/register_import.py",
+   "line": 1658,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Clearing the first portal charge date leaves the automatic posting it switched on, so every home is charged on the next 1st",
+   "file": "community/services.py",
+   "line": 3121,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A first charge date recorded after the 1st of its own month never posts that month, though the page says it goes onto every home by itself",
+   "file": "ledger/autopost.py",
+   "line": 153,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An owner whose unmailed letter is out of date is stuck: once an email is added they are in no batch, no letter list and no longer in the nudge",
+   "file": "accounts/rollout.py",
+   "line": 139,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An owner given two homes gets both phones from the file without a word, and the count of people is a count of rows",
+   "file": "community/register_import.py",
+   "line": 1000,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The swap request page still shows the later deadline, and a request that can only be refused stays on the list",
+   "file": "operations/volunteering.py",
+   "line": 700,
+   "outcome": "catch-up",
+   "issue": "#755"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The appeal's answer and the due date rule are missing from My history and the ARC list's export",
+   "file": "templates/community/my_history.html",
+   "line": 34,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Importing a configuration switches automatic posting on without saying so",
+   "file": "community/config_transfer.py",
+   "line": 1102,
+   "outcome": "catch-up",
+   "issue": "#755"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The manual promises the missed-month email without the condition it depends on",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 601,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A first charge date moved into this month posted the next morning when automatic posting was already on",
+   "file": "ledger/autopost.py",
+   "line": 157,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A failed run on the 1st was hidden until after a first charge date later in the month",
+   "file": "ledger/autopost.py",
+   "line": 56,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Owner accounts named next month while this month's charge was about to post",
+   "file": "ledger/views.py",
+   "line": 668,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "The audit record of a refused contact change was rolled back with the savepoint",
+   "file": "community/register_import.py",
+   "line": 1189,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A different phone or address on a second home was dropped without a note when already asked about",
+   "file": "community/register_import.py",
+   "line": 1119,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "info",
+   "title": "The template still said a shared email goes to the first owner listed",
+   "file": "community/register_import.py",
+   "line": 2241,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "A first charge date of the 1st, saved after that 1st's run, no longer posted by itself",
+   "file": "ledger/go_live.py",
+   "line": 370,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The next posting day could be a day already past",
+   "file": "ledger/autopost.py",
+   "line": 111,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The new note asked to add a phone already on record",
+   "file": "community/register_import.py",
+   "line": 1122,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "After one co-owner is emailed instead, the printed letter's code goes straight into the other owner's sign-up",
+   "file": "accounts/views.py",
+   "line": 66,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up:"
+   ],
+   "issue": "#755"
+  },
+  {
+   "id": "BUG-101",
+   "severity": "low",
+   "title": "An owner on record under another email who gets a second home: the file's email stopped the import, the portal's made a second record",
+   "file": "community/register_import.py",
+   "line": 1002,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-101",
+   "severity": "info",
+   "title": "CLM-005 and CLM-033 leave out two documented exceptions (the console sign-in link, the configuration import)",
+   "file": "accounts/console_link.py",
+   "line": 139,
+   "outcome": "catch-up",
+   "issue": "#755"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "A board member's own second home, listed under another email, now makes the whole import fail",
+   "file": "community/register_import.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "The sole board member's own second home fails when a co-owner is listed first and the file has another email",
+   "file": "community/register_import.py",
+   "line": 1781,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "A new owner loses their email because an owner on record was listed with it, and the check says it belongs to someone in the portal",
+   "file": "community/register_import.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1004",
+   "severity": "low",
+   "title": "A letter waiting in Paper mail for someone with an email says 'Choose them to print or mail it again', but there is no box to choose them",
+   "file": "templates/accounts/rollout/page.html",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1005",
+   "severity": "low",
+   "title": "The new same-day alert tells the board the charge should have been posted 'on the 1st'",
+   "file": "ledger/autopost.py",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "47742f3ad"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "An owner on record whose email the import leaves for another board member is recorded a second time on their other home, without a note",
+   "file": "community/register_import.py",
+   "line": 926,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "'Invite everyone not yet invited (N)' counts owners with an unmailed letter and an email, but never invites them",
+   "file": "accounts/rollout_views.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "'Invite everyone not yet invited (N)' counts owners with an unmailed letter but never invites them",
+   "file": "accounts/services.py",
+   "line": 878,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "low",
+   "title": "A buyer not invited because sign-ups are closed is never brought back to the board after a transfer",
+   "file": "community/transfer_flow.py",
+   "line": 1765,
+   "outcome": "fixed",
+   "note": "3d59cccaf"
+  },
+  {
+   "id": "SIR-1203",
+   "severity": "low",
+   "title": "The ARC report still prints a decision due date on decided requests and 'Appeal decided' without the answer",
+   "file": "reports/registry.py",
+   "line": 284,
+   "outcome": "catch-up",
+   "issue": "#755"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "medium",
+   "title": "A second owner with almost the name of the one on record is taken for them on another home",
+   "file": "community/register_import.py",
+   "line": 931,
+   "outcome": "fixed",
+   "note": "2ed20d3b3"
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "low",
+   "title": "A buyer invited after sign-ups opened comes back on My items when the invitation runs out",
+   "file": "community/transfer_flow.py",
+   "line": 1794,
+   "outcome": "fixed",
+   "note": "2ed20d3b3"
+  }
+ ]
+}

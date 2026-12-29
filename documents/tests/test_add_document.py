@@ -831,9 +831,13 @@ def test_insurance_policy_goes_to_its_own_reader(board, monkeypatch):
 
     seen = {}
 
-    def fake(file, *, actor, request=None):
+    def fake(file, *, actor, request=None, made=None):
         seen["name"] = file.name
-        return Vendor.objects.create(name="stands in for a reading")
+        reading = declarations.DeclarationsReading.objects.create(
+            state="not_scanned", created_by=actor
+        )
+        made(reading)
+        return reading
 
     monkeypatch.setattr(declarations, "upload", fake)
     added = put(board, answer={"kind": "insurance_policy", "confidence": 90})
@@ -1257,10 +1261,17 @@ def test_a_paper_is_sent_with_the_key_that_was_checked(monkeypatch):
 
 
 def test_the_pdf_cutter_gets_no_setting_of_the_portals(monkeypatch):
+    from core.child_env import loader_env
     from documents import pdf_cut
 
     monkeypatch.setenv("DJANGO_SECRET_KEY", "test-value-not-real")
-    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
-    assert pdf_cut._env() == {}
     monkeypatch.setenv("LD_LIBRARY_PATH", "/pretend/lib")
-    assert pdf_cut._env() == {"LD_LIBRARY_PATH": "/pretend/lib"}
+    handed = []
+
+    def run(args, **kwargs):
+        handed.append(kwargs["env"])
+        return pdf_cut.subprocess.CompletedProcess(args, 0, stdout=b"")
+
+    monkeypatch.setattr(pdf_cut.subprocess, "run", run)
+    pdf_cut.first_pages(b"x", 1)
+    assert handed == [loader_env()] and set(handed[0]) == {"LD_LIBRARY_PATH"}

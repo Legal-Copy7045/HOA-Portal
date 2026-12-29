@@ -1120,6 +1120,27 @@ def test_a_a_reviewer_never_confirms_a_scan_they_emailed_themselves(world, as_, 
     assert len(_a_responses(a_paper["req"])) == 1
 
 
+@pytest.mark.scenario("arc.paper_inbox", persona="arc_reviewer")
+def test_a_the_checker_sees_the_requester_sent_the_form_in_and_can_still_confirm_it(
+    world, as_, effects, a_paper
+):
+    """D-ARC-SENDER: a note on what to look at, never a block."""
+    scan = _a_received(a_paper, sender=world["sole_owner"].email)
+    client = as_("arc_reviewer")
+    page = client.get(reverse("arc_detail", args=[a_paper["req"].pk])).content.decode()
+    assert "Sent in by the requester." in page
+    assert _a_confirm(client, world, a_paper, scan).status_code == 302
+    assert len(_a_responses(a_paper["req"])) == 1
+
+
+@pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
+def test_a_the_applicant_is_never_shown_who_sent_the_form_in(world, as_, effects, a_paper):
+    _a_received(a_paper, sender="someone.else@mail.example")
+    page = as_("sole_owner").get(reverse("arc_detail", args=[a_paper["req"].pk])).content.decode()
+    assert "being checked" in page
+    assert "Sent in" not in page and "someone.else@mail.example" not in page
+
+
 @pytest.mark.scenario("arc.paper_inbox")
 @pytest.mark.parametrize("who", ["manager", *BOARD])
 def test_a_staff_print_a_blank_application_naming_an_owner_of_that_home(
@@ -1706,6 +1727,90 @@ def test_a_the_applicant_on_the_board_never_decides_their_own_appeal(
     assert response.status_code == 302 and "recused" in _a_messages(response)
     assert [v for v in _a_votes(req) if v.stage == "appeal"] == []
     assert effects.audit("policy.own_matter_refused")[-1].actor_id == world.user("director").pk
+
+
+@pytest.mark.scenario("arc.two_votes", persona="joint_a")
+@pytest.mark.parametrize("final", ["denied", "approved_with_conditions"])
+def test_a_a_denial_is_appealed_once_and_the_boards_decision_is_final(
+    world, as_, effects, a_second_reviewer, final
+):
+    """D-APPEAL-CLEAR (owner 2026-12-24), the whole way: denied by two
+    reviewers, both owners of the home told not to start and how to appeal, one
+    reminder, the appeal with its reason, the board emailed and asked, its
+    decision, and no second appeal. The worker's jobs are called directly."""
+    from arc import appeals, notify
+    from arc import services as arc
+    from core.my_items import items_for
+    from core.tests.pdftext import pdf_text
+
+    def letter(client, decision):
+        response = client.get(reverse("arc_letter", args=[req.pk, decision.pk]))
+        assert response.status_code == 200
+        body = b"".join(response.streaming_content) if response.streaming else response.content
+        return " ".join(pdf_text(body).split())
+
+    def asked(who):
+        return any(i.detail.startswith("An owner appealed") for i in items_for(world.user(who)))
+
+    _a_rule("arc.appeal_days", 30)
+    req = _a_in_review(world, who="joint_a")
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), req, outcome="denied", reasons="Too tall")
+    req.refresh_from_db()
+    denial = req.decisions.get()
+    due = arc.long_date(timezone.localdate() + datetime.timedelta(days=30))
+    owner, other = as_("joint_a"), as_("joint_b")
+
+    # The letter and the email.
+    text = letter(owner, denial)
+    assert arc.NO_WORK in text and f"If you disagree: appeal by {due}" in text
+    effects.mark()
+    notify.send_decision_email(denial.pk)
+    for who in ("joint_a", "joint_b"):
+        (message,) = effects.emailed(who)
+        assert arc.NO_WORK in message.body and f"Appeal by: {due}" in message.body
+    assert len(effects.emails) == 2
+
+    # One reminder, a week before.
+    effects.mark()
+    assert appeals.run_reminders(req.appeal_due_on - datetime.timedelta(days=7)) == 2
+    assert appeals.run_reminders(req.appeal_due_on - datetime.timedelta(days=6)) == 0
+
+    # The other owner of the home appeals, from the section on the page.
+    page = other.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert "Why are you appealing?" in page and arc.NO_WORK in page
+    act = reverse("arc_action", args=[req.pk, "appeal"])
+    assert as_("credit_owner").post(act, {"note": "Mine"}).status_code == 404
+    other.post(act, {"note": "We will lower it to four feet"})
+    req.refresh_from_db()
+    assert req.state == "appeal"
+    effects.mark()
+    appeals.send_board_email(req.pk)
+    for who in BOARD:
+        assert len(effects.emailed(who)) == 1 and asked(who)
+    assert not asked("arc_reviewer") and not asked("joint_a")
+    page = as_("president").get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert "We will lower it to four feet" in page.split('data-testid="appeal-reason"')[1][:200]
+
+    # Two board members decide; that is final.
+    for who in ("president", "secretary"):
+        _a_vote(as_(who), req, "appeal", outcome=final, reasons="Our view", conditions="4 ft")
+    req.refresh_from_db()
+    decision = req.decisions.get(is_appeal=True)
+    assert (req.state, decision.outcome) == ("appeal_decided", final)
+    assert not any(asked(who) for who in BOARD)
+    text = letter(owner, decision)
+    assert arc.APPEAL_FINAL in text and "If you disagree" not in text
+    assert (arc.NO_WORK in text) is (final == "denied")
+    effects.mark()
+    notify.send_decision_email(decision.pk)
+    assert len(effects.emailed("joint_a")) == 1 and len(effects.emailed("joint_b")) == 1
+    for client in (owner, other):
+        page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+        assert 'data-testid="wf-step-appeal"' not in page
+        client.post(act, {"note": "Again"})
+        req.refresh_from_db()
+        assert req.state == "appeal_decided" and req.decisions.count() == 2
 
 
 @pytest.mark.scenario("arc.two_votes")
@@ -2871,7 +2976,11 @@ def test_b_people_without_a_login_get_the_approved_meeting_notice_by_post_if_on_
 @pytest.mark.parametrize("who", P.BOARD)
 def test_b_board_member_cannot_approve_the_notice_they_drafted(world, as_, effects, who):
     from comms import owner_comms
+    from core import approval_rules as ar
 
+    # Where the board asks for another member (at first the writer may: D-ASK).
+    ar._record(owner_comms.RULE, ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     m = _b_meeting(world, days=20)
     comm = _b_draft_notice(as_, who, m)
     effects.mark()
@@ -3184,6 +3293,44 @@ def test_b_owner_gives_a_proxy_from_voting_for_the_coming_owners_meeting(world, 
         None,
     )
     assert "Change your proxy for Annual owners" in as_(who).get(reverse("voting")).content.decode()
+
+
+@pytest.mark.scenario("governance.voting_page")
+@pytest.mark.parametrize("who", ["sole_owner", "paper_owner"])
+def test_b_a_proxy_holder_votes_for_the_home_on_the_meetings_vote(world, as_, effects, who):
+    """The page says a proxy "vote[s] for your home at this meeting": on its formal
+    votes too, not only its elections (governance check, #679)."""
+    from core.scoping import system_access
+    from governance import services as governance
+    from governance.models import Ballot
+    from governance.tests.helpers import window_kw
+
+    annual = _b_annual(world)
+    lot = world[who].lot
+    proxy = {"lot": lot.pk, "holder": world["secretary"].person.pk}
+    assert as_(who).post(reverse("proxy_grant", args=[annual.pk]), proxy).status_code == 302
+    board = world.user("president")
+    vote = governance.create_vote(
+        title="Paint the entrance sign (persona)",
+        kind="formal",
+        options=["For", "Against"],
+        meeting=annual,
+        actor=board,
+    )
+    vote = governance.open_vote(vote, actor=board, **window_kw())
+    form = {"lot": lot.pk, "option": vote.options.get(label="For").pk}
+    url = reverse("vote_action", args=[vote.pk, "cast"])
+    # Another owner, with no proxy for the home, can't.
+    as_("two_lots").post(url, form)
+    with system_access("persona: ballots"):
+        assert not Ballot.objects.filter(vote=vote).exists()
+    page = as_("secretary").get(reverse("vote_detail", args=[vote.pk])).content.decode()
+    assert f"{lot.label} (by proxy)" in page
+    as_("secretary").post(url, form)
+    with system_access("persona: ballots"):
+        ballot = Ballot.objects.get(vote=vote)
+    assert (ballot.lot_id, ballot.by_proxy) == (lot.pk, True)
+    assert effects.audit("vote.ballot_cast")[-1].metadata["by_proxy"] is True
 
 
 @pytest.mark.scenario("governance.voting_page")
@@ -5332,8 +5479,12 @@ def test_c_another_board_member_approves_the_letter_and_the_president_is_asked_t
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
 def test_c_the_president_who_sent_the_letter_cannot_approve_it(world, as_, effects, c_for_approval):
+    from core import approval_rules as ar
     from governance.models_letter import LetterState
 
+    # Where the board asks for another member (at first the writer may: D-ASK).
+    ar._record("board_letter.approve", ar.APPROVERS, ar.OTHER, actor=None, how="persona")
+    ar.forget()
     effects.mark()
     response = as_("president").post(
         _c_letter_url(c_for_approval, "decide"), {"decision": "approve"}
@@ -5733,10 +5884,12 @@ def _c_run_reading(reading, items):
 
 @pytest.fixture
 def c_proposal(world, c_declaration):
-    """Set-up: a reading requested and run; one proposal for the late fee."""
+    """Set-up: a reading requested and run; one proposal for the late fee, which this
+    community has not recorded yet (the persona world has it, for the fee it charged)."""
     from community import docread
-    from community.models import RuleProposal
+    from community.models import GoverningRule, RuleProposal
 
+    GoverningRule.objects.filter(key="late_fee.cents").delete()
     with (
         mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
         mock.patch("core.ai.paid_key", return_value=True),
@@ -6480,6 +6633,30 @@ def test_d_a_board_member_who_stands_cannot_open_voting_and_another_can(world, a
     assert _d_post(as_, other, e, "open", window).status_code == 302
     with _d_sys():
         assert Election.objects.get(pk=e.pk).state == "voting"
+
+
+@pytest.mark.scenario("election.nominations", persona="president")
+def test_d_when_the_whole_board_stands_one_of_them_opens_voting(world, as_, effects):
+    """D-ALL-STAND: nobody else could, so a candidate may."""
+    from governance import elections
+    from governance.models import Election
+
+    e = elections.create_election(  # set-up
+        title="Whole board election (persona)", seats=3, actor=world.user("president")
+    )
+    for who in P.BOARD:
+        _d_nominated(world, e, who, who)
+    assert elections.whole_board_stands(e)
+    window = {
+        "opens_at": _d_when(timezone.now() + datetime.timedelta(minutes=1)),
+        "closes_at": _d_when(timezone.now() + datetime.timedelta(days=8)),
+    }
+    effects.mark()
+    assert _d_post(as_, "president", e, "open", window).status_code == 302
+    with _d_sys():
+        assert Election.objects.get(pk=e.pk).state == "voting"
+    [opened] = effects.audit("election.voting_opened")
+    assert opened.metadata["all_candidates"] is True
 
 
 @pytest.mark.scenario("election.nominations", persona="treasurer")
@@ -7695,6 +7872,144 @@ def test_d_the_auditor_reads_an_approved_claim_but_cannot_record_it_paid_403(
     assert effects.audit("reimbursement.paid_by_transfer") == []
 
 
+def _d_asked_for_a_credit(world, who, category):
+    """Set-up: an approved claim its claimant asked for on their own home."""
+    from operations import claim_credit
+    from operations import reimbursements as rb
+
+    claim = _d_claimed(world, who, category)
+    rb.approve(claim, actor=world.user("treasurer"))
+    [home] = claim_credit.homes(claim)
+    words = claim_credit.agreement(home, claim.amount_cents)
+    return claim, claim_credit.ask(
+        claim, account_id=home.account_id, agreed=words, actor=world.user(who)
+    )
+
+
+@pytest.mark.scenario("reimbursement.claim", persona="president")
+def test_d_an_approved_claim_becomes_a_credit_on_the_claimants_home_with_no_cash(
+    world, as_, effects, d_category
+):
+    """D-CLAIM-CREDIT: the claimant asks and another board member credits it."""
+    from operations import reimbursements as rb
+
+    claim = _d_claimed(world, "president", d_category)
+    rb.approve(claim, actor=world.user("treasurer"))  # set-up: approved
+    from operations import claim_credit
+
+    [home] = claim_credit.homes(claim)
+    effects.mark()
+    _d_act(as_, "president", claim, "askcredit", {"account": home.account_id})
+    assert claim_credit.asked(claim) is None  # the words were not agreed to
+    agree = claim_credit.agreement(home, claim.amount_cents)
+    _d_act(as_, "president", claim, "askcredit", {"account": home.account_id, "agree": agree})
+    choice = claim_credit.asked(claim)
+    assert choice.account_id == home.account_id
+    _d_act(as_, "treasurer", claim, "credit", {"choice": choice.pk, "cents": 4250})
+    assert rb.state(claim)["status"] == "paid"
+    row = claim_credit.standing(claim)
+    assert (row.entry.account_id, row.entry.amount_cents) == (home.account_id, -4250)
+    assert row.payment.method == "credit"
+    [event] = effects.audit("reimbursement.credited")
+    assert event.actor_id == world.user("treasurer").pk
+
+
+@pytest.mark.scenario("reimbursement.claim")
+@pytest.mark.parametrize(
+    ("who", "status"),
+    [("president", 302), ("manager", 403), ("auditor", 403), ("sole_owner", 404)],
+)
+def test_d_nobody_but_another_board_member_credits_a_claim(
+    world, as_, effects, d_category, who, status
+):
+    from operations import claim_credit
+
+    claim, choice = _d_asked_for_a_credit(world, "president", d_category)
+    effects.mark()
+    data = {"choice": choice.pk, "cents": 4250}
+    assert _d_act(as_, who, claim, "credit", data).status_code == status
+    assert claim_credit.standing(claim) is None
+    assert effects.audit("reimbursement.credited") == []
+
+
+def _d_requested(world, who, category):
+    """Set-up: one request with two items, $42.50 and $7.50."""
+    from documents.tests.helpers import pdf
+    from operations import claim_requests
+
+    row = {
+        "spent_on": timezone.localdate() - datetime.timedelta(days=3),
+        "category": category,
+        "description": "For the pavilion",
+    }
+    return claim_requests.submit(
+        [
+            {**row, "amount_cents": 4250, "payee": "Hardware store", "files": [pdf("a.pdf")]},
+            {**row, "amount_cents": 750, "payee": "Post office", "files": [pdf("b.pdf")]},
+        ],
+        actor=world.user(who),
+    )
+
+
+def _d_request_act(as_, who, req, action, data=None):
+    url = reverse("reimbursement_request_action", args=[req.pk, action])
+    return as_(who).post(url, data or {})
+
+
+def _d_decision(req, *approve):
+    from operations import claim_requests
+
+    pks = [c.pk for c in claim_requests.items(req)]
+    out = {"item": pks, "approve": [pks[n] for n in approve]}
+    return out | {f"reason-{pk}": "Not ours" for pk in pks if pk not in out["approve"]}
+
+
+@pytest.mark.scenario("reimbursement.claim", persona="committee_member")
+def test_d_a_request_with_two_items_is_decided_once_and_paid_once(world, as_, effects, d_category):
+    """D-CLAIM-ITEMS and D-EXPENSE-LINE: one item is declined, the other goes on
+    another expense line, and one transfer pays what was approved."""
+    from operations import claim_requests
+    from operations import reimbursements as rb
+    from operations.models import ExpenseCategory
+
+    other = ExpenseCategory.objects.create(code="5999", name="Persona supplies")
+    req = _d_requested(world, "committee_member", d_category)
+    first, second = claim_requests.items(req)
+    effects.mark()
+    _d_request_act(as_, "president", req, "line", {"item": first.pk, "category": other.pk})
+    _d_request_act(as_, "president", req, "decide", _d_decision(req, 0))
+    assert rb.invoice_for(first).category == other
+    assert [rb.state(c)["status"] for c in (first, second)] == ["approved", "declined"]
+    pay = {"paid_on": timezone.localdate().isoformat(), "reference": "ACH 1", "cents": 4250}
+    _d_request_act(as_, "treasurer", req, "transfer", pay)
+    assert claim_requests.state(req)["status"] == "paid"
+    [event] = effects.audit("expense_line.changed")
+    assert event.actor_id == world.user("president").pk
+
+
+@pytest.mark.scenario("reimbursement.claim")
+@pytest.mark.parametrize(
+    ("who", "status"),
+    [("president", 302), ("manager", 403), ("auditor", 403), ("sole_owner", 404)],
+)
+def test_d_nobody_but_another_board_member_decides_a_request(
+    world, as_, effects, d_category, who, status
+):
+    from operations import claim_requests
+
+    req = _d_requested(world, "president", d_category)
+    effects.mark()
+    decision = _d_request_act(as_, who, req, "decide", _d_decision(req, 0, 1))
+    # Their own: refused on the page, which keeps what they filled in.
+    assert decision.status_code == (400 if status == 302 else status)
+    item = claim_requests.items(req)[0]
+    line = _d_request_act(as_, who, req, "line", {"item": item.pk, "category": d_category.pk})
+    assert line.status_code == status
+    assert claim_requests.state(req)["status"] == "awaiting"
+    assert effects.audit("reimbursement.approval_given") == []
+    assert effects.audit("expense_line.changed") == []
+
+
 D_PRESET_CENTS = {"high": 50_000, "medium": 100_000, "low": 250_000}
 
 
@@ -7789,3 +8104,284 @@ def test_d_in_setup_mode_one_board_member_completes_a_two_approval_claim_alone(
     alone = variant.on("setup_mode")
     assert rb.state(claim)["status"] == ("approved" if alone else "awaiting")
     assert bool(effects.audit("reimbursement.approved")) is alone
+
+
+# --- How a signed board letter is sent (D-LETTER-WAYS, 0.222.0) -------------------------------
+
+
+@pytest.fixture
+def c_letter_to(world, as_):
+    """A signed letter to an owner, written by the president, agreed and signed by the
+    secretary."""
+    from community.models import Ownership
+    from core.scoping import system_access
+    from documents import board_letters as bl
+
+    def make(key, **fields):
+        person = world[key].person
+        with system_access("persona letter"):
+            home = Ownership.objects.active().filter(person=person).order_by("pk").first()
+        letter = bl.create(
+            actor=world.user("president"),
+            owner=f"{person.pk}:{home.lot_id}",
+            recipient_name="",
+            recipient_address="",
+            subject="The drainage easement",
+            salutation="",
+            body="The board writes about the easement.",
+            closing="",
+            certified_note=False,
+            signers=[f"person:{world['secretary'].person.pk}"],
+            **fields,
+        )
+        bl.agree(letter, actor=world.user("secretary"), version_number=1)
+        envelope = bl.send_for_signing(letter, actor=world.user("president"))
+        assert _c_sign(as_("secretary"), world, "secretary", envelope).status_code == 302
+        assert bl.state(letter).status == bl.SIGNED
+        return letter
+
+    return make
+
+
+def _c_send_letter(client, letter, action):
+    from core import send_confirm
+
+    return client.post(
+        reverse("board_letter_action", args=[letter.pk]),
+        {"action": action, send_confirm.FIELD: send_confirm.YES},
+    )
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_c_a_signed_letter_is_emailed_to_the_owner_who_chose_email(
+    world, as_, effects, c_letter_to, who
+):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("sole_owner")
+    effects.mark()
+    assert _c_send_letter(as_(who), letter, "email_owner").status_code == 302
+    [message] = effects.emailed("sole_owner")
+    assert len(effects.emails) == 1, "only that owner is emailed"
+    assert letter.ref in message.subject and "easement" not in message.subject
+    [(_name, data, kind)] = message.attachments
+    assert kind == "application/pdf" and data.startswith(b"%PDF")
+    assert bl.state(letter).status == bl.EMAILED
+    [closed] = effects.audit("board_letter.closed")
+    assert closed.actor_id == world.user(who).pk
+    assert "easement" not in json.dumps(closed.metadata)
+
+
+@pytest.mark.scenario("esign.envelope", persona="president")
+def test_c_a_signed_letter_to_an_owner_on_paper_is_not_emailed_by_the_portal(
+    world, as_, effects, c_letter_to
+):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("paper_owner")
+    effects.mark()
+    _c_send_letter(as_("president"), letter, "email_owner")
+    assert effects.emails == [] and bl.state(letter).status == bl.SIGNED
+    _c_send_letter(as_("president"), letter, "emailed_hand")
+    assert effects.emails == [] and bl.state(letter).status == bl.EMAILED
+
+
+@pytest.mark.scenario("esign.envelope", persona="president")
+def test_c_a_signed_letter_that_has_to_go_by_mail_is_never_emailed(
+    world, as_, effects, c_letter_to
+):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("sole_owner", mail_only=True)
+    effects.mark()
+    for action in ("email_owner", "emailed_hand"):
+        _c_send_letter(as_("president"), letter, action)
+    assert effects.emails == [] and bl.state(letter).status == bl.SIGNED
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", C_SIGNED_NOT_BOARD)
+def test_c_a_signed_letter_is_sent_by_nobody_off_the_board(world, as_, effects, c_letter_to, who):
+    from documents import board_letters as bl
+
+    letter = c_letter_to("sole_owner")
+    effects.mark()
+    for action in ("email_owner", "emailed_hand"):
+        assert _c_send_letter(as_(who), letter, action).status_code == 404
+    assert effects.emails == [] and bl.state(letter).status == bl.SIGNED
+
+
+# --- A PDF that goes with a mailing (D-MAIL-ATTACH, 0.224.0) ----------------------------------
+
+
+@pytest.fixture
+def c_attachment(world):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from core import pdf
+    from documents import mail_attachments
+
+    data = pdf.render([("normal", "Keys and gate codes")], title="Checklist")
+    file = SimpleUploadedFile("Checklist.pdf", data, "application/pdf")
+    return mail_attachments.add(file, actor=world.user("president"))
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_an_attachment_is_opened_only_by_who_reads_what_it_goes_with(
+    world, as_, effects, c_attachment, who
+):
+    from comms import services
+
+    client, url = as_(who), reverse("mail_attachment", args=[c_attachment.pk])
+    reads = client.get(url).status_code == 200
+    assert reads is (who in P.BOARD), "before it goes with anything: the board only"
+    services.publish_announcement(
+        title="Pool rules",
+        body="The new rules are attached.",
+        actor=world.user("president"),
+        attachment=c_attachment,
+    )
+    listed = "Pool rules" in client.get(reverse("announcements")).content.decode()
+    effects.mark()
+    assert (client.get(url).status_code == 200) is (listed or who in P.BOARD)
+    assert len(effects.audit("mail_attachment.opened")) == int(listed or who in P.BOARD)
+
+
+@pytest.mark.scenario("esign.envelope", persona="sole_owner")
+def test_c_an_attachment_reaches_the_owner_with_the_signed_letter(
+    world, as_, effects, c_letter_to, c_attachment
+):
+    import io
+
+    from pypdf import PdfReader
+
+    letter = c_letter_to("sole_owner", attachment=c_attachment)
+    effects.mark()
+    _c_send_letter(as_("president"), letter, "email_owner")
+    [message] = effects.emailed("sole_owner")
+    [(_name, data, _kind)] = message.attachments
+    pages = PdfReader(io.BytesIO(data)).pages
+    assert "Attached: Checklist (1 page)." in pages[0].extract_text()
+    assert "Keys and gate codes" in pages[-1].extract_text() and len(pages) == 2
+
+
+# --- An uploaded PDF signed on its own pages (D-ONE-SHEET-UPLOADS, 0.225.0) --------------------
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_a_copy_without_the_certificate_page_is_made_by_the_board_alone(
+    world, as_, effects, monkeypatch, c_library_doc, who
+):
+    from documents import esign, letter_sheet
+    from documents.models import SignedCopy
+
+    envelope = _c_send(world, "president", c_library_doc, ["treasurer"], spot_preset="last_left")
+    with monkeypatch.context() as m:  # completed before 0.225.0
+        m.setattr(letter_sheet, "pages_only", lambda *a: False)
+        _c_sign(as_("treasurer"), world, "treasurer", envelope)
+    signed, first = _c_signed(envelope)
+    client = as_(who)
+    effects.mark()
+    answer = client.post(reverse("signature_action", args=[envelope.pk]), {"action": "short_copy"})
+    allowed = who in P.BOARD
+    # Someone who hasn't set up a second factor is sent to do that first.
+    assert answer.status_code == (302 if allowed or who == "unenrolled" else 404)
+    assert SignedCopy.objects.count() == int(allowed)
+    assert len(effects.audit("esign.short_copy_made")) == int(allowed)
+    assert effects.emails == []
+    assert _c_signed(envelope)[1] == first, "the first signed file never changes"
+    if allowed:
+        copy = esign.short_copy(signed)
+        assert copy.pages == envelope.original_pages < signed.pages
+
+
+# --- One path for letters (D-ONE-PATH, D-RIGHT-HOME, 0.226.0) ----------------------------------
+
+
+@pytest.fixture
+def c_signed_envelope(world, as_, c_library_doc):
+    """A library PDF everybody signed under Signatures."""
+    envelope = _c_send(world, "president", c_library_doc, ["treasurer"], spot_preset="last_left")
+    _c_sign(as_("treasurer"), world, "treasurer", envelope)
+    return envelope
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_a_document_signed_is_sent_on_as_a_letter_by_the_board_alone(
+    world, as_, effects, c_signed_envelope, who
+):
+    from documents import board_letters as bl
+    from documents.models import BoardLetter
+
+    client, url = as_(who), reverse("signature_letter", args=[c_signed_envelope.pk])
+    allowed = who in P.BOARD
+    effects.mark()
+    refused = 302 if who == "unenrolled" else 404
+    assert client.get(url).status_code == (200 if allowed else refused)
+    answer = client.post(
+        url,
+        {
+            "recipient_name": "Example Lawn Company",
+            "recipient_address": "20 Example Road\nAnytown, PA 19380",
+            "subject": "Snow removal",
+        },
+    )
+    assert answer.status_code == (302 if allowed else refused)
+    assert BoardLetter.objects.count() == int(allowed)
+    assert len(effects.audit("board_letter.from_signing")) == int(allowed)
+    assert effects.emails == [], "nobody is asked to sign again, nothing is sent"
+    if allowed:
+        assert bl.state(BoardLetter.objects.get()).status == bl.SIGNED
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_a_document_signed_elsewhere_is_filed_by_the_board_alone(
+    world, as_, effects, c_esign_on, who
+):
+    client, url = as_(who), reverse("signature_file")
+    allowed = who in P.BOARD
+    effects.mark()
+    refused = 302 if who == "unenrolled" else 404
+    assert client.get(url).status_code == (200 if allowed else refused)
+    answer = client.post(
+        url,
+        {
+            "title": "Snow contract (persona)",
+            "signed_by": "Two people on paper",
+            "signed_on": str(timezone.localdate()),
+            "category": "other",
+            "file": _c_pdf(),
+        },
+    )
+    assert answer.status_code == (302 if allowed else refused)
+    assert effects.emails == []
+
+
+@pytest.mark.scenario("esign.envelope", persona="president")
+def test_c_an_uploaded_letter_to_somebody_else_is_not_saved(world, effects, c_esign_on):
+    from core import pdf
+    from documents import board_letters as bl
+    from documents.models import BoardLetter
+
+    lines = ["Jamie Example", "2 Beta Way", "Anytown, PA 19380"]
+    data = pdf.render([("normal", line) for line in lines], title="Letter")
+    fields = {
+        "actor": world.user("president"),
+        "recipient_name": "Example Lawn Company",
+        "recipient_address": "20 Example Road\nAnytown, PA 19380",
+        "subject": "Snow removal",
+        "salutation": "",
+        "body": "",
+        "closing": "",
+        "certified_note": False,
+        "signers": [f"person:{world['secretary'].person.pk}"],
+    }
+    effects.mark()
+    with pytest.raises(bl.LetterError, match="2 Beta Way"):
+        bl.create(file=SimpleUploadedFile("letter.pdf", data, "application/pdf"), **fields)
+    assert not BoardLetter.objects.exists() and effects.emails == []

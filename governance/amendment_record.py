@@ -228,7 +228,16 @@ def instrument_paragraphs(ballot: AmendmentBallot) -> list:
                 (
                     "note",
                     f"Vote: {r['for']} For, {r['against']} Against, of {r['eligible']} homes; "
-                    f"{r['needed']} For needed ({r['pass_percent']}% of {r['basis']}).",
+                    f"{r['needed']} For needed ({r['pass_percent']}% of {r['basis']})"
+                    # A moved section needs the receiving document's majority too.
+                    + (
+                        f" and {r['also_needed']} For needed ({r['also_percent']}% of "
+                        f"{r['also_basis']}) for the "
+                        f"{AmendDocument(a.moves_to_document).label}"
+                        if r["also_needed"] is not None
+                        else ""
+                    )
+                    + ".",
                 )
             )
     paras += [
@@ -385,6 +394,8 @@ def record_recorded(
     """The county recorded the signed instrument: the date, the instrument
     number and the recorded copy. The Declaration amendments take effect
     on that date."""
+    from documents import services as documents
+    from documents.validation import convert_ahead
     from governance.amendment_paper import _hold_ballot
 
     require(actor, "vote.manage")
@@ -392,7 +403,8 @@ def record_recorded(
     instrument = single_line(instrument or "")[:MAX_INSTRUMENT]
     if not instrument:
         raise RecordError("Give the recorder's instrument number (and book and page, if any).")
-    with transaction.atomic():
+    convert_ahead(uploaded)  # before the ballot is locked
+    with documents.keeps_infected(actor, request), transaction.atomic():
         _hold_ballot(ballot.pk)
         _ready(ballot)
         steps = latest(ballot)

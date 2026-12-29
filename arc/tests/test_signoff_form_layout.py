@@ -126,11 +126,6 @@ def test_the_paper_form_in_the_portal_records_an_acknowledgement(client, w):
 
 
 def test_an_objection_marked_on_an_older_form_is_flagged_not_recorded(w, settings, client):
-    from community import services as community
-
-    community.set_rule(
-        key="arc.signoff_auto_confirm", value="true", citation="Board resolution", actor=SYSTEM
-    )
     reading = _reading(
         w,
         settings,

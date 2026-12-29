@@ -24,23 +24,24 @@
   </table></div></div>
   </div>
   {% if can_manage %}
-    <details class="panel" id="post-monthly-panel"{% if auto.missed %} open{% endif %}><summary>Post the monthly {% term "term" %}</summary><div class="panel-body">
+    {% for m in month_options %}{% for note in m.notes %}<div class="alert warning" data-testid="month-note">{% icon "alert" %}<span>{{ note }}</span></div>{% endfor %}{% endfor %}
+    <details class="panel" id="post-monthly-panel"{% if auto.missed or auto.skipped %} open{% endif %}><summary>Post the monthly {% term "term" %}</summary><div class="panel-body">
     <section id="post-monthly" aria-label="Post the monthly {% term "term" %}">
       {% if dues_cents and auto_post %}
       <div data-testid="auto-post">
       <p>Posted automatically on the 1st of each month{% if can_change_settings %} (<a href="{% url 'community_settings' %}#rule-dues.auto_post">Community settings → change</a>){% else %} (Community settings){% endif %}.</p>
+      {% if first_charge_on %}<p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. Nothing is posted before it.</p>{% endif %}
       {% if auto.homes %}<p class="small">{{ auto.month|date:"F Y" }} was posted{% if auto.posted_on %} on {{ auto.posted_on|date:"M j, Y" }}{% endif %} to {{ auto.homes }} home{{ auto.homes|pluralize }}.</p>{% endif %}
-      <p class="small">Next: {{ auto.next|date:"F Y" }} on {{ auto.next|date:"M j, Y" }}.</p>
+      {% if auto.waiting %}<p class="small" data-testid="auto-post-waiting">Waiting: no home is charged by itself until the first portal charge date is recorded or a month is posted here{% if can_change_settings %} (<a href="{% url 'community_settings' %}#rule-golive.first_charge_on">Record the date</a>){% endif %}.</p>{% else %}<p class="small">Next: {{ auto.next|date:"F Y" }} on {{ auto.next|date:"M j, Y" }}.</p>{% endif %}
       {% if auto.missed %}<div class="alert warning" data-testid="auto-post-missed">{% icon "alert" %}<span>{{ auto.month|date:"F" }} hasn't been posted yet{% if auto.homes %} to every home{% endif %}; the automatic posting may have failed.{% if auto.reason_text %} ({{ auto.reason_text }}.){% endif %}</span></div>
       <form method="post" class="inline-form" data-confirm="Charge every home {{ dues_cents|cents }} for {{ auto.month|date:'F Y' }}? Homes already charged for that month are skipped.">{% csrf_token %}<input type="hidden" name="period" value="{{ auto.period }}"><button type="submit">Post {{ auto.month|date:"F Y" }} to every home</button></form>{% endif %}
+      {% if auto.skipped %}<div class="alert warning" data-testid="month-skipped">{% icon "alert" %}<span>No home was charged for {{ auto.skipped|date:"F Y" }}. Automatic posting doesn't go back to a month already past, so post it here.</span></div>{% endif %}
+      {% if auto.by_hand %}{% include "ledger/_post_month_form.html" %}{% endif %}
       </div>
       {% elif dues_cents and first_charge_on and not default_period %}
       <p data-testid="first-charge-later">The first portal charge is for {{ first_charge_on|date:"F Y" }}. That month can be posted here closer to the day.</p>
       {% elif dues_cents %}
-      <form method="post" class="inline-form" data-confirm="Charge {{ dues_lots }} homes the amount shown for the month you chose? Homes already charged for that month are skipped.">{% csrf_token %}
-        <div><label for="dperiod">Month to charge <span class="required-mark" aria-hidden="true">*</span></label><select id="dperiod" name="period" required>{% for m in month_options %}<option value="{{ m.value }}"{% if m.value == default_period %} selected{% endif %}{% if m.posted %} disabled{% endif %}>{{ m.label }}{% if m.amount_cents %} ({{ m.amount_cents|cents }} each){% endif %}{% if m.posted %} — already posted{% elif m.partly %} — posted to some homes{% endif %}</option>{% endfor %}</select></div>
-        <button type="submit">Post to every home</button>
-      </form>
+      {% include "ledger/_post_month_form.html" %}
       <p class="small" data-testid="dues-preview">Will charge <strong>{{ dues_lots }} home{{ dues_lots|pluralize }} {{ dues_cents|cents }} each</strong> ({{ dues_total|cents }} in all) for the month first offered; each month in the list shows its own amount.</p>
       <p class="muted small">Uses the monthly {% term "term" %} amount in effect for that month (Community settings, or an adopted budget). A home already charged for that month is skipped, so posting twice is safe.</p>
       <p class="small muted" data-testid="auto-post-hint">Or switch on automatic posting in {% if can_change_settings %}<a href="{% url 'community_settings' %}#rule-dues.auto_post">Community settings</a>{% else %}Community settings{% endif %}.</p>
@@ -55,9 +56,11 @@
     <section aria-label="Late this month">
       {% if not late_fee.0 %}<p class="muted small">No late fee is set. Set its amount, grace period and citation in <a href="{% url 'community_settings' %}">Community settings</a>.</p>
       {% else %}
-        <p class="small">Late fee {{ late_fee.0|cents }}{% if late_fee.1 %} ({{ late_fee.1 }}){% endif %}. Automatic posting is <strong>{% if late_auto %}on{% else %}off{% endif %}</strong>{% if not late_auto %}: the board reviews this list and posts{% endif %}.</p>
-        {% if late %}<ul class="list">{% for r in late %}<li class="row-link"><a class="grow row-main" href="{% url 'lot_ledger' r.lot.pk %}">{{ r.lot.label }}</a><span class="small muted">late from {{ r.late_from|date:"M j" }}</span><span class="num">{{ r.balance_cents|cents }}</span></li>{% endfor %}</ul>
-          {% if can_post_late_fees %}<form method="post" data-confirm="Post a late fee to each of these {{ late|length }} homes? Each home is charged at most once a month.">{% csrf_token %}<input type="hidden" name="action" value="late_fees"><button type="submit">Post late fees ({{ late|length }})</button></form>{% else %}<p class="small muted">A board member posts the fees.</p>{% endif %}
+        <p class="small">Late fee {{ late_fee.0|cents }}{% if late_fee.1 %} ({{ late_fee.1 }}){% endif %}. {% if late_auto.on %}The portal posts it by itself after the grace period{% if can_change_settings %} (<a href="{% url 'automations' %}#late_fees">Automations</a>){% endif %}.{% else %}The board reviews this list and posts it.{% endif %}</p>
+        {% if not late_fee_cited %}<p class="small" data-testid="late-fee-uncited">{% icon "alert" %} Nobody can post it yet: record the board resolution that sets it as its citation in <a href="{% url 'community_settings' %}#rule-late_fee.cents">Community settings</a>. The Declaration provides for interest, not for a late fee.</p>{% endif %}
+        {% if late_auto.stopped %}<p class="small" data-testid="late-fee-stopped">{% icon "alert" %} The portal did not post this month's fees: {{ late_auto.stopped }}.</p>{% endif %}
+        {% if late %}<ul class="list">{% for r in late %}<li class="row-link"><a class="grow row-main" href="{% url 'lot_ledger' r.lot.pk %}">{{ r.lot.label }}</a><span class="small muted">late from {{ r.late_from|date:"M j" }}{% with why=late_auto.waits|get_item:r.lot.pk %}{% if why %}; {{ why }}{% endif %}{% endwith %}</span><span class="num">{{ r.balance_cents|cents }}</span></li>{% endfor %}</ul>
+          {% if can_post_late_fees and late_fee_cited %}<form method="post" data-confirm="Post a late fee to each of these {{ late|length }} homes? Each home is charged at most once a month.">{% csrf_token %}<input type="hidden" name="action" value="late_fees"><button type="submit">Post late fees ({{ late|length }})</button></form>{% elif not can_post_late_fees %}<p class="small muted">A board member posts the fees.</p>{% endif %}
         {% else %}<p class="muted small">Nobody is late for this month's {% term "term" %}.</p>{% endif %}
       {% endif %}
     </section>

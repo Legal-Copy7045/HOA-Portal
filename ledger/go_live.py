@@ -34,7 +34,7 @@ import datetime
 
 from django.utils import timezone
 
-from community.rules import rule, rule_with_citation
+from community.rules import rule, rule_at, rule_origin, rule_with_citation
 from core.money import format_cents
 from ledger.accounts import ALL
 
@@ -90,6 +90,36 @@ def is_held(posted_on: datetime.date, on: datetime.date | None = None) -> bool:
     """Is a charge posted on ``posted_on`` held by the grace period on ``on``?"""
     start = held_before(on)
     return start is not None and posted_on < start
+
+
+def notices_count_from(posted_on: datetime.date, on: datetime.date) -> datetime.date:
+    """The day the formal notices' days are counted from for a charge posted on
+    ``posted_on``: the day it was let go, when the grace period (or the wait for the
+    first portal charge) held it, else its own day (D-PRACTICE-YEAR)."""
+    days = [posted_on]
+    w, first = window(), first_charge_on()
+    if w is not None and w[1] < on and (posted_on <= w[1] if covers_all() else posted_on < w[0]):
+        days.append(w[1] + datetime.timedelta(days=1))
+    if first is not None and posted_on < first <= on:
+        days.append(first)
+    return max(days)
+
+
+def notices_start(late, on: datetime.date, minimum: int = 0) -> tuple[datetime.date, bool]:
+    """(the day the formal notices' days start, whether that is the day held charges were
+    let go) for ``late``, [(posted on, cents)] past due and not held. With nothing that was
+    held, the oldest charge's day, as ever. Else each charge counts from its own start, and
+    the first day they reach the policy's minimum decides, so a small new charge never
+    starts the notices for an opening balance that is still waiting its days."""
+    counted = sorted((notices_count_from(day, on), day, cents) for day, cents in late)
+    if all(start == day for start, day, _cents in counted):
+        return counted[0][0], False
+    total, start = 0, counted[0][0]
+    for begins, _day, cents in counted:
+        total, start = total + cents, begins
+        if total >= minimum:
+            break
+    return start, any(s == start and s > day for s, day, _cents in counted)
 
 
 def late_fee_waived(posted_on: datetime.date, late_on: datetime.date, on=None) -> bool:
@@ -331,6 +361,115 @@ def period_before_first_charge(year: int, month: int) -> bool:
     return first is not None and (year, month) < (first.year, first.month)
 
 
+def awaiting_first_charge_date(month: datetime.date) -> bool:
+    """On the live portal nothing posts by itself for ``month`` (its 1st) until the board
+    recorded the first charge date, or posted a month by hand and let it stand: that same
+    month, or an earlier one before the month's own run (D-FIRST-CHARGE-WAITS). An earlier
+    month posted later starts the next 1st, never this month at once."""
+    if first_charge_on() is not None:
+        return False
+    from django.db.models import Q
+
+    from comms import mailhold
+    from core.scoping import system_access
+    from ledger.models import EntryKind, LedgerEntry
+
+    if not mailhold.applies():
+        return False
+    period = f"{month:%Y-%m}"
+    with system_access("first charge: any month posted"):
+        return not LedgerEntry.objects.filter(
+            Q(period=period) | Q(period__lt=period, created_at__lt=monthly_run(month)),
+            kind=EntryKind.ASSESSMENT,
+            period__regex=r"^[0-9]{4}-[0-9]{2}$",
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        ).exists()
+
+
+def next_month(month: datetime.date) -> datetime.date:
+    return (month.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+
+
+def posting_waits(month: datetime.date) -> bool:
+    """Would the next 1st also pass without a charge? Then the board is asked for the
+    date; not once a month posted by hand starts the ones after it."""
+    return awaiting_first_charge_date(month) and awaiting_first_charge_date(next_month(month))
+
+
+SKIPPED_MONTHS = 3  # as many back as Owner accounts offers to post (services.assessment_months)
+
+
+def skipped_month(today: datetime.date | None = None) -> datetime.date | None:
+    """The earliest month past that no home was ever charged for, on the live portal: since
+    the first charge date or, with none, since the first month posted by hand. No run goes
+    back to it: the date was recorded, or another month was posted, too late for it."""
+    if not rule("dues.auto_post"):
+        return None
+    first = first_charge_on()
+    from django.db.models import Min
+
+    from comms import mailhold
+    from core.scoping import system_access
+    from ledger.books.periods import is_closed
+    from ledger.dues import amount_for
+    from ledger.models import EntryKind, LedgerEntry
+
+    this = (today or timezone.localdate()).replace(day=1)
+    if (first is not None and first >= this) or not mailhold.applies():
+        return None
+    months = [this]
+    for _ in range(SKIPPED_MONTHS):
+        months.insert(0, (months[0] - datetime.timedelta(days=1)).replace(day=1))
+    with system_access("first charge: months never posted"):
+        charges = LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT, period__regex=r"^[0-9]{4}-[0-9]{2}$"
+        ).order_by()
+        if first is None:
+            standing = charges.filter(reverses__isnull=True, reversed_by__isnull=True)
+            start = standing.aggregate(start=Min("period"))["start"]
+        else:
+            start = f"{first:%Y-%m}"
+        months = [m for m in months[:-1] if start and f"{m:%Y-%m}" >= start]
+        posted = set(
+            charges.filter(period__in=[f"{m:%Y-%m}" for m in months])
+            .values_list("period", flat=True)
+            .distinct()
+        )
+    return next(
+        (
+            m
+            for m in months
+            # Not one whose books are closed: it can't be posted any more (#822).
+            if f"{m:%Y-%m}" not in posted and amount_for(m.year, m.month) and not is_closed(m)
+        ),
+        None,
+    )
+
+
+def monthly_run(month: datetime.date) -> datetime.datetime:
+    """When the month's charge posts by itself: early on ``month``, its 1st
+    (ledger.tasks.monthly_assessments, at the time on Scheduled jobs)."""
+    from core import job_times
+
+    at = job_times.time_of("monthly_assessments", on=month)
+    return timezone.make_aware(datetime.datetime.combine(month, at))
+
+
+def late_first_day(month: datetime.date) -> datetime.date | None:
+    """The first charge day in ``month`` (its 1st) when the board saved that date only
+    after the month's automatic run: the charge then posts on the day itself, or with
+    the next daily check when the day has passed, never before it.
+    None in every other case (it posts with the run on the 1st)."""
+    first = first_charge_on()
+    if first is None or first.replace(day=1) != month:
+        return None
+    run = monthly_run(month)
+    if timezone.now() < run or rule_at(FIRST_CHARGE_RULE, run) == first:
+        return None
+    return first
+
+
 def refusal_for_period(year: int, month: int) -> str:
     """Why a monthly charge for (year, month) may not be posted, or ""."""
     if not period_before_first_charge(year, month):
@@ -389,3 +528,112 @@ def owner_banner(user) -> str:
         f"{first:%B %Y} payment. Pay earlier months the way you do today. You can save a "
         "payment method or set up automatic payments now: nothing is charged before then."
     )
+
+
+# --- What the board still has to do around the first charge (D-GOLIVE-FIXES) ----------------
+
+BOARD_ITEM_DAYS = 14
+
+
+def _date_items(today: datetime.date) -> list:
+    """Automatic posting is on but waits for the first charge date (D-FIRST-CHARGE-WAITS)."""
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    if not rule("dues.auto_post") or not posting_waits(today.replace(day=1)):
+        return []
+    link = reverse("community_settings") + f"#rule-{FIRST_CHARGE_RULE}"
+    return [
+        Item(
+            "Finance overview",
+            "Record the first portal charge date",
+            "Automatic posting is on, but it waits: no home is charged by itself until the "
+            "date of the first charge is recorded or a board member posts a month.",
+            link,
+            "warning",
+            nav="ledger_home",
+            action_label="Record the date",
+            action_url=link,
+        )
+    ]
+
+
+def _skipped_items(today: datetime.date, first: datetime.date | None) -> list:
+    """A month past that no home was charged for (``skipped_month``)."""
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    skipped = skipped_month(today)
+    if skipped is None:
+        return []
+    link = reverse("ledger_home") + "#post-monthly"
+    return [
+        Item(
+            "Finance overview",
+            f"No home was charged for {skipped:%B %Y}",
+            "Automatic posting doesn't go back to a month already past. Post it by hand"
+            + (f", or correct the first portal charge date ({_day(first)})." if first else "."),
+            link,
+            "warning",
+            nav="ledger_home",
+            action_label=f"Post {skipped:%B}",
+            action_url=link,
+        )
+    ]
+
+
+def board_items(user, today: datetime.date | None = None) -> list:
+    """My items for the board from two weeks before the first charge: mail to the
+    community is still held (owners would be charged without a statement), and
+    automatic posting was never decided (a date recorded before it came with it)."""
+    from django.urls import reverse
+
+    from comms import mailhold
+    from core.my_items import Item
+    from core.policy import can
+
+    # Who may act first: nothing is read for anyone else, on any page's menu.
+    can_open, can_set = can(user, mailhold.OPEN), can(user, "community.manage_rules")
+    if not (can_open or can_set):
+        return []
+    first = first_charge_on()
+    today = today or timezone.localdate()
+    out = _skipped_items(today, first) if can(user, "ledger.manage") else []
+    if first is None:
+        return out + (_date_items(today) if can_set else [])
+    if today < first - datetime.timedelta(days=BOARD_ITEM_DAYS):
+        return []
+    if can_open and mailhold.active():
+        out.append(
+            Item(
+                "Finance overview",
+                "Open mail to the community: owners get no statements yet",
+                f"The first portal charge is {_day(first)}. The pre-launch message hold keeps "
+                "every statement and notice back; automatic payments don't wait for it.",
+                reverse("mail_hold"),
+                "danger" if today >= first else "warning",
+                first,
+                nav="ledger_home",
+                action_label="Open mail",
+                action_url=reverse("mail_hold_open"),
+            )
+        )
+    if can_set and today < first and rule_origin("dues.auto_post") != "recorded":
+        link = reverse("community_settings") + "#rule-dues.auto_post"
+        out.append(
+            Item(
+                "Finance overview",
+                "Choose whether the first monthly charge posts itself",
+                f"Automatic posting is off, so nobody is charged on {_day(first)} unless a "
+                "board member posts the month.",
+                link,
+                "warning",
+                first,
+                nav="ledger_home",
+                action_label="Choose",
+                action_url=link,
+            )
+        )
+    return out

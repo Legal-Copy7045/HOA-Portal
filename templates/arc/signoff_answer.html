@@ -16,7 +16,7 @@
     <section class="card" id="answer"><h2>Your acknowledgment</h2>
       {% if signoff.state == "acknowledged" %}<p class="small" data-testid="paper-on-record">A signed paper form for your home is on record: it shows only that you were told about the project. You can still say here whether you object.</p>{% endif %}
       {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }} Nothing has been sent yet.</span></div>{% endif %}
-      <form method="post">{% csrf_token %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="round" value="{{ shown_round }}">
         <fieldset class="choices"><legend class="field-label">Your answer<span class="required-mark" aria-hidden="true">*</span></legend>
           <label class="choice"><input type="radio" name="position" value="approved" required{% if posted.position == "approved" %} checked{% endif %}> I have looked at this project and I have no objection</label>
           <label class="choice"><input type="radio" name="position" value="objected"{% if posted.position == "objected" %} checked{% endif %}> I have looked at this project and I object</label>

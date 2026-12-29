@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime
 from dataclasses import dataclass
+from functools import cached_property
 
 from django.db import IntegrityError, transaction
 from django.urls import reverse
@@ -200,13 +201,9 @@ def _signin_step(user) -> Step:
 
 
 def _profile(roles):
-    from community.models import ContactProfile
-    from core.scoping import system_access
+    from community.services import own_profile
 
-    if not roles.person_id:
-        return None
-    with system_access("own checklist profile"):
-        return ContactProfile.objects.filter(person_id=roles.person_id).first()
+    return own_profile(roles.person_id) if roles.person_id else None
 
 
 def steps(user, request=None) -> list[Step]:
@@ -446,8 +443,9 @@ def _welcome_letter_step(user, marks) -> Step | None:
     return Step(
         "welcome_letter",
         "Review the welcome letter",
-        "Every invitation, printed or emailed, opens with the board's welcome letter. Read it "
-        "and adjust the wording before invitations are sent.",
+        "Every invitation, printed or emailed, opens with the board's letter: one for new owners, "
+        "one for owners already here. Read them and adjust the wording before invitations are "
+        "sent.",
         reverse("letters_settings") + "#welcome-letter",
         saved or (HelpMark.Kind.OPENED, "welcome_letter") in marks,
         "Welcome letter",
@@ -597,6 +595,12 @@ def _autopay_step(user, roles, marks, request) -> Step | None:
 @dataclass
 class Checklist:
     steps: list[Step]
+    user: object = None
+
+    @cached_property
+    def name(self) -> str:
+        """Read only where the list is shown: the menu's count on every page isn't."""
+        return list_name(self.user) if self.user is not None else "Finish setting up"
 
     @property
     def done(self) -> int:
@@ -641,7 +645,7 @@ def for_user(user, request=None) -> Checklist | None:
     if not enabled_for(user, request):
         return None
     found = steps(user, request)
-    return Checklist(found) if found else None
+    return Checklist(found, user=user) if found else None
 
 
 def for_dashboard(user, request=None) -> Checklist | None:
@@ -737,6 +741,20 @@ def payment_item(user, request=None):
     )
 
 
+def list_name(user) -> str:
+    """What the list is called: "More to set up" for a homeowner who went through the owner
+    setup steps and was told they're all set (#670), else "Finish setting up"."""
+    from accounts import phone_signin
+    from community import owner_setup
+
+    # A role held now answers it without a read (My items has a read budget).
+    if policy.roles_for(user).groups & policy.ELEVATED:
+        return "Finish setting up"
+    if owner_setup.finished_at(user) is not None and not phone_signin.elevated(user):
+        return "More to set up"
+    return "Finish setting up"
+
+
 def _finish_left(found: Checklist) -> list[Step]:
     """The steps the Finish setting up item counts: payments have an item of their own."""
     return [s for s in found.waiting if not s.in_my_items and s.key != PAY_KEY]
@@ -786,12 +804,13 @@ def my_items(user, request=None) -> list:
     found = for_dashboard(user, request)
     if not finish_shows(found):
         return out
-    count, line = summary(found)
+    _count, line = summary(found)
     return [
         *out,
         Item(
             "My home",
-            f"Finish setting up · {count} left",
+            # The same count as the Getting started page (#670: "6 left" beside "2 of 10").
+            f"{found.name} · {found.done} of {found.total} done",
             line,
             reverse("getting_started"),
             "info",
@@ -800,6 +819,12 @@ def my_items(user, request=None) -> list:
             side=HOME,
         ),
     ]
+
+
+def _may_see(key: str) -> bool:
+    from community import first_month
+
+    return key in SEEN or key in first_month.MARKS
 
 
 def act(user, action: str, request=None) -> str | None:
@@ -820,13 +845,18 @@ def act(user, action: str, request=None) -> str | None:
         mark(user, K.CONFIRMED, "notifications")
     elif action == "confirm_home":
         mark(user, K.CONFIRMED, "home")
-    elif action.startswith("seen_") and action[len("seen_") :] in SEEN:
+    elif action.startswith("seen_") and _may_see(action[len("seen_") :]):
         mark(user, K.OPENED, action[len("seen_") :])
     elif action == "open_board":
         mark(user, K.OPENED, "board")
         return reverse(OPENABLE["board"])
     elif action.startswith("dismiss_") and action[len("dismiss_") :] in DISMISSIBLE:
         mark(user, K.DISMISSED, action[len("dismiss_") :])
+    elif action == "hide_first_month":
+        from community import first_month
+
+        mark(user, K.DISMISSED, f"{first_month.HIDDEN}:{policy.roles_for(user).volunteer_since}")
+        return reverse("home")
     elif action == "hide_all":
         mark(user, K.DISMISSED, ALL)
         return reverse("home")

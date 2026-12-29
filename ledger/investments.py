@@ -1089,12 +1089,19 @@ def candidate_lines(event_or_cents, connection_id: int | None, *, limit: int = 2
 def board_items(user) -> list:
     """My items: a purchase waiting for this board member, and each holding
     maturing within the rule's days (or matured and not yet recorded)."""
+    from core import approval_rules
     from core.my_items import Item
 
     out = []
     if can(user, "investments.approve"):
         for inv in pending():
-            if inv.recorded_by_id == user.pk:
+            own = inv.recorded_by_id == user.pk
+            if own and not approval_rules.starter_could_finish(
+                RULE,
+                user,
+                started_at=inv.recorded_at,
+                amount_cents=None if inv.fund == Fund.RESERVE else inv.principal_cents,
+            ):
                 continue
             url = reverse("investment_detail", args=[inv.pk])
             out.append(
@@ -1102,8 +1109,13 @@ def board_items(user) -> list:
                     "Finance overview",
                     f"Approve or decline buying {describe(inv)} for "
                     f"{format_cents(inv.principal_cents)}",
-                    f"{funds.FUND_LABELS[inv.fund]} money: another board member recorded it; "
-                    "nothing is posted until a second board member approves.",
+                    f"{funds.FUND_LABELS[inv.fund]} money: "
+                    + (
+                        "you recorded it and may finish it alone; nothing is posted until then."
+                        if own
+                        else "another board member recorded it; nothing is posted until a second "
+                        "board member approves."
+                    ),
                     url,
                     "warning",
                     nav="investments",

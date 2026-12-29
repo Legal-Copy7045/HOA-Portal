@@ -66,6 +66,8 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "ledger/letters.py:payment_plan_pdf": (DOCUMENT, "payment_plan"),
     "ledger/letters.py:resale_certificate_blocks": (DOCUMENT, "resale_certificate"),
     "ledger/resale.py:build": (DOCUMENT, "resale_certificate"),
+    # The page after the certificate, or by itself: sent as the request's own document.
+    "ledger/letters.py:payoff_paragraphs": (DOCUMENT, "resale_certificate"),
     "ledger/letters.py:_letterhead": (PART, "collection_notice"),
     "ledger/letters.py:_statement_letterhead": (PART, "statement"),
     "ledger/letters.py:_mailed_top": (PART, "statement"),
@@ -78,12 +80,15 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "comms/papermail.py:_documents_pdf": (MAILER, ""),
     "comms/papermail.py:_letter_pages": (MAILER, ""),
     "comms/papermail.py:_own_page_part": (MAILER, ""),
+    "comms/papermail.py:_attached": (MAILER, ""),
     "comms/papermail.py:letters_pdf": (MAILER, ""),
     "comms/papermail.py:_one_letter_pdf": (MAILER, ""),
     "comms/papermail.py:envelopes_pdf": (MAILER, ""),
     "comms/papermail.py:labels_pdf": (MAILER, ""),
     "comms/papermail.py:test_pdf": (MAILER, ""),
     "comms/document_send.py:render_letter": (MAILER, ""),
+    # The page with the name and address over a document that prints none (D-RIGHT-HOME).
+    "comms/document_send.py:cover_letter": (MAILER, ""),
     "comms/combine.py:letters_pdf": (MAILER, ""),
     # Not letters to owners.
     "community/welcome_letter.py:_owner_pdf": (
@@ -127,8 +132,8 @@ GENERATORS: dict[str, tuple[str, str]] = {
     ),
     "documents/board_letters.py:_paragraphs": (
         NOT_MAILED,
-        "a board letter to an outside recipient: after signing, its own page sends the "
-        "signed copy through PostGrid or marks it mailed by hand (D-LETTERS)",
+        "a board letter to one person or company: after signing, its own page sends the "
+        "signed copy through PostGrid or by email, or marks it sent by hand (D-LETTERS)",
     ),
     "governance/agenda.py:_render_pdf": (NOT_MAILED, "a meeting agenda"),
     "governance/amendment_copies.py:paragraphs": (

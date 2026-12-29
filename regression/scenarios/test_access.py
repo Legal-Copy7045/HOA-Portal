@@ -180,9 +180,11 @@ def test_every_owner_holds_the_owner_actions_and_no_board_action(world, who):
 @pytest.mark.scenario("access.permission_rules")
 @pytest.mark.parametrize("who", P.BOARD)
 def test_every_board_member_holds_every_board_action(world, who):
-    """D158/D170: offices grant nothing extra and the default matrix narrows nothing."""
+    """D158/D170: offices grant nothing extra. The one row that starts narrowed is the
+    tolerances of the automations: President and Treasurer (owner 2026-12-24)."""
     user = world.user(who)
-    assert [a for a in BOARD_ONLY if not policy.can(user, a)] == []
+    narrowed = [] if who in ("president", "treasurer") else ["automation.set_tolerances"]
+    assert [a for a in BOARD_ONLY if not policy.can(user, a)] == narrowed
 
 
 @pytest.mark.scenario("access.permission_rules")

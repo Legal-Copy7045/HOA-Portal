@@ -215,7 +215,18 @@ def test_buyer_sees_unresolved_notice_but_not_the_sellers_reply(sold_lot, client
     from django.urls import reverse
 
     client.force_login(sold_lot["buyer"])
-    response = client.get(reverse("violation_detail", args=[sold_lot["unresolved"].pk]))
+    url = reverse("violation_detail", args=[sold_lot["unresolved"].pk])
+    # Review 12-25 (#706): nothing for the buyer until the board sends them a
+    # notice of their own; the seller's was in the seller's name.
+    assert client.get(url).status_code == 404
+    from compliance import services as compliance
+    from compliance.models import Violation
+    from core.scoping import system_access
+
+    with system_access("t"):
+        again = Violation.objects.get(pk=sold_lot["unresolved"].pk)
+    compliance.VIOLATION.apply(again, "send_notice", actor=sold_lot["board"])
+    response = client.get(url)
     assert response.status_code == 200
     assert b"SELLER-PRIVATE-REPLY" not in response.content
     assert sold_lot["board"].email.encode() not in response.content  # role, not email
@@ -342,9 +353,9 @@ def test_a_method_still_waiting_is_not_the_one_left(db):
     from allauth.mfa.models import Authenticator
 
     from accounts import new_methods
-    from community.tests.factories import LotFactory, make_member
+    from community.tests.factories import make_member
 
-    user = make_member(lots=[LotFactory()])
+    user = make_member(board=True)
     working = Authenticator.objects.get(user=user, type=Authenticator.Type.TOTP)
     waiting = Authenticator.objects.create(user=user, type=Authenticator.Type.WEBAUTHN, data={})
     new_methods.hold(user, waiting)
@@ -455,29 +466,38 @@ def test_violation_dismissed_before_notice_stays_internal(db):
 
 
 def test_seller_loses_their_arc_request_after_selling(db):
-    """R6: the applicant clause ignored ownership."""
+    """R6: the applicant clause ignored ownership. Filing gives no access by
+    itself: a request filed for a home after its sale was recorded is never
+    the seller's. One filed while they were still the owner on record stays
+    theirs, read-only, also when the sale is then recorded with an earlier
+    date (review 2026-12-28 D2, D-SALE-RECORDED-LATE), and is never the
+    buyer's."""
     from django.utils import timezone
 
     from arc import services as arc
     from arc.models import ArcRequest
     from community import services
-    from community.tests.factories import LotFactory, PersonFactory, make_member
+    from community.tests.factories import LotFactory, make_member
     from core.policy import SYSTEM
+    from core.scoping import system_access
 
     sold, kept = LotFactory(), LotFactory()
-    seller = make_member(lots=[sold, kept])
+    seller, buyer = make_member(lots=[sold, kept]), make_member()
     req = arc.create_request(lot=sold, title="Deck", description="x", actor=seller)
-    # The sale took effect yesterday (recorded today), so the request is not
-    # from the seller's own period; filing it gives them no access (EXP-002,
-    # 0.109.0: a record made on the sale day before the transfer is recorded
-    # stays the seller's, read-only).
     services.transfer_lot(
         sold,
-        new_owners=[PersonFactory()],
+        new_owners=[buyer.person],
         transfer_date=timezone.localdate() - datetime.timedelta(days=1),
         actor=SYSTEM,
     )
-    assert not ArcRequest.objects.for_user(seller).filter(pk=req.pk).exists()
+    assert ArcRequest.objects.for_user(seller).filter(pk=req.pk).exists()
+    assert not ArcRequest.objects.for_user(buyer).filter(pk=req.pk).exists()
+    # Made in the applicant's name after the sale was recorded: not theirs.
+    with system_access("test"):
+        after = ArcRequest.objects.create(
+            lot=sold, applicant=seller.person, title="Fence", description="x"
+        )
+    assert not ArcRequest.objects.for_user(seller).filter(pk=after.pk).exists()
 
 
 @pytest.mark.parametrize(

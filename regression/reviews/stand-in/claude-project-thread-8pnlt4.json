@@ -1,0 +1,20 @@
+{
+ "branch": "claude/project-thread-8pnlt4",
+ "reviewed_commit": "7796ddef808cddf56a27e52af86c1327f7f8b27f",
+ "reviewed_at": "2026-12-28 06:31 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 4,
+ "findings": [
+  {
+   "id": "SIR-801",
+   "severity": "info",
+   "title": "A payment on its way for a plan's older charge and a month to come is set aside whole, not only the month's part",
+   "file": "ledger/plan_money.py",
+   "line": 213,
+   "outcome": "catch-up",
+   "note": "A friendly reminder too early while a payment for a plan and a later month is on its way; corrects itself",
+   "issue": "#825"
+  }
+ ]
+}

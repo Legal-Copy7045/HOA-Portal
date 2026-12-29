@@ -275,6 +275,7 @@ _TONES = {
         "needs_reauth",  # bank feed connection
         "processing",
         "requested",  # server task
+        "trying",  # failed work the portal runs again (D-FAILED-WORK)
         "sealing",  # server task: the worker hands the token over (D-KEYS)
         "running",  # server task
         "approval",  # server task: waiting for a board member (D136)
@@ -332,10 +333,12 @@ _TONES = {
         "hidden",  # a vendor review the board hid (D140)
         "kept",  # a reported vendor review the board kept visible (D140)
         "removed",  # a review photo its writer took off (D140)
+        "nothing",  # a service's bill its credits covered: no invoice (#592)
         "direct",  # a reversal proposal closed: reversed directly (0.54.0 BUG-007)
     },
 }
 _LABELS = {
+    "nothing": "Nothing left to pay",
     "pending_approval": "Awaiting approval",
     "needs_reauth": "Needs reconnecting",
     "in_review": "In review",
@@ -547,6 +550,22 @@ def actor_label(context, actor) -> str:
         if group in groups:
             return label
     return "an owner"
+
+
+@register.simple_tag(takes_context=True)
+def reviewer_label(context, actor) -> str:
+    """A fellow reviewer by name, only on the parts of an ARC request that
+    reviewers alone see (votes, who can vote, private opinions): "Remind"
+    says who is reminded. The owner's page and letters use ``actor_label``,
+    which names nobody."""
+    if actor is None:
+        return "automatic"
+    viewer = context.get("user")
+    if viewer is not None and getattr(viewer, "pk", None) == actor.pk:
+        return "you"
+    from core.people import display_name
+
+    return display_name(actor)
 
 
 @register.inclusion_tag("partials/thread.html", takes_context=True)
@@ -1296,3 +1315,22 @@ def sysadmin_url(context):
     from core import sysadmin
 
     return sysadmin.home_url(context["request"].user)
+
+
+@register.simple_tag
+def notice_approvers(sentence=False):
+    """Who approves an owner notice under today's approval rule: "two other board members
+    approve it" (comms.owner_comms.who_approves); capitalized as a sentence."""
+    from comms import owner_comms
+
+    return owner_comms.approvers_line() if sentence else f"{owner_comms.who_approves()} it"
+
+
+@register.simple_tag
+def confirm_send(what="", on="", unless="", **words):
+    """{% confirm_send "the statement" homes=44 email=38 letters=6 cents=750 %}
+    inside a form: the question before a formal communication goes out
+    (core.send_confirm)."""
+    from core import send_confirm
+
+    return send_confirm.field(send_confirm.question(what, **words), on=on, unless=unless)

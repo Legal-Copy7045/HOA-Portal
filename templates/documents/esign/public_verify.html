@@ -13,6 +13,7 @@
     <section class="card"><dl class="facts">
       <dt>Document</dt><dd data-testid="verify-title">{{ answer.title }}</dd>
       <dt>{% if answer.kind == "minutes" %}Approved{% elif answer.kind == "record" %}Decided{% elif answer.signers %}Completed{% else %}Issued{% endif %}</dt><dd>{{ answer.completed_on|date:"M j, Y" }}</dd>
+      {% if answer.replaced %}<dt>Status</dt><dd data-testid="verify-replaced">{{ answer.replaced }}</dd>{% endif %}
       {% if answer.outcome %}<dt>{% if answer.kind == "minutes" %}Status{% else %}Outcome{% endif %}</dt><dd data-testid="verify-outcome">{{ answer.outcome }}</dd>{% endif %}
       {% if answer.votes %}<dt>{% if answer.kind == "minutes" %}Board members{% else %}Votes{% endif %}</dt><dd><ul class="plain" data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li>{{ name }} · {{ office }}: {{ vote }}</li>{% endfor %}</ul></dd>{% endif %}
       {% if answer.signers %}<dt>Signed by</dt><dd><ul class="plain">{% for name, office in answer.signers %}<li>{{ name }}{% if office %} · {{ office }}{% endif %}</li>{% endfor %}</ul></dd>{% endif %}

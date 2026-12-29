@@ -29,7 +29,7 @@ def test_the_logo_and_icons_load_for_someone_half_way_through_setup(client):
     assert icon.status_code == 200
     # No stray "Set up a passkey" message queued by a picture.
     page = client.get(reverse("mfa_index")).content.decode()
-    assert "Set up a passkey or an authenticator app to continue" not in page
+    assert "Choose how you'll sign in to continue" not in page
 
 
 def test_step_two_is_named_for_every_kind_of_second_check(client):

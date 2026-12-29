@@ -60,6 +60,7 @@ def _board_words(key: str, pk: int, resolution) -> str:
     from django.utils import timezone
 
     from governance.agenda import latest_decision
+    from governance.live_meeting import held_at
 
     item = _item_for(key, pk)
     decision = latest_decision(item) if item is not None else None
@@ -68,7 +69,7 @@ def _board_words(key: str, pk: int, resolution) -> str:
         result = getattr(decision, "result", None)
         number = getattr(result, "executive_number", "") or ""
     if decision is not None and decision.meeting_id:
-        when = timezone.localtime(decision.meeting.starts_at)
+        when = timezone.localtime(held_at(decision.meeting))
         words = f"Board meeting {when:%B} {when.day}, {when.year}"
     else:
         words = "Board decision"
@@ -81,11 +82,12 @@ def _adopted_words(key: str, pk: int, have: int, need: int, page: str) -> str:
     from django.utils import timezone
 
     from governance.agenda import latest_decision
+    from governance.live_meeting import held_at
 
     item = _item_for(key, pk)
     decision = latest_decision(item) if item is not None else None
     if decision is not None and decision.meeting_id:
-        when = timezone.localtime(decision.meeting.starts_at)
+        when = timezone.localtime(held_at(decision.meeting))
         at = f"at the {when:%B} {when.day}, {when.year} meeting"
     else:
         at = "by board decision"
@@ -271,7 +273,7 @@ def _invoice_adopted(inv, resolution, actor, request) -> str:
     rule at one person, setup mode, the sole board member) does applying it
     record that approval, in the name of the person applying, through
     ``operations.services.approve`` (its own checks), and never by one who
-    objected to the motion or entered the invoice."""
+    objected to the motion or entered or submitted the invoice."""
     from operations import services as ops
 
     inv.refresh_from_db()
@@ -281,7 +283,8 @@ def _invoice_adopted(inv, resolution, actor, request) -> str:
     have, need = len(ops.approvers(inv)), ops.approvals_required(inv)
     if (
         not _one_approval_completes(ops.INVOICE_RULE, need, have, actor, request, inv.created_at)
-        or inv.entered_by_id == actor.pk
+        or actor.pk in ops.submitters(inv)
+        or ops.own_interest(actor, inv)
         or _voted_against("invoice", inv.pk, actor)
     ):
         return f"{at}: recorded. " + _adopted_words("invoice", inv.pk, have, need, "invoice")
@@ -553,9 +556,10 @@ def _resale_waiting():
 
     with system_access("board agenda: resale requests waiting"):
         rows = list(
-            ResaleRequest.objects.filter(state__in=("submitted", "in_progress")).order_by(
-                "due_on", "pk"
-            )[:30]
+            ResaleRequest.objects.filter(
+                state__in=("submitted", "in_progress"),
+                purpose=ResaleRequest.SALE,  # a payoff page asks nothing of the board
+            ).order_by("due_on", "pk")[:30]
         )
     return [r for r in rows if resale_missing(r)]
 

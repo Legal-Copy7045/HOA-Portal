@@ -1,0 +1,228 @@
+{
+ "branch": "claude/project-thread-cori7i",
+ "reviewed_commit": "c417cd4e8e4cd5e1745d2a6d8ef76bed28b02b5b",
+ "reviewed_at": "2026-12-28 21:08 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Naming another teller on an open ballot is always refused by the database trigger",
+   "file": "governance/amendments.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Migration governance 0068 lets the database change only the teller of an open ballot, until every question is certified; tested at database level."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A co-owner who left before the sale is given the remaining owners' records",
+   "file": "core/policy.py",
+   "line": 1265,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "My items says a moved sale was called off when the held email expires",
+   "file": "community/sale_change.py",
+   "line": 515,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "A teller with no login leaves waiting paper ballots that nobody can check, and is not replaceable",
+   "file": "governance/amendments.py",
+   "line": 623,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A banked capital contribution can pay other charges instead of the moved contribution",
+   "file": "ledger/capital_contribution.py",
+   "line": 449,
+   "outcome": "fixed",
+   "issue": "830",
+   "note": "Reversal and copy posted in one allocation pass (post_moved reversals); tested"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Some statements that the asker's request was approved or denied are not recognized",
+   "file": "community/assistant.py",
+   "line": 2069,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "high",
+   "title": "Naming another teller on an open amendment ballot is always refused by the database (500)",
+   "file": "governance/amendments.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A co-owner who left the account long ago is treated as on record during a kept span, and reads the present owners' records",
+   "file": "core/policy.py",
+   "line": 1265,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "A letter dated in a kept span names departed co-owners, and names one owner twice",
+   "file": "community/services.py",
+   "line": 5696,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "After 60 days My items tells the board a moved sale 'is called off'",
+   "file": "community/sale_change.py",
+   "line": 515,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "Two owners who share an email address: the second is never asked of the board, or an outsider is named",
+   "file": "community/sale_change.py",
+   "line": 492,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "The new catalogue file is not registered: the catalogue guard fails",
+   "file": "regression/catalogue/final_review_1228.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "'Tell <name>' stays on My items after a later change of the sale was emailed to that person",
+   "file": "community/sale_change.py",
+   "line": 525,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A bank payment sent within the longer grace days still counts as late on the board's list",
+   "file": "ledger/services.py",
+   "line": 3875,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A sentence that the asker's request was turned down in the form 'was not approved' is still shown",
+   "file": "community/assistant.py",
+   "line": 2069,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The plain Bylaws vote page offers the certify form while the service refuses it",
+   "file": "governance/statute_rules.py",
+   "line": 742,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A board member without a home is not asked to name another teller",
+   "file": "core/my_items.py",
+   "line": 1743,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A notice set aside after a sale was called off or moved says 'The home was sold on <day of the change>'",
+   "file": "community/services.py",
+   "line": 5871,
+   "outcome": "fixed",
+   "note": "Fixed with a test where behavior changed."
+  },
+  {
+   "id": "SIR-101",
+   "severity": "medium",
+   "title": "Moving a banked capital contribution out of a closed month rewrites that month's past state: the undo rows take the original day, not the reversal's",
+   "file": "ledger/allocation.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "Undo rows dated by their reversal; tested with a closed month"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "medium",
+   "title": "A month moved by a changed sale out of a closed month is still never looked at for its late fee, while the payoff page counts that fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "moved_months filters on the dues' month; tested with a closed month"
+  },
+  {
+   "id": "SIR-103",
+   "severity": "low",
+   "title": "The payoff page still judges a moved month by its first due day too, so it can leave out a late fee the daily job will charge",
+   "file": "ledger/payoff.py",
+   "line": 265,
+   "outcome": "fixed",
+   "note": "Moved dues judged by the moved day only; tested"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Dues moved out of a closed month by a changed sale never reach the late list or the automatic late fee, while the payoff page charges the fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 221,
+   "outcome": "fixed",
+   "note": "Same as SIR-102"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Moving a capital contribution out of a closed month changes what that month's aging says was open",
+   "file": "ledger/allocation.py",
+   "line": 711,
+   "outcome": "fixed",
+   "note": "Same as SIR-101"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The line to tell someone of a changed sale takes its day from the home's latest changed sale, also when that is another sale",
+   "file": "community/sale_change.py",
+   "line": 568,
+   "outcome": "catch-up",
+   "note": "Needs two sales of one home within the time a reminder waits",
+   "issue": "#830"
+  }
+ ]
+}

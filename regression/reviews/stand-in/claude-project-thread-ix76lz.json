@@ -1,0 +1,207 @@
+{
+ "branch": "claude/project-thread-ix76lz",
+ "reviewed_commit": "51a046e277b89756d650739679d573391a4f8d92",
+ "reviewed_at": "2026-12-25 18:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A held private email whose address now belongs to someone else is sent to that person",
+   "file": "comms/mailhold_release.py",
+   "line": 783,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Releasing one held notice makes letters for other owners the board chose not to send to, or who already got the email",
+   "file": "comms/mailhold_release.py",
+   "line": 871,
+   "outcome": "catch-up",
+   "note": "low or info, unlikely in practice",
+   "issue": "#751"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Matching a bank line clears a board member's check without the D66 refusal",
+   "file": "ledger/bankfeeds/matching.py",
+   "line": 378,
+   "outcome": "catch-up",
+   "note": "low or info, unlikely in practice",
+   "issue": "#751"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "medium",
+   "title": "A held private email is released to an address that now belongs to someone else",
+   "file": "comms/mailhold_release.py",
+   "line": 783,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "A new read of Person's history table is not on the guard test's list",
+   "file": "ledger/statement_email.py",
+   "line": 395,
+   "outcome": "catch-up",
+   "note": "low or info, unlikely in practice",
+   "issue": "#751"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A held email about one person can be released to an address that now belongs to someone else",
+   "file": "comms/mailhold_release.py",
+   "line": 783,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "The automatic restart of a cut-off update finishes a release without asking whether it was taken back",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 707,
+   "outcome": "catch-up",
+   "note": "low or info, unlikely in practice",
+   "issue": "#751"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "An outstanding loan makes the November sweep leave the reserve's own money in operating although the cash is there",
+   "file": "ledger/year_end.py",
+   "line": 571,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The reversal of a voided vendor check is still offered as a bank match and still 'explains' a deposit",
+   "file": "ledger/bankfeeds/matching.py",
+   "line": 113,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The stale checks warning still lists vendor checks that were voided or marked cleared by hand",
+   "file": "ledger/books/close.py",
+   "line": 944,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Mark cleared still accepts a bank line that already has a category or a match",
+   "file": "operations/vendor_checks.py",
+   "line": 497,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "With the mail service down, an announcement waits for a timeout at every address, on each of up to six tries",
+   "file": "comms/tasks.py",
+   "line": 69,
+   "outcome": "catch-up",
+   "note": "low or info, unlikely in practice",
+   "issue": "#751"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The retried paper copy is skipped when the board dealt with a different notice's bounce",
+   "file": "comms/bounces.py",
+   "line": 1102,
+   "outcome": "catch-up",
+   "note": "low or info, unlikely in practice",
+   "issue": "#751"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A letter mailed by hand after the print service sent none shows the names from the failed handover",
+   "file": "comms/papermail.py",
+   "line": 902,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "The first retry of a failed paper copy is immediate, not an hour later",
+   "file": "comms/tasks.py",
+   "line": 161,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Held statements and official notices still go to whoever has the address now: the new check only covers account mail",
+   "file": "comms/mailhold_release.py",
+   "line": 780,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A bank line that already cleared a check by hand can still be given a category or matched to another item",
+   "file": "ledger/books/coding.py",
+   "line": 181,
+   "outcome": "catch-up",
+   "note": "older than this release; undoing either one corrects it",
+   "issue": "#751"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "Resuming while the portal is still recording a payment tells the board to compare by hand, and it is credited twice",
+   "file": "payments/restore_catchup.py",
+   "line": 327,
+   "outcome": "catch-up",
+   "note": "Wording of one rare message",
+   "issue": "#751"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "An update with a migration skips its backup when only the web site is down, although backup.sh can now take it",
+   "file": "infra/poc/update-portal.sh",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "3187250a"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "Helpers are still asked to come to a request whose time has passed",
+   "file": "operations/volunteer_calls.py",
+   "line": 645,
+   "outcome": "catch-up",
+   "note": "Only after a missed daily run",
+   "issue": "#751"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A web site that was up when the backup started, but not when it failed, lets the update migrate with no backup",
+   "file": "infra/poc/update-portal.sh",
+   "line": 297,
+   "outcome": "fixed",
+   "note": "e58a2d59"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "info",
+   "title": "The deployment reference and the script's own comment still say a failed backup always stops the update",
+   "file": "infra/poc/update-portal.sh",
+   "line": 285,
+   "outcome": "fixed",
+   "note": "e58a2d59"
+  }
+ ]
+}

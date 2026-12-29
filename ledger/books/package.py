@@ -309,10 +309,10 @@ def _bank_lines(start, end, who) -> bytes:
     from ledger.bankfeeds.services import live_lines
     from ledger.books.models import GLEntry
 
-    matches = {
-        m.transaction_id: m
-        for m in active_matches().filter(transaction__posted_on__range=(start, end))
-    }
+    # A line that paid several bills at once has a match for each (D-BILL-SETTLE).
+    matches: dict[int, list] = {}
+    for m in active_matches().filter(transaction__posted_on__range=(start, end)).order_by("pk"):
+        matches.setdefault(m.transaction_id, []).append(m)
     coded: dict[int, list] = {}
     for g in (
         GLEntry.objects.filter(transaction__posted_on__range=(start, end))
@@ -329,9 +329,9 @@ def _bank_lines(start, end, who) -> bytes:
         .order_by("posted_on", "id")
     ):
         how, by, when = "Not matched or coded", "", ""
-        m = matches.get(line.pk)
-        if m is not None:
-            how = f"Matched: {m.get_kind_display()} #{m.object_id}"
+        for m in matches.get(line.pk, [])[:1]:
+            also = "".join(f", #{x.object_id}" for x in matches[line.pk][1:])
+            how = f"Matched: {m.get_kind_display()} #{m.object_id}{also}"
             by, when = who(m.confirmed_by_id), _d(m.confirmed_at)
         for g in coded.get(line.pk, []):
             if g.reverses_id:
@@ -419,6 +419,7 @@ def _owner_subledger(start, end) -> bytes:
 
 
 def _disbursement_files(start, end, who) -> dict[str, bytes]:
+    from ledger import disbursements
     from ledger.models import DisbursementBatch, DisbursementCheck, DisbursementCheckEvent
 
     batches = []
@@ -447,6 +448,8 @@ def _disbursement_files(start, end, who) -> dict[str, bytes]:
             "line__lot"
         ):
             ev = "; ".join(f"{e.get_kind_display()} {e.on}" for e in events.get(c.pk, []))
+            if not ev and disbursements.check_status(c) == "cleared":
+                ev = "Cleared by the bank"
             checks.append(
                 [
                     c.number,
@@ -493,7 +496,7 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
         approvals = "; ".join(
             f"{a.get_decision_display()} by {who(a.approver_id)} {_d(a.created_at)}"
             for a in inv.approvals.order_by("id")
-        )
+        ) or _standing_approval(inv, who)
         payments = list(inv.payments.order_by("paid_on", "id"))
         rows.append(
             [
@@ -559,6 +562,28 @@ def _invoice_files(start, end, who) -> tuple[dict[str, bytes], list, list]:
     return files, docs, skipped
 
 
+def _standing_approval(invoice, who) -> str:
+    """What approved an invoice no board member approved by itself: the board's
+    list of routine bills (D-ROUTINE-BILLS), its contract, or the send or the charge
+    that authorized its cost (D-SEND-AUTHORIZES)."""
+    from operations import standing
+
+    given = getattr(invoice, "authorization", None)
+    if given is not None and given.person_id:
+        return f"{who(given.person_id)} {_d(given.at)}, when its cost was authorized"
+    if given is not None:
+        people = ", ".join(sorted(who(p.pk) for p in standing.state(given.standing).people))
+        return f"Automation approval #{given.standing_id} by {people} {_d(given.at)}"
+
+    used = getattr(invoice, "routine_approval", None)
+    if used is not None:
+        people = ", ".join(sorted(who(p.pk) for p in standing.state(used.approval).people))
+        return f"Routine bills approval #{used.approval_id} by {people} {_d(used.at)}"
+    if invoice.contract_period:
+        return f"Pre-approved under contract #{invoice.contract_id}"
+    return ""
+
+
 def _approval_trail(start, end, who) -> bytes:
     """Per transaction: who initiated, who approved, when, and what later
     reversed or corrected it."""
@@ -575,10 +600,16 @@ def _approval_trail(start, end, who) -> bytes:
         approvals = "; ".join(
             f"{who(a.approver_id)} {_d(a.created_at)}"
             for a in p.invoice.approvals.filter(decision="approve").order_by("id")
-        )
+        ) or _standing_approval(p.invoice, who)
         rows.append(
             [
-                "Member repayment" if p.invoice_id in claims else "Vendor payment",
+                "Member repayment (credited to a homeowner account, no cash)"
+                if p.method == "credit"
+                else "Rest of a bill closed for less (no cash)"
+                if p.method == "less"
+                else "Member repayment"
+                if p.invoice_id in claims
+                else "Vendor payment",
                 f"P{p.pk}",
                 p.paid_on.isoformat(),
                 _c(-p.amount_cents),
@@ -696,7 +727,13 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
                 pdf.plain(
                     f"  {s.connection.institution_name or 'Bank'}; chart account {s.gl_account}"
                     + ("; primary operating account" if s.is_primary else "")
-                    + (f"; balance from {source}" if source else "")
+                    + (
+                        "; not sure yet whether the bank's balance has a line of a statement file"
+                        if source == journal.UNSURE
+                        else f"; balance from {source}"
+                        if source
+                        else ""
+                    )
                 ),
             )
         )

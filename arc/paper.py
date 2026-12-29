@@ -244,6 +244,10 @@ def from_inbox(email) -> ArcPaperScan | None:
         # Quarantined, not an allowed type, or not scanned clean: never filed.
         _audit_unmatched(email, "no_clean_file", 1)
         return None
+    if inbox.lost_photo(email):
+        # A page nobody can see may hold a signature: a person looks, as for a ballot.
+        _audit_unmatched(email, "unread_file", 1)
+        return None
     req = None
     if ref.kind == PaperFormKind.REQUEST:
         with system_access("arc paper request"):
@@ -497,6 +501,20 @@ def _lock_unchecked(scan: ArcPaperScan) -> None:
             raise PaperError("This form has already been checked.")
 
 
+def old_form_words(check: ArcPaperCheck) -> list[str]:
+    """What the reviewer is told of forms signed before the project changed (#773)."""
+    from arc import signoffs
+    from arc.models import SignoffResponse
+
+    with system_access("arc paper check: the answers recorded"):
+        answers = list(
+            SignoffResponse.objects.filter(pk__in=check.responses)
+            .select_related("signoff")
+            .order_by("pk")
+        )
+    return signoffs.old_form_words(answers)
+
+
 def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcPaperCheck:
     """A reviewer confirms what the form shows: each ticked neighbor's
     signature becomes "Acknowledged on paper" (with the name, date and any
@@ -512,9 +530,10 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
         )
     checked = _check_rows(req, rows)
     with transaction.atomic():
+        signoffs.hold_answers(req)
         _lock_unchecked(scan)
         evidence = _copy_evidence(scan, req, actor, request)
-        responses, flagged = [], []
+        responses, flagged, recorded = [], [], []
         for signoff, row in checked:
             response = signoffs.respond(
                 signoff,
@@ -526,7 +545,9 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
                 signed_on=row.signed_on,
                 evidence_attachment_id=evidence,
                 request=request,
+                hold=True,
             )
+            recorded.append((signoff, response, row.objection))
             responses.append(response.pk)
             if row.objection:
                 flagged.append(signoff.pk)
@@ -539,6 +560,9 @@ def confirm(scan: ArcPaperScan, actor, rows: list[Row], *, request=None) -> ArcP
                 objection_marked=flagged,
                 evidence_attachment_id=evidence,
             )
+        # Only now, so the emails know of an objection on the form.
+        for n, (signoff, response, objects) in enumerate(recorded, start=1):
+            signoffs.pass_on(signoff, response, objects=objects, more=n < len(recorded))
     for signoff_id in flagged:
         record_event(
             "arc.signoff_objection_marked",
@@ -565,9 +589,12 @@ def keep_only(scan: ArcPaperScan, actor, *, note: str = "", request=None) -> Arc
     """The form is for this request but shows no neighbor signature to record
     (the owner's own application pages, an unsigned copy): kept on the request,
     nothing counted."""
+    from arc import signoffs
+
     req = _require_check(actor, scan, request)
     note = single_line(note or "")[:MAX_NOTE]
     with transaction.atomic():
+        signoffs.hold_answers(req)  # the request first, as in confirm
         _lock_unchecked(scan)
         evidence = _copy_evidence(scan, req, actor, request)
         with system_access("arc paper check"):
@@ -617,15 +644,18 @@ def return_to_inbox(scan: ArcPaperScan, actor, *, note: str, request=None) -> Ar
     return check
 
 
-def objection_marked_ids(req: ArcRequest) -> set[int]:
-    """Neighbors whose paper signature came with an objection written on it
-    (flagged for the committee; still only "acknowledged on paper")."""
+def objection_marked_ids(*reqs) -> dict[int, set[int]]:
+    """{neighbor (sign-off id): the answers recorded from the form} for paper
+    forms on these requests (or request ids) that came with an objection
+    written on them (flagged for the committee; still only "acknowledged on
+    paper")."""
     with system_access("arc paper objections"):
-        out: set[int] = set()
-        for ids in ArcPaperCheck.objects.filter(scan__arc_request=req).values_list(
-            "objection_marked", flat=True
+        out: dict[int, set[int]] = {}
+        for ids, answers in ArcPaperCheck.objects.filter(scan__arc_request__in=reqs).values_list(
+            "objection_marked", "responses"
         ):
-            out.update(int(i) for i in ids or [])
+            for signoff_id in ids or []:
+                out.setdefault(int(signoff_id), set()).update(int(a) for a in answers or [])
         return out
 
 

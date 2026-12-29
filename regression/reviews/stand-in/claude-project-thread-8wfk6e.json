@@ -1,0 +1,118 @@
+{
+ "branch": "claude/project-thread-8wfk6e",
+ "reviewed_commit": "415724da991ff4514d2f568e9abc073f9276346b",
+ "reviewed_at": "2026-12-25 07:23 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "\"Appeal denied\" is shown in a green (success) status label",
+   "file": "arc/models.py",
+   "line": 203,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "My requests still shows \"Decision due\" after the decision",
+   "file": "arc/models.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A request sent back for changes shows a due date from a clock that is stopped",
+   "file": "arc/models.py",
+   "line": 54,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A request sent back for changes still shows the old 'Decision due' date though its clock is stopped",
+   "file": "arc/models.py",
+   "line": 54,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "My requests still shows 'Decision due' on decided, withdrawn and completed ARC requests",
+   "file": "operations/my_requests.py",
+   "line": 96,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "'Appeal denied' is shown in the green success color",
+   "file": "arc/models.py",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Search results and the ARC exports still say only 'Appeal decided'",
+   "file": "arc/search.py",
+   "line": 42,
+   "outcome": "fixed",
+   "note": "Fixed on the owner's pages; the board's ARC report keeps recorded event steps on purpose"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Owners no longer see the amount or terms of a fee that is about to start",
+   "file": "templates/ledger/fees.html",
+   "line": 27,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A refused surplus distribution does not open at its errors: the #split address stops toErrors",
+   "file": "static/js/app.js",
+   "line": 773,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "'Answer by' on a swap request can promise a later time than the portal accepts",
+   "file": "templates/operations/volunteering/volunteer.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "Fixed on the Volunteer list; the swap page keeps the swap's own end"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Only the first account number is removed from a category made of several budget lines",
+   "file": "ledger/insights.py",
+   "line": 936,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The finance manual still says autopay never pays special assessment installments",
+   "file": "docs/manual/finance.md",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "Fixed on this branch"
+  }
+ ]
+}

@@ -9,6 +9,7 @@ keeping its own; testers-only mail on a test system (D163)."""
 from __future__ import annotations
 
 import datetime
+import smtplib
 
 import pytest
 import time_machine
@@ -114,7 +115,11 @@ def test_every_approval_keeps_the_wording_and_prints_it(w, outcome, conditions):
 def test_a_denial_has_no_approval_wording(w):
     req = submitted(w)
     decision = services.decide(
-        req, outcome=ArcState.DENIED, reasons="Too tall", actor=w["reviewer"]
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Too tall",
+        actor=w["reviewer"],
+        citation="Declaration § 9.3",
     )
     assert not DecisionNotice.objects.filter(decision=decision).exists()
     assert "About this approval" not in pdf_text(services.decision_letter(req, decision))
@@ -234,7 +239,13 @@ def test_the_approval_email_attaches_the_letter_with_the_wording(w):
 
 def test_a_denial_email_stays_link_only(w):
     req = submitted(w)
-    decision = services.decide(req, outcome=ArcState.DENIED, reasons="Setback", actor=w["reviewer"])
+    decision = services.decide(
+        req,
+        outcome=ArcState.DENIED,
+        reasons="Setback",
+        actor=w["reviewer"],
+        citation="Declaration § 9.3",
+    )
     mail.outbox.clear()
     notify.send_decision_email(decision.pk)
     assert mail.outbox and not any(_pdf_attachments(m) for m in mail.outbox)
@@ -709,8 +720,12 @@ def test_l6_a_relay_outage_does_not_use_up_a_reminder(w):
     with (
         _later(3),
         mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("relay down")),
+        pytest.raises(RuntimeError),  # the job failed, so it runs again the same day
     ):
-        assert an.run_reminders()["reminded"] == 0
+        an.run_reminders()
+    for_good = smtplib.SMTPRecipientsRefused({"x": (550, b"no such user")})
+    with _later(3), mock.patch("django.core.mail.EmailMessage.send", side_effect=for_good):
+        assert an.run_reminders()["reminded"] == 0  # another try today would not help
     assert not ApprovalReminder.objects.exists()
     with _later(4):
         assert an.run_reminders() == {"reminded": 1, "emailed": 1}
@@ -730,3 +745,84 @@ def test_l7_a_letter_that_cannot_be_made_still_sends_the_email_and_alerts(w):
     assert "on the request's page" in owner_mail[0].body
     alerts = [m for m in mail.outbox if "could not be made" in m.subject]
     assert alerts and alerts[0].to == [sysadmin.email]
+
+
+# --- The reminders end (#655, D-PRACTICE-YEAR) ------------------------------------------------
+
+
+def _until_ended(w, days=60):
+    """Run the daily job for ``days`` days; the emails and the day the last one went."""
+    mail.outbox.clear()
+    last = 0
+    for day in range(1, days + 1):
+        with _later(day):
+            if an.run_reminders()["reminded"]:
+                last = day
+    return list(mail.outbox), last
+
+
+def test_the_reminders_end_after_a_set_number_and_the_last_one_says_so(w):
+    _approve(w)
+    sent, last = _until_ended(w, 70)
+    assert len(sent) == an.MAX_REMINDERS and 45 <= last <= 50
+    assert "This is our last reminder" in sent[-1].body
+    assert all("This is our last reminder" not in m.body for m in sent[:-1])
+    assert all("We will remind you again" in m.body for m in sent[:-1])
+
+
+def test_the_page_says_the_reminders_ended_and_the_owner_can_still_acknowledge(w, client):
+    req, _decision = _approve(w)
+    client.force_login(w["owner"])
+    url = reverse("arc_detail", args=[req.pk])
+    _until_ended(w, 40)
+    assert 'data-testid="approval-ended"' not in client.get(url).content.decode()
+    _until_ended(w)
+    with _later(61):
+        client.force_login(w["owner"])
+        page = client.get(url).content.decode()
+        assert 'data-testid="approval-ended"' in page and "acknowledge it here at any time" in page
+        client.force_login(w["board"])
+        page = client.get(url).content.decode()
+        assert "The email reminders have ended: 12 were sent" in page
+        assert "Take off the board" in page
+        title = f"Approval not acknowledged: {req.lot.label}"
+        assert title in _titles(w["board"])  # still the board's to look at
+        assert f"Acknowledge the approval of request #{req.pk}" in _titles(w["owner"])
+        _ack(req, w["owner"])
+        assert title not in _titles(w["board"])
+
+
+def test_the_board_can_take_an_ended_one_off_its_list(w):
+    req, _ = _approve(w)
+    _until_ended(w)
+    with _later(61):
+        an.stop_reminders(req, actor=w["board"])
+        assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
+
+
+def test_the_board_hears_as_soon_as_the_reminders_end(w):
+    community.set_rule(key="arc.approval_reminder_days", value="1", citation="", actor=SYSTEM)
+    req, _ = _approve(w)
+    sent, last = _until_ended(w, 20)
+    assert len(sent) == an.MAX_REMINDERS and last == 12
+    with _later(13):
+        assert f"Approval not acknowledged: {req.lot.label}" in _titles(w["board"])
+
+
+def test_an_acknowledged_approval_is_not_reminded_about_by_a_run_under_way(w, monkeypatch):
+    """D-STILL-NEEDED: acknowledged after the run read its list."""
+    from core import reminders
+
+    req, decision = _approve(w)
+    assert reminders.needed(reminders.ref("arc_ack", decision.pk))
+    with _later(3):
+        stale = an.collect()
+        assert stale and stale[0].reminder_due()
+        _ack(req, w["owner"])
+        real = an.collect
+        monkeypatch.setattr(
+            an, "collect", lambda **kw: real(**kw) if "request_ids" in kw else stale
+        )
+        mail.outbox.clear()
+        assert an.run_reminders() == {"reminded": 0, "emailed": 0}
+    assert not mail.outbox and not ApprovalReminder.objects.exists()

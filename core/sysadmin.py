@@ -79,6 +79,13 @@ AREAS: tuple[Area, ...] = (
         ),
     ),
     Area(
+        "jobs",
+        "Scheduled jobs and restarts",
+        "system.view_tasks",
+        "Every scheduled job and its time, and the restart window.",
+        url_name="scheduled_jobs",
+    ),
+    Area(
         "host",
         "Host security",
         "system.view_status",

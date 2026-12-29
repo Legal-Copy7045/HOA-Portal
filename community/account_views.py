@@ -323,7 +323,7 @@ def resale_offered(user, lot_id: int) -> bool:
         return False
     return (
         not ResaleRequest.objects.for_user(user)
-        .filter(lot_id=lot_id, state__in=("submitted", "in_progress"))
+        .filter(lot_id=lot_id, state__in=("submitted", "in_progress"), purpose=ResaleRequest.SALE)
         .exists()
     )
 
@@ -521,6 +521,18 @@ def _approved_message(change) -> tuple[str, str]:
             " (for example, the email already belongs to a login). Send it from their"
             " record under People.",
         )
+    if change.adds_person and change.will_invite:
+        # No invitation was needed (services._signs_in_already).
+        if change.person is not None and services.needs_sign_in_reset(change.person):
+            return (
+                "warning",
+                "Approved: the account is updated. They have a login but no working way to sign"
+                " in to it: start a sign-in reset for them from their record under People.",
+            )
+        return (
+            "success",
+            "Approved: the account is updated. They sign in with the login they already have.",
+        )
     if change.adds_person:
         return (
             "success",
@@ -608,6 +620,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
     My history and its statement PDF, so both show the same figures)."""
     from ledger.accounts import ALL
     from ledger.services import period_statement
+    from payments import opening_hold
 
     with system_access("my history"):
         # The account of this period (someone who sold, bought back and
@@ -652,6 +665,7 @@ def _former_period(roles, lot_id, start, end) -> dict:
         "sold_balance": sold.balance,
         "credit_owed": -statement.balance if dormant and statement.balance < 0 else 0,
         "dormant": dormant,
+        "balance_unknown": opening_hold.balance_unknown(lot_id),
     }
 
 
@@ -716,6 +730,18 @@ def my_history_statement_pdf(request, index):
     )
 
 
+def former_debts(user) -> list[tuple[str, int]]:
+    """(home, what is still owed) on each of a former owner's own old accounts, the
+    figure My history shows."""
+    roles = policy.roles_for(user)
+    out = []
+    for lot_id, start, end in roles.former_periods:
+        period = _former_period(roles, lot_id, start, end)
+        if period["dormant"] and period["statement"].balance > 0:
+            out.append((period["lot"].label, period["statement"].balance))
+    return out
+
+
 def _later_lines(statement, end) -> list[str]:
     """The entries on a former owner's dormant account from after the sale,
     each in one plain sentence (0.67.0, WP-HOME-024): "Your $45.00 payment
@@ -758,6 +784,7 @@ def my_history(request):
 
     from arc.models import ArcRequest
     from compliance.models import Violation
+    from compliance.services import rows_as_read as violations_as_read
     from ledger import period_statements
     from ledger.disbursements import checks_for_account
     from ledger.letters import balance_questions
@@ -811,7 +838,9 @@ def my_history(request):
             .filter(era)
             .select_related("lot"),
             "arc": ArcRequest.objects.for_user(request.user).select_related("lot"),
-            "violations": Violation.objects.for_user(request.user).select_related("lot"),
+            "violations": violations_as_read(
+                request.user, Violation.objects.for_user(request.user).select_related("lot")
+            ),
             "resales": ResaleRequest.objects.for_user(request.user).select_related("lot"),
         },
     )

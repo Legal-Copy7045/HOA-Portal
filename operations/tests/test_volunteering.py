@@ -241,6 +241,30 @@ def test_a_trade_swaps_both_turns_when_accepted(activity, owner, neighbor):
     assert swap.state == SwapState.ACCEPTED
 
 
+def test_a_trade_for_an_earlier_turn_says_until_when_it_can_be_accepted(
+    activity, owner, neighbor, client, django_capture_on_commit_callbacks
+):
+    """#755: the asked person's own turn comes first, so accepting closes earlier."""
+    _ready(owner, neighbor)
+    theirs, mine = vol.turns(activity)[1], vol.turns(activity)[2]
+    vol.take(mine, actor=owner)
+    vol.take(theirs, actor=neighbor)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        swap = vol.ask_swap(mine, target_turn=theirs, actor=owner)
+    until = vol.starts_at(theirs) - datetime.timedelta(hours=24)
+    assert vol.answer_until(swap) == until < swap.ends_at
+    told = next(m for m in mail.outbox if neighbor.email in m.to)
+    local = timezone.localtime(until)
+    assert f"Accept by {local:%a} {local:%b} {local.day}, " in told.body
+    client.force_login(neighbor)
+    url = reverse("volunteer_swap", args=[swap.pk])
+    assert 'value="accept"' in client.get(url).content.decode()
+    with time_machine.travel(until + datetime.timedelta(hours=1), tick=False):
+        client.force_login(neighbor)
+        assert 'value="accept"' not in client.get(url).content.decode()
+
+
 def test_a_declined_trade_changes_nothing(activity, owner, neighbor):
     _ready(owner, neighbor)
     mine, theirs = vol.turns(activity)[1], vol.turns(activity)[2]
@@ -1228,3 +1252,33 @@ def test_the_backup_list_hears_of_a_missed_turn_once(
         vol.send_reminders(day)
     told = [m for m in mail.outbox if "Can you help catch up?" in m.subject]
     assert [m.to for m in told] == [[neighbor.email]]  # not the one whose turn it was
+
+
+# --- Only while still needed (D-STILL-NEEDED) ---------------------------------------------------
+
+
+def test_reminders_of_a_turn_ask_what_is_true_now(activity, owner, neighbor, chair):
+    from core import reminders
+
+    _ready(owner, neighbor)
+    first, second = vol.turns(activity)[:2]
+    gap = reminders.ref("volunteer_gap", "open", first.pk)
+    missed = reminders.ref("volunteer_gap", "missed", first.pk)
+    quiet = reminders.ref("volunteer_gap", "quiet", activity.pk, START.isoformat())
+    assert reminders.needed(gap) and reminders.needed(quiet)
+    vol.take(first, actor=owner)
+    theirs = reminders.ref("volunteer_turn", first.pk, _person(owner).pk)
+    assert not reminders.needed(gap) and reminders.needed(theirs) and reminders.needed(missed)
+    assert not reminders.needed(reminders.ref("volunteer_turn", first.pk, _person(neighbor).pk))
+    with time_machine.travel(_at(START + datetime.timedelta(days=1)), tick=False):
+        vol.mark_done(
+            first,
+            done_on=START + datetime.timedelta(days=1),
+            covered=["Common lawn"],
+            photos=[_jpeg()],
+            actor=owner,
+        )
+        assert not any(reminders.needed(r) for r in (gap, missed, quiet, theirs))
+        # Whoever still read it as open or missed sends nothing, and records nothing.
+        assert not vol._once(activity, first, "not_done_backups", missed)
+    assert reminders.needed(reminders.ref("volunteer_gap", "open", second.pk))

@@ -14,9 +14,11 @@ audit carry ids, counts and keyed hashes only.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import hashlib
 import logging
+import re
 import time
 
 from django.core.files.base import ContentFile
@@ -92,10 +94,46 @@ def _store(field, name: str, data: bytes) -> None:
         raise StorageDown(type(exc).__name__) from exc
 
 
+@dataclasses.dataclass
+class Converted:
+    """Seconds one check of the mailbox has spent converting photos."""
+
+    seconds: float = 0.0
+
+    def must_wait(self, parsed: Parsed) -> bool:
+        """This email's photos are for the next check: nothing is lost, and
+        many emails of slow photos never add up in one."""
+        return self.seconds >= CONVERT_SECONDS and any(_to_convert(i) for i in parsed.attachments)
+
+
 def _to_convert(item) -> bool:
     from documents import heic
 
     return heic.sniff(item.data[:16]) in heic.KINDS
+
+
+OVER_LIMIT = "over_limit"  # ``InboundAttachment.quarantine_reason``
+
+
+def _over_limit(email: InboundEmail, item) -> InboundAttachment:
+    """A file past the number or size an email may bring: named on the email's
+    page, so nobody takes the ones that show for all of them (#688)."""
+    from documents.models import ScanResult
+    from documents.validation import safe_filename
+
+    # Its own ending, so the sender can be asked for it by name; nothing is stored.
+    name = item.filename or "attachment"
+    ending = re.search(r"\.([A-Za-z0-9]{1,5})$", name)
+    return InboundAttachment.objects.create(
+        email=email,
+        original_filename=safe_filename(name, ending[1] if ending else "bin")[:200],
+        content_type="application/octet-stream",
+        size=0,
+        sha256=hashlib.sha256(b"").hexdigest(),
+        scan_result=ScanResult.UNSCANNED,
+        quarantined=True,
+        quarantine_reason=OVER_LIMIT,
+    )
 
 
 def _scan_attachment(email: InboundEmail, item, *, convert: bool = True) -> InboundAttachment:
@@ -175,8 +213,10 @@ def store(
     *,
     mailbox_uid: str = "",
     now=None,
+    converted: Converted | None = None,
 ) -> tuple[InboundEmail | None, bool]:
     """Keep one email (``route`` and ``match`` from comms.inbox_match).
+    ``converted`` counts the time its photos took, for the whole check.
     Returns (email, new): ``new`` False when the same message was already
     kept (recognized by its Message-ID). Never raises for the email's content."""
     now = now or timezone.now()
@@ -184,6 +224,10 @@ def store(
     with system_access("inbox store"):
         found = InboundEmail.objects.filter(dedupe=dedupe).first()
         if found is not None:
+            if found.thread_message_id and not _told(found):
+                # The worker stopped after the reply was posted and before the
+                # people waiting for it were told (#688): told now.
+                _tell(found, match, found.thread_message)
             return found, False
         if parsed.noise or getattr(match, "stop", False):
             state, hold = InboxState.FILED, InboxHold.NONE
@@ -268,9 +312,14 @@ def store(
                     began = time.monotonic()
                     attachment = _scan_attachment(email, item, convert=converting < CONVERT_SECONDS)
                     if _to_convert(item):
-                        converting += time.monotonic() - began
+                        took = time.monotonic() - began
+                        converting += took
+                        if converted is not None:
+                            converted.seconds += took
                     if attachment.file:
                         written.append(attachment.file.name)
+                for item in parsed.left_out:
+                    _over_limit(email, item)
                 if message is not None:
                     InboxAction.objects.create(
                         email=email,
@@ -294,23 +343,7 @@ def store(
 
         thread_people.stop_code(match.outside_code, email)
     if message is not None:
-        record_event(
-            "inbox.add_to_thread",
-            actor=None,
-            channel=Channel.WORKER,
-            metadata={
-                "email_id": email.pk,
-                "kind": match.kind,
-                "object_id": match.subject_id,
-                "confirmed": False,
-                "automatic": True,
-                "internal": match.internal,
-            },
-        )
-        if getattr(match, "staff_reply", False):
-            _staff_reply_posted(email, match, message)
-        else:
-            _notify(match.kind, match.subject, match.user, internal=match.internal, message=message)
+        _tell(email, match, message)
     elif hold == InboxHold.STAFF_CONFIRM:
         record_event(
             "inbox.staff_reply_held",
@@ -326,13 +359,49 @@ def store(
     return email, True
 
 
+def _told(email: InboundEmail) -> bool:
+    """Whether the notices for this emailed reply went (``_tell`` audits last)."""
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="inbox.add_to_thread", metadata__email_id=email.pk
+    ).exists()
+
+
+def _tell(email: InboundEmail, match, message) -> None:
+    """Tell the people waiting for an emailed reply that it is on the thread,
+    then audit it: the audit event says the notices were done, so a worker
+    stopped between the two does them on the next read."""
+    same = (match.kind, match.subject_id) == (email.subject_kind, email.subject_id)
+    if same and getattr(match, "staff_reply", False):
+        _staff_reply_posted(email, match, message)
+    elif same:
+        _notify(match.kind, match.subject, match.user, internal=message.internal, message=message)
+    else:  # the thread it was for can't take replies any more: nobody to tell
+        logger.warning("inbox.notify_skipped", extra={"email_id": email.pk})
+    record_event(
+        "inbox.add_to_thread",
+        actor=None,
+        channel=Channel.WORKER,
+        metadata={
+            "email_id": email.pk,
+            "kind": email.subject_kind,
+            "object_id": email.subject_id,
+            "confirmed": False,
+            "automatic": True,
+            "internal": message.internal,
+        },
+    )
+
+
 def staff_hold_reason(email: InboundEmail, person) -> str:
     """Why a staff member's emailed reply waits for them (D185), as a code:
     ``not_checked`` (the mail server could not confirm the sender),
     ``several_senders`` (more than one From), ``unknown_sender`` (an address
     not known for them: a look-alike, a forwarded copy, a display-name
     trick), ``shared_address`` (known for them, but shared with someone else
-    or not their own login address), else ``rate_limit``."""
+    or not their own login address), ``appeal_notice`` (a reply to the notice of an appeal,
+    which only the board got: ``inbox_match.to_the_board_alone``), else ``rate_limit``."""
     from comms import inbox_match
     from comms.inbox_parse import SEVERAL_SENDERS
 
@@ -343,6 +412,8 @@ def staff_hold_reason(email: InboundEmail, person) -> str:
         return "unknown_sender"
     if not inbox_match.own_staff_address(address, person):
         return "shared_address"
+    if inbox_match.to_the_board_alone(email.outgoing):
+        return "appeal_notice"
     return "rate_limit"
 
 
@@ -868,6 +939,11 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
             raise inbox.InboxError(
                 "Only junk can be deleted (Not yet sorted, or bulk mail filed automatically); "
                 "this one is a record."
+            )
+        if add_document.being_filed(email.pk):  # its bill would stay, with no email (#616)
+            raise inbox.InboxError(
+                "A document of this email was opened as a bill, a policy or a bank statement. "
+                "Save it or set it aside first."
             )
         action = InboxAction.objects.create(
             email=email,

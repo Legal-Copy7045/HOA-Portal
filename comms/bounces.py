@@ -296,6 +296,9 @@ class Parsed:
     # one of that message's recipients (BUG-002).
     ref: str = ""
     check_recipients: bool = False
+    # What the message was about (core.email.mail_about), when the report names
+    # the message itself (comms.delivery); else read from ``ref``.
+    about: str = ""
 
 
 def _text(value) -> str:
@@ -506,6 +509,41 @@ def _was_recipient(ref: str, full_hash: str) -> bool:
         return any(full_hash in (h or "").split() for h in hashes)
 
 
+def _emailed_people(address_hash_: str, about: str) -> list[int]:
+    """Everyone with this address who was emailed this owner communication: two people may
+    share an address, and each notice was sent to one of them or to both."""
+    from comms import owner_comms
+    from community.models import ContactMethod, ContactMethodKind, Person
+
+    people = owner_comms.emailed(about)
+    if not people:
+        return []
+    out = set()
+    with system_access("bounce matching"):
+        for pk, own, login in Person.objects.filter(pk__in=people).values_list(
+            "pk", "email", "user__email"
+        ):
+            if any(a and address_hash(a) == address_hash_ for a in (own, login)):
+                out.add(pk)
+        for pk, value in ContactMethod.objects.filter(
+            kind=ContactMethodKind.EMAIL, person_id__in=people
+        ).values_list("person_id", "value"):
+            if value and address_hash(value) == address_hash_:
+                out.add(pk)
+    return sorted(out)
+
+
+def _about_of(p: Parsed) -> str:
+    """What the bounced message was about: the delivery report's own message
+    (SMTP2Go, Amazon SES), or the one whose token the bounce email carries."""
+    if p.about or not p.ref:
+        return p.about
+    from comms.models import OutgoingEmail
+
+    with system_access("bounced notice"):
+        return OutgoingEmail.objects.filter(ref=p.ref).values_list("about", flat=True).first() or ""
+
+
 def record(parsed: list[Parsed], *, known=None, now=None) -> tuple[int, int]:
     """Store each failed delivery once. Returns (recorded, of them hard)."""
     from comms.models import EmailBounce
@@ -517,6 +555,12 @@ def record(parsed: list[Parsed], *, known=None, now=None) -> tuple[int, int]:
             logger.warning("bounces.not_a_recipient")  # a forged report (BUG-002)
             continue
         person_id, full = _match(p, known)
+        notice = p.kind in BLOCKING_BOUNCES and p.mail_kind == "notice"
+        statement = p.kind == "hard" and p.mail_kind == "statement"
+        about = _about_of(p) if notice or statement else ""
+        people = _emailed_people(full, about) if notice and about else []
+        if people and person_id not in people:
+            person_id = people[0]
         try:
             with transaction.atomic():
                 EmailBounce.objects.create(
@@ -529,22 +573,35 @@ def record(parsed: list[Parsed], *, known=None, now=None) -> tuple[int, int]:
                     received_at=now or timezone.now(),
                     dedupe=p.dedupe,
                 )
+                if statement and about:  # with the bounce, or neither: it is read once
+                    from ledger.services import statement_bounced
+
+                    statement_bounced(about)
         except IntegrityError:  # read before (the same bounce again)
             continue
         recorded += 1
         hard += p.kind == "hard"
-        if p.kind in BLOCKING_BOUNCES and p.mail_kind == "notice" and person_id and p.ref:
-            # An owner notice's email bounced: the same notice on paper
-            # (owner 2026-12-07, comms.owner_comms).
-            from comms import owner_comms
-            from comms.models import OutgoingEmail
-
-            with system_access("bounced notice"):
-                about = (
-                    OutgoingEmail.objects.filter(ref=p.ref).values_list("about", flat=True).first()
-                )
-            owner_comms.on_bounce(person_id, about or "")
+        for who in people:
+            _on_paper(who, about)
     return recorded, hard
+
+
+def _on_paper(person_id: int, about: str) -> None:
+    """An owner notice's email bounced: the same notice on paper (owner 2026-12-07,
+    comms.owner_comms). When that fails the rest of the reports are still read, and the
+    worker tries this letter again (``comms.tasks.bounced_notice_on_paper``), whether or not
+    Bounced email is on; meanwhile the board is asked for it (``paper_items``)."""
+    from comms import owner_comms
+    from comms.tasks import bounced_notice_on_paper
+
+    try:
+        with transaction.atomic():
+            owner_comms.on_bounce(person_id, about)
+    except Exception as exc:
+        logger.error("bounces.no_paper_copy", extra={"exc_type": type(exc).__name__})
+        bounced_notice_on_paper.configure(schedule_in={"minutes": 5}).defer(
+            person_id=person_id, about=about
+        )
 
 
 # --- The mailbox ---------------------------------------------------------------------------
@@ -907,6 +964,45 @@ def bouncing(person) -> list[dict]:
     return out
 
 
+class Blocked:
+    """Which addresses do not accept mail, for many people at once (two
+    queries): the same rule as ``bouncing``. Nobody's while Bounced email is
+    off, because nobody could see or clear one then; a notice that bounces
+    still goes on paper (``record``)."""
+
+    def __init__(self):
+        from django.db.models import Max
+
+        from comms.models import EmailBounce, EmailBounceClear
+
+        self.last: dict[str, datetime.datetime] = {}
+        self.cleared: dict[tuple[int, str], datetime.datetime] = {}
+        if not feature_on():
+            return
+        with system_access("bouncing addresses"):
+            self.last = dict(
+                EmailBounce.objects.filter(kind__in=BLOCKING_BOUNCES)
+                .order_by()
+                .values("address_hash")
+                .annotate(last=Max("received_at"))
+                .values_list("address_hash", "last")
+            )
+            if self.last:
+                self.cleared = {
+                    (person_id, h): at
+                    for person_id, h, at in EmailBounceClear.objects.order_by(
+                        "cleared_at"
+                    ).values_list("person_id", "address_hash", "cleared_at")
+                }
+
+    def __call__(self, person_id: int, address: str) -> bool:
+        if not self.last or not address:
+            return False
+        h = address_hash(address)
+        last, cleared = self.last.get(h), self.cleared.get((person_id, h))
+        return last is not None and (cleared is None or last > cleared)
+
+
 def clear(person, *, actor, request=None) -> int:
     """The board marks the person's bouncing addresses fixed (person.manage).
     Audited with ids and counts only. Returns how many were cleared."""
@@ -941,11 +1037,14 @@ class PaperCopy:
     first: datetime.datetime
 
 
+LETTER_SENDING = datetime.timedelta(minutes=2)  # from a message's token to its record
+
+
 def paper_copies_needed(now=None) -> list[PaperCopy]:
     """Homes whose owner's official notice bounced (hard) in the last
     NOTICE_DAYS, with no paper mailing for that home prepared since and no
     "sent another way" from the board. One entry per home, oldest first."""
-    from comms.models import BounceFollowUp, EmailBounce, Mailing
+    from comms.models import BounceFollowUp, EmailBounce, Mailing, OutgoingEmail
     from community.models import Lot, Ownership
 
     now = now or timezone.now()
@@ -960,6 +1059,13 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
                 received_at__gte=since,
             ).order_by("received_at")
         )
+        if rows:  # a board letter's own page asks for its mailing (D-LETTER-WAYS)
+            letters = list(
+                OutgoingEmail.objects.filter(
+                    about__startswith="board_letter:", sent_at__gte=since - LETTER_SENDING
+                )
+            )
+            rows = [r for r in rows if not any(_is_of(r, o) for o in letters)]
         if not rows:
             return []
         done = set(BounceFollowUp.objects.values_list("bounce_id", "lot_id"))
@@ -988,6 +1094,67 @@ def paper_copies_needed(now=None) -> list[PaperCopy]:
     out = [PaperCopy(lots[k], v, v[0].received_at) for k, v in by_lot.items() if k in lots]
     out.sort(key=lambda c: c.first)
     return out
+
+
+def _is_of(bounce, sent) -> bool:
+    """Whether a bounce is of this message: its address, and the first message recorded
+    for that address after the time in the bounce's token."""
+    from comms.models import OutgoingEmail
+
+    return bool(
+        bounce.sent_at
+        and bounce.address_hash
+        and sent.sent_at - LETTER_SENDING
+        <= bounce.sent_at
+        <= sent.sent_at + datetime.timedelta(seconds=1)
+        and any(h.startswith(bounce.address_hash) for h in sent.address_hashes.split())
+        and not OutgoingEmail.objects.filter(
+            sent_at__gte=bounce.sent_at,
+            sent_at__lt=sent.sent_at,
+            address_hashes__contains=bounce.address_hash,
+        ).exists()
+    )
+
+
+def came_back(about: str) -> set[datetime.datetime]:
+    """When each email about this record (a board letter) was sent that bounced since."""
+    from comms.models import EmailBounce, OutgoingEmail
+
+    with system_access("bounced board letter"):
+        sent = list(OutgoingEmail.objects.filter(about=about))
+        if not sent:
+            return set()
+        back = list(
+            EmailBounce.objects.filter(
+                kind__in=BLOCKING_BOUNCES,
+                mail_kind="notice",
+                sent_at__gte=min(o.sent_at for o in sent) - LETTER_SENDING,
+            )
+        )
+        return {o.sent_at for o in sent if any(_is_of(b, o) for b in back)}
+
+
+def homes_done(person_id: int, about: str) -> set[int]:
+    """The homes whose paper copy of this bounced notice the board has marked
+    sent another way since. A letter about something else, or to a co-owner,
+    is not that copy; one that is, ``owner_comms`` finds itself."""
+    from comms import owner_comms
+    from comms.models import BounceFollowUp
+    from community.models import Person
+
+    sent_at = owner_comms.released_at(about)
+    with system_access("bounced official notices"):
+        person = Person.objects.select_related("user").filter(pk=person_id).first()
+        if person is None or sent_at is None:
+            return set()
+        hashes = {address_hash(a) for a in _person_addresses(person)}
+        return set(
+            BounceFollowUp.objects.filter(
+                bounce__address_hash__in=hashes,
+                bounce__mail_kind="notice",
+                bounce__received_at__gte=sent_at,
+            ).values_list("lot_id", flat=True)
+        )
 
 
 def paper_url(lot) -> str:

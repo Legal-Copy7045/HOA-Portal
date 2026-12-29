@@ -1,0 +1,19 @@
+# Catch-up part 43 (D-SWEEP-PART-43): #680, #681, #684, #685, #686, #703.
+- feature: "A unanimous written consent needs every director in office, whoever joined or left while it was open, and the minutes list private ones for the board only"
+  since: "0.196.0"
+  match: ["^unit:governance/tests/test_catch_up_part43\\.py::"]
+- feature: "Minutes, copies and recordings go by the day the meeting was held and name who opened and who chaired it"
+  since: "0.196.0"
+  match: ["^unit:governance/tests/test_catch_up_part43_(minutes|record)\\.py::"]
+- feature: "An ARC denial names its own section, votes that agree decide a request before the clock does, and conditions can be appealed until the last day"
+  since: "0.196.0"
+  match: ["^unit:arc/tests/test_catch_up_part43(_meeting)?\\.py::"]
+- feature: "Nobody who left is asked to sign, and Verify says when a signed document was replaced"
+  since: "0.196.0"
+  match: ["^unit:documents/tests/test_catch_up_part43\\.py::"]
+- feature: "The settings' notes on Pennsylvania law follow the text of the Act"
+  since: "0.196.0"
+  match: ["^unit:community/tests/test_catch_up_part43\\.py::"]
+- feature: "On a violation notice that carries over a sale, the buyer and the seller each see only their own photos and messages, searching included"
+  since: "0.196.0"
+  match: ["^unit:compliance/tests/test_catch_up_part43\\.py::"]

@@ -68,7 +68,80 @@ def _matches(account: str, prefixes: list[str]) -> bool:
     return any(account.startswith(p) for p in prefixes)
 
 
+# --- The first year: months before the books ------------------------------------------------------
+
+
+@internal("books: the months a tax year is missing")
+def missing_months(start: datetime.date, end: datetime.date) -> dict | None:
+    """The months of ``start``..``end`` from before the books, or None when they cover it
+    all (#655 point 3). ``history``: what the imported history holds for all of those
+    months, never added to the worksheet by itself."""
+    from ledger.books import funds
+
+    first = funds.first_month()
+    if first is None or first <= start or start > timezone.localdate():
+        return None
+    last = min(first - datetime.timedelta(days=1), end)
+    span = (
+        f"{start:%B}"
+        if (start.year, start.month) == (last.year, last.month)
+        else f"{start:%B} to {last:%B}"
+        if start.year == last.year
+        else f"{start:%B %Y} to {last:%B}"
+    )
+    out = {
+        "months": f"{span} {last.year}",
+        "from": f"{first:%B} {first.day}, {first.year}",
+        "history": _history_for(start, last),
+    }
+    out["text"] = (
+        f"The books start on {out['from']}, so {out['months']} "
+        f"{'is' if ' to ' not in span else 'are'} not in these figures. Add what the "
+        "association received and spent before then"
+    )
+    if out["history"]:
+        h = out["history"]
+        out["text"] += (
+            f" (the imported history has {format_cents(h['income'])} received and "
+            f"{format_cents(h['expense'])} spent)"
+        )
+    out["text"] += ", bank interest included, before you file."
+    return out
+
+
+def _history_for(start: datetime.date, last: datetime.date) -> dict | None:
+    from ledger.historic import services as historic
+    from ledger.historic.models import HistoricFile
+
+    # A correction can move a row to another month, so the newest version comes first.
+    newest = [
+        r
+        for r in historic.current_records(HistoricFile.LINES).values()
+        if r.month and start <= r.month <= last
+    ]
+    months = {r.month for r in newest}
+    day, wanted = start, set()
+    while day <= last:
+        wanted.add(day)
+        day = periods.next_month(day)
+    if not newest or wanted - months:
+        return None
+    totals = {"income": 0, "expense": 0}
+    for r in newest:
+        kind = r.values.get("kind")
+        if kind in totals:
+            totals[kind] += r.values.get("amount") or 0
+    return totals
+
+
 # --- Form 1120-H ---------------------------------------------------------------------------------
+
+
+# Shown on the page, the CSV and the PDF beside the 90% test.
+RESERVE_LINE = (
+    "Moved to the reserve this year: not an expenditure, Treas. Reg. § 1.528-6(a) "
+    "(left out of Boxes C and D; counted when the reserve spends it)"
+)
 
 
 @internal("books: form_1120h")
@@ -76,8 +149,9 @@ def form_1120h(fiscal_year: int) -> dict:
     """Form 1120-H line by line from the books, with the two qualification
     tests (IRC § 528(c)): at least 60% of gross income is exempt-function
     income, and at least 90% of expenditures are for acquiring, building,
-    managing, maintaining and caring for association property (amounts set
-    aside in reserves for that count, Treas. Reg. § 1.528-6); and the 85%
+    managing, maintaining and caring for association property (money moved
+    to the reserve is not an expenditure until it is spent, Treas. Reg.
+    § 1.528-6(a), so it is shown apart and left out of Boxes C and D); and the 85%
     test (Treas. Reg. § 1.528-4(c)): at least 85% of the lots are for
     residences. ``choice`` says which form the association files."""
     t = statements.tax_worksheet(fiscal_year)
@@ -122,7 +196,11 @@ def form_1120h(fiscal_year: int) -> dict:
     bad_debt_accounts = accounts_of("bad_debt", AccountingSetup.get().accounts())
     bad_debt = sum(r["total"] for r in expense_rows if r["account"] in bad_debt_accounts)
     expense_rows = [r for r in expense_rows if r["account"] not in bad_debt_accounts]
-    total_spent = sum(r["total"] for r in expense_rows) + reserves
+    # Money moved to the reserve is not spent yet (Treas. Reg. § 1.528-6(a):
+    # "transfers of funds to be held to meet future costs shall not be taken
+    # into account as expenditures"); what the reserve pays for is in the
+    # expense rows of the year it is spent.
+    total_spent = sum(r["total"] for r in expense_rows)
     not_property = sum(r["total"] for r in expense_rows if _matches(r["account"], excluded))
     qualifying = total_spent - not_property
     receipts = t["exempt_function_cents"] + gross
@@ -172,6 +250,7 @@ def form_1120h(fiscal_year: int) -> dict:
         },
         "eighty_five": homes,
         "bad_debt_cents": bad_debt,
+        "reserve_line": RESERVE_LINE,
         "qualifies": sixty and ninety and homes["passes"],
         "basis": basis,
         "basis_note": t["basis_note"],
@@ -181,6 +260,7 @@ def form_1120h(fiscal_year: int) -> dict:
         "association_type": ASSOCIATION_TYPE,
         "due": filing_due(fiscal_year),
     }
+    result["missing"] = missing_months(start, end)
     result["choice"] = form_choice(result)
     # Aikido PR 186: with Form 1120 recorded, every heading says these 1120-H
     # figures are for reference only.
@@ -244,6 +324,12 @@ def form_choice(w: dict) -> dict:
     if chosen == "1120h" and not failing:
         tone = "success"
         text = f"Files {form} ({who}): all three tests pass this year."
+        if w.get("missing"):
+            tone = "warning"
+            text = (
+                f"Files {form} ({who}): all three tests pass on the months in the books, but "
+                f"{w['missing']['months']} is missing. Check the tests on the whole year."
+            )
     elif chosen == "1120h":
         tone = "warning"
         text = (
@@ -251,6 +337,13 @@ def form_choice(w: dict) -> dict:
             f"{'test fails' if len(failing) == 1 else 'tests fail'}. File Form 1120 instead, "
             "and ask the tax preparer."
         )
+        if w.get("missing"):
+            text = (
+                f"{form}: the {' and '.join(failing)} "
+                f"{'test fails' if len(failing) == 1 else 'tests fail'} on the months in the "
+                f"books, but {w['missing']['months']} is missing. Check the tests on the whole "
+                "year before you choose between it and Form 1120."
+            )
     else:
         tone = "info"
         text = (
@@ -415,6 +508,7 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             "closed" if w["closed"] else "not closed",
         ],
         [w["choice"]["text"]],
+        *([[w["missing"]["text"]]] if w.get("missing") else []),
         [w["caveat"]],
         [w["basis_note"]],
         [],
@@ -433,13 +527,14 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             "pass" if s["passes"] else "FAIL",
         ],
         [
-            "90% test: spending on association property (reserves included)",
+            "90% test: spending on association property",
             f"{n['percent']}%" if n["percent"] is not None else "",
             "pass" if n["passes"] else "FAIL",
         ],
         _homes_row(w),
         ["Spending counted", _c(n["total_cents"]), ""],
         ["Of which not for association property", _c(n["excluded_cents"]), ""],
+        [RESERVE_LINE, _c(n["reserves_cents"]), ""],
         [
             "Bad debt written off (not spending; left out of the 90% test)",
             _c(w.get("bad_debt_cents", 0)),
@@ -472,6 +567,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         ("heading", f"{w.get('title', 'Form 1120-H worksheet')}, fiscal year {w['fiscal_year']}"),
         ("normal", "Closed books" if w["closed"] else "NOT CLOSED: figures may still change."),
         ("normal", w["choice"]["text"]),
+        *([("normal", w["missing"]["text"])] if w.get("missing") else []),
         ("small", w["caveat"]),
         ("small", w["basis_note"]),
         ("normal", ""),
@@ -513,6 +609,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
                 else "pass",
             ),
         ),
+        ("row", row(RESERVE_LINE, format_cents(n.get("reserves_cents", 0)))),
         (
             "row",
             row(
@@ -585,7 +682,7 @@ def vendor_1099s(year: int) -> list[dict]:
 
     def paid(vendor, codes) -> int:
         return (
-            InvoicePayment.objects.filter(
+            InvoicePayment.made.filter(
                 paid_on__year=year,
                 invoice__vendor=vendor,
                 invoice__category__code__in=list(codes),
@@ -805,8 +902,56 @@ def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dic
             "done": None,
             "detail": "Overdue" if today > due else "Confirm with your tax preparer",
         },
+        {
+            "label": f"Pennsylvania's copy of each form it asks for filed by {due:%B %-d, %Y}",
+            "done": None,
+            "detail": "Overdue"
+            if today > due
+            else "For Pennsylvania income of individuals, partnerships and single-member LLCs, "
+            "with the PA Department of Revenue in myPATH; the IRS filing does not replace it. "
+            "An association that doesn't have to file electronically may mail the copy "
+            "instead: ask the department for the address, its own papers give more than one",
+        },
+        {
+            "label": "Pennsylvania tax withheld from vendors who live outside Pennsylvania",
+            "done": None,
+            "detail": "For an individual or a single-member LLC owned by one, paid for work in "
+            "Pennsylvania; optional for a vendor paid less than $5,000 in the year. Ask your tax "
+            "preparer before the first payment",
+        },
+        {
+            "label": "The association's IRS online filing (IRIS) access code works",
+            "done": None,
+            "detail": "A new code can take 45 days: apply by December 1",
+        },
+        *_before_the_portal(year),
         *boxes,
     ]
+
+
+def _before_the_portal(year: int) -> list[dict]:
+    """In the portal's first year, and any year before it, what the previous
+    manager paid counts toward the same 1099s and is not recorded here."""
+    if not _paid_elsewhere(year):
+        return []
+    return [
+        {
+            "label": f"Vendor payments made outside the portal in {year} added",
+            "done": None,
+            "detail": "Ask the previous manager for each vendor's total, how it was paid, the W-9, "
+            "and whether they file any 1099 themselves. Count both parts "
+            "together before deciding who needs a form",
+        }
+    ]
+
+
+def _paid_elsewhere(year: int) -> bool:
+    """Whether some or all of the year's vendor payments were made before the
+    portal kept the books (no start of the books yet: all of them so far)."""
+    from ledger.books import funds
+
+    start = funds.books_start()
+    return start is None or year <= start.year
 
 
 def my_items(user, today: datetime.date | None = None) -> list:
@@ -830,6 +975,11 @@ def my_items(user, today: datetime.date | None = None) -> list:
     rows = vendor_1099s(year)
     missing = sum(1 for r in rows if not r["w9"])
     detail = f"{len(rows)} vendor{'s' if len(rows) != 1 else ''} on the list"
+    if not rows and _paid_elsewhere(year):
+        detail = (
+            f"The portal may not have all vendor payments for {year}: ask the previous manager "
+            "who files these forms, and for each vendor's total and W-9"
+        )
     if missing:
         detail += f" · {missing} without a W-9"
     detail += f" · {len(open_steps)} step{'s' if len(open_steps) != 1 else ''} open"
@@ -975,6 +1125,24 @@ DEADLINES = [
         "the W-9s in IRIS. Confirm with your tax preparer.",
     ),
     (
+        "Pennsylvania's copy of the Forms 1099 (PA Department of Revenue)",
+        "tax",
+        (1, 31),
+        "PA Department of Revenue, Personal Income Tax Bulletin 2023-01",
+        "File in myPATH a copy of each federal Form 1099-NEC and 1099-MISC for Pennsylvania income "
+        "of an individual, a partnership or a single-member LLC. The IRS filing does not "
+        "replace it. An association that doesn't have to file electronically may mail the copy "
+        "instead: ask the department for the address. Confirm with your tax preparer.",
+    ),
+    (
+        "IRS online filing (IRIS) access code for the Forms 1099",
+        "tax",
+        (12, 1),
+        "IRS Publication 5718 (IRIS)",
+        "Sign in to IRIS and check that the association's access code (Transmitter Control Code) "
+        "works. A new one can take 45 days.",
+    ),
+    (
         "PA Department of State annual report (nonprofit corporation)",
         "corporate",
         (6, 30),
@@ -984,6 +1152,11 @@ DEADLINES = [
     ),
 ]
 
+
+PA_1099_BULLETIN = (
+    "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/taxlawpoliciesbulletinsnotices"
+    "/taxbulletins/pit/documents/pit_bulletin_2023-01.pdf"
+)
 
 # Where each filing's form is and where it is filed (owner, 0.47.1). External links are the
 # official IRS and Pennsylvania Department of State pages; in-portal links name the worksheet
@@ -1002,6 +1175,20 @@ FILING_LINKS = {
         ("File in IRIS (IRS)", "https://www.irs.gov/filing/e-file-information-returns-with-iris"),
         ("Form 1099-NEC instructions (IRS)", "https://www.irs.gov/forms-pubs/about-form-1099-nec"),
         ("Figures and IRIS file: 1099s above", "#form-1099"),
+    ],
+    "Pennsylvania's copy of the Forms 1099 (PA Department of Revenue)": [
+        ("File in myPATH (PA Department of Revenue)", "https://mypath.pa.gov/"),
+        (
+            "Who must file (PA Department of Revenue)",
+            PA_1099_BULLETIN,
+        ),
+        ("Figures: 1099s above", "#form-1099"),
+    ],
+    "IRS online filing (IRIS) access code for the Forms 1099": [
+        (
+            "Apply for or check the code (IRS)",
+            "https://www.irs.gov/filing/e-file-information-returns-with-iris",
+        ),
     ],
     "PA Department of State annual report (nonprofit corporation)": [
         ("File the annual report (PA Department of State)", "https://file.dos.pa.gov/"),

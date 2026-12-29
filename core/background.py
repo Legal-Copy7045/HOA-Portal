@@ -194,6 +194,37 @@ def start(
     return run, created
 
 
+def again(run_id: int, *, actor=None) -> bool:
+    """Queue a run that failed once more (``core.failed_work``): the same work with the same
+    ids, which skips what is done. ``actor`` becomes the person it runs as only where they
+    could have started it; otherwise it stays the one who did. False: it did not fail."""
+    from core import policy
+    from core.models import BackgroundRun
+
+    _load()
+    with transaction.atomic():
+        run = BackgroundRun.objects.select_for_update().filter(pk=run_id).first()
+        if run is None or run.state != BackgroundRun.State.FAILED:
+            return False
+        kind = KINDS.get(run.kind)
+        if actor is not None and kind is not None and policy.can(actor, kind.permission):
+            run.requested_by = actor
+        run.state, run.error, run.attempts = BackgroundRun.State.QUEUED, "", 0
+        run.updated_at, run.finished_at = timezone.now(), None
+        run.save(
+            update_fields=[
+                "state",
+                "error",
+                "attempts",
+                "requested_by",
+                "updated_at",
+                "finished_at",
+            ]
+        )
+        transaction.on_commit(lambda: _defer(run.pk))
+    return True
+
+
 def _defer(run_id: int, *, minutes: int = 0) -> None:
     from core.models import BackgroundRun
     from core.tasks import background_run

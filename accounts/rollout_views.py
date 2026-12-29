@@ -2,6 +2,8 @@
 owners in batches (``invite.send``, board only: D9 keeps the register of
 owners from the sysadmin). Every button checks again in the service."""
 
+import contextlib
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
@@ -10,6 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts import rollout, services
 from accounts.board_views import invitation_rows
+from community import welcome_letter
 from core import features, policy
 
 
@@ -63,6 +66,8 @@ def rollout_page(request):
         "invite_all_count": sum(1 for e in ov.owners if e["can_email"]),
         "no_email_count": ov.counts["no_email"],
         "ov": ov,
+        # D-GOLIVE-FIXES: the hold would stop an owner's invitation, so none is sent.
+        "signups_closed": rollout.signups_closed(),
         "phone_note": [phone_signin.BOARD_REASONS[r] for r in phone_signin.community_reasons()],
         "phone_elevated_words": phone_signin.BOARD_REASONS["elevated"],
         "homes": rollout.filter_homes(ov, show),
@@ -74,6 +79,7 @@ def rollout_page(request):
         "sent_today": rollout.sent_today(),
         "remaining": rollout.remaining_today(),
         "remind_count": len(due),
+        **_today(sum(1 for e in ov.owners if e["can_email"]), len(due)),
         "sendable": sum(1 for e in ov.owners if e["can_email"]),
         "letter_count": sum(1 for e in ov.owners if e["can_letter"]),
         "letters_on": features.enabled("paper_invitations", request),
@@ -84,9 +90,11 @@ def rollout_page(request):
         # Owner 2026-12-12: the letter asking for an email goes by mail too.
         "can_mail_email_requests": policy.can(request.user, "mail.print"),
         "mail_service": _mail_service(),
+        "invitation_mail_service": _mail_service(home_letters=True),
         # Owner 2026-12-01: the welcome letter opens every invitation; a link
         # to its wording for whoever may edit it.
         "can_edit_welcome": policy.can(request.user, "letters.manage"),
+        "welcome_anchor": welcome_letter.editor_anchor(),
         "to_mail": rollout.letters_to_mail()
         if features.enabled("paper_invitations", request)
         else [],
@@ -120,6 +128,10 @@ def rollout_send(request):
         result = rollout.send_batch(
             [e["person"].pk for e in chosen], actor=request.user, request=request
         )
+        if result.closed:
+            messages.warning(request, f"{result.closed} not sent. {services.SIGNUPS_CLOSED_WHY}")
+            if not result.sent:
+                return redirect("rollout")
         text = f"{result.sent} invitation{'' if result.sent == 1 else 's'} on the way."
         if result.capped:
             text += (
@@ -136,6 +148,7 @@ def rollout_send(request):
         "accounts/rollout/send.html",
         {
             "chosen": chosen,
+            "signups_closed": rollout.signups_closed(),
             "preview": rollout.preview(),
             "cap": rollout.daily_cap(),
             "remaining": remaining,
@@ -151,11 +164,34 @@ def rollout_send(request):
 def rollout_remind(request):
     policy.require(request.user, "invite.send")
     result = rollout.send_reminders(actor=request.user, request=request)
+    if result.closed:
+        messages.warning(request, f"{result.closed} not sent. {services.SIGNUPS_CLOSED_WHY}")
+        if not result.sent:
+            return redirect("rollout")
     text = f"{result.sent} reminder{'' if result.sent == 1 else 's'} on the way."
     if result.capped:
         text += f" {result.capped} wait for tomorrow: today's limit is reached."
     messages.success(request, text)
     return redirect("rollout")
+
+
+def _held_page(request, held, *, mail: bool):
+    """Some chosen letters would reach a tenant (D-LETTER-TENANT, #676): nothing was
+    made yet; the board member says for each home whether it goes there anyway."""
+    chosen = rollout._ids(request.POST.getlist("person"))
+    return render(
+        request,
+        "accounts/rollout/letters_held.html",
+        {
+            "held": held.held,
+            "held_ids": held.person_ids,
+            "person_ids": sorted(chosen),
+            "others": held.others,
+            "mail": mail,
+            "mail_service": _mail_service(home_letters=True) if mail else None,
+            "can_open_people": policy.can(request.user, "person.manage"),
+        },
+    )
 
 
 @never_cache
@@ -169,20 +205,61 @@ def rollout_letters(request):
     policy.require(request.user, "invite.send")
     try:
         data, _n = rollout.print_letters(
-            request.POST.getlist("person"), actor=request.user, request=request
+            request.POST.getlist("person"),
+            actor=request.user,
+            request=request,
+            to_home=request.POST.getlist("to_home"),
+            seen=request.POST.getlist("seen"),
         )
+    except rollout.HeldLetters as held:
+        return _held_page(request, held, mail=False)
     except rollout.RolloutError as exc:
         messages.error(request, str(exc))
         return redirect("rollout")
     return pdf_response(data, "invitation-letters.pdf")
 
 
-def _mail_service() -> dict:
+def _today(invite: int, remind: int) -> dict:
+    """What today's limit lets out, for the questions before Invite and Remind (D-ASK)."""
+    today = rollout.remaining_today()
+    left = min(today, rollout.MAX_BATCH)
+
+    def note(count: int, words: str) -> str:
+        if count <= left:
+            return words
+        why = (
+            "today's limit is reached"
+            if left == today
+            else "press it again for them, up to today's limit"
+        )
+        return f"{words} The other {count - left} wait: {why}."
+
+    return {
+        "invite_now": min(invite, left),
+        "remind_now": min(remind, left),
+        "invite_note": note(
+            invite,
+            "They go to every owner with an email who hasn't been invited, or whose "
+            "invitation expired.",
+        ),
+        "remind_note": note(remind, "Their old links stop working."),
+    }
+
+
+def _mail_service(*, home_letters: bool = False) -> dict:
+    """``home_letters``: for the invitation letters, which go through the service while
+    sign-ups are open under the pre-launch message hold (G2)."""
+    from comms import mailhold
     from comms import services as comms
 
-    return comms.print_mail_outlook(1, 2)
+    with mailhold.home_letters() if home_letters else contextlib.nullcontext():
+        out = comms.print_mail_outlook(1, 2)
+    if out["prices"]:
+        out["how"] = f"By First-Class mail through {out['name']}"
+    return out
 
 
+@never_cache
 @login_required
 @require_POST
 def rollout_letters_mail(request):
@@ -193,8 +270,14 @@ def rollout_letters_mail(request):
     policy.require(request.user, "mail.print")
     try:
         out = rollout.mail_letters(
-            request.POST.getlist("person"), actor=request.user, request=request
+            request.POST.getlist("person"),
+            actor=request.user,
+            request=request,
+            to_home=request.POST.getlist("to_home"),
+            seen=request.POST.getlist("seen"),
         )
+    except rollout.HeldLetters as held:
+        return _held_page(request, held, mail=True)
     except rollout.RolloutError as exc:
         messages.error(request, str(exc))
         return redirect("rollout")

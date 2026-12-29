@@ -1,0 +1,426 @@
+{
+ "branch": "claude/project-thread-jk2tu9",
+ "reviewed_commit": "17f9e2aa2f8e45a3f08dfda90ff3fcf54be6deb8",
+ "reviewed_at": "2026-12-25 13:19 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Bank information counts as fresh when the bank feed only reached the bridge, not the bank",
+   "file": "ledger/bank_news.py",
+   "line": 25,
+   "outcome": "fixed",
+   "note": "bank_news counts the bank's own balance date; a feed in trouble without one counts for nothing"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A special assessment late fee posted by the board cancels the home's monthly late fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "_typed leaves out fees posted on a special assessment"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "Turning on automatic late fees charges every old special assessment installment at once",
+   "file": "ledger/late_fee_auto.py",
+   "line": 192,
+   "outcome": "fixed",
+   "note": "installments late before it was turned on, or with a typed fee since, stay with people"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Old bank data counts as fresh whenever the feed merely answered",
+   "file": "ledger/bank_news.py",
+   "line": 25,
+   "outcome": "fixed",
+   "note": "as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A stop stays on the page after a day that ran and left every home to a person",
+   "file": "ledger/collection_auto.py",
+   "line": 336,
+   "outcome": "fixed",
+   "note": "the stop is cleared on any day that sent nothing and wasn't stopped"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "'The first notice isn't marked as mailed' stays after it was marked, until the notice days pass",
+   "file": "ledger/collection_auto.py",
+   "line": 465,
+   "outcome": "fixed",
+   "note": "a step the portal is waiting to take never shows an old reason"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "People are asked at once for a step that only waited for the reminder week or the notice days",
+   "file": "ledger/collection_auto.py",
+   "line": 467,
+   "outcome": "fixed",
+   "note": "patience counts from the day the portal may take the step"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An already mailed notice prints as a blank page while its home is on hold",
+   "file": "comms/sendable.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "a prepared mailing still prints; sending stays refused by print_mail.on_hold"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The email about a notice stopped by a hold says it was not mailed even when PostGrid still has it",
+   "file": "ledger/collection_auto.py",
+   "line": 396,
+   "outcome": "fixed",
+   "note": "the email says PostGrid may still have the letter, and to cancel it"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A stop caused only by special assessment late fees sends people to a list that is empty",
+   "file": "ledger/late_fee_auto.py",
+   "line": 253,
+   "outcome": "fixed",
+   "note": "the stop names and links the assessment's page"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Notices that can't be sent use up the day's places every day, and the homes behind them wait for ever without anybody being asked",
+   "file": "ledger/collection_auto.py",
+   "line": 353,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A bank line with a deposit's own reference can lose that deposit to another line of the same amount, so an unnamed payment counts as recorded",
+   "file": "ledger/bankfeeds/matching.py",
+   "line": 310,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A bank line already coded in the books still counts as an unexplained deposit and quietly holds notices and late fees back",
+   "file": "ledger/collection_auto.py",
+   "line": 163,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A quiet wait can outlast the two months the late fee job looks at, so the fee is dropped and nobody is told",
+   "file": "ledger/late_fee_auto.py",
+   "line": 110,
+   "outcome": "fixed",
+   "note": "Decided and written down: a fee still waiting at the end of the next month is not charged by itself."
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "After a hold is lifted the portal charges the late fees of the months that fell late during the hold",
+   "file": "ledger/services.py",
+   "line": 3402,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "Any later failed or returned bank payment brings last month's late fee back, also one that never held it",
+   "file": "payments/bank_status.py",
+   "line": 133,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "The manager can replace the board's hold with another reason, which ends the stop on statement emails in a bankruptcy",
+   "file": "ledger/collection_holds.py",
+   "line": 68,
+   "outcome": "fixed"
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "The notice of a board meeting is silently left out when the board member who put it on the calendar leaves the board",
+   "file": "comms/notice_auto.py",
+   "line": 123,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A board member or manager reads the reason and the colleague's note of the collection hold on their own home",
+   "file": "ledger/views.py",
+   "line": 819,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "The manager can replace the board's hold with another reason, which starts the statement emails to an owner in bankruptcy again",
+   "file": "ledger/collection_holds.py",
+   "line": 79,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "medium",
+   "title": "A bankruptcy hold vanishes at the sale, and the portal then writes to the former owner by itself",
+   "file": "ledger/former_owners.py",
+   "line": 531,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "On hold, the case page still makes new paper notices to mail by hand",
+   "file": "comms/papermail.py",
+   "line": 631,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "The manager can replace the board's hold, and so end the bankruptcy protection only the board may lift",
+   "file": "ledger/collection_holds.py",
+   "line": 68,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "low",
+   "title": "A board member, manager or auditor reads the hold and its private note on their own home",
+   "file": "ledger/views.py",
+   "line": 819,
+   "outcome": "fixed"
+  },
+  {
+   "id": "EXP-005",
+   "severity": "low",
+   "title": "One board member can shorten or uncite the collection policy, and the approved automation sends notices on it at once",
+   "file": "ledger/collection_auto.py",
+   "line": 369,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "A board meeting's notice silently stops being the portal's when the member who scheduled it leaves the board",
+   "file": "comms/notice_auto.py",
+   "line": 123,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A late fee that waits for time to settle it is lost without anybody being asked",
+   "file": "ledger/late_fee_auto.py",
+   "line": 368,
+   "outcome": "fixed",
+   "note": "Decided and written down: a fee still waiting at the end of the next month is not charged by itself."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "Late fees with 60 or more grace days, and those of a payment that comes back two months later, are never charged",
+   "file": "ledger/late_fee_auto.py",
+   "line": 116,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A refused reminder email leaves no failure record and gives the board the wrong reason",
+   "file": "ledger/collection_auto.py",
+   "line": 407,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "People are asked to send a second reminder in one month, which the portal refuses to everyone",
+   "file": "ledger/collection_policy.py",
+   "line": 451,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A home left to a person again for the same reason shows 'The portal sends it', then an item without a reason",
+   "file": "ledger/collection_auto.py",
+   "line": 569,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "My items keeps asking people to mail the notice a hold stopped",
+   "file": "core/my_items.py",
+   "line": 2047,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The notice of a Sunday board meeting goes before the portal prepares the agenda",
+   "file": "governance/meeting_prep.py",
+   "line": 96,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "Placing a hold from an old page replaces the board's hold, and can end a bankruptcy's protection",
+   "file": "ledger/collection_holds.py",
+   "line": 79,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A hold placed while a home has no owner's account applies to the next buyer",
+   "file": "ledger/collection_holds.py",
+   "line": 44,
+   "outcome": "catch-up",
+   "note": "Low; ships switched off.",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "The masked copy scrambles the reason the code compares",
+   "file": "core/maskcopy_fields.py",
+   "line": 1225,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "The manual and how-to say My items shows homes the portal deliberately asks nobody about",
+   "file": "docs/manual/finance.md",
+   "line": 174,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "medium",
+   "title": "Lifting a former owner's bankruptcy hold silently ends the current owner's own hold",
+   "file": "ledger/collection_holds.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "only a row of the account open today, or of none, counts for today's owners; test with both holds"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "A board member, manager or auditor still reads the bankruptcy hold on their own former account",
+   "file": "ledger/former_owners.py",
+   "line": 301,
+   "outcome": "fixed",
+   "note": "their own former account says paused, without the reason; test"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "A bankruptcy hold vanishes at the sale, and the portal then writes to the former owner by itself",
+   "file": "comms/print_mail.py",
+   "line": 934,
+   "outcome": "fixed",
+   "note": "a notice prepared before the hold is refused for the account in bankruptcy, also after the sale; test"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "medium",
+   "title": "Lifting a former owner's bankruptcy hold silently ends the hold on the current owner's home",
+   "file": "ledger/collection_holds.py",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "only a row of the account open today, or of none, counts for today's owners; test with both holds"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "A reminder address that is always refused drops off My items again every 21 days",
+   "file": "ledger/collection_auto.py",
+   "line": 611,
+   "outcome": "catch-up",
+   "note": "low: a page wording for four days in every 21",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "low",
+   "title": "An automatic packet with more than 20 agenda papers is not rebuilt when one of the older papers changes or passes its scan",
+   "file": "governance/meeting_prep.py",
+   "line": 242,
+   "outcome": "catch-up",
+   "note": "low: only a packet with more than 20 papers",
+   "issue": "#743"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A lifted hold that was placed while a home had no owner's account comes back at the next sale",
+   "file": "ledger/collection_holds.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "a lift is kept on the account of the hold it ends; test"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "info",
+   "title": "The row of one's own former account still offers 'Lift the hold', which is always refused",
+   "file": "ledger/views.py",
+   "line": 1397,
+   "outcome": "not-real",
+   "note": "the button is inside the row's may_act block, so it isn't shown on one's own row; test"
+  },
+  {
+   "id": "SIR-528",
+   "severity": "low",
+   "title": "A lifted hold comes back at the next sale when it was placed while the home had no owner's account",
+   "file": "ledger/collection_holds.py",
+   "line": 44,
+   "outcome": "fixed",
+   "note": "same as SIR-526"
+  },
+  {
+   "id": "SIR-529",
+   "severity": "low",
+   "title": "A stopped send shows the bankruptcy hold to a board member or manager on their own home's mailing",
+   "file": "comms/print_mail.py",
+   "line": 938,
+   "outcome": "fixed",
+   "note": "the message no longer gives the reason; test"
+  }
+ ]
+}

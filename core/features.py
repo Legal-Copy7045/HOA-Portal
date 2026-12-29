@@ -9,8 +9,10 @@ switched off.
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.urls import Resolver404, resolve
@@ -68,6 +70,7 @@ FEATURES: list[Feature] = [
             "help",
             "help_topic",
             "help_text_save",
+            "howto",
             "welcome",
             "getting_started",
             "getting_started_flow",
@@ -82,7 +85,7 @@ FEATURES: list[Feature] = [
     _f(
         "directory",
         "Neighbor directory",
-        "Opt-in directory of owners' contact details.",
+        "Owners' names and addresses; each owner may add an email and phone, or hide.",
         {"directory"},
     ),
     _f(
@@ -240,8 +243,8 @@ FEATURES: list[Feature] = [
     _f(
         "records_retention",
         "Records retention",
-        "Each type of document kept for its retention period, then listed for two board "
-        "members to dispose of; legal holds stop disposal.",
+        "Each type of document kept for its retention period, then listed for the "
+        "board to dispose of; legal holds stop disposal.",
         {
             "records_retention",
             "records_disposal_propose",
@@ -265,7 +268,7 @@ FEATURES: list[Feature] = [
     _f(
         "reservations",
         "Common area reservations",
-        "Owners book common areas (clubhouse, pavilion). Not needed yet.",
+        "Owners book common areas (such as a pavilion), once the board adds one.",
         {
             "reservations",
             "reservation_detail",
@@ -290,7 +293,8 @@ FEATURES: list[Feature] = [
     _f(
         "sms",
         "Urgent text messages",
-        "Owners can opt in to texts; the board sends urgent notices (needs an SMS provider).",
+        "Residents, the board and the manager can opt in to texts; the board sends urgent "
+        "notices (needs an SMS provider).",
         {"sms_choices", "text_contact", "urgent_notice"},
         default=False,
     ),
@@ -485,6 +489,8 @@ FEATURES: list[Feature] = [
             "reimbursement_detail",
             "reimbursement_action",
             "reimbursement_file",
+            "reimbursement_request",
+            "reimbursement_request_action",
         },
     ),
     _f(
@@ -608,12 +614,13 @@ FEATURES: list[Feature] = [
         default=False,
     ),
     # Roll-out (0.55): printed invitation letters with a one-time activation code
-    # for owners with no email or a bouncing one (accounts/rollout.py).
+    # for owners with no email, a bouncing one or one another account uses (accounts/rollout.py).
     _f(
         "paper_invitations",
         "Printed invitation letters",
-        "For owners with no email on record or whose email bounces: the board prints one "
-        "letter per home with a one-time activation code and a QR code, valid for the days set "
+        "For owners with no email on record, one that bounces or one that signs in to another "
+        "account: the board prints one letter per home with a one-time activation code and a QR "
+        "code, valid for the days set "
         'under Invitations. An owner types the code at "Have an activation code?" on the '
         "sign-in page, picks their name, confirms an email address of their own with an "
         "emailed code and chooses a passkey, an authenticator app or a text code, as with "
@@ -657,7 +664,7 @@ FEATURES: list[Feature] = [
         "Homeowners, their account contacts and anyone else without a board seat, office "
         "or staff role (now or in the last 30 days), a newly invited person with no home "
         "yet included, who find passkeys and authenticator apps hard may instead get a "
-        "one-time code by text or phone call after their password (Twilio Verify, set up "
+        "one-time code by text or phone call after their emailed code (Twilio Verify, set up "
         "on Keys and connections). Board members and staff always use a passkey or an app. "
         "On the production portal, while the pre-launch message hold is on and owner "
         "sign-ups are closed, the option shows as available once the board opens "
@@ -685,7 +692,7 @@ FEATURES: list[Feature] = [
         "Encourage stronger sign-in",
         "Homeowners who sign in with a code by text message or phone call, and have no "
         "passkey or authenticator app, see a short note after they sign in explaining why "
-        "a passkey or an app is safer, with a button to add one, and an entry in My items. "
+        "a passkey or an app is safer, with a button to add one, and a step under For you to do. "
         "They can hide the note for 30 days; it never stops anyone from signing in, and "
         "they may keep their phone codes as a backup. People shows how many sign in with "
         "phone codes only and how many have added a passkey or app since this was "
@@ -761,8 +768,8 @@ FEATURES: list[Feature] = [
     _f(
         "vendor_onboarding",
         "Vendor onboarding",
-        "New vendors fill in an emailed form (W-9, insurance, licenses, conflicts) and two board "
-        "members approve them before they can be paid; documents are encrypted in the portal "
+        "New vendors fill in an emailed form (W-9, insurance, licenses, conflicts) and the board "
+        "approves them before they can be paid; documents are encrypted in the portal "
         "(needs the vendor document key on Keys and connections).",
         {
             # The public form (D79): the only pages besides sign-in without sign-in.
@@ -793,15 +800,18 @@ FEATURES: list[Feature] = [
         "Electronic signatures",
         "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
         "minutes sign-off...); signers type their full name while signed in, and the "
-        "signed PDF is filed in the library with a certificate page (a board letter says who "
-        "signed and when on the letter itself). Anyone signed in can "
+        "signed PDF is filed in the library with a certificate page, or without one when "
+        "every signature is on the document's own pages (a board letter also says there when "
+        "each was given). Anyone signed in can "
         "check a copy on Verify a signed document, and anyone holding a signed PDF can "
         "check it at /verify/ without signing in. Signers add a signature picture (their name "
-        "in a handwriting style, or drawn). Board letters to outside people and companies are "
-        "written, agreed, signed and mailed here too.",
+        "in a handwriting style, or drawn). Board letters to one person or company are "
+        "written or uploaded, agreed, signed, then mailed, emailed or only filed here too.",
         {
             "signatures",
             "signature_new",
+            "signature_file",
+            "signature_letter",
             # D-ESIGN-PLACE: click where each signature goes on the pages.
             "signature_place",
             "signature_place_page",
@@ -1100,12 +1110,19 @@ def url_name_enabled(url_name: str | None, request=None) -> bool:
     return key is None or enabled(key, request)
 
 
-def path_enabled(path: str, request=None, states_: dict | None = None) -> bool:
+@functools.lru_cache(maxsize=4096)
+def _feature_of_path(path: str, urlconf: str) -> str | None:
+    """The feature an address belongs to. Only the portal's fixed list of addresses decides
+    it, so it is worked out once per address and not once per page (D-SPEED-SHARED)."""
     try:
-        match = resolve(path.split("?", 1)[0])
+        match = resolve(path, urlconf)
     except Resolver404:
-        return True
-    key = BY_URL.get(match.url_name or "")
+        return None
+    return BY_URL.get(match.url_name or "")
+
+
+def path_enabled(path: str, request=None, states_: dict | None = None) -> bool:
+    key = _feature_of_path(path.split("?", 1)[0], settings.ROOT_URLCONF)
     if key is None:
         return True
     return (states_ if states_ is not None else states(request)).get(key, True)

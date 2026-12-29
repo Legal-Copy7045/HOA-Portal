@@ -6,10 +6,11 @@ through here: they are always sent at once."""
 from __future__ import annotations
 
 import datetime
+import hashlib
 import re
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, send_mail
 from django.db import transaction
 
 from core.scoping import system_access
@@ -110,30 +111,62 @@ def board_digest_modes(emails) -> dict[str, tuple[object, str]]:
 
 
 def hold_for_board_digest(
-    emails, *, subject: str, body: str = "", link: str = "", area: str = "", urgent=False, due=None
+    emails,
+    *,
+    subject: str,
+    body: str = "",
+    link: str = "",
+    area: str = "",
+    urgent=False,
+    due=None,
+    reminder: str = "",
 ) -> set[str]:
     """Collect this board email for those who chose a digest; returns the
-    addresses it was held for (the caller sends to everyone else)."""
+    addresses it was held for (the caller sends to everyone else).
+    ``reminder``: its ``core.reminders`` reference, asked again when the digest goes."""
     if is_urgent(urgent=urgent, due=due, subject=subject):
         return set()
     modes = board_digest_modes(emails)
     if not modes:
         return set()
     from comms.models import BoardDigestItem
-    from core.email import sending_again
 
-    if sending_again():
-        return set(modes)  # collected at the first try
     if not link:
         found = _URL.search(body or "")
         link = found.group(0).rstrip(".,)") if found else settings.PORTAL_BASE_URL + "/my-items/"
     title = subject.removeprefix(BOARD_PREFIX).removeprefix(f"[{short_name()}]").strip()
     with system_access("board digest hold"):
         for user, _mode in modes.values():
-            BoardDigestItem.objects.create(
-                user=user, area=(area or "Other")[:60], subject=title[:200], link=link[:500]
-            )
+            line = {
+                "user": user,
+                "subject": title[:200],
+                "link": link[:500],
+                "reminder": reminder,
+            }
+            if not _said_before("digest", user.pk, title, link, body):
+                BoardDigestItem.objects.create(area=(area or "Other")[:60], **line)
     return set(modes)
+
+
+SAME_NOTICE = datetime.timedelta(hours=36)  # a notice tried again, also the next morning
+
+
+def _said_before(
+    how: str, who: int | str, subject: str, link: str, body: str, about: str = ""
+) -> bool:
+    """A notice tried again whose digest line ("digest") or phone notification ("push")
+    went with an earlier try (#592); the first try is noted here, because a sent digest
+    keeps no lines. By its words too: two turns of one activity are two notices."""
+    from django.core.cache import cache
+
+    from core.email import may_be_again, said_about
+
+    if not may_be_again():
+        return False
+    # What it is about, too: the next round of one request can say the same words.
+    said = "\n".join([about or said_about(), subject, link, body, str(who)])
+    key = f"notice-said:{how}:{hashlib.sha256(said.encode()).hexdigest()}"
+    return not cache.add(key, 1, timeout=int(SAME_NOTICE.total_seconds()))
 
 
 def mail_board(
@@ -146,22 +179,37 @@ def mail_board(
     due=None,
     area: str = "",
     audience=None,
+    buttons: dict[str, str] | None = None,
+    reminder: str = "",
 ) -> int:
     """Send a board or staff notification now, one message per address (the
     worker's tasks, which run outside a request). Returns how many went.
     Members who chose a digest get it collected instead unless it is urgent
     (``urgent``, ``due`` within 2 days, or a security alert). ``audience``:
-    everyone it was meant for, when the caller already held some for a digest."""
+    everyone it was meant for, when the caller already held some for a digest.
+    ``buttons``: a link in the text -> what its button says. ``reminder``: its
+    ``core.reminders`` reference, kept with a digest's line (the caller has just asked)."""
     from core.email import BOARD, mail_audience, mail_kind
 
     emails = {e for e in emails if e}
     audience = set(emails) | set(audience or ())
     emails -= hold_for_board_digest(
-        emails, subject=subject, body=body, area=area, urgent=urgent, due=due
+        emails,
+        subject=subject,
+        body=body,
+        area=area,
+        urgent=urgent,
+        due=due,
+        reminder=reminder,
     )
     sent = 0
     with mail_kind(BOARD), mail_audience(audience):
         for address in sorted(emails):
+            if buttons:
+                message = EmailMessage(board_subject(subject), body, None, [address])
+                message.portal_buttons = buttons
+                sent += message.send(fail_silently=fail_silently)
+                continue
             sent += send_mail(
                 board_subject(subject), body, None, [address], fail_silently=fail_silently
             )
@@ -182,6 +230,7 @@ def send_update(
     about: tuple[str, int] | None = None,
     buttons: dict[str, str] | None = None,
     time_bound: bool = False,
+    reminder: str = "",
 ) -> None:
     """Send now, after the current transaction commits, or hold for the digest.
     ``buttons``: the words of a link's button in the HTML part (url ->
@@ -192,7 +241,13 @@ def send_update(
     association inbox, 0.70.0); ``about``: ``core.email.mail_about``'s area
     and id, so a reply finds its item by the email's message ID.
     ``time_bound``: about today or the next days (a shift, a request for
-    help), so it never waits for the weekly summary."""
+    help), so it never waits for the weekly summary.
+    ``reminder``: a reminder's reference (``core.reminders.ref``): it goes only while it is
+    still needed, asked now, again after the commit, and again when a digest goes."""
+    from core import reminders
+
+    if not reminders.still(reminder):
+        return
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
@@ -201,7 +256,14 @@ def send_update(
     audience = set(emails) if board else set()
     if board:
         emails -= hold_for_board_digest(
-            emails, subject=subject, body=body, link=link, area=area, urgent=urgent, due=due
+            emails,
+            subject=subject,
+            body=body,
+            link=link,
+            area=area,
+            urgent=urgent,
+            due=due,
+            reminder=reminder,
         )
         if not emails:
             return
@@ -209,11 +271,17 @@ def send_update(
 
     # Board and staff mail has its own digest and urgency rules (D133), checked
     # above: a weekly summary of updates never delays it.
-    from core.email import sending_again
-
+    record = ":".join(str(x) for x in about) if about else ""
     digest = {} if board or time_bound else _wants_digest(emails)
-    for user in () if sending_again() else digest.values():
-        DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
+    for user in digest.values():
+        line = {
+            "user": user,
+            "subject": subject[:200],
+            "link": link[:500],
+            "reminder": reminder,
+        }
+        if not _said_before("digest", user.pk, subject, link, body, record):
+            DigestItem.objects.create(**line)
     now = [e for e in sorted(emails) if e not in digest]
 
     reply_to = dict(reply_to or {})
@@ -221,10 +289,10 @@ def send_update(
     def go():
         import contextlib
 
-        from django.core.mail import EmailMessage
-
         from core.email import mail_about, mail_audience
 
+        if not reminders.still(reminder):
+            return  # answered while this was being saved
         block = mail_about(*about) if about else contextlib.nullcontext()
         with block, mail_audience(audience):
             for email in now:
@@ -243,8 +311,10 @@ def send_update(
                     send_mail(subject, body, None, [email], fail_silently=True)
 
     transaction.on_commit(go)
-    if not sending_again():
-        _push(now, subject=subject, link=link)
+    # Each person by themselves: who is told can differ between two tries.
+    new = [e for e in now if not _said_before("push", e, subject, link, body, record)]
+    if new:
+        _push(new, subject=subject, link=link, reminder=reminder)
 
 
 def wants_weekly_digest(user) -> bool:
@@ -260,7 +330,7 @@ def hold_for_weekly_digest(user, *, subject: str, link: str) -> None:
     DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
 
 
-def _push(emails, *, subject: str, link: str) -> None:
+def _push(emails, *, subject: str, link: str, reminder: str = "") -> None:
     """Also notify the installed app of people who get updates at once.
     The subject lines used here carry no personal data (they travel in clear
     in email too); the push holds that title and the page's path only."""
@@ -279,7 +349,7 @@ def _push(emails, *, subject: str, link: str) -> None:
     else:
         user_ids = users.values_list("pk", flat=True)
     title = subject.removeprefix(f"[{short_name()}]").strip()
-    push.queue_for_users(user_ids, title=title, link=link)
+    push.queue_for_users(user_ids, title=title, link=link, reminder=reminder)
 
 
 def send_now(
@@ -292,18 +362,29 @@ def send_now(
     due=None,
     area: str = "",
     about: tuple[str, int] | None = None,
+    reminder: str = "",
 ) -> None:
     """Account notices that must not wait for a weekly digest: sent after the
     current transaction commits. ``board``: a board or staff notification;
     a member on a board digest (D133) has it collected unless it is urgent.
-    ``about``: ``core.email.mail_about``'s area and id."""
+    ``about``: ``core.email.mail_about``'s area and id. ``reminder``: as in ``send_update``."""
+    from core import reminders
+
+    if not reminders.still(reminder):
+        return
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
     audience = set(emails) if board else set()
     if board and emails:
         emails -= hold_for_board_digest(
-            emails, subject=subject, body=body, area=area, urgent=urgent, due=due
+            emails,
+            subject=subject,
+            body=body,
+            area=area,
+            urgent=urgent,
+            due=due,
+            reminder=reminder,
         )
     emails = sorted(emails)
     import contextlib
@@ -321,6 +402,8 @@ def send_now(
     signin, private = is_signin_mail(), is_private_mail()
 
     def go():
+        if not reminders.still(reminder):
+            return
         block = mail_about(*about) if about else contextlib.nullcontext()
         with block, signin_mail(signin), private_mail(private), mail_audience(audience):
             for email in emails:
@@ -413,22 +496,32 @@ def still_visible(user, link: str) -> bool:
     return bool(check(user, int(pk)))
 
 
-def send_digests() -> int:
+def send_digests(until: datetime.datetime | None = None) -> int:
     """One email per person with updates held since their last digest, sent
     only when there is something new they can still open. Held updates they
-    can no longer see (access ended, record out of scope) are dropped
-    without an email; nobody gets an empty summary."""
+    can no longer see (access ended, record out of scope), and reminders of
+    something done since (``core.reminders``), are dropped
+    without an email; nobody gets an empty summary. One refused address never
+    stops the others: its updates stay, and it raises after the loop. ``until``: only updates
+    from before then, so a later try of the same week writes to nobody twice."""
     from comms.models import DigestItem
+    from core import reminders
 
-    sent = 0
+    sent = failures = 0
     with system_access("weekly digest"):
-        user_ids = set(DigestItem.objects.values_list("user_id", flat=True))
-        for user_id in user_ids:
-            items = list(DigestItem.objects.filter(user_id=user_id).select_related("user"))
+        waiting = DigestItem.objects.all()
+        if until is not None:
+            waiting = waiting.filter(created_at__lte=until)
+        for user_id in set(waiting.values_list("user_id", flat=True)):
+            items = list(waiting.filter(user_id=user_id).select_related("user"))
             if not items:
                 continue
             user = items[0].user
-            visible = [i for i in items if still_visible(user, i.link)]
+            visible = [
+                i
+                for i in items
+                if still_visible(user, i.link) and reminders.still(i.reminder, user)
+            ]
             if visible:
                 lines = "\n".join(f"- {i.subject}\n  {i.link}" for i in visible)
                 count = f"{len(visible)} update{'s' if len(visible) != 1 else ''}"
@@ -441,10 +534,16 @@ def send_digests() -> int:
                 )
                 from core.email import DIGEST, mail_kind
 
-                with mail_kind(DIGEST):
-                    send_mail(f"[{short_name()}] Your weekly summary", body, None, [user.email])
+                try:
+                    with mail_kind(DIGEST):
+                        send_mail(f"[{short_name()}] Your weekly summary", body, None, [user.email])
+                except Exception:
+                    failures += 1
+                    continue
                 sent += 1
             DigestItem.objects.filter(pk__in=[i.pk for i in items]).delete()
+    if failures:
+        raise RuntimeError(f"{failures} weekly summary email(s) failed; they will be retried")
     return sent
 
 

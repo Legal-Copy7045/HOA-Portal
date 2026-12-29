@@ -1,0 +1,246 @@
+{
+ "branch": "part40",
+ "reviewed_commit": "306e3608be33f8b353bcf4e6a96b0735a6a3fd94",
+ "reviewed_at": "2026-12-25 02:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4746",
+   "severity": "medium",
+   "title": "A bill that says payments moved to a new bank no longer raises the changed-payment warning",
+   "file": "operations/bill_reader.py",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "Any word of a place to pay soon after keeps the warning; the sentences are tested."
+  },
+  {
+   "id": "SIR-4747",
+   "severity": "medium",
+   "title": "A scanned signed ballot with a scanner app's footer counts as looked through and is sent to the AI",
+   "file": "governance/amendment_paper.py",
+   "line": 83,
+   "outcome": "fixed",
+   "note": "A page needs 200 letters of its own to count as typed."
+  },
+  {
+   "id": "SIR-4748",
+   "severity": "low",
+   "title": "After the main bank account changes, payouts around the change are reported as missing from the bank",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 390,
+   "outcome": "not-real",
+   "note": "The search itself (lines_between) covers every connected account; only the span of dates comes from here. The untrue sentence about earlier accounts is now true: the update marks them from their own history."
+  },
+  {
+   "id": "SIR-4749",
+   "severity": "low",
+   "title": "The 'has no billing period' warning never goes away, and can hide a refused bill",
+   "file": "operations/service_invoices.py",
+   "line": 458,
+   "outcome": "fixed",
+   "note": "As SIR-503; a refused bill's message comes first."
+  },
+  {
+   "id": "SIR-4750",
+   "severity": "medium",
+   "title": "A changed place to pay is no longer warned about when the bill says \"we have moved the/all/your ...\"",
+   "file": "operations/bill_reader.py",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "As SIR-001."
+  },
+  {
+   "id": "SIR-4751",
+   "severity": "medium",
+   "title": "A former main account's payouts are not found when the new main account already had lines",
+   "file": "ledger/bankfeeds/services.py",
+   "line": 389,
+   "outcome": "not-real",
+   "note": "The search itself (lines_between) covers every connected account; only the span of dates comes from here. The untrue sentence about earlier accounts is now true: the update marks them from their own history."
+  },
+  {
+   "id": "SIR-4752",
+   "severity": "medium",
+   "title": "The new Cloudflare \"no billing period\" warning never clears, and switches off the duplicate caution for that vendor",
+   "file": "operations/service_invoices.py",
+   "line": 457,
+   "outcome": "fixed",
+   "note": "Entering the bill by hand ends the message, and the vendor still counts as entered by the portal."
+  },
+  {
+   "id": "SIR-4753",
+   "severity": "medium",
+   "title": "A second press or a reused form says \"already recorded\" when nothing was recorded",
+   "file": "documents/renewal_views.py",
+   "line": 536,
+   "outcome": "fixed",
+   "note": "The second press waits for the first and is only told so when the same values were saved."
+  },
+  {
+   "id": "SIR-4754",
+   "severity": "low",
+   "title": "Two different shifts' phone notifications within 36 hours count as one notice",
+   "file": "comms/notify.py",
+   "line": 149,
+   "outcome": "fixed",
+   "note": "A notice is known by its words too."
+  },
+  {
+   "id": "SIR-4755",
+   "severity": "low",
+   "title": "For a daily board digest the retried notice is still repeated",
+   "file": "comms/notify.py",
+   "line": 141,
+   "outcome": "fixed",
+   "note": "The first try is noted, not read from lines the digest deletes."
+  },
+  {
+   "id": "SIR-4756",
+   "severity": "low",
+   "title": "Extra digits in a typed reference make the same check count twice",
+   "file": "operations/insurance_claims.py",
+   "line": 634,
+   "outcome": "fixed",
+   "note": "Two references are the same when they share a number."
+  },
+  {
+   "id": "SIR-4757",
+   "severity": "low",
+   "title": "Lines the reading left out are said to be \"Left out by a person\"",
+   "file": "ledger/bankfeeds/views.py",
+   "line": 520,
+   "outcome": "fixed",
+   "note": "The note no longer says a person did it."
+  },
+  {
+   "id": "SIR-4758",
+   "severity": "low",
+   "title": "A bill closed as \"nothing to pay\" is listed as \"already entered by hand\"",
+   "file": "templates/core/ops/service_costs.html",
+   "line": 60,
+   "outcome": "fixed",
+   "note": "It says nothing to pay."
+  },
+  {
+   "id": "SIR-4759",
+   "severity": "low",
+   "title": "A work order that never went out is still named as the one being replaced",
+   "file": "operations/work_order_send.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "A send that never went out is passed over."
+  },
+  {
+   "id": "SIR-4760",
+   "severity": "low",
+   "title": "\"It isn't a policy\" leaves the policy form usable, so one file can be filed twice",
+   "file": "documents/add_document.py",
+   "line": 721,
+   "outcome": "fixed",
+   "note": "Saving a page that was let go is refused."
+  },
+  {
+   "id": "SIR-4761",
+   "severity": "low",
+   "title": "Ending a cut-off hand-over takes its locks in the opposite order to the Inbox",
+   "file": "documents/add_document.py",
+   "line": 465,
+   "outcome": "fixed",
+   "note": "The clean-up never waits for a row someone else is ending."
+  },
+  {
+   "id": "SIR-4762",
+   "severity": "low",
+   "title": "An infected file filed through most forms still leaves no record",
+   "file": "documents/add_document.py",
+   "line": 623,
+   "outcome": "open",
+   "history": [
+    "fixed: Every infected upload is recorded, also through attach and hand_over."
+   ]
+  },
+  {
+   "id": "SIR-4764",
+   "severity": "low",
+   "title": "Going back to a saved policy form to add its file says \"already recorded\" and drops the file",
+   "file": "documents/renewal_views.py",
+   "line": 541,
+   "outcome": "fixed",
+   "note": "The file sent with the form counts too."
+  },
+  {
+   "id": "SIR-4765",
+   "severity": "medium",
+   "title": "Two different checks whose references both carry a date count as one, so the claim shows less received",
+   "file": "operations/insurance_claims.py",
+   "line": 637,
+   "outcome": "fixed",
+   "note": "Dates are left out and each reference's own number must be in the other."
+  },
+  {
+   "id": "SIR-4766",
+   "severity": "medium",
+   "title": "A changed-payment notice is still missed after \"we have moved the shop / the lockbox / the PO box ...\"",
+   "file": "operations/bill_reader.py",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "More words for a place to pay keep the warning."
+  },
+  {
+   "id": "SIR-4767",
+   "severity": "low",
+   "title": "An infected quote or bank statement filed from Add a document or the Inbox still leaves no record",
+   "file": "operations/spending.py",
+   "line": 275,
+   "outcome": "fixed",
+   "note": "The cause behind the form's own error is looked at, with a test."
+  },
+  {
+   "id": "SIR-4768",
+   "severity": "low",
+   "title": "Lines are still marked \"Left out by a person\" when a corrected period left them out",
+   "file": "templates/ledger/bank_import_review.html",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "The row's note says it is not checked."
+  },
+  {
+   "id": "SIR-4769",
+   "severity": "low",
+   "title": "A policy can still be saved from a page let go at the same moment",
+   "file": "documents/add_document.py",
+   "line": 782,
+   "outcome": "fixed",
+   "note": "Looked at again under the lock."
+  },
+  {
+   "id": "SIR-4770",
+   "severity": "low",
+   "title": "A duplicate warning names and links to a bill that is closed to the reader",
+   "file": "operations/bills.py",
+   "line": 343,
+   "outcome": "fixed",
+   "note": "The warning has no link for someone the bill is closed to."
+  },
+  {
+   "id": "SIR-4771",
+   "severity": "low",
+   "title": "Saving an edit form clears a retired common area or reserve component nobody touched",
+   "file": "operations/finance_option_views.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "The recorded one stays a choice."
+  },
+  {
+   "id": "SIR-4772",
+   "severity": "info",
+   "title": "sendtestemail to an address plus --admins no longer says the address's email was held back",
+   "file": "core/management/commands/sendtestemail.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "Each message with recipients counts by itself."
+  }
+ ]
+}

@@ -15,6 +15,7 @@
       <dt>This invoice</dt><dd class="num">{{ check.budget.this_cents|cents }}</dd>
       <dt>Left after this</dt><dd class="num">{% if check.budget.over %}<span class="badge tone-danger">Over budget by {{ check.budget.over_by_cents|cents }}</span>{% else %}{{ check.budget.left_cents|cents }}{% endif %}</dd>
     </dl>
+  {% elif check.budget.reserve %}<p class="small muted" data-testid="budget-panel">The reserve fund pays this invoice, so it uses nothing of the operating budget.</p>
   {% elif check.budget.fiscal_year and not check.budget.adopted %}<p class="small muted" data-testid="budget-panel">No adopted budget for FY{{ check.budget.fiscal_year }} yet.</p>
   {% else %}<p class="small muted" data-testid="budget-panel">No budget line is coded to {{ obj.category.name }}{% if check.budget.fiscal_year %} in the FY{{ check.budget.fiscal_year }} budget{% endif %}.</p>{% endif %}
   {% if check.contract %}{% with c=check.contract %}

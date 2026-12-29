@@ -128,9 +128,13 @@ def w():
     _library(lot, board, "Seller approval letter", days_ago(SELLER_DAYS))
     _library(lot, board, "Survey of the lot", days_ago(SELLER_DAYS), goes=True)
     buyer = make_member()
-    community.transfer_lot(
-        lot, new_owners=[_person(buyer)], transfer_date=days_ago(SALE_DAYS), actor=SYSTEM
-    )
+    # Recorded on its day: a record belongs to the owner on record when it was made
+    # (review 2026-12-28 D2), so the sale is not recorded months late here.
+    sale_day = days_ago(SALE_DAYS)
+    with time_machine.travel(timezone.now() - datetime.timedelta(days=SALE_DAYS), tick=False):
+        community.transfer_lot(
+            lot, new_owners=[_person(buyer)], transfer_date=sale_day, actor=SYSTEM
+        )
     _arc(lot, _person(buyer), "Buyer shed", days_ago(BUYER_DAYS), board)
     _violation(lot, board, "Buyer weeds", days_ago(BUYER_DAYS))
     _request(lot, buyer, "Buyer question", days_ago(BUYER_DAYS))

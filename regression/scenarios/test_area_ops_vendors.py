@@ -44,6 +44,7 @@ from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
 
+from core.tests.approval_before import before_0870
 from core.tests.ops_pages import ops_page
 from regression.scenarios import matrix, variants
 from regression.scenarios import personas as P
@@ -121,6 +122,9 @@ OUTCOMES: dict[str, dict[str, str]] = {
     "ops.server_tasks": _decide(("sysadmin",)),
     # The board confirms the envelope and never prints (asserted in its scenario).
     "ops.emergency_sheet": _decide((*BOARD, "sysadmin")),
+    "ops.failed_work": _decide((*BOARD, "sysadmin")),
+    # The board reads the page and changes nothing (asserted in its scenario).
+    "ops.scheduled_jobs": _decide((*BOARD, "sysadmin")),
     "ops.provider_tests": _decide(("sysadmin",)),
     # Declaring and working an incident: board and sysadmin; the auditor reads only.
     "ops.incidents": _decide((*BOARD, "sysadmin", "auditor")),
@@ -557,6 +561,14 @@ def _w9_form(**extra):
     return data
 
 
+def _seen(rnd) -> dict:
+    """What the round's page sends along: the version that was read."""
+    from operations import vendor_onboarding as vo
+
+    with _sys():
+        return {"seen": vo.approved_version(rnd)}
+
+
 def _approve_on_the_page(as_, rnd, *, skip: str) -> list[str]:
     """Board members approve on the round's page until the security level's
     count is reached (D111), never the person who recorded it."""
@@ -569,7 +581,9 @@ def _approve_on_the_page(as_, rnd, *, skip: str) -> list[str]:
             break
         if key == skip:
             continue
-        response = as_(key).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+        response = as_(key).post(
+            reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]), _seen(rnd)
+        )
         assert response.status_code == 302
         approvers.append(key)
     rnd.refresh_from_db()
@@ -580,8 +594,9 @@ def _approve_on_the_page(as_, rnd, *, skip: str) -> list[str]:
 @pytest.mark.scenario("vendors.w9_record")
 @pytest.mark.parametrize("who", allowed("vendors.w9_record"))
 def test_board_member_or_manager_records_a_w9_that_other_board_members_approve(
-    world, as_, effects, older_vendor, who
+    world, as_, effects, older_vendor, who, monkeypatch
 ):
+    before_0870(monkeypatch, "vendor.activate")
     from operations import vendor_onboarding as vo
     from operations.models import OnboardingRound, RoundMode, RoundStatus, VendorProfile
 
@@ -596,7 +611,7 @@ def test_board_member_or_manager_records_a_w9_that_other_board_members_approve(
     assert event.actor_id == world.user(who).pk and "0002" not in str(event.metadata)
     assert not vo.w9_on_file(vendor)  # not until the board approves
     if who in BOARD:  # whoever recorded it is refused approving it
-        as_(who).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+        as_(who).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]), _seen(rnd))
         rnd.refresh_from_db()
         assert rnd.status == RoundStatus.SUBMITTED
     approvers = _approve_on_the_page(as_, rnd, skip=who)
@@ -1148,6 +1163,66 @@ def _tasks():
         return list(HostTask.objects.order_by("id"))
 
 
+def _job_changes():
+    return (
+        (reverse("job_time", args=["late_fees"]), {"run_at": "11:40"}),
+        (reverse("restart_window"), {"start": "01:15", "end": "02:00", "software_day": "0"}),
+    )
+
+
+@pytest.mark.scenario("ops.scheduled_jobs")
+@pytest.mark.parametrize(
+    "who", [*allowed("ops.scheduled_jobs"), "manager", "auditor", "sole_owner"]
+)
+def test_autoschedule_moves_jobs_for_the_sysadmin_only(world, as_, effects, who):
+    from core import job_plan
+    from core.models import JobTime
+
+    client, plan = as_(who), job_plan.propose()
+    effects.mark()
+    codes = (
+        client.get(reverse("autoschedule")).status_code,
+        client.post(reverse("autoschedule"), {"plan": plan.token}).status_code,
+    )
+    moved = effects.audit("system.job_time_saved")
+    if who == "sysadmin":
+        assert codes == (200, 302) and len(moved) == len(plan.moves) == JobTime.objects.count()
+    else:
+        assert codes == (403, 403) and moved == [] and not JobTime.objects.exists()
+
+
+@pytest.mark.scenario("ops.scheduled_jobs")
+@pytest.mark.parametrize("who", allowed("ops.scheduled_jobs"))
+def test_the_sysadmin_moves_a_job_and_the_window_and_the_board_reads(world, as_, effects, who):
+    from core.models import JobTime, RestartWindow
+
+    client = as_(who)
+    effects.mark()
+    page = client.get(reverse("scheduled_jobs")).content.decode()
+    assert "Late fees" in page and "Restart window" in page
+    codes = [client.post(url, data).status_code for url, data in _job_changes()]
+    if who != "sysadmin":
+        assert codes == [403, 403] and not JobTime.objects.exists()
+        assert effects.audit("system.job_time_saved") == []
+        return
+    assert codes == [302, 302]
+    [moved] = effects.audit("system.job_time_saved")
+    assert (moved.metadata["job"], moved.metadata["to"]) == ("late_fees", "11:40")
+    assert len(effects.audit("system.restart_window_saved")) == 1
+    assert RestartWindow.objects.get().software_day == 0
+
+
+@pytest.mark.scenario("ops.scheduled_jobs")
+@pytest.mark.parametrize("who", refused("ops.scheduled_jobs"))
+def test_nobody_else_sees_or_moves_scheduled_jobs(world, as_, effects, who):
+    client = as_(who)
+    effects.mark()
+    expect_refused(client.get(reverse("scheduled_jobs")), "ops.scheduled_jobs", who)
+    for url, data in _job_changes():
+        expect_refused(client.post(url, data), "ops.scheduled_jobs", who)
+    assert effects.audit("system.job_time_saved") == []
+
+
 @pytest.mark.scenario("ops.server_tasks")
 @pytest.mark.parametrize("who", allowed("ops.server_tasks"))
 def test_sysadmin_restarts_the_portal_once_confirmed_and_at_most_every_ten_minutes(
@@ -1296,6 +1371,23 @@ def test_a_sysadmin_prints_the_emergency_sheet_and_the_board_or_sysadmin_confirm
 
 
 @pytest.mark.scenario("ops.emergency_sheet")
+def test_a_sysadmin_types_where_things_are_kept_and_the_board_never_sees_it(world, as_, effects):
+    from core.models import EmergencySheetAnswer
+
+    effects.mark()
+    url, form = reverse("emergency_sheet_lines"), {"seen": "", "line-server": "Safe in the study"}
+    for who in BOARD:
+        assert as_(who).get(url).status_code == 403
+        assert as_(who).post(url, form).status_code == 403
+    assert not EmergencySheetAnswer.objects.exists()
+    assert as_("sysadmin").post(url, form).status_code == 302
+    assert EmergencySheetAnswer.objects.get().slot == "server"
+    [event] = effects.audit("system.emergency_sheet_lines_changed")
+    assert event.metadata == {"lines": 1}
+    assert "Safe in the study" not in as_(BOARD[0]).get(reverse("emergency_sheet")).content.decode()
+
+
+@pytest.mark.scenario("ops.emergency_sheet")
 @pytest.mark.parametrize("who", refused("ops.emergency_sheet"))
 def test_nobody_else_sees_prints_or_confirms_the_emergency_sheet(world, as_, effects, who):
     as_("sysadmin").post(reverse("emergency_sheet_print"))
@@ -1310,6 +1402,41 @@ def test_nobody_else_sees_prints_or_confirms_the_emergency_sheet(world, as_, eff
     )
     assert _sheets() == ([sheet], [])
     assert effects.audit("system.emergency_sheet_printed") == []
+
+
+def _failed_backup():
+    from core.models import FailedWork
+
+    now = timezone.now()
+    return FailedWork.objects.create(
+        source="server", key="backup", name="backup", state="open", first_at=now, last_at=now
+    )
+
+
+@pytest.mark.scenario("ops.failed_work")
+@pytest.mark.parametrize("who", allowed("ops.failed_work"))
+def test_the_board_and_sysadmin_deal_with_failed_work(world, as_, effects, who):
+    row, url = _failed_backup(), reverse("failed_work")
+    effects.mark()
+    page = as_(who).get(url).content.decode()
+    assert "not in a backup yet" in page and "Run it again" in page
+    as_(who).post(url, {"row": row.pk, "do": "close"})
+    row.refresh_from_db()
+    assert (row.state, row.ended_by_id) == ("closed", world.user(who).pk)
+    [event] = effects.audit("system.failed_work_closed")
+    assert event.metadata == {"source": "server", "work": "backup"}
+
+
+@pytest.mark.scenario("ops.failed_work")
+@pytest.mark.parametrize("who", refused("ops.failed_work"))
+def test_nobody_else_sees_or_runs_failed_work(world, as_, effects, who):
+    row, url = _failed_backup(), reverse("failed_work")
+    client = as_(who)
+    effects.mark()
+    expect_refused(client.get(url), "ops.failed_work", who)
+    expect_refused(client.post(url, {"row": row.pk, "do": "close"}), "ops.failed_work", who)
+    row.refresh_from_db()
+    assert row.state == "open" and effects.audit("system.failed_work_closed") == []
 
 
 @pytest.mark.scenario("ops.server_tasks")
@@ -2108,8 +2235,9 @@ def test_the_security_level_decides_how_many_board_members_approve_a_w9(
 @pytest.mark.scenario("vendors.w9_record", persona="president")
 @variants.cases("vendors.w9_record", group=2)
 def test_in_setup_mode_the_board_member_who_recorded_a_w9_may_approve_it_alone(
-    world, as_, effects, older_vendor, variant
+    world, as_, effects, older_vendor, variant, monkeypatch
 ):
+    before_0870(monkeypatch, "vendor.activate")
     from operations import vendor_onboarding as vo
     from operations.models import OnboardingRound, RoundStatus
 
@@ -2117,7 +2245,7 @@ def test_in_setup_mode_the_board_member_who_recorded_a_w9_may_approve_it_alone(
     with _sys():
         rnd = OnboardingRound.objects.get(vendor=older_vendor)
     effects.mark()
-    as_("president").post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+    as_("president").post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]), _seen(rnd))
     rnd.refresh_from_db()
     if variant.on("setup_mode"):
         # D112: one board member with a fresh second factor completes it, recorded as alone.
@@ -2142,7 +2270,8 @@ def test_the_texts_switch_decides_the_optional_texts_step(world, as_, variant):
     page = as_("sole_owner").get(reverse("getting_started"))
     assert page.status_code == 200
     assert ("texts" in _steps(world, "sole_owner")) is variant.on("feature:sms")
-    assert "texts" not in _steps(world, "tenant")  # texts are for owners
+    # Tenants can get urgent notices too (owner 2026-12-24).
+    assert ("texts" in _steps(world, "tenant")) is variant.on("feature:sms")
 
 
 @pytest.mark.scenario("help.getting_started", persona="sole_owner")

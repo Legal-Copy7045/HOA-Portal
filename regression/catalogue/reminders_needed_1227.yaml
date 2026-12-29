@@ -1,0 +1,12 @@
+# A reminder goes only while it is still needed (owner 2026-12-27; D-STILL-NEEDED).
+- feature: "Neighbors are not reminded about a home change request that is already decided: not by the daily job, the Send button, the weekly summary or mail released from the message hold"
+  since: "0.212.0"
+  match:
+    - "^unit:arc/tests/test_signoff_deadlines.py::test_no_reminder_"
+    - "^unit:arc/tests/test_signoff_deadlines.py::test_the_weekly_summary_drops_"
+    - "^unit:comms/tests/test_mailhold_release.py::test_a_held_reminder_of_something_decided_is_not_sent"
+- feature: "Every reminder checks right before it goes that it is still needed, and the digests leave out those that are not"
+  since: "0.212.0"
+  match:
+    - "^unit:core/tests/test_reminders_guard.py::"
+    - "^unit:operations/tests/test_compliance.py::test_a_digest_leaves_out_"

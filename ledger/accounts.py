@@ -205,6 +205,21 @@ def _dues_account(lot_id: int, period: str):
     return rows[0] if rows else _NONE
 
 
+def day_charged_again(rows, period: str) -> datetime.date:
+    """The day that says whose a month charged again after its reversal is, on plain account
+    rows: its due day, or the day the home's first owner started when that is later in the
+    month (#775)."""
+    from community.rules import rule
+
+    first = datetime.date(*(int(x) for x in period.split("-")), 1)
+    due = first.replace(day=min(rule("dues.due_day") or 1, 28))
+    if pick(rows, first) is None and pick(rows, due) is None:
+        start = min((opened for _pk, opened, _closed in rows), default=due)
+        if start > due and (start.year, start.month) == (due.year, due.month):
+            return start
+    return due
+
+
 @internal("ledger accounts")
 def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     """The entries to move after the lot's account periods changed from
@@ -223,10 +238,14 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     left on the closed account are so moved by whichever later step gives
     their date an account again. Reversals and
     recorded refunds follow their entry, so a reversed pair stays together
-    on its account; online payments stay with the person who paid; a late
+    on its account; online payments and an expense claim's credit
+    (D-CLAIM-CREDIT) stay with the person whose money it is; a sale's capital
+    contribution stays with its buyers (D-SALE-MOVED); a late
     fee moves with the month's dues it penalises."""
     from community.models import Account
+    from ledger import capital_contribution
     from ledger.models import LedgerEntry, SpecialAssessmentCharge
+    from operations.claim_credit import claims_on
     from payments.services import online_entry_ids
 
     after = periods(lot_id)
@@ -235,10 +254,14 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
     closed_at = dict(Account.objects.filter(lot_id=lot_id).values_list("pk", "closed_recorded_at"))
     entries = list(LedgerEntry.objects.filter(lot_id=lot_id).order_by("id"))
     reversed_ids = {e.reverses_id for e in entries if e.reverses_id}
-    online = online_entry_ids()
+    stays = {
+        *online_entry_ids(),
+        *claims_on(lot_id),
+        *capital_contribution.entry_ids(lot_id),
+    }
 
     def fixed(e) -> bool:
-        return e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in online
+        return e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in stays
 
     dated = {e.pk: e.posted_on for e in entries}
     # A special assessment's installment is whose it was when due, however late it
@@ -248,9 +271,12 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
             "entry_id", "installment__due_on"
         )
     )
+    # A month charged again after its reversal is whose the month was, not the day's it was
+    # posted (``services.charge_month_again``).
+    again = {e.pk: e.period for e in entries if e.kind == "assessment" and e.again and e.period}
     copied_from = {e.pk: e.moved_from_id for e in entries if e.moved_from_id}
 
-    def day(e):
+    def day(e, rows):
         """The date the rule places ``e`` by: a moved copy's is its first
         original's, since a closed month dates the copy today (0.117 review
         BUG-003; every copy, not only those on no account: CodeRabbit sweep)."""
@@ -258,19 +284,19 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
         while copied_from.get(pk) in dated and pk not in seen:
             seen.add(pk)
             pk = copied_from[pk]
-        return dated[pk]
+        return day_charged_again(rows, again[pk]) if pk in again else dated[pk]
 
     def placed_by_rule(e) -> bool:
-        old = pick(before, day(e))
+        old = pick(before, day(e, before))
         if e.account_id == old:
             return True
-        if old is not None or e.account_id != last_closed(before, day(e)):
+        if old is not None or e.account_id != last_closed(before, day(e, before)):
             return False
         recorded = closed_at.get(e.account_id)
         return recorded is None or e.created_at < recorded
 
     def by_date(e) -> int | None:
-        new = pick(after, day(e))
+        new = pick(after, day(e, after))
         if new not in (None, e.account_id) and placed_by_rule(e):
             return new
         return None
@@ -312,6 +338,7 @@ def before_opening(lot_id: int) -> list:
     listed with the target ``None``, oldest first, with the late fees of
     the months whose dues move. Payments, credits, reversals, refunds and
     anything the board put on the account by hand stay."""
+    from ledger import capital_contribution
     from ledger.allocation import CHARGE_KIND_VALUES
     from ledger.models import LedgerEntry
     from payments.services import online_entry_ids
@@ -324,7 +351,7 @@ def before_opening(lot_id: int) -> list:
         LedgerEntry.objects.filter(lot_id=lot_id, account_id__isnull=False).order_by("id")
     )
     reversed_ids = {e.reverses_id for e in entries if e.reverses_id}
-    online = online_entry_ids()
+    online = online_entry_ids() | capital_contribution.entry_ids(lot_id)
 
     def old_rule(e) -> bool:
         """Placed by the rule before 0.115: no account covered its date and

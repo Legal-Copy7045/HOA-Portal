@@ -46,7 +46,7 @@ class BoardTask(ScopedModel):
 
 # --- Vendors, work orders, invoices ---------------------------------------------------
 
-from core.append_only import AppendOnlyModel  # noqa: E402
+from core.append_only import AppendOnlyModel, AppendOnlyQuerySet  # noqa: E402
 
 
 class ExpenseCategory(models.Model):
@@ -221,8 +221,9 @@ class Invoice(models.Model):
     # Fixed when the invoice is submitted, so changing the threshold rule
     # afterwards cannot reduce the approvals it needs (review A6).
     required_approvals = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Empty when the portal entered it from an email no member sent on (D-BILL-AUTO).
     entered_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
     # The accrual books (D138): the fund the cost belongs to, and for a cost
@@ -411,10 +412,36 @@ class PaymentMethod(models.TextChoices):
     ACH = "ach", "ACH / bank transfer"
     CARD = "card", "Card"
     OTHER = "other", "Other"
+    # A member's expense claim put on their homeowner account instead of paid
+    # out (D-CLAIM-CREDIT, operations.claim_credit): no money leaves the bank.
+    CREDIT = "credit", "Credited to a homeowner account, no cash"
+    # The rest of a part-paid invoice the vendor will not be paid (D-BILL-LESS,
+    # operations.services.close_rest): nobody received it.
+    LESS = "less", "Closed for less than the invoice, not paid"
+
+
+class CashPaymentManager(models.Manager.from_queryset(AppendOnlyQuerySet)):
+    """The payments money left the bank for: every bank balance, deposit and
+    matching figure reads these. What is still open on an invoice reads ``objects``."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(method__in=[PaymentMethod.CREDIT, PaymentMethod.LESS])
+
+
+class MadePaymentManager(models.Manager.from_queryset(AppendOnlyQuerySet)):
+    """What somebody was paid, by the bank or as a credit: the costs, the register
+    and the 1099 figures read these, never the rest of an invoice closed for less."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(method=PaymentMethod.LESS)
 
 
 class InvoicePayment(AppendOnlyModel):
     """A payment (or, with a negative amount, a reversal). Never edited."""
+
+    objects = AppendOnlyQuerySet.as_manager()
+    cash = CashPaymentManager()
+    made = MadePaymentManager()
 
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
     paid_on = models.DateField()
@@ -426,8 +453,13 @@ class InvoicePayment(AppendOnlyModel):
     )
     amount_cents = models.BigIntegerField()
     note = models.CharField(max_length=200, blank=True)
+    # Empty when the portal recorded it from the bank statement (D-BILL-SETTLE).
     recorded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # On a reversal: the payment it takes back, once (D-PAYMENT-UNDO).
+    takes_back = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="taken_back"
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -691,6 +723,9 @@ class WorkOrderSend(AppendOnlyModel):
     estimate = models.ForeignKey(
         WorkOrderEstimate, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # The held message (``comms.HeldMessage``) when the hold before launch kept it
+    # back: the page says what became of it. A number, as the masked copy empties those.
+    held_message = models.PositiveBigIntegerField(null=True, blank=True)
     sent_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -700,6 +735,11 @@ class WorkOrderSend(AppendOnlyModel):
 # --- Insurance declarations pages (D199): their own module -----------------------------
 # --- Bills uploaded to be entered as invoices (D-BILL-READ): their own module ----------
 from operations.bill_models import BillReading, BillState  # noqa: E402, F401
+from operations.charge_models import (  # noqa: E402, F401
+    SpendAuthorization,
+    VendorCharge,
+    VendorChargeBill,
+)
 from operations.declarations_models import (  # noqa: E402, F401
     DeclarationsReading,
     DeclarationsState,
@@ -708,6 +748,19 @@ from operations.service_invoice_models import (  # noqa: E402, F401
     ServiceInvoice,
     ServiceInvoiceRule,
     ServiceInvoiceState,
+)
+from operations.service_topup_models import (  # noqa: E402, F401
+    ServiceBilling,
+    ServiceTopUp,
+    ServiceTopUpRule,
+    ServiceTopUpStep,
+)
+from operations.standing_models import (  # noqa: E402, F401
+    ExpenseLineChange,
+    RoutineBillApproval,
+    StandingAct,
+    StandingApproval,
+    StandingApprovalStep,
 )
 
 # --- The Treasurer's monthly disbursement register (G-11, owner 2026-12-12) -------------

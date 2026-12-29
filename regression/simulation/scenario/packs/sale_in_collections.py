@@ -368,6 +368,7 @@ def _hidden(sc, n, on) -> list[str]:
     from django.urls import reverse
 
     from community.models import Account
+    from core.scoping import own_records
     from core.tests.pdftext import pdf_text
     from ledger.models import PaymentPlan, ResaleRequest
 
@@ -377,9 +378,14 @@ def _hidden(sc, n, on) -> list[str]:
     if not buyers:
         return out  # sold on again: the buyer is a former owner now
     buyer = buyers[0]
-    if ResaleRequest.objects.for_user(buyer).filter(pk=n["resale"]).exists():
+    # The homeowner side only: a buyer elected to the board later sees every home's records there.
+    if own_records(ResaleRequest.objects.for_user(buyer), buyer).filter(pk=n["resale"]).exists():
         out.append(f"buyer sees the seller's resale request #{n['resale']}")
-    if PaymentPlan.objects.for_user(buyer).filter(account_id=n["seller_account"]).exists():
+    if (
+        own_records(PaymentPlan.objects.for_user(buyer), buyer)
+        .filter(account_id=n["seller_account"])
+        .exists()
+    ):
         out.append("buyer sees a payment plan of the seller's account")
     number = Account.objects.unscoped("simulation").get(pk=n["seller_account"]).number
     secrets = {"the seller's account number": number}

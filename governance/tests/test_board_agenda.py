@@ -224,7 +224,7 @@ def test_budget_by_written_consent_when_the_rule_allows_it(
     assert "Unanimous written consent" in item.resolution.citation
     # 0.83.0: the adopted-budget notice is drafted for the board's approval
     # (email and paper go out together once another board member approves).
-    assert "owners' notice is drafted for another board member to approve" in item.outcome_note
+    assert "owners' notice is drafted, to check and send from its page" in item.outcome_note
     from ledger import services as ledger_services
 
     assert ledger_services.budget_notice_status(budget, "adopted")["state"] == "waiting"
@@ -876,6 +876,23 @@ def test_governance_calendar_adds_each_cycle_once(board):
         GovernanceTopicCycle.objects.first().delete()
 
 
+def test_the_board_is_reminded_once_a_year_to_check_the_countys_records(board):
+    """Owner 2026-12-26: a sale nobody reported shows only there."""
+    from governance import govcal
+
+    govcal.sync(datetime.date(2027, 9, 15))
+    asked = AgendaItem.objects.unscoped("t").filter(source_key="govcal:county_sales")
+    assert not asked.exists()  # 45 days before October 31
+    for _ in range(2):
+        govcal.sync(datetime.date(2027, 9, 16))
+    item = asked.get()
+    assert item.due_on == datetime.date(2027, 10, 31) and "county" in item.title
+    assert item.link_url == reverse("people") and not item.needs_decision
+    _rule("govcal.county_sales_days", "0")
+    govcal.sync(datetime.date(2028, 10, 1))
+    assert asked.count() == 1
+
+
 def test_governance_calendar_lead_time_and_switch_off(board):
     from governance import govcal
 
@@ -1214,3 +1231,21 @@ def test_a_topic_withdrawn_meanwhile_stays_withdrawn(board, owner, monkeypatch):
     agenda._topic_adopted(req.agenda_item, board[0], "")
     stored = TopicRequest.objects.unscoped("test").get(pk=req.pk)
     assert stored.state == TopicRequestState.WITHDRAWN and told == []
+
+
+def test_a_consent_decided_before_the_reminder_goes_is_not_asked_for(
+    board, django_capture_on_commit_callbacks
+):
+    """D-STILL-NEEDED."""
+    item = agenda.add_item(
+        title="Adopt a sign-in policy", kind="policy", needs_decision=True, actor=board[0]
+    )
+    decision = agenda.send(item, path="consent", actor=board[0])
+    soon = decision.closes_at - datetime.timedelta(days=1)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert agenda.send_reminders(soon) == 1
+        assert agenda.reminder_needed([decision.pk])
+        _sign_all(decision, board)
+    assert not any("reminder" in m.subject for m in mail.outbox)
+    assert not agenda.reminder_needed([decision.pk])

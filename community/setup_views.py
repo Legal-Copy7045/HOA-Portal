@@ -31,6 +31,7 @@ from community.rules import (
     BOOL,
     CENTS,
     DATE,
+    LOWERED_LIMITS,
     TEXT,
     choice_values,
     citation_problem,
@@ -240,7 +241,9 @@ class RuleStepForm(djforms.Form):
                     and not (row and row.value != "")
                 ):
                     raw = default_of(spec) or ""
-                value = validate_value(spec.key, raw)
+                # A value saved before its limit was lowered stays until it is changed.
+                kept = spec.key in LOWERED_LIMITS and raw != "" and row and raw == row.value
+                value = raw if kept else validate_value(spec.key, raw)
             except ValueError as exc:
                 self.add_error(f"{slug}__value", str(exc))
                 continue
@@ -538,6 +541,15 @@ def _phone_signin_count() -> int:
     return count_users()
 
 
+def _restart_window() -> dict:
+    from core import restart_window
+
+    return {
+        "words": restart_window.current().words,
+        "when_needed": restart_window.row().when_needed,
+    }
+
+
 def _backup_schedule() -> dict:
     from core import backup_schedule
 
@@ -566,6 +578,10 @@ def _server_status():
         email_ok, email_detail = health._email()
     except Exception as exc:  # shown like a failed check
         email_ok, email_detail = False, f"Check failed ({type(exc).__name__})"
+    try:
+        email_set_up = health.email_set_up()
+    except Exception:  # the line above already shows the failed check
+        email_set_up = True
     test = AuditEvent.objects.filter(action="system.test_email_sent").order_by("-occurred_at")
     test = test.only("occurred_at", "metadata").first()
     stripe = config()
@@ -632,12 +648,15 @@ def _server_status():
         # SMTP2Go or Amazon SES (0.87.0): the one-line comparison, no prices.
         "email_api_comparison": _email_api_comparison(),
         "email_ok": email_ok,
+        # Full review 1228 O4: a new portal with no email service says so.
+        "email_set_up": email_set_up,
         "email_detail": email_detail,
         "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
         "test_email": test,
         "test_email_ok": bool(test and test.metadata.get("ok")),
         "backups": host_tasks.backups_overview(),
         "schedule": _backup_schedule(),
+        "restart_window": _restart_window(),
         "offsite": offsite.configured(),
         "last_health": last_health,
         "stripe": stripe,
@@ -1292,7 +1311,7 @@ def _save_security_level(request, s):
         messages.info(
             request,
             "Lowering the security level was proposed: a second board member agrees, then it "
-            "takes effect after 7 days' notice to the board.",
+            "takes effect after the notice on Approval rules (24 hours to start with).",
         )
     return None
 
@@ -1511,6 +1530,8 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     # month while none is in effect).
                     effective_month=_dues_default() if key == "dues.monthly_cents" else None,
                 )
+                if note := getattr(result, "auto_post_note", ""):
+                    notes.append((messages.INFO, note))
                 if result is not None and not hasattr(result, "citation"):
                     # A loosened control or a longer confirm window waits.
                     from core import rule_guard

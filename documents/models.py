@@ -236,9 +236,13 @@ def own_item_document_ids(user) -> set[int]:
 
 def packets_with_recused_copy_document_ids(user):
     """The full board packets (and the auditor's copies) of meetings where
-    this person has their own recused copy (D197)."""
+    this person has their own recused copy (D197). None for the sole board member, who reads
+    all (D177)."""
+    from core import sole_board
     from governance.models import MeetingPacket
 
+    if sole_board.applies(user):
+        return MeetingPacket.objects.none().values("document_id")
     mine = MeetingPacket.objects.filter(variant="recused", member_id=getattr(user, "pk", None))
     return MeetingPacket.objects.filter(
         variant__in=["board", "auditor"], meeting_id__in=mine.values("meeting_id")
@@ -458,6 +462,7 @@ from documents.add_models import *  # noqa: E402, F403
 from documents.board_letter_models import *  # noqa: E402, F403
 from documents.esign_models import *  # noqa: E402, F403
 from documents.esign_place_models import *  # noqa: E402, F403
+from documents.mail_attachment_models import *  # noqa: E402, F403
 from documents.renewal_models import *  # noqa: E402, F403
 
 # --- Documents shared with a records request (owner 2026-12-08, 0.88.0) --------------

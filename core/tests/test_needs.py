@@ -77,6 +77,7 @@ NOT_SETTINGS = {
     "templates/operations/onboarding/public_form.html": "the vendor's own form fields",
     "templates/operations/inspections/inspection.html": "checklist items still to answer or "
     "photograph before filing, not settings",
+    "templates/governance/meeting/_workspace.html": "papers and answers a meeting lacks",
 }
 
 

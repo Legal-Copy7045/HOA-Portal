@@ -326,21 +326,21 @@ def test_status_page_stacks_on_phones(client):
     assert ".health-list > li { flex-wrap: wrap; }" in css
 
 
-def test_next_update_window_is_the_coming_4am_eastern(settings):
+@pytest.mark.django_db
+def test_install_tonight_is_the_start_of_the_next_restart_window():
     import datetime
     import zoneinfo
 
     from core.views import next_update_window
 
-    settings.UPDATE_NIGHTLY_HOUR = 4
     ny = zoneinfo.ZoneInfo("America/New_York")
     evening = datetime.datetime(2026, 11, 26, 21, 30, tzinfo=ny)
-    assert next_update_window(evening) == datetime.datetime(2026, 11, 27, 4, 0, tzinfo=ny)
-    early = datetime.datetime(2026, 11, 27, 2, 0, tzinfo=ny)
-    assert next_update_window(early) == datetime.datetime(2026, 11, 27, 4, 0, tzinfo=ny)
-    # Across the March clock change, still 4:00 local time.
+    assert next_update_window(evening) == datetime.datetime(2026, 11, 27, 1, 0, tzinfo=ny)
+    early = datetime.datetime(2026, 11, 27, 0, 30, tzinfo=ny)
+    assert next_update_window(early) == datetime.datetime(2026, 11, 27, 1, 0, tzinfo=ny)
+    # Across the March clock change, still 1:00 local time.
     spring = datetime.datetime(2027, 3, 13, 22, 0, tzinfo=ny)
-    assert next_update_window(spring).hour == 4 and next_update_window(spring).day == 14
+    assert next_update_window(spring).hour == 1 and next_update_window(spring).day == 14
 
 
 def test_install_tonight_schedules_and_can_be_cancelled(client):
@@ -357,15 +357,15 @@ def test_install_tonight_schedules_and_can_be_cancelled(client):
         checked_at=timezone.now(),
     )
     page = ops_page(client, "system_status").content.decode()
-    assert "Install now" in page and "Install tonight at 4:00 am" in page
+    assert "Install now" in page and "Install tonight at 1:00 AM" in page
     client.post(
         reverse("system_update_review"), {"action": "schedule_update", "confirm_notes": "yes"}
     )
     status = UpdateStatus.objects.get(pk=1)
     assert status.state == "scheduled" and status.scheduled_for > timezone.now()
-    assert timezone.localtime(status.scheduled_for).hour == 4
+    assert timezone.localtime(status.scheduled_for).hour == 1
     page = ops_page(client, "system_status").content.decode()
-    assert "Update scheduled for 4:00 AM" in page and "Cancel tonight's update" in page
+    assert "Update scheduled for 1:00 AM" in page and "Cancel tonight's update" in page
     assert AuditEvent.objects.filter(action="system.schedule_update").exists()
     client.post(reverse("system_status"), {"action": "cancel_schedule"})
     status.refresh_from_db()

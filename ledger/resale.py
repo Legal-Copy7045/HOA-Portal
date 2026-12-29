@@ -39,6 +39,7 @@ from core import needs, pdf
 from core.needs import Need
 from core.policy import SYSTEM
 from core.scoping import internal, system_access
+from ledger.models import EntryKind
 
 # --- The community-wide answers (governing rules) -----------------------------------------
 
@@ -60,6 +61,15 @@ RENEWALS_FIRST = Need(
     action="Add it",
 )
 ALTERATIONS = ("unapproved", "structure")  # item 10: alterations and improvements
+# D-BALANCE-UNKNOWN: a certificate or payoff page would say that nothing is owed.
+BALANCE_FIRST = Need(
+    "This home's balance from before the portal isn't loaded, so this would say that nothing is "
+    "owed: load the opening balances (again, if this home's was reversed), or say on Community "
+    "settings that there are none left to load. Until then, whoever keeps the earlier accounts "
+    "states the balance.",
+    "opening_balances",
+    action="Load them",
+)
 CHANGED_HANDS = "The home has changed hands; a new owner must request their own certificate"
 RESERVE_FIRST = Need(
     "Item 5 needs the reserve balance: start the books, or record the reserve's starting "
@@ -145,7 +155,9 @@ def _prefill(obj) -> tuple[dict[str, str], str]:
 
     with system_access("resale: prefill from the last certificate"):
         last = (
-            ResaleRequest.objects.filter(state="issued", issued_at__isnull=False)
+            ResaleRequest.objects.filter(
+                state="issued", issued_at__isnull=False, purpose=ResaleRequest.SALE
+            )
             .exclude(pk=obj.pk)
             .order_by("-issued_at", "-pk")
             .first()
@@ -361,6 +373,7 @@ class Facts:
     special_assessments: list = field(default_factory=list)
     # (kind label, title, amended through, recording reference, cleared by the scan)
     documents: list = field(default_factory=list)
+    for_sale: bool = True  # False: a payoff page for a refinance (D-PAYOFF)
     requester: str = ""
     requested_on: datetime.date | None = None
     signed: dict | None = None  # the issuer's signature block, once issued
@@ -402,12 +415,22 @@ def pinned_account(obj) -> int | None:
     return obj.account_id or current_account_id(obj.lot_id)
 
 
+@internal("resale: the account's number")
+def _account_number(obj) -> str:
+    from community.models import Account
+
+    return (
+        Account.objects.filter(pk=pinned_account(obj)).values_list("number", flat=True).first()
+        or ""
+    )
+
+
 def _local_day(moment) -> str:
     """A stored moment as the community's date (B-9)."""
     return _day(timezone.localtime(moment).date())
 
 
-ASSESSMENT_KINDS = ("assessment", "special_assessment")
+ASSESSMENT_KINDS = (EntryKind.ASSESSMENT, EntryKind.SPECIAL_ASSESSMENT)
 
 
 def _due_now(lot, account, today) -> tuple[int, list[tuple[str, int]]]:
@@ -426,6 +449,57 @@ def _due_now(lot, account, today) -> tuple[int, list[tuple[str, int]]]:
     return assessments, others
 
 
+@internal("resale certificate violations")
+def violations_on_file(lot) -> list[dict]:
+    """What the board has on file about the home that the certificate states
+    (item 10 for alterations and improvements, the rest as additional
+    information; 68 Pa.C.S. § 5407(a)): every violation record that was not
+    withdrawn and not marked fixed. That includes one reported whose notice
+    has not gone out yet (the board knows of it), and one the board upheld
+    whose record was closed afterwards (closing files the record; it does not
+    say the condition was put right). The wording states what is on file and
+    draws no conclusion. Each row: the violation, its line, and whether it is
+    an alteration or improvement."""
+    from compliance.models import Violation
+    from core.models import WorkflowEvent
+
+    with system_access("resale certificate"):
+        rows = list(
+            Violation.objects.filter(lot=lot)
+            .exclude(state__in=["dismissed", "cured"])
+            .order_by("created_at", "id")
+        )
+        closed = [str(v.pk) for v in rows if v.state == "closed"]
+        upheld = {}
+        for e in WorkflowEvent.objects.filter(
+            workflow="violation",
+            action__in=("uphold", "mark_cured", "put_right"),
+            object_id__in=closed,
+        ).order_by("created_at", "pk"):
+            if e.action == "uphold":
+                upheld[e.object_id] = e.created_at
+            else:  # upheld, then put right (before or after the record was closed)
+                upheld.pop(e.object_id, None)
+    out = []
+    for v in rows:
+        name = v.get_category_display()
+        if v.state == "closed":
+            # Closed after "Mark cured" is settled; only one upheld stays.
+            if str(v.pk) not in upheld:
+                continue
+            line = (
+                f"{name} (notice of {_day(v.notice_on)}; upheld by the Executive Board "
+                f"on {_local_day(upheld[str(v.pk)])}; record closed on "
+                f"{_local_day(v.state_changed_at)})"
+            )
+        elif v.noticed_at is None:
+            line = f"{name} (reported on {_local_day(v.created_at)}; under review, no notice sent)"
+        else:
+            line = f"{name} (notice of {_day(v.notice_on)})"
+        out.append({"violation": v, "line": line, "alteration": v.category in ALTERATIONS})
+    return out
+
+
 @internal("resale certificate facts")
 def facts(
     obj,
@@ -437,29 +511,15 @@ def facts(
     """Everything the certificate states for ``obj``'s home on ``today``.
     ``correction``: a corrected certificate (D-RESALE-CORRECT); ``preview``:
     a draft of one before it is signed (no signature block)."""
-    from compliance.models import Violation
     from ledger import capital_contribution, money, services
     from ledger import dues as dues_schedule
 
     profile = CommunityProfile.get()
     today = today or timezone.localdate()
     lot = obj.lot
-    with system_access("resale certificate"):
-        open_violations = list(
-            Violation.objects.filter(lot=lot)
-            .exclude(state__in=["closed", "dismissed", "cured"])
-            .exclude(noticed_at__isnull=True)
-        )
-    alterations = "; ".join(
-        f"{v.get_category_display()} (notice of {_local_day(v.noticed_at)})"
-        for v in open_violations
-        if v.category in ALTERATIONS
-    )
-    other_notices = "; ".join(
-        f"{v.get_category_display()} (notice of {_local_day(v.noticed_at)})"
-        for v in open_violations
-        if v.category not in ALTERATIONS
-    )
+    on_file = violations_on_file(lot)
+    alterations = "; ".join(r["line"] for r in on_file if r["alteration"])
+    other_notices = "; ".join(r["line"] for r in on_file if not r["alteration"])
     if obj.other_disclosures.strip():
         alterations = (alterations + "; " if alterations else "") + _text(obj.other_disclosures)
     dues, dues_cite = services.dues_current_with_citation()
@@ -538,6 +598,7 @@ def facts(
             (label, doc.title, through, _text(doc.recording_reference), _cleared(doc))
             for label, doc, through in governing_documents()
         ],
+        for_sale=obj.for_sale,
         requester=_text(obj.requester_name),
         requested_on=timezone.localtime(obj.created_at).date(),
         signed=None if preview else _signed_block(obj),
@@ -609,9 +670,13 @@ def current_insurance(on: datetime.date) -> list[dict]:
 
     seen, out = set(), []
     for p in insurance.in_force(on):
-        if p.kind in seen:
+        # Every policy in force is stated; only an older term of the same
+        # policy (same kind and number, overlapping at renewal) is left out.
+        # A policy without a number is one per kind, as before.
+        key = (p.kind, _text(p.policy_number).lower())
+        if key in seen:
             continue
-        seen.add(p.kind)
+        seen.add(key)
         # D205: the declarations page's fields and coverage lines.
         lines = [
             {
@@ -855,6 +920,12 @@ def issue_problems(obj, actor=None) -> list[str | Need]:
     out = []
     if obj.account_id and obj.account_id != current_account_id(obj.lot_id):
         out.append(CHANGED_HANDS)  # C-1: the sellers' account is no longer the open one
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(obj.lot_id):
+        out.append(BALANCE_FIRST)
+    if obj.payoff_only:
+        return out + _payoff_problems(actor)
     for key, needs_details, details in CHOICE_RULES:
         value = _answer(key)
         if value is None:
@@ -891,6 +962,27 @@ def issue_problems(obj, actor=None) -> list[str | Need]:
     if not _reserve_known():
         out.append(RESERVE_FIRST)
     out += _document_problems()
+    if actor is not None and actor is not SYSTEM:
+        who = signatory(actor)
+        if who.problem:
+            out.append(who.problem)
+    return out
+
+
+def _payoff_problems(actor) -> list[str | Need]:
+    """A payoff page by itself (D-PAYOFF) states no § 5407 item: it needs only
+    where to send the money, and who signs."""
+    out: list[str | Need] = []
+    if not CommunityProfile.get().remit_to.strip():
+        out.append(
+            Need(
+                "The payoff page says where to send the money: enter the mailing address for "
+                "payments.",
+                "letters",
+                anchor="field-remit_to",
+                action="Add it",
+            )
+        )
     if actor is not None and actor is not SYSTEM:
         who = signatory(actor)
         if who.problem:
@@ -954,21 +1046,41 @@ def build(
     seal_sha256: str = "",
     correction: dict | None = None,
     preview: bool = False,
+    payoff=None,
 ) -> bytes:
     """The certificate and its attachments, one PDF: the certificate (page 1,
     flowing onto page 2 when it must, the signature block kept whole), then
+    the payoff page (D-PAYOFF; by itself when that is all that was asked for),
     A the account statement, B the financial statements (or the cash
     position, so titled), C the current operating budget (when adopted), D
     the insurance summary, E the accompanying documents (a list page, then
     each document's own pages)."""
     from ledger import letters, money
+    from ledger import payoff as payoffs
 
     today = today or timezone.localdate()
     f = facts(obj, today, correction=correction, preview=preview)
     if seal_sha256 and f.signed is not None:
         f.signed["seal_sha256"] = seal_sha256
+    if payoff is None:
+        payoff = payoffs.figures(obj, today, correcting=correction is not None)
+    with pdf.house_name(f.association):
+        page = letters.payoff_paragraphs(
+            payoff,
+            f,
+            number=obj.number_label,
+            account=_account_number(obj),
+            alone=obj.payoff_only,
+        )
+    if obj.payoff_only:
+        with pdf.house_name(f.association):
+            return pdf.render_parts(
+                [("flow", page, pdf.HOUSE_MARGIN)],
+                title=f"Payoff page {'' if f.signed else 'draft '}{obj.number_label}",
+            )
     with pdf.house_name(f.association):
         parts = [("flow", flow(letters.resale_certificate_blocks(f)), pdf.HOUSE_MARGIN)]
+        parts.append(("flow", page, pdf.HOUSE_MARGIN))
         statement = letters.statement_document(
             obj.lot,
             as_of=today,

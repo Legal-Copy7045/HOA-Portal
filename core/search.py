@@ -29,6 +29,8 @@ from core.text import single_line
 
 MIN_LENGTH = 2
 MAX_LENGTH = 100
+# How many matching messages a search reads at most to find enough this person may see.
+THREAD_READ_MAX = 1000
 PER_AREA = 10
 LIMIT = PER_AREA + 1  # rows a provider fetches per query: one extra shows "more"
 SNIPPET_BEFORE = 60
@@ -199,8 +201,6 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
     open. Internal notes appear only where comms.threads gives this user
     internal access to that subject (staff, and never a recused reviewer).
     """
-    from django.urls import reverse
-
     from comms import threads
     from comms.models import ThreadMessage
     from core import policy
@@ -212,7 +212,26 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
     if not view_internal:
         # Discarded as spam or phishing (0.73.0): the board side only.
         rows = rows.filter(internal=False, discarded__isnull=True)
-    rows = list(rows[: limit * 5])
+    access: dict[int, object] = {}
+    out: list[Result] = []
+    # A home with many matches of an earlier owner: read on until enough are found that
+    # this person may see (#775).
+    for start in range(0, THREAD_READ_MAX, limit * 5):
+        part = list(rows[start : start + limit * 5])
+        out += _visible_messages(kind, subjects, user, q, part, title, access)
+        if len(out) >= limit or len(part) < limit * 5:
+            break
+    return out[:limit]
+
+
+def _visible_messages(kind, subjects, user, q, rows, title, access) -> list[Result]:
+    """Of the messages ``rows``, the results this person may see (``access``: what they may
+    read of each subject, kept between calls)."""
+    from django.urls import reverse
+
+    from comms import threads
+    from comms.models import ThreadMessage
+
     discarded = set(
         ThreadMessage.objects.filter(
             pk__in=[m.pk for m in rows], discarded__isnull=False
@@ -221,7 +240,6 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
     if not rows:
         return []
     visible = {obj.pk: obj for obj in subjects.filter(pk__in={m.subject_id for m in rows})}
-    access: dict[int, object] = {}
     out: list[Result] = []
     for message in rows:
         obj = visible.get(message.subject_id)
@@ -234,6 +252,12 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
             continue
         if message.pk in discarded and not allowed.read_internal:
             continue
+        if (
+            kind == "violation"
+            and not allowed.read_internal
+            and not threads.in_owners_era(obj.lot_id, message.created_at, user)
+        ):
+            continue  # an earlier or later owner's, as on the notice's page (#703)
         out.append(
             Result(
                 title=title(obj),
@@ -243,8 +267,6 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
                 detail="Internal note" if message.internal else "Message",
             )
         )
-        if len(out) >= limit:
-            break
     return out
 
 

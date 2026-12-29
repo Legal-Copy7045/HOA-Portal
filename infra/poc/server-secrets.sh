@@ -47,7 +47,9 @@ trap 'finish_env' EXIT
 # hidden by the next lines' success and the rollback never ran.
 recreate_app() {
   keep_running_version
+  drain_worker  # the jobs that are running finish first (D-JOB-TIMES)
   "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker || return 1
+  resume_worker || true
   cloudflared_edge_only
   egress_firewall_refresh
 }
@@ -221,12 +223,16 @@ rotate_db_password() {
   mkdir -p "$STATE_DIR"
   ( umask 077; printf 'HOA_APP_DB_PASSWORD=%s\nHOA_OWNER_DB_PASSWORD=%s\n' "$app_new" "$owner_new" >"$pending" ) \
     || { rm -f "$pending"; echo "Refusing: the server's disk could not be written to; nothing changed." >&2; exit 1; }
+  # The jobs that are running finish first, while their password still works (D-JOB-TIMES).
+  drain_worker
   echo "==> New passwords for the two database roles"
   if ! set_role_password "$app" "$app_old" "$app_new"; then
     rm -f "$pending"
+    resume_worker || true
     echo "ERROR: the app role's password could not be changed; nothing changed." >&2; exit 1
   fi
   if ! set_role_password "$owner" "$owner_old" "$owner_new"; then
+    resume_worker || true
     if set_role_password "$app" "$app_new" "$app_old"; then rm -f "$pending"
     else echo "ERROR: the app role still has its new password, kept on the server, readable by root only, in $pending." >&2; exit 1; fi
     echo "ERROR: the owner role's password could not be changed; nothing changed." >&2; exit 1
@@ -234,6 +240,7 @@ rotate_db_password() {
   if ! env_update "$ENV_FILE" HOA_APP_DB_PASSWORD "$app_new" HOA_OWNER_DB_PASSWORD "$owner_new"; then
     echo "ERROR: the new passwords could not be saved; the old ones are put back." >&2
     put_back_db_roles || true
+    resume_worker || true
     exit 1
   fi
   echo "==> Restarting the web server and the worker with them"
@@ -415,7 +422,7 @@ PY
 
 restore_kit() {
   local pass line key="" kek="" stamp name
-  local -a read=()
+  local -a read=() records=()
   [ -n "$WORK" ] && [ -s "$WORK/payload" ] || { echo "Refusing: no kit was uploaded." >&2; exit 3; }
   pass="$(read_stdin_secret)"
   ( umask 077; : >"$WORK/opened" )
@@ -430,6 +437,9 @@ restore_kit() {
       # D137: the off-site read-only access (kit-open checked each value).
       BACKUP_S3_READ_BUCKET=*|BACKUP_S3_READ_ENDPOINT_URL=*|BACKUP_S3_READ_REGION=*|BACKUP_S3_READ_ACCESS_KEY_ID=*|BACKUP_S3_READ_SECRET_ACCESS_KEY=*)
         name="${line%%=*}"; read+=("$name" "${line#*=}") ;;
+      # The keys the restored records are read with (newer kits; both or none).
+      AUDIT_HASH_KEY=*|BOOKS_PACKAGE_KEY=*)
+        name="${line%%=*}"; records+=("$name" "${line#*=}") ;;
     esac
   done <"$WORK/opened"
   shred -u "$WORK/opened" 2>/dev/null || rm -f "$WORK/opened"
@@ -448,10 +458,23 @@ restore_kit() {
     env_update "$ENV_FILE" "${read[@]}"
     finish_env
   fi
+  if [ "${#records[@]}" -eq 4 ]; then
+    # So addresses whose email bounced still match their records and earlier books
+    # packages still verify once the backup is restored.
+    echo "==> The keys the restored records are read with"
+    ENV_COPY="$(env_backup "$ENV_FILE" restore-kit)"
+    env_update "$ENV_FILE" "${records[@]}"
+    finish_env
+  fi
   echo "==> The key-encryption key"
   # Recreates web and worker, which then read the read-only key too.
   rotate_kek_to "$kek"
   unset kek
+  if [ "${#records[@]}" -eq 4 ] && [ "${#read[@]}" -ne 10 ]; then
+    records=()
+    recreate_app
+  fi
+  records=()
   if [ "${#read[@]}" -eq 10 ]; then
     read=()
     recreate_app

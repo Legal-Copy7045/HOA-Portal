@@ -1,0 +1,164 @@
+{
+ "branch": "claude/project-thread-rd22pc",
+ "reviewed_commit": "c3c5bf0ae2360a01047c11ed0aad72b6ff613883",
+ "reviewed_at": "2026-12-24 16:46 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The Text messages card hides the missing Twilio details from a sysadmin or board member without a home, or with a confirmed number",
+   "file": "comms/templatetags/app_alerts.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A board member or sysadmin who is a household member or tenant is told their login isn't linked to a home",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "A sysadmin or board member without a home is never told the Twilio details are missing",
+   "file": "comms/templatetags/app_alerts.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The card tells a household member or tenant that their login isn't linked to a home",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "With a confirmed number the card hides that texts are not set up, against the new manual and wizard words",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A former owner on staff reads two contradictory answers about a number still on file",
+   "file": "comms/templatetags/app_alerts.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The setup wizard says owners see 'not set up yet' even while the feature is off",
+   "file": "templates/community/setup/step.html",
+   "line": 118,
+   "outcome": "fixed",
+   "note": "fixed after the review"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "My profile never passes text_nobody to the card, so a sysadmin without a home is always told texts aren't set up",
+   "file": "templates/community/my_profile.html",
+   "line": 254,
+   "outcome": "fixed",
+   "note": "The page passes text_nobody; two tests cover it."
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The highest-issued line in unit.yaml is below the IDs this branch adds",
+   "file": "regression/ids/unit.yaml",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Header says UNIT-51220."
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The card never tells a sysadmin without a home that there are no choices: my_profile.html passes a renamed variable",
+   "file": "templates/community/my_profile.html",
+   "line": 254,
+   "outcome": "fixed",
+   "note": "The page passes text_nobody; two tests cover it."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Two new scoping bypasses are not in core/scoping_allowlist.yaml, so the inventory test fails",
+   "file": "core/scoping_allowlist.yaml",
+   "line": 683,
+   "outcome": "fixed",
+   "note": "Both entries added."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "unit.yaml says highest issued UNIT-51211 while it lists IDs up to UNIT-51220",
+   "file": "regression/ids/unit.yaml",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "Header says UNIT-51220."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A board member or manager held back by the elevation guard is told they get no texts while urgent texts still go to them",
+   "file": "community/services.py",
+   "line": 3448,
+   "outcome": "fixed",
+   "note": "The stored-number line now says this login can't choose texts right now, true in both cases."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "After an owner becomes a tenant or view-only contact, old dues and payment switches make the page promise texts that never go",
+   "file": "community/services.py",
+   "line": 3469,
+   "outcome": "fixed",
+   "note": "text_choices shows a kind the person may not get as off; tested."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "The announcement form's success message still says the urgent text goes to owners",
+   "file": "comms/views.py",
+   "line": 347,
+   "outcome": "fixed",
+   "note": "Says people."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "The board's how-to still says only owners receive an urgent text",
+   "file": "community/howto_files/3-board.txt",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Says people."
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "The cell number of a manager or board member who never had a home is kept for good after their role ends",
+   "file": "community/retention.py",
+   "line": 56,
+   "outcome": "catch-up",
+   "note": "Wider retention clears data for good: the board's rule to decide first.",
+   "issue": "#623"
+  }
+ ]
+}

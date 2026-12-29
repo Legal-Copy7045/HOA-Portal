@@ -62,6 +62,14 @@ REVIEWED_SETUP_PAGES |= NOT_ME
 # half-way through setup, or out of time, can too; they show no personal data.
 PUBLIC_WORDS = {"text_terms", "privacy_policy"}
 REVIEWED_SETUP_PAGES |= PUBLIC_WORDS
+# Reviewed 2026-12-25 (#660): the installable app's script and manifest, the same files for
+# everyone; the browser fetches them by itself, and blocking them queued stray messages.
+APP_FILES = {"pwa_service_worker", "pwa_manifest"}
+REVIEWED_SETUP_PAGES |= APP_FILES
+# Reviewed 2026-12-26 (D-SIMPLER, release 0.199.0): "This wasn't me" from the email about a new
+# passkey or app, for a browser signed in to a login whose window closed. It only takes ways in
+# away from the login its signed token names. ("mfa_" pages are open during setup anyway.)
+NEW_METHOD_NOT_ME = {"mfa_new_method_not_me"}
 # Reachable once the window has closed (the login is signed out first).
 REVIEWED_EXPIRED_PAGES = (
     {
@@ -71,7 +79,9 @@ REVIEWED_EXPIRED_PAGES = (
     }
     | BRANDING_PAGES
     | NOT_ME
+    | NEW_METHOD_NOT_ME
     | PUBLIC_WORDS
+    | APP_FILES
 )
 
 
@@ -264,7 +274,8 @@ def test_totp_is_offered_on_the_passkey_page_during_setup(client, board):
     _, token = _invite(person, board)
     _accept(client, token)
     page = client.get(reverse("mfa_add_webauthn")).content.decode()
-    assert reverse("mfa_activate_totp") in page and "authenticator app instead" in page
+    assert f'<a href="{reverse("mfa_index")}">Choose another way</a>' in page
+    assert reverse("mfa_activate_totp") in client.get(reverse("mfa_index")).content.decode()
     secret = client.get(reverse("mfa_activate_totp")).context["form"].secret
     response = client.post(reverse("mfa_activate_totp"), {"code": totp_code(secret)})
     assert response["Location"] == reverse("mfa_view_recovery_codes")
@@ -326,7 +337,7 @@ def test_closing_the_browser_midway_leaves_the_login_stuck(stuck):
     assert response["Location"] == reverse("account_setup_expired")
     page = browser.get(reverse("account_setup_expired")).content.decode()
     assert "Your setup link expired" in page
-    assert "new setup link" in page and "sign-in reset" in page
+    assert "new setup link" in page and "Lost the phone or passkey you set up?" in page
 
 
 def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):

@@ -30,6 +30,26 @@ def owned_lot_ids(on: datetime.date | None = None) -> set[int]:
         return set(Ownership.objects.active(on).values_list("lot_id", flat=True).distinct())
 
 
+def owned_lot_ids_at(moment: datetime.datetime) -> set[int]:
+    """The homes that had a current owner on record at ``moment``, as the
+    register then stood: an owner recorded since, or a sale since, changes
+    nothing (``Ownership.history``)."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from community.models import Ownership
+
+    day = timezone.localdate(moment)
+    with system_access("homes with an owner then"):
+        rows = Ownership.history.as_of(moment).filter(start_date__lte=day)
+        then = rows.filter(Q(end_date__isnull=True) | Q(end_date__gt=day))
+        # Rows loaded without a history entry are read as they stand.
+        loaded = Ownership.objects.active(day).filter(created_at__lte=moment)
+        return set(then.values_list("lot_id", flat=True)) | set(
+            loaded.values_list("lot_id", flat=True)
+        )
+
+
 def has_owner(lot, on: datetime.date | None = None) -> bool:
     from community.models import Ownership
 

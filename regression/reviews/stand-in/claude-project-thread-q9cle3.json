@@ -1,0 +1,569 @@
+{
+ "branch": "claude/project-thread-q9cle3",
+ "reviewed_commit": "fea72b0f6e11632bc85d661f9b0475a52d56741c",
+ "reviewed_at": "2026-12-26 02:33 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "A special assessment installment paid in full and on time still gets a late fee when the next month's dues post before its grace days end",
+   "file": "ledger/allocation.py",
+   "line": 450,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "BUG-002",
+   "severity": "medium",
+   "title": "Money already refunded to the owner still counts as paying a later month, so an unpaid month gets no late fee",
+   "file": "ledger/allocation.py",
+   "line": 455,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "BUG-003",
+   "severity": "medium",
+   "title": "Payments an owner sent expressly for late fees count as dues, so a later month never paid at all is excused",
+   "file": "ledger/allocation.py",
+   "line": 454,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "An owner one month behind who pays each month in full more than 10 days early gets a new late fee every month",
+   "file": "ledger/allocation.py",
+   "line": 386,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up:",
+    "catch-up:"
+   ],
+   "issue": "#763"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "After a payment is moved between accounts, where the law put it is read as the payer's choice, and a late fee can follow",
+   "file": "ledger/allocation.py",
+   "line": 420,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "Paid-ahead money that is short by a rise and by an older fee is protected by neither check",
+   "file": "ledger/prepaid_gap.py",
+   "line": 114,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "BUG-007",
+   "severity": "low",
+   "title": "The payoff page adds a late fee the daily job would never post when an older fee took part of money paid ahead",
+   "file": "ledger/payoff.py",
+   "line": 228,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "BUG-008",
+   "severity": "low",
+   "title": "When a closing is paid with two checks, only the last one stays on the seller's account",
+   "file": "ledger/payoff.py",
+   "line": 297,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "BUG-009",
+   "severity": "low",
+   "title": "A payment sent expressly for a fee counts toward a payment plan's installments",
+   "file": "ledger/payment_plans.py",
+   "line": 144,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A check recorded from any issued payoff page skips the check fee every time, and the activity log calls it a former owner's account",
+   "file": "ledger/services.py",
+   "line": 1052,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A refinance payoff page can be emailed or mailed to the buyers after the home is sold",
+   "file": "comms/sendable.py",
+   "line": 318,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A second payment recorded from the same payoff page removes the first one's protection, so it can move to the buyer's account",
+   "file": "ledger/payoff.py",
+   "line": 297,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The binding payoff total adds late fees the board waived or that the automatic job will never post",
+   "file": "ledger/payoff.py",
+   "line": 192,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The payoff total leaves out this month's dues when they are due but not posted yet",
+   "file": "ledger/payoff.py",
+   "line": 124,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Money that was refunded still counts as paid ahead, so later unpaid months get no late fee",
+   "file": "ledger/allocation.py",
+   "line": 460,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A payment made after the grace days can make a month count as paid in full in time",
+   "file": "ledger/allocation.py",
+   "line": 437,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The payer's choice is forgotten when older fees take the whole payment",
+   "file": "ledger/allocation.py",
+   "line": 420,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up:",
+    "catch-up:"
+   ],
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "A plan whose installments all read Paid can neither finish nor default, and stops late fees and interest for good",
+   "file": "ledger/payment_plans.py",
+   "line": 167,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "Only the last payment recorded from a payoff page stays on the seller's account",
+   "file": "ledger/payoff.py",
+   "line": 297,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Owners and staff are told fees are always paid first, also when the Declaration's own order is on",
+   "file": "ledger/views.py",
+   "line": 82,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "New presidents and secretaries are told to print an emergency sheet that they can't print",
+   "file": "community/office_handover.py",
+   "line": 71,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "An officer who is chosen again gets the list for a new officer",
+   "file": "community/office_handover.py",
+   "line": 110,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Two readers still call an open payoff request a certificate",
+   "file": "ledger/finance_overview.py",
+   "line": 123,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Four payoff late-fee tests belong to no feature in the catalogue",
+   "file": "regression/catalogue/payoff_page_1225.yaml",
+   "line": 4,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A payment that arrives after a refund is reduced by it, so a month paid in full and on time can get a new late fee",
+   "file": "ledger/allocation.py",
+   "line": 484,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-602",
+   "severity": "medium",
+   "title": "After two late fees paid by an ordinary check, a home that keeps paying late gets no more late fees",
+   "file": "ledger/allocation.py",
+   "line": 455,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-603",
+   "severity": "medium",
+   "title": "Leaving out DIRECTED rows but not their undoing makes the sum go negative: a kept payment plan can default",
+   "file": "ledger/payment_plans.py",
+   "line": 158,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-604",
+   "severity": "medium",
+   "title": "The binding payoff adds a late fee for a month already paid in full but not posted yet",
+   "file": "ledger/payoff.py",
+   "line": 241,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "This month's dues reversed on purpose come back in the payoff total",
+   "file": "ledger/payoff.py",
+   "line": 137,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "After two late fees paid by an ordinary check, a home that pays late every month gets no more late fees (SIR-602 again, through the prepaid check)",
+   "file": "ledger/prepaid_gap.py",
+   "line": 116,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "Dues paid a year (or more than 10 days) ahead bring new late fees when an unpaid special assessment installment takes the money",
+   "file": "ledger/allocation.py",
+   "line": 484,
+   "outcome": "fixed",
+   "history": [
+    "fixed:",
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The binding payoff adds a late fee for a coming month that is short only by a rise",
+   "file": "ledger/payoff.py",
+   "line": 279,
+   "outcome": "catch-up",
+   "history": [
+    "catch-up:",
+    "catch-up:"
+   ],
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "An installment's exact amount, paid a few days early, still counts as months of dues paid ahead",
+   "file": "ledger/allocation.py",
+   "line": 499,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "Regression: a year paid ahead in two payments, one of which paid an open fee, brings a new late fee after a rise",
+   "file": "ledger/prepaid_gap.py",
+   "line": 116,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "Dues and fee paid in one check with only the dues ticked: the fee part still builds up as dues paid ahead",
+   "file": "ledger/allocation.py",
+   "line": 479,
+   "outcome": "fixed",
+   "history": [
+    "fixed:"
+   ]
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "Next month's dues and an installment paid together just before the 1st: the installment money excuses later unpaid months",
+   "file": "ledger/allocation.py",
+   "line": 505,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "medium",
+   "title": "New in this commit: fees and dues paid exactly no longer match when an installment falls due within 10 days",
+   "file": "ledger/allocation.py",
+   "line": 517,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "medium",
+   "title": "New in this commit: two old late fees, each paid with the next month's dues, excuse a month nobody paid, with no rise at all",
+   "file": "ledger/prepaid_gap.py",
+   "line": 113,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "An installment paid in the 10 days before the 1st excuses that month's dues",
+   "file": "ledger/allocation.py",
+   "line": 474,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-905",
+   "severity": "low",
+   "title": "An installment paid in full while credit had already covered part of it counts as dues",
+   "file": "ledger/allocation.py",
+   "line": 519,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "Dues ahead and an installment paid the same day while a cost is open: every month paid ahead gets a late fee",
+   "file": "ledger/allocation.py",
+   "line": 504,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "A year paid ahead of a raise gets a late fee when the old fees it paid equal whole months of dues",
+   "file": "ledger/prepaid_gap.py",
+   "line": 110,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "Installment, then next month's dues, paid the same day before a raise with a cost open: a late fee for the raise alone",
+   "file": "ledger/allocation.py",
+   "line": 504,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Not new: an installment paid before it posts makes months paid ahead of a raise draw a late fee",
+   "file": "ledger/prepaid_gap.py",
+   "line": 95,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "info",
+   "title": "Fees paid on top of whole months excuse an unpaid month again when dues rose",
+   "file": "ledger/prepaid_gap.py",
+   "line": 110,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Once every plan installment is met, the paper statement asks at once for what a fee took, while the statement email says nothing is due",
+   "file": "ledger/payment_plans.py",
+   "line": 690,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "info",
+   "title": "While a full installment sent by bank is on its way, the statement email asks for the part a late fee will take; days later it says nothing is due",
+   "file": "ledger/payment_plans.py",
+   "line": 676,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "The printed statement asks at once for the part of a plan that a fee took, while the statement email says nothing is due",
+   "file": "ledger/payment_plans.py",
+   "line": 690,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "low",
+   "title": "While a full installment is on its way by bank, the statement email still asks for the part a fee will take",
+   "file": "ledger/payment_plans.py",
+   "line": 676,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1203",
+   "severity": "low",
+   "title": "The list of what a payment pays is wrong for a card payment made while a bank payment is on its way",
+   "file": "payments/hub.py",
+   "line": 225,
+   "outcome": "catch-up",
+   "issue": "#763"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "info",
+   "title": "The release review says a plan never asks for what a newer fee took, while its own open items say two statements still do",
+   "file": "regression/reviews/release-01900.md",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "sentence narrowed"
+  }
+ ]
+}

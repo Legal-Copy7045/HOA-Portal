@@ -1,0 +1,172 @@
+{
+ "branch": "claude/project-thread-pthy42",
+ "reviewed_commit": "df266e5ffd1f206c39e6ea63dd066c14e78bf299",
+ "reviewed_at": "2026-12-25 05:29 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Recusal check on the Sends page is skipped for the new ARC review emails",
+   "file": "comms/sends.py",
+   "line": 519,
+   "outcome": "fixed",
+   "note": "Both read the number before the first dot; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "Prepaid-gap message uses up credit on months before the portal's first charge",
+   "file": "ledger/prepaid_gap.py",
+   "line": 96,
+   "outcome": "fixed",
+   "note": "Starts at the first charge's month; tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Approving a re-election counts as removing a colleague and blocks the sole-board rule for 90 days",
+   "file": "community/services.py",
+   "line": 2327,
+   "outcome": "fixed",
+   "note": "The event says new_term and the guard skips it; tested"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Statement sent now contradicts itself for a home on a payment plan",
+   "file": "ledger/statement_send.py",
+   "line": 787,
+   "outcome": "fixed",
+   "note": "Same line and amounts as the monthly email; tested"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Autopay retry amount is taken off unrelated past-due debt",
+   "file": "ledger/collection_policy.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "retry_pays counts only the late charges the try pays; tested"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A statement sent from Send statement still asks for money on its way or in a payment plan",
+   "file": "ledger/statement_send.py",
+   "line": 787,
+   "outcome": "fixed",
+   "note": "With SIR-504"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A pay code is issued but left out of the email, and the sign-up line loses its link",
+   "file": "ledger/statement_send.py",
+   "line": 830,
+   "outcome": "fixed",
+   "note": "No code is issued when nothing is left to pay"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "The statement email says nothing is due while its attached PDF says past due, pay as soon as you can",
+   "file": "ledger/statement_email.py",
+   "line": 255,
+   "outcome": "fixed",
+   "note": "The PDF says what is in the plan and not due yet; decision reworded"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "A failed yearly automatic payment hides other late debt from the friendly reminder",
+   "file": "ledger/collection_policy.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "With SIR-505"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "Send reminder and the automatic collection reminder still ask for money on its way",
+   "file": "ledger/collection_policy.py",
+   "line": 560,
+   "outcome": "fixed",
+   "note": "Send reminder leaves out payments on their way and refuses when they cover it; manual corrected"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "An owner who accepted the invitation but never finished sign-up gets sign-in links and no pay code",
+   "file": "ledger/collection_policy.py",
+   "line": 164,
+   "outcome": "fixed",
+   "note": "Uses signed_up, as the statement email"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "The paid-ahead shortfall is asked for again while the owner's payment for it is processing",
+   "file": "ledger/prepaid_gap.py",
+   "line": 80,
+   "outcome": "fixed",
+   "note": "Payments on their way count as credit; tested"
+  },
+  {
+   "id": "SIR-608",
+   "severity": "low",
+   "title": "Closing the present term can overwrite a resignation saved at the same moment",
+   "file": "community/services.py",
+   "line": 2320,
+   "outcome": "fixed",
+   "note": "Refused after the lock when the seat was ended meanwhile; tested"
+  },
+  {
+   "id": "SIR-609",
+   "severity": "low",
+   "title": "ARC review emails ignore the board digest choice",
+   "file": "arc/review_emails.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Sent through the board digest choice; last reminder at once; tested"
+  },
+  {
+   "id": "SIR-610",
+   "severity": "low",
+   "title": "The deadline reminder tells board members to sign in and vote on a request referred to a meeting",
+   "file": "arc/review_emails.py",
+   "line": 187,
+   "outcome": "fixed",
+   "note": "A referred review says it is voted on at a board meeting; tested"
+  },
+  {
+   "id": "SIR-611",
+   "severity": "low",
+   "title": "A partial first year still says Form 1120-H is not available when a test fails",
+   "file": "ledger/books/tax.py",
+   "line": 316,
+   "outcome": "fixed",
+   "note": "A failed test on part of the year says to check the whole year; tested"
+  },
+  {
+   "id": "SIR-612",
+   "severity": "low",
+   "title": "Imported history for the missing months counts a figure a correction moved to another month",
+   "file": "ledger/books/tax.py",
+   "line": 113,
+   "outcome": "fixed",
+   "note": "Newest version of each row first"
+  },
+  {
+   "id": "SIR-613",
+   "severity": "info",
+   "title": "The weekly sign-up email stops six weeks after the last invitation, not four",
+   "file": "accounts/rollout.py",
+   "line": 618,
+   "outcome": "fixed",
+   "note": "The three documents corrected"
+  }
+ ]
+}

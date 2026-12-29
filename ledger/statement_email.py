@@ -15,7 +15,8 @@ these emails, and the account statement PDF attached.
   account gets its own statement: ledger/former_owners.py).
 * Once per account per month: a ``StatementEmail`` row is written first
   (unique per account and month), so a re-run or a second posting sends
-  nothing more.
+  nothing more. Only what the mail service refused is tried again, and what
+  bounced goes on paper (``ledger/statement_again.py``).
 * The owner accepted that the email carries financial details (the amount
   and the PDF); it carries no sign-in tokens, only links to signed-in pages.
 * Fail-soft per recipient; logs counts only, never addresses.
@@ -37,7 +38,7 @@ from audit.services import record_event
 from community.models import Account, AccountContact, ContactKind, ContactProfile, Ownership
 from community.rules import rule
 from community.terms import Term, charge_term
-from core.email import KIND_HEADER, STATEMENT
+from core.email import KIND_HEADER, STATEMENT, mail_about
 from core.money import format_cents
 from core.scoping import system_access
 from core.site_name import short_name
@@ -65,6 +66,8 @@ class Recipient:
     # D-NOLOGIN: False for someone emailed at the email on file without a
     # login (no signed-in links; how to sign up instead).
     has_login: bool = True
+    on_deed: bool = False
+    people: frozenset = frozenset()  # who reads this address (person ids)
 
 
 def recipients(account: Account, on: datetime.date | None = None) -> list[Recipient]:
@@ -73,6 +76,7 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
     on = on or timezone.localdate()
     with system_access("statement email recipients"):
         people: dict[int, bool] = {}
+        on_deed: set[int] = set()
         if account.closed_on is None or account.closed_on > on:
             for person_id in (
                 Ownership.objects.active(on)
@@ -80,6 +84,7 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 .values_list("person_id", flat=True)
             ):
                 people[person_id] = True
+            on_deed = set(people)
             for person_id, kind in (
                 AccountContact.objects.active(on)
                 .filter(account=account, kind__in=[ContactKind.AUTHORIZED, ContactKind.VIEW_ONLY])
@@ -95,6 +100,7 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 person_id__in=list(people), electronic_notice_consent=True
             ).values_list("person_id", flat=True)
         )
+        from comms.bounces import Blocked
         from community.models import Person
         from community.services import email_on_file
 
@@ -110,18 +116,21 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 pk__in=list(people), user__isnull=False, user__is_active=True
             ).values_list("user_id", flat=True)
         )
+        blocked = Blocked()
         for person in Person.objects.filter(
             pk__in=[p for p in people if p in chose_email]
         ).select_related("user"):
             email = email_on_file(person)
-            if not email:
-                continue
+            if not email or (person.pk in on_deed and blocked(person.pk, email)):
+                continue  # an owner whose email bounces gets it on paper (D-REACH)
             has_login = person.user_id in signs_in
             prior = out.get(email)
             out[email] = Recipient(
                 email,
                 people[person.pk] or bool(prior and prior.may_pay),
                 has_login or bool(prior and prior.has_login),
+                person.pk in on_deed or bool(prior and prior.on_deed),
+                (prior.people if prior else frozenset()) | {person.pk},
             )
     return [out[e] for e in sorted(out)]
 
@@ -130,13 +139,112 @@ def due_date(year: int, month: int) -> datetime.date:
     return datetime.date(year, month, min(rule("dues.due_day") or 1, 28))
 
 
+@dataclass(frozen=True)
+class MonthLine:
+    """What to do about the amount due, for a statement email."""
+
+    text: str
+    due_cents: int = 0  # due now: never a payment plan's later installments
+    to_pay_cents: int = 0  # what the owner still has to pay themselves
+    on_the_way: bool = False  # bank payments started already cover what is due
+
+
 def status_line(account: Account, *, year: int, month: int, term: Term | None = None) -> str:
     """One line on what to do this month (D30/D33: this account's money only)."""
+    return month_line(account, year=year, month=month, term=term).text
+
+
+def month_line(account: Account, *, year: int, month: int, term: Term | None = None) -> MonthLine:
+    """``status_line`` with the amounts behind it. A bank payment on its way, an
+    automatic payment and an agreed payment plan are never asked for again (#653)."""
     from ledger.services import balance
 
     term = term or charge_term()
-    period = f"{year:04d}-{month:02d}"
     owed = balance(account.lot_id, account=account.pk)
+    if owed <= 0:
+        from ledger import prepaid_gap
+
+        text = _nothing_to_pay(account, owed, period=f"{year:04d}-{month:02d}")
+        gap = prepaid_gap.line(account)  # #674: a rise uses up the money paid ahead sooner
+        return MonthLine(f"{text} {gap}".rstrip())
+    from ledger import payment_plans
+    from payments import bank_status
+
+    plan = payment_plans.kept_plan(account.lot_id, account.pk)
+    coming = max(bank_status.all_processing_cents(account.lot_id), 0)
+    later, nxt = 0, None
+    if plan is not None:
+        later, nxt = payment_plans.not_due_yet(plan)
+    due = max(owed - later, 0)
+    if plan is not None and coming:
+        later, nxt = payment_plans.not_due_yet(plan, coming=coming)
+    plan_text = ""
+    if nxt is not None:
+        day = nxt["installment"].due_on
+        plan_text = (
+            f" Your next payment plan installment of "
+            f"{format_cents(nxt['installment'].amount_cents)} is due {day:%B %-d, %Y}."
+        )
+    if due == 0:
+        return MonthLine("Nothing is due now." + plan_text)
+    rest = max(owed - coming - later, 0)
+    if coming and not rest:
+        return MonthLine(
+            f"Your payment of {format_cents(coming)} is on its way. Nothing to do." + plan_text,
+            due,
+            0,
+            on_the_way=True,
+        )
+    line = _autopay_parts(account)
+    if line is not None:
+        text, left = line
+        if left < 0:
+            return MonthLine(text + plan_text, due, rest)
+        if left and later:
+            later = _later_after_autopay(account, plan, coming)
+        left = min(max(left - later, 0), rest)
+        if left:
+            text += (
+                f" It doesn't include the other {format_cents(left)} you owe: please pay that "
+                "yourself."
+            )
+        return MonthLine(text + plan_text, due, left)
+    # Sent by hand after the due day: no date that is already past.
+    last = due_date(year, month)
+    by = f"by {last:%B %-d, %Y}" if last >= timezone.localdate() else "now"
+    if coming > 0:
+        text = (
+            f"A payment of {format_cents(coming)} is on its way. Please pay the other "
+            f"{format_cents(rest)} {by}."
+        )
+    else:
+        text = f"Please pay {format_cents(rest)} {by}."
+    return MonthLine(text + plan_text, due, rest)
+
+
+def _later_after_autopay(account, plan, coming: int) -> int:
+    """What of the plan is still not due once the next automatic payment, whose money may go
+    to the plan's charges, and ``coming`` are in."""
+    from ledger import payment_plans
+    from payments.autopay import shortfall
+
+    pays = (shortfall(account.lot_id) or {}).get("pays", {})
+    coming += sum(pays.values())
+    return payment_plans.not_due_yet(plan, coming=coming)[0]
+
+
+def _autopay_parts(account) -> tuple[str, int] | None:
+    from payments.autopay import statement_line
+
+    return statement_line(account)
+
+
+def _nothing_to_pay(account: Account, owed: int, *, period: str) -> str:
+    from ledger.services import balance
+    from payments import opening_hold
+
+    nothing = opening_hold.nothing_to_pay(account.lot_id)
+
     with system_access("statement email charge"):
         charge = (
             LedgerEntry.objects.filter(
@@ -149,39 +257,37 @@ def status_line(account: Account, *, year: int, month: int, term: Term | None = 
             .order_by("pk")
             .first()
         )
-    if owed <= 0:
-        if charge is not None:
-            before = balance(
-                account.lot_id,
-                as_of=charge.posted_on - datetime.timedelta(days=1),
-                account=account.pk,
+    if charge is not None:
+        before = balance(
+            account.lot_id,
+            as_of=charge.posted_on - datetime.timedelta(days=1),
+            account=account.pk,
+        )
+        if before <= -charge.amount_cents:
+            return (
+                f"{nothing}: this month is covered by your prepaid credit "
+                f"(credit left after this month: {format_cents(-owed)})."
             )
-            if before <= -charge.amount_cents:
-                return (
-                    "Nothing to pay: this month is covered by your prepaid credit "
-                    f"(credit left after this month: {format_cents(-owed)})."
-                )
-        return "Nothing to pay."
-    autopay = autopay_line(account)
-    if autopay:
-        return autopay
-    return f"Please pay {format_cents(owed)} by {due_date(year, month):%B %-d, %Y}."
+    return f"{nothing}."
 
 
 def _body(
-    account, *, year, month, term, owed, line, may_pay, pay_url, has_login=True, code_lines=()
+    account, *, year, month, term, line: MonthLine, may_pay, pay_url, has_login=True, code_lines=()
 ) -> str:
     v = term.variants()
     base = settings.PORTAL_BASE_URL
     month_name = datetime.date(year, month, 1).strftime("%B %Y")
     from ledger import go_live
+    from payments import opening_hold
 
     grace = go_live.owner_line(account.lot_id)
     lines = [
         f"Your {month_name} {v['term']} statement for {account.lot.street_address}.",
         "",
-        f"Amount due now: {format_cents(max(owed, 0))}",
-        line,
+        f"Amount due now: {format_cents(line.due_cents)}"
+        + (" (payment on its way)" if line.on_the_way else ""),
+        line.text,
+        *([opening_hold.STATEMENT_NOTE] if opening_hold.balance_unknown(account.lot_id) else []),
         *([grace] if grace else []),
         "",
     ]
@@ -189,7 +295,7 @@ def _body(
     # and only while checks are accepted.
     from payments.services import email_pay_lines
 
-    if owed > 0:
+    if line.to_pay_cents > 0:  # never "pay online" when nothing is left to do (#653)
         pay = email_pay_lines(
             pay_link=base + pay_url,
             online=bool(has_login and may_pay and pay_url),
@@ -260,15 +366,34 @@ _WHY_LINES = [
 ]
 
 
-def send_for_account(account: Account, *, year: int, month: int, term: Term | None = None) -> int:
+ABOUT = "monthly_statement"  # core.email.mail_about, with the StatementEmail's id
+
+
+def send_for_account(
+    account: Account,
+    *,
+    year: int,
+    month: int,
+    term: Term | None = None,
+    again: bool = False,
+) -> int:
     """Email this month's statement to the account's people, once. Returns
-    how many emails were sent (0 when it was sent before or nobody wants it)."""
-    from ledger import services
+    how many emails were sent (0 when it was sent before or nobody wants it).
+    ``again``: only to the people the month's email was refused for, while they
+    have it no other way (``ledger.statement_again``)."""
+    from core.locks import lock
+    from ledger import collection_holds, services, statement_again
     from ledger.accounts import current_account_id, no_sale_meanwhile
+    from ledger.models_auto import CollectionHold, HoldReason
     from payments import pay_codes
 
     term = term or charge_term()
     period = f"{year:04d}-{month:02d}"
+
+    def bankruptcy() -> bool:
+        hold = collection_holds.in_force(account.lot_id)
+        return hold is not None and hold.reason == HoldReason.BANKRUPTCY
+
     # One moment for who gets it and what it says: a sale recorded between the
     # two would send one owner's balance to the other (CodeRabbit sweep).
     with no_sale_meanwhile(account.lot_id):
@@ -276,26 +401,34 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
             account = Account.objects.select_related("lot").get(pk=account.pk)
         if account.pk != current_account_id(account.lot_id):
             return 0  # sold since the run began: former owners get their own statement
+        lock(CollectionHold, account.lot_id)  # a hold placed since the run began counts
+        if bankruptcy():
+            return 0
         people = recipients(account)
         if not people:
             return 0
         with system_access("statement email marker"):
-            if StatementEmail.objects.filter(account=account, period=period).exists():
+            marker = StatementEmail.objects.filter(account=account, period=period).first()
+            if again:
+                people = statement_again.to_try(marker, people) if marker else []
+                if not people:
+                    return 0
+            elif marker is not None:
                 return 0
-            try:
-                with transaction.atomic():
-                    StatementEmail.objects.create(
-                        account=account, period=period, recipients=len(people)
-                    )
-            except IntegrityError:
-                return 0  # another run got here first
-        owed = services.balance(account.lot_id, account=account.pk)
-        line = status_line(account, year=year, month=month, term=term)
-        pay_url = _pay_url(account) if owed > 0 else ""
+            else:
+                try:
+                    with transaction.atomic():
+                        marker = StatementEmail.objects.create(
+                            account=account, period=period, recipients=len(people)
+                        )
+                except IntegrityError:
+                    return 0  # another run got here first
+        line = month_line(account, year=year, month=month, term=term)
+        pay_url = _pay_url(account, line.to_pay_cents) if line.to_pay_cents > 0 else ""
         pdf = services.statement_pdf(account.lot)
         # Never to someone who may only view the account.
         gets_code = any(p.may_pay and not p.has_login for p in people)
-        code_lines = _code_lines(account) if owed > 0 and gets_code else []
+        code_lines = _code_lines(account) if line.to_pay_cents > 0 and gets_code else []
     v = term.variants()
     subject = f"[{short_name()}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
     sent = failed = no_login_failed = 0
@@ -308,7 +441,6 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                 year=year,
                 month=month,
                 term=term,
-                owed=owed,
                 line=line,
                 may_pay=person.may_pay,
                 pay_url=pay_url,
@@ -324,22 +456,27 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
             message.portal_buttons = pay_codes.email_buttons(code_lines)
         # No names or numbers in the file name.
         message.attach(f"statement-{period}.pdf", pdf, "application/pdf")
+        if bankruptcy():  # placed while the statement was made, or since the last email
+            no_login_failed = 0  # nor by mail in its place
+            break
         try:
-            message.send()
+            with mail_about(ABOUT, marker.pk):
+                message.send()
             sent += 1
         except Exception:
             failed += 1
             no_login_failed += 0 if person.has_login else 1
-    record_event(
-        "ledger.statement_emailed",
-        actor=None,
-        target=account,
-        metadata={"account_id": account.pk, "period": period, "recipients": sent},
-    )
+    if sent or not again:
+        record_event(
+            "ledger.statement_emailed",
+            actor=None,
+            target=account,
+            metadata={"account_id": account.pk, "period": period, "recipients": sent},
+        )
     if failed:
         logger.warning("ledger.statement_email_failed", extra={"failed": failed})
-    if no_login_failed:
-        _mail_after_failed_email(account, year=year, month=month)
+    if no_login_failed and not again:  # nobody without a login on the deed is tried again
+        mail_instead(account, period)
     return sent
 
 
@@ -350,11 +487,12 @@ def _code_lines(account) -> list[str]:
     return pay_codes.email_lines(account.lot, account.pk)
 
 
-def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None:
+def mail_instead(account: Account, period: str) -> None:
     """Aikido PR 224 (D-NOLOGIN): an owner without a login has no My account
-    to fall back on, so when their statement email fails the account's
+    to fall back on, so when their statement email fails their
     statement goes by mail (``deliver_mail_fallback``), and the
-    once-a-month marker never leaves them with neither. Kept as a send
+    once-a-month marker never leaves them with neither. The same when the
+    email went and bounced (``statement_again.bounced``). Kept as a send
     record and tried until done (D-SENDREC, ``comms.after_commit``). A
     failure here is logged and audited, never raised."""
     from comms import after_commit
@@ -366,7 +504,7 @@ def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None
                 AfterCommitSend.STATEMENT_MAIL,
                 target=account,
                 lot_ids=[account.lot_id],
-                period=f"{year:04d}-{month:02d}",
+                period=period,
             )
     except Exception:
         logger.exception("ledger.statement_mail_after_failed_email")
@@ -379,38 +517,152 @@ def _mail_after_failed_email(account: Account, *, year: int, month: int) -> None
         )
 
 
+def _had_email(person, at: datetime.datetime) -> bool:
+    """Whether email could go to them at ``at``; with none, or with their login
+    switched off, they were on paper already."""
+    if person.user_id:
+        return False
+    was = person.history.filter(history_date__lte=at).order_by("-history_date").first()
+    return bool(was and was.email)
+
+
+def _owed_a_letter(account: Account, send) -> set[int]:
+    """The owners whose statement email bounced, and those it failed for who have no sign-in: the
+    only ones the fallback writes to (owner 2026-12-17: as little by post as
+    possible). An owner whose own email went, or who takes statements on
+    paper anyway (``comms.paper_statements``), gets no second one; nor does a
+    household member, who is not on the deed. While one owner's email counts
+    for the home (``ONE_OWNER_RULE``) and no owner's went, the owners it
+    covered get the letter too."""
+    from comms.bounces import Blocked, address_hash
+    from comms.models import OutgoingEmail
+    from comms.owner_comms import one_owner_rule
+    from community.models import Person
+    from community.services import EMAIL, delivery_choice, email_on_file
+    from ledger import statement_again
+    from ledger.accounts import current_account_id
+    from ledger.statement_send import _account_owner_ids
+    from payments.pay_codes import signed_up
+
+    today = timezone.localdate()
+    with system_access("statement mailed after a failed email"):
+        marker = StatementEmail.objects.filter(account=account, period=send.period).first()
+        went = (
+            set(
+                OutgoingEmail.objects.filter(about=f"{ABOUT}:{marker.pk}").values_list(
+                    "address_hash", flat=True
+                )
+            )
+            if marker is not None
+            else set()
+        )
+        if account.pk == current_account_id(account.lot_id):
+            owners = set(
+                Ownership.objects.active(today)
+                .filter(lot_id=account.lot_id)
+                .values_list("person_id", flat=True)
+            )
+        else:
+            owners = set(_account_owner_ids(account, today))
+        people = list(Person.objects.filter(pk__in=owners).select_related("user"))
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=owners)}
+        signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
+        returned = statement_again.returned(marker) & went if marker is not None else set()
+        if returned and (
+            account.pk != current_account_id(account.lot_id)
+            or StatementEmail.objects.filter(account=account, period__gt=marker.period).exists()
+        ):
+            returned = set()  # sold, or a newer statement followed, while this letter waited (#766)
+        have_it = statement_again.on_paper_already(marker) if marker is not None else set()
+    missed = marker is None or len(went) < marker.recipients
+    blocked = Blocked()
+    out, dead, owner_emailed = set(), set(), False
+    for person in people:
+        profile = profiles.get(person.pk)
+        email = email_on_file(person)
+        chose = delivery_choice(profile) == EMAIL or bool(
+            # They went back to mail since the email failed.
+            profile and profile.consent_changed_at and profile.consent_changed_at >= send.created_at
+        )
+        if email and address_hash(email) in returned:  # it went, and came back
+            changed = profile.consent_changed_at if profile else None
+            if chose or (changed and changed > marker.sent_at):
+                out.add(person.pk)
+            continue
+        if delivery_choice(profile) == EMAIL and email and blocked(person.pk, email):
+            dead.add(person.pk)  # takes statements on paper while it bounces
+            continue
+        if email:
+            got = address_hash(email) in went
+        else:  # taken off their record since: theirs is the one that did not go
+            got = not (missed and _had_email(person, send.created_at))
+        owner_emailed = owner_emailed or bool(email and got)
+        if chose and person.user_id not in signs_in and not got:
+            out.add(person.pk)
+    if out and not owner_emailed and one_owner_rule()[0]:
+        out |= {
+            p.pk for p in people if delivery_choice(profiles.get(p.pk)) != EMAIL or p.pk in dead
+        }
+    return out - have_it
+
+
 def deliver_mail_fallback(send) -> None:
-    """Mail the statement whose email failed (``comms.after_commit``): the
+    """Mail the statement to the owners whose email failed
+    (``_owed_a_letter``; ``comms.after_commit``): the
     board's Send statement, Mail, by the system, for that account itself
     (Aikido PR 224 round 3: never the home's account of the day, which may
     be a newer owners'), the failed month when it falls in the account,
     else the account's statement as of today. Raises when it cannot be
     sent, so it is tried again; the last failure is audited
     (``comms.after_commit_send_failed``)."""
+    from core.locks import lock
     from core.policy import SYSTEM
-    from ledger import statement_send
+    from ledger import collection_holds, statement_send
+    from ledger.accounts import current_account_id, no_sale_meanwhile
+    from ledger.models_auto import HoldReason
 
     with system_access("statement mailed after a failed email"):
         account = Account.objects.select_related("lot").get(pk=send.target_id)
-    statement_send.send(
-        account.lot,
-        channel=statement_send.MAIL,
-        period=statement_send.fallback_period(account, send.period),
-        again=True,
-        actor=SYSTEM,
-        account=account,
-    )
+        hold = collection_holds.in_force(account.lot_id)
+        # Sold since: today's owners' hold says nothing about this account, its own does (#766).
+        sold = account.pk != current_account_id(account.lot_id)
+    if (
+        collection_holds.bankrupt(account.pk)
+        if sold
+        else hold is not None and hold.reason == HoldReason.BANKRUPTCY
+    ):
+        return  # placed while the letter waited: no bill by itself
+    with no_sale_meanwhile(account.lot_id):  # the locks of ``statement_send.send``, in its order
+        lock("ledger_statement_send", account.pk)  # two bounces at once: one letter each
+        owed = _owed_a_letter(account, send)
+        if not owed:
+            return  # a household member's email failed, or everyone has it by now
+        statement_send.send(
+            account.lot,
+            channel=statement_send.MAIL,
+            period=statement_send.fallback_period(account, send.period),
+            again=True,
+            actor=SYSTEM,
+            account=account,
+            only=owed,
+        )
 
 
-def _pay_url(account) -> str:
-    """The signed-in pay page, when online payments work (no tokens)."""
+def _pay_url(account, to_pay_cents: int) -> str:
+    """The signed-in pay page, when online payments work (no tokens), for what the
+    statement asks: less than the whole balance beside a payment plan, a payment on its
+    way or an automatic payment (#760)."""
     try:
-        from ledger import go_live
+        from ledger import go_live, services
+        from payments import hub
         from payments.services import online_payments_enabled
 
         # Not before the portal's first charge: the page takes nothing yet.
         if not online_payments_enabled() or go_live.before_first_charge() is not None:
             return ""
+        if to_pay_cents < services.balance(account.lot_id, account=account.pk):
+            amount = format_cents(to_pay_cents).lstrip("$").replace(",", "")
+            return hub.option_url(account.lot_id, hub.PAY, amount=amount)
         return reverse("pay_online", args=[account.lot_id]) + "?all=1"
     except Exception:
         return ""
@@ -418,15 +670,25 @@ def _pay_url(account) -> str:
 
 def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
     """Every active account's statement for the month, each at most once."""
+    from ledger import collection_holds
+    from ledger.models_auto import HoldReason
+
     term = charge_term()
-    accounts = emails = 0
+    accounts = emails = failed = 0
     with system_access("statement emails"):
         rows = list(Account.objects.active().select_related("lot").order_by("lot__number"))
+    # A bill is never emailed by itself to an owner in bankruptcy; My account still has
+    # it (D-COLLECT-AUTO).
+    holds = collection_holds.in_force_map()
     for account in rows:
+        hold = holds.get(account.lot_id)
+        if hold is not None and hold.reason == HoldReason.BANKRUPTCY:
+            continue
         try:
             n = send_for_account(account, year=year, month=month, term=term)
         except Exception:
             logger.warning("ledger.statement_email_account_failed", extra={"count": 1})
+            failed += 1
             continue
         if n:
             accounts += 1
@@ -440,6 +702,7 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         emails += former_owners.email_statements(year=year, month=month)
     except Exception:
         logger.warning("ledger.former_statement_emails_failed", extra={"count": 1})
+        failed += 1
     # Owner 2026-12-07: the homes that get statements on paper, and former
     # owners who still owe and chose paper, are mailed from the same run
     # (an owner communication, queued on Paper mail; no approval).
@@ -449,5 +712,6 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         comms_services.mail_paper_statements(year=year, month=month)
     except Exception:
         logger.warning("ledger.paper_statements_failed", extra={"count": 1})
+        failed += 1
     logger.info("ledger.statement_emails", extra={"accounts": accounts, "emails": emails})
-    return {"accounts": accounts, "emails": emails}
+    return {"accounts": accounts, "emails": emails, "failed": failed}

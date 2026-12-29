@@ -438,7 +438,9 @@ def test_the_importers_own_home_is_left_for_another_board_member(client):
     client.force_login(importer)
     with system_access("t"):
         mine = Person.objects.get(user=importer)
-    text = f"{HEADER}\n9,118 Fictional Lane,Me Myself,{mine.email},2018-01-05,\n"
+    # Their name as on their record: a colleague's import matches a person by
+    # the email and the name together (issue 705).
+    text = f"{HEADER}\n9,118 Fictional Lane,{mine.display_name},{mine.email},2018-01-05,\n"
     _upload(client, _csv_file(text))
     page = _check_page(client)
     assert page.context["result"].own_lots == [9]
@@ -768,6 +770,7 @@ def test_audit_metadata_is_counts_only(client, board):
         "rows",
         "stages",  # D169: collection stages carried over (a count)
         "emails",  # D54 addendum: missing emails filled in (a count)
+        "contacts",  # phones and mailing addresses added for people on record (a count)
         "conflicts",  # D54 addendum: conflicts to look at (a count)
         "changed",  # D54 addendum: conflicts changed to the file's value (a count)
     }

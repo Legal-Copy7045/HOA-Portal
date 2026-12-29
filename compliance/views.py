@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -13,6 +14,9 @@ from core import conflicts, policy
 from core.workflow import WorkflowError
 from documents import attachments
 from governance import record_sources
+from governance.statute_rules import parse_local
+
+OPEN_STATES = ("open", "noticed", "responded", "hearing")
 
 
 class ReportForm(forms.Form):
@@ -66,7 +70,8 @@ def violations(request):
         request,
         rows,
         date_field="observed_on",
-        open_states=("open", "noticed", "responded", "hearing"),
+        open_states=OPEN_STATES,
+        open_q=services.open_as_read(request.user, OPEN_STATES),
     )
     if wants_csv(request) and staff and not mine:
         return csv_response(
@@ -88,7 +93,7 @@ def violations(request):
             audit_kind="violations",
         )
     page = paginate(request, rows)
-    rows = page.object_list
+    rows = services.rows_as_read(request.user, page.object_list)
     return render(
         request,
         "compliance/list.html",
@@ -108,9 +113,17 @@ def violations(request):
 @login_required
 def violation_detail(request, pk):
     v = _get(request, pk)
-    actions = [t for t in services.VIOLATION.available(v, request.user) if t.action != "respond"]
+    available = services.VIOLATION.available(v, request.user)
+    # The hearing has its own form (its date, time and place).
+    own_forms = (*services.RESPOND_ACTIONS, "schedule_hearing")
+    actions = [t for t in available if t.action not in own_forms]
+    letters = services.letters_for(v, request.user)
     # Own matters (D65): a notice about one's own home reads as the owner's.
     own = conflicts.page_context(request.user, v, services.VIOLATION)
+    # A former owner reads the notice as it stood when they left (#706).
+    history = services.history_for(request.user, v)
+    photos = _photos(v, request.user)
+    v = services.as_it_stood(request.user, v, history)
     return render(
         request,
         "compliance/detail.html",
@@ -118,17 +131,21 @@ def violation_detail(request, pk):
             **own,
             "obj": v,
             "actions": actions,
-            "history": services.VIOLATION.history(v),
+            "history": history,
             "action_url_name": "violation_action",
             # Owners see only their own written responses, never an earlier
             # owner's (review A4); the board sees them all.
             "responses": v.responses.for_user(request.user),
-            "photos": _photos(v),
+            "photos": photos,
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(request.user, "violation", v),
-            "can_respond": any(
-                t.action == "respond" for t in services.VIOLATION.available(v, request.user)
-            ),
+            "can_respond": any(t.action in services.RESPOND_ACTIONS for t in available),
+            "hearing_step": next((t for t in available if t.action == "schedule_hearing"), None),
+            "hearing_from": services.earliest_hearing(),
+            "hearing_letter_by": services.hearing_letter_by(v),
+            "hearing": services.hearing_words(v) if v.state == "hearing" else "",
+            "letters": [(p, services.LETTERS[p]) for p in letters],
+            "letter_to_go": services.still_to_go(v),
             "can_manage": policy.can(request.user, "violation.manage") and not own["own_matter"],
             "can_add_fix_photo": services.owner_may_add_photo(request.user, v),
             "owner_view": own["own_matter"]
@@ -138,10 +155,10 @@ def violation_detail(request, pk):
     )
 
 
-def _photos(v):
+def _photos(v, user):
     from documents.services import scan_allows_download
 
-    files = list(attachments.attachments_for(v))
+    files = services.readable_files(user, v, attachments.attachments_for(v))
     for f in files:
         f.thumbnail = f.content_type.startswith("image/") and scan_allows_download(
             attachments.current_scan(f)
@@ -153,14 +170,23 @@ def _photos(v):
 @require_POST
 def violation_action(request, pk, action):
     v = _get(request, pk)
-    if action == "respond" or action not in services.VIOLATION.transitions:
+    if action in services.RESPOND_ACTIONS or action not in services.VIOLATION.transitions:
         messages.error(request, "Use the response form.")
         return redirect("violation_detail", pk=v.pk)
+    note = request.POST.get("note", "")
     try:
-        services.VIOLATION.apply(
-            v, action, actor=request.user, note=request.POST.get("note", ""), request=request
-        )
-    except WorkflowError as exc:
+        if action == "schedule_hearing":
+            services.schedule_hearing(
+                v,
+                at=parse_local(request.POST.get("hearing_at", "")),
+                place=request.POST.get("hearing_place", ""),
+                note=note,
+                actor=request.user,
+                request=request,
+            )
+        else:
+            services.VIOLATION.apply(v, action, actor=request.user, note=note, request=request)
+    except (services.ComplianceError, WorkflowError) as exc:
         messages.error(request, str(exc))
     return redirect("violation_detail", pk=v.pk)
 
@@ -178,15 +204,16 @@ def violation_respond(request, pk):
     return redirect("violation_detail", pk=v.pk)
 
 
-OWNER_FIX_LABEL = "Owner photo of the fix"
+OWNER_FIX_LABEL = services.OWNER_FIX_LABEL
 OWNER_FIX_PHOTOS_MAX = 10
 
 
-def _owner_photo_room(v) -> int:
-    """Photos the owner may still add (a first, unlocked look for the message;
+def _owner_photo_room(v, others: int) -> int:
+    """Photos the owner may still add, ``others`` being the count from another owner's
+    time at the home (a first, unlocked look for the message;
     attach() enforces the allowance under the lock)."""
     used = attachments.attachments_for(v).filter(label=OWNER_FIX_LABEL).count()
-    return max(OWNER_FIX_PHOTOS_MAX - used, 0)
+    return max(OWNER_FIX_PHOTOS_MAX + others - used, 0)
 
 
 @login_required
@@ -211,7 +238,8 @@ def violation_photo(request, pk):
         if by_owner:
             # Owners have their own allowance, so their photos can never use
             # up the board's room for evidence (review R2-003).
-            room = _owner_photo_room(v)
+            others = len(services.other_owners_files(v, request.user))
+            room = _owner_photo_room(v, others)
         if room == 0:
             messages.error(
                 request,
@@ -227,18 +255,34 @@ def violation_photo(request, pk):
                 uploads[:room] if room else uploads,
                 actor=request.user,
                 label=label,
-                label_max=OWNER_FIX_PHOTOS_MAX if by_owner else None,
+                label_max=OWNER_FIX_PHOTOS_MAX + others if by_owner else None,
             )
     return redirect("violation_detail", pk=v.pk)
 
 
 @login_required
 def violation_file(request, pk, file_id):
-    return attachments.serve(request, _get(request, pk), file_id)
+    v = _get(request, pk)
+    # Each owner opens only the files from their own time (#706).
+    files = list(attachments.attachments_for(v))
+    readable = {f.pk for f in services.readable_files(request.user, v, files)}
+    others = [f.pk for f in files if f.pk not in readable]
+    return attachments.serve(request, v, file_id, exclude_ids=others)
 
 
 @login_required
 def violation_letter(request, pk):
     v = _get(request, pk)
-    record_event("violation.letter_downloaded", request=request, actor=request.user, target=v)
-    return attachments.pdf_response(services.notice_letter(v), f"violation-notice-{v.pk}.pdf")
+    part = request.GET.get("letter") or "notice"
+    if part != "notice" and part not in services.letters_for(v, request.user):
+        raise Http404
+    record_event(
+        "violation.letter_downloaded",
+        request=request,
+        actor=request.user,
+        target=v,
+        metadata={"letter": part},
+    )
+    return attachments.pdf_response(
+        services.notice_letter(v, part, reader=request.user), f"violation-{part}-{v.pk}.pdf"
+    )

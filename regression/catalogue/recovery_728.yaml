@@ -1,0 +1,5 @@
+# Recovering on a new server or after a power failure (#728, #729).
+# `match` runs over "<stage>:<check>".
+- feature: "Recovering without the console: a first start waits while the empty database is set up; a backup and a restore work with web or the worker stopped, and a backup that is cut off removes its folder; a portal left stopped by a start that was cut off is started again by the server (never one a person stopped or a half-restored one); a restore on a new server and the emergency sheet name the step to a production site; a new records integrity run after a restore is no mismatch because the bucket can't be read; the clean-up of old backups says in words that the storage did not answer"
+  since: "0.189.3"
+  match: ["^unit:core/tests/test_recovery_728\\.py::"]

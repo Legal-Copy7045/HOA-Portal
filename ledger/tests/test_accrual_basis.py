@@ -344,7 +344,7 @@ def test_void_of_an_approved_invoice_is_board_only_and_never_once_paid(w):
     with pytest.raises(PermissionDenied):
         ops.INVOICE.apply(inv, "void_approved", actor=w.manager, note="x")
     _pay(w, inv, 5000, datetime.date(2026, 11, 4))
-    with pytest.raises(ops.WorkflowError, match="void the payment first"):
+    with pytest.raises(ops.WorkflowError, match="undo the payment first"):
         ops.INVOICE.apply(inv, "void_approved", actor=w.board, note="x")
     assert not InvoiceAccrual.objects.filter(kind=AccrualKind.REVERSED).exists()
 

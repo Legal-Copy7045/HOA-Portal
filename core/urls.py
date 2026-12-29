@@ -10,7 +10,9 @@ from core import (
     activity_views,
     appearance_views,
     demo_mode,
+    failed_work_views,
     hub_views,
+    jobs_views,
     preview,
     resume_views,
     service_costs_views,
@@ -117,12 +119,24 @@ urlpatterns = [
         ops_views.recovery_kit_restore,
         name="recovery_kit_restore",
     ),
+    # D-FAILED-WORK: what the portal could not finish by itself.
+    # D-JOB-TIMES: every scheduled job, its time, and the restart window.
+    path("ops/jobs/", jobs_views.scheduled_jobs, name="scheduled_jobs"),
+    path("ops/jobs/restart-window/", jobs_views.restart_window_edit, name="restart_window"),
+    path("ops/jobs/autoschedule/", jobs_views.autoschedule, name="autoschedule"),
+    path("ops/jobs/<slug:name>/", jobs_views.job_time, name="job_time"),
+    path("ops/failed-work/", failed_work_views.failed_work, name="failed_work"),
     # D-EMERGENCY-SHEET: the printed way back in, and whether the paper is still right.
     path("ops/emergency-sheet/", ops_views.emergency_sheet, name="emergency_sheet"),
     path(
         "ops/emergency-sheet/print/",
         ops_views.emergency_sheet_print,
         name="emergency_sheet_print",
+    ),
+    path(
+        "ops/emergency-sheet/where/",
+        ops_views.emergency_sheet_lines,
+        name="emergency_sheet_lines",
     ),
     path("ops/tasks/file-store/", ops_views.file_store_page, name="file_store"),
     path("ops/status/repair/", ops_views.system_repair, name="system_repair"),

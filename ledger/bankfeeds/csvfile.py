@@ -69,6 +69,14 @@ def _rows(text: str) -> list[list[str]]:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
+    if dialect.quotechar == '"' and not dialect.doublequote:
+        # The dialect is guessed from the top of the file. A quote mark inside a quoted
+        # text is written doubled ("ACH ""LAWN"" PAYMENT"), also when the first one
+        # stands far down the file (full review 2026-12-28, B9: that row was skipped).
+        class _Doubled(dialect):  # type: ignore[misc, valid-type]
+            doublequote = True
+
+        dialect = _Doubled
     rows = []
     try:
         for row in csv.reader(io.StringIO(text), dialect):

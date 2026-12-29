@@ -1,0 +1,9 @@
+# The portal asks vendors for certificates and W-9s (D-VENDOR-CHASE, owner 2026-12-24).
+- feature: "The portal asks vendors for a new insurance certificate or a missing W-9 and reminds them twice, once the board turned it on; then a person is told, and a vendor that needs no such document is never asked"
+  since: "0.186.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_vendor_chase\\.py::", "^manual:a vendor is asked for its certificate by the portal"]
+- feature: "The portal accepts a vendor's clear insurance certificate by itself; an unclear one waits for the board with the reasons, and a W-9 is never read"
+  since: "0.186.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_certificate_reader\\.py::", "^manual:a real insurance certificate is read by the portal"]

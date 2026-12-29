@@ -30,7 +30,7 @@
       <div class="field"><label for="je-doc">Supporting document (PDF or picture)</label><input id="je-doc" type="file" name="document" accept=".pdf,.png,.jpg,.jpeg,.heic,.heif,.webp"></div>
       <div class="save-bar"><button type="submit">Save the entry</button>{% if row_count < max_rows %}<button type="submit" name="more" value="1" class="secondary" formnovalidate data-add-row>{% icon "plus" %} Add another line</button>{% endif %}</div>
     </form></section>{% endif %}
-  <section class="card" data-testid="journal-list"><h2>Entries</h2>
+  <section class="card" id="entries" data-testid="journal-list"><h2>Entries</h2>
     {% if entries %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Entry</th><th>Date</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>
       {% for e in entries %}<tr><td class="cell-title"><a href="{% url 'journal_entry' e.pk %}">{{ e.number }}</a>{% if e.reverses_id %} <span class="small muted">reverses {{ e.reverses.number }}</span>{% endif %} <span class="small muted">{{ e.reason|truncatechars:60 }}</span></td><td data-label="Date">{{ e.entry_on|date:"M j, Y" }}</td><td class="num" data-label="Amount">{{ e.total_cents|cents }}</td><td data-label="Status">{% include "ledger/books/_journal_status.html" %}</td></tr>{% endfor %}
     </tbody></table></div>{% else %}<p class="muted small">No journal entries yet.</p>{% endif %}

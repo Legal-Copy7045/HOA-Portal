@@ -13,8 +13,9 @@ from __future__ import annotations
 import datetime
 
 from django.urls import reverse
+from django.utils import timezone
 
-from comms.document_send import CERTIFIED_RECEIPT, FIRST_CLASS, Document
+from comms.document_send import CERTIFIED_RECEIPT, EMAIL, FIRST_CLASS, Document
 from core.scoping import system_access
 
 
@@ -24,6 +25,10 @@ def _int(key: str) -> int | None:
     except (TypeError, ValueError):
         return None
     return value if value > 0 else None
+
+
+def _day(when) -> datetime.date:
+    return timezone.localdate(when) if isinstance(when, datetime.datetime) else when
 
 
 def _scoped(model, user, pk):
@@ -82,29 +87,46 @@ def _sold_since(case) -> bool:
 
 def violation_notice(key: str, user, *, final: bool = False) -> Document | None:
     from compliance import services
-    from compliance.models import Violation
+    from compliance.models import Violation, ViolationState
 
-    v = _scoped(Violation, user, _int(key))
-    if v is None or v.noticed_at is None:
+    # "12": the notice; "12-hearing" and "12-decision": those steps' letters.
+    pk, _, part = (key or "").partition("-")
+    part = part or "notice"
+    v = _scoped(Violation, user, _int(pk))
+    moment = services.letter_moment(v, part) if v is not None else None
+    if moment is None:
         return None
+    if user is not None and part == "notice" and v.state == ViolationState.OPEN:
+        return None  # set aside at a sale: the new owner is sent a notice of their own (#746)
     from community.services import letter_owner_ids
 
-    return Document(
+    def went_out(channel):
+        # A letter in Paper mail counts once it is mailed (``after_mailed``).
+        if channel == EMAIL:
+            services.notice_went_out(v.pk, actor=user)
+
+    def mailed(_lots, when, by):
+        services.notice_went_out(v.pk, _day(when), actor=by, prepared_at=doc.prepared_at)
+
+    doc = Document(
         kind="violation_notice",
-        key=str(v.pk),
-        title="Violation notice",
-        filename="violation-notice.pdf",
+        key=str(v.pk) if part == "notice" else f"{v.pk}-{part}",
+        title=services.LETTERS[part],
+        filename=f"violation-{part}.pdf",
         lot=_lot(v.lot_id),
-        # The owners of record when the notice went out (SEC-001), the same
-        # people its letter names, also on the day of a sale.
-        people=letter_owner_ids(v.lot, v.noticed_at),
+        # The owners of record when it happened (SEC-001), the same people the
+        # letter names, also on the day of a sale.
+        people=letter_owner_ids(v.lot, moment),
         matter=v,
         area="violation",
         permission="violation.manage",
         page_url=reverse("violation_detail", args=[v.pk]),
         source_url="violation_letter",
-        render=lambda final=False: services.notice_letter(v),
+        render=lambda final=False: services.notice_letter(v, part, going_out=True),
+        after_send=went_out if part == "notice" else None,
+        after_mailed=mailed if part == "notice" else None,
     )
+    return doc
 
 
 # --- Collection letters (ledger) -------------------------------------------------------------
@@ -118,7 +140,7 @@ NOTICE_TITLES = {
 
 
 def collection_notice(key: str, user, *, final: bool = False) -> Document | None:
-    from ledger import letters
+    from ledger import collection_holds, letters
     from ledger.models import CollectionCase
 
     case_id, _, which = (key or "").partition("-")
@@ -126,6 +148,14 @@ def collection_notice(key: str, user, *, final: bool = False) -> Document | None
         return None
     case = _scoped(CollectionCase, user, _int(case_id))
     if case is None or _sold_since(case):
+        return None
+    if (
+        user is not None
+        and which != "statement"
+        and collection_holds.in_force(case.lot_id) is not None
+    ):
+        # On hold: nobody is offered a notice to send (D-COLLECT-AUTO). One made before
+        # still prints from its mailing; ``print_mail.on_hold`` refuses its sending.
         return None
     lot = _lot(case.lot_id)
 
@@ -197,6 +227,15 @@ def arc_decision(key: str, user, *, final: bool = False) -> Document | None:
     )
 
 
+def _has_address(person_id: int, lot) -> bool:
+    from community.models import Person
+    from community.services import postal_address
+
+    with system_access("document send: postal address"):
+        person = Person.objects.filter(pk=person_id).first()
+        return person is not None and bool((postal_address(person, lot)[0] or "").strip())
+
+
 def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
     """The neighbor acknowledgment form, mailed to the neighbors still asked
     (owner 2026-12-09, 0.88.0; it went to the applicant before, so the
@@ -213,6 +252,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
     if req is None:
         return None
     people, people_lots, waiting = [], {}, []
+    homes: dict[int, list] = {}  # an owner of two of the homes gets one letter for both
     if req.state == ArcState.NEIGHBORS:
         with system_access("document send: waiting neighbors"):
             waiting = list(
@@ -222,6 +262,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
             )
         for row in waiting:
             for person_id in owners_on(row.lot_id):
+                homes.setdefault(person_id, []).append(row.lot)
                 if person_id not in people_lots:
                     people.append(person_id)
                     people_lots[person_id] = row.lot
@@ -229,16 +270,27 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
     def mark_asked(lot_ids, when, by=None):
         # 0.88.0 review (C-N1, decided): the homes a mailing went to count as
         # asked, and their deadline starts, when it is actually mailed, not
-        # when it is queued; a held or unsent mailing starts nothing.
+        # when it is queued; a held or unsent mailing starts nothing. An owner
+        # of two of the homes was asked for both by their one letter (#689).
+        lot_ids = set(lot_ids)
+        lot_ids |= {
+            lot.pk
+            for person_id, first in people_lots.items()
+            if first.pk in lot_ids and _has_address(person_id, first)
+            for lot in homes[person_id]
+        }
         with system_access("document send: neighbors asked on paper"):
-            SignoffRequest.objects.filter(
+            asked = SignoffRequest.objects.filter(
                 arc_request=req,
                 state=SignoffState.PENDING,
                 sent_at__isnull=True,
                 lot_id__in=list(lot_ids),
-            ).update(sent_at=when)
+            )
+            if doc.prepared_at:  # a home added since was not asked by these letters
+                asked = asked.filter(created_at__lte=doc.prepared_at)
+            asked.update(sent_at=when)
 
-    return Document(
+    doc = Document(
         kind="arc_signoff_form",
         key=str(req.pk),
         title="Neighbor acknowledgment form",
@@ -251,11 +303,13 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
         page_url=reverse("arc_detail", args=[req.pk]),
         source_url="arc_signoff_form",
         render=lambda final=False: signoffs.signoff_form_pdf(req),
+        names_recipient=False,
         email_ok=False,
         extra_check=_not_recused(req),
         people_lots=people_lots,
         after_mailed=mark_asked,
     )
+    return doc
 
 
 # --- Resale certificate (ledger) -------------------------------------------------------------
@@ -275,6 +329,9 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         return None
     number = revisions[-1].number if revisions else 1
     by_number = {r.number: r for r in revisions}
+    if not obj.for_sale and obj.account_id != _current_account(obj.lot_id):
+        # What the former owner owed, for a refinance: never sent to the buyers.
+        return None
 
     def render(final=False):
         # The certificate as issued (stored, sealed): never made again. A
@@ -304,8 +361,8 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
     doc = Document(
         kind="resale_certificate",
         key=str(obj.pk),
-        title="Resale certificate" if number == 1 else "Corrected resale certificate",
-        filename="resale-certificate.pdf",
+        title=obj.doc_name if number == 1 else "Corrected resale certificate",
+        filename="payoff-page.pdf" if obj.payoff_only else "resale-certificate.pdf",
         lot=_lot(obj.lot_id),
         people=owners_on(obj.lot_id),
         matter=obj,
@@ -314,6 +371,7 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         page_url=reverse("resale_detail", args=[obj.pk]),
         source_url="resale_pdf",
         render=render,
+        names_recipient=False,
         after_mailed=mailed,
         audit={"revision": number},
     )

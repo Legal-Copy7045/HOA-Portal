@@ -19,6 +19,7 @@ what arrived.
 from __future__ import annotations
 
 import datetime
+import re
 
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
@@ -606,12 +607,13 @@ def record_money(
     return row
 
 
+_DATES = re.compile(r"\b(?:[0-9]{1,2}/[0-9]{1,2}(?:/[0-9]{2,4})?|[0-9]{4}(?:-[0-9]{2}){2})\b")
 TYPED_DAYS = 10  # how far a receipt's typed date may be from its deposit
 
 
-def _typed_before(claim: InsuranceClaim, amount_cents: int, on):
+def _typed_before(claim: InsuranceClaim, amount_cents: int, on, reference: str = ""):
     """A receipt of this amount typed by hand within a few days of the deposit and neither
-    corrected nor linked since."""
+    corrected nor linked since. Another reference is another check (#619)."""
     typed = claim.money.filter(kind=InsuranceMoney.RECEIVED, gl_entry__isnull=True)
     left = list(typed.filter(amount_cents=amount_cents).order_by("id"))
     # A correction carries any date: it takes off the receipt of its own date, else the
@@ -619,10 +621,45 @@ def _typed_before(claim: InsuranceClaim, amount_cents: int, on):
     for fix in typed.filter(amount_cents=-amount_cents).order_by("id"):
         before = [r for r in left if r.pk < fix.pk]
         same = [r for r in before if r.on == fix.on] or before
+        # The portal's own names the receipt it linked (two may share a date).
+        same = [r for r in same if fix.reference == _linked_words(r)] or same
         if same:
             left.remove(same[-1])
-    near = [r for r in left if abs((r.on - on).days) <= TYPED_DAYS]
+    said = _reference_words(reference)
+    check = _check_number(reference)
+
+    def another(row) -> bool:
+        """Another check number, or neither one's own number is in the other: part of a date
+        shared is nothing."""
+        theirs = _check_number(row.reference)
+        says = _reference_words(row.reference)
+        if check and theirs:
+            return not (check in says or theirs in said)
+        return bool(said and says and not (said[0] in says or says[0] in said))
+
+    near = [r for r in left if abs((r.on - on).days) <= TYPED_DAYS and not another(r)]
     return near[0] if near else None
+
+
+def _linked_words(typed) -> str:
+    """What the correction of a typed receipt says once its deposit is linked."""
+    return f"Now linked to its deposit: {typed.reference or 'typed receipt'}"[:80]
+
+
+def _check_number(text: str) -> str:
+    """The number after the word check: "Check no. 1042, claim 887766" is 1042."""
+    named = r"\b(?:check|cheque|chk|ck)\b[\s.:#]*(?:(?:number|num|no)\b[\s.:#]*)?0*([0-9]+)"
+    found = re.search(named, _DATES.sub(" ", text or ""), re.I)
+    return found.group(1) if found else ""
+
+
+def _reference_words(text: str) -> list[str]:
+    """What two ways of writing one reference share: "Check #1042, 5/3" and "1042" have a
+    number in common. Its numbers without dates, the longest first, else its words as one."""
+    plain = _DATES.sub(" ", text or "")
+    numbers = [n.lstrip("0") for n in re.findall(r"[0-9]+", plain)]
+    words = " ".join((text or "").casefold().split())
+    return sorted(filter(None, numbers), key=len, reverse=True) or ([words] if words else [])
 
 
 def _mark_paid(claim: InsuranceClaim, actor) -> None:
@@ -674,7 +711,7 @@ def record_proceeds(
             )
         except ledger_services.LedgerError as exc:
             raise ClaimError(str(exc)) from exc
-        typed = _typed_before(claim, entry.amount_cents, entry.transaction.posted_on)
+        typed = _typed_before(claim, entry.amount_cents, entry.transaction.posted_on, reference)
         if typed is not None:
             # The same money, typed before its deposit reached the bank: taken off again,
             # so the claim counts it once, with its deposit.
@@ -683,7 +720,7 @@ def record_proceeds(
                 kind=InsuranceMoney.RECEIVED,
                 amount_cents=-typed.amount_cents,
                 on=typed.on,
-                reference="Typed receipt, now linked to its deposit",
+                reference=_linked_words(typed),
                 recorded_by=actor,
             )
         row = InsuranceMoney.objects.create(

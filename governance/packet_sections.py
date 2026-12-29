@@ -256,7 +256,10 @@ def _annual_meeting(item, ctx):
         when = timezone.localtime(annual.starts_at)
         out.append(("normal", f"{when:%A}, {_day(when)} at {when:%-I:%M %p}"))
         out.append(("normal", pdf.plain(f"Where: {annual.location or 'not set yet'}")))
-    days, citation = rule_with_citation("meeting.owner_notice_days")
+    if annual is None:
+        days, citation = rule_with_citation("meeting.owner_notice_days")
+    else:
+        days, citation = services.required_notice(annual)
     out += [("normal", ""), ("normal", "**Notice deadline**")]
     if days is None:
         out.append(("normal", "The owners' notice period is not set (Community settings)."))
@@ -364,12 +367,11 @@ def _reserves(item, ctx):
 @details("govcal:records_retention", "records_retention", "records_disposal")
 def _retention(item, ctx):
     from documents import retention
-    from documents.models import Document
     from documents.own_matters import withheld_as_own_matter
 
     due = retention.due(ctx.as_of)
     visible = set(
-        Document.objects.for_user(ctx.actor, own_matters=True)
+        library(ctx.actor, own_matters=True)
         .filter(pk__in={d.document.pk for d in due})
         .values_list("pk", flat=True)
     )
@@ -436,7 +438,7 @@ def _arc_request(item):
 @details("arc_request", "arc_appeal", "arc_referral")
 def _arc(item, ctx):
     from arc import services as arc
-    from arc.models import ArcState, ReviewerVote, SignoffState
+    from arc.models import ArcState, ReviewerVote
     from documents.attachments import attachments_for, current_scan
     from documents.models import ScanResult
     from documents.services import scan_allows_download
@@ -510,11 +512,19 @@ def _arc(item, ctx):
     else:
         out.append(("normal", "No committee positions recorded yet."))
     out += [("normal", ""), ("normal", "**Neighbor sign-offs**")]
+    from arc.signoffs import summary as signoff_summary
+
     with system_access("packet: the request's neighbor sign-off counts"):
-        signoffs = list(req.signoffs.exclude(state=SignoffState.WITHDRAWN))
+        signoffs = signoff_summary(req)["rows"]
     if signoffs:
+        objecting = sum(s.objects for s in signoffs)
+        if objecting:
+            out.append(("normal", f"**Neighbors who object: {objecting}**"))
         counts = {}
+        # Each neighbor once: under the objections, else by what is recorded.
         for s in signoffs:
+            if s.objects:
+                continue
             counts[s.get_state_display()] = counts.get(s.get_state_display(), 0) + 1
         for label, n in sorted(counts.items()):
             out.append(_row(label, str(n)))
@@ -673,7 +683,7 @@ def _previous_minutes(item, ctx):
     previous = _source_obj(item)
     if previous is None:
         return OPEN_IN_PORTAL, [("normal", OPEN_IN_PORTAL + ".")]
-    out = [_row("Meeting", minutes_item._full_day(previous.starts_at))]
+    out = [_row("Meeting", minutes_item._full_day(minutes_item._held(previous)))]
     if ctx.owner:
         # Owner packets carry approved minutes only (0.133 review BUG-003).
         out.append(
@@ -749,7 +759,7 @@ def recused_members(meeting) -> dict:
     for person in agenda.serving_people():
         if person.user_id is None:
             continue
-        own = {item.pk for item in items if agenda._is_own(person, item)}
+        own = {item.pk for item in items if agenda.is_own_item(person.user, item)}
         if own:
             out[person.user] = own
     serving = {p.user for p in agenda.serving_people() if p.user_id is not None}
@@ -772,17 +782,37 @@ def _head(item, ctx) -> list:
     return out
 
 
+def library(actor, *, own_matters: bool = False):
+    """The library documents whoever makes a packet may put in it: a person's own, and for
+    one the portal builds (D-MEETING-PREP) all but the copies made for one reader. Who may
+    read the packet is judged as for any other."""
+    from core.policy import SYSTEM
+    from documents.models import (
+        Document,
+        auditor_packet_document_ids,
+        recused_copy_document_ids,
+        signed_copies,
+    )
+
+    if actor is not SYSTEM:
+        return Document.objects.for_user(actor, own_matters=own_matters)
+    found = Document.objects.unscoped("the portal builds the board's packet")
+    for hidden in (auditor_packet_document_ids(), recused_copy_document_ids(None)):
+        found = found.exclude(pk__in=hidden).exclude(pk__in=signed_copies(hidden))
+    return found
+
+
 def item_documents(item, ctx) -> list:
     """The documents the board added to this item, as this packet may hold
     them: current, not archived; the owner packet only owner-wide ones."""
-    from documents.models import Document, Visibility
+    from documents.models import Visibility
     from governance.models_agenda import AgendaItem
 
     ids = AgendaItem.documents.through.objects.filter(agendaitem_id=item.pk).values_list(
         "document_id", flat=True
     )
     # Whoever makes the packet: the copy of a member whose own matter the item is leaves it out.
-    docs = Document.objects.for_user(ctx.actor, own_matters=True).filter(
+    docs = library(ctx.actor, own_matters=True).filter(
         pk__in=list(ids), archived=False, current_version__isnull=False
     )
     if ctx.owner:

@@ -66,6 +66,7 @@ community/setup.py | How strict the portal's two-person rules are: High, Medium 
 community/setup.py | Outgoing email and its provider (SMTP server, SMTP2Go or Amazon SES), 
 community/setup.py | The logo (a default leaf is used until you upload one) and the picture
 community/setup.py | Whether owners can pay online (Stripe's hosted page) and set up automa
+community/setup_views.py | Lowering the security level was proposed: a second board member agrees
 community/setup_views.py | Otherwise it is filed in Governing documents, which every owner can re
 community/us_law.py | No specific law sets how many board members approve each step; these a
 core/agent_seal.py | The background worker cannot read the server agent's key from the serv
@@ -82,6 +83,14 @@ core/error_words.py | Check File store on System administration.
 core/error_words.py | Check Outgoing email on System administration.
 core/error_words.py | Check Outgoing email on System administration. No action if it stops b
 core/error_words.py | Check Server memory on System administration.
+core/failed_work.py | Ask a sysadmin to start it again on Server tasks.
+core/failed_work_kinds.py | Ask a sysadmin to check USPS on Keys and connections.
+core/failed_work_kinds.py | Ask a sysadmin to check the bounce mailbox on Keys and connections.
+core/failed_work_kinds.py | Ask a sysadmin to check the email service on Keys and connections.
+core/failed_work_kinds.py | Ask a sysadmin to press Test again on Keys and connections.
+core/failed_work_kinds.py | Ask a sysadmin to press Turn on object lock again on Keys and connecti
+core/failed_work_kinds.py | Ask a sysadmin to start it again on Server tasks.
+core/failed_work_kinds.py | Start it again on Server tasks.
 core/features.py | Homeowners, their account contacts and anyone else without a board sea
 core/features.py | Marks addresses that do not accept mail and asks for a paper copy when
 core/features.py | New vendors fill in an emailed form (W-9, insurance, licenses, conflic
@@ -97,6 +106,7 @@ core/guarded_tasks.py | The Ubuntu Pro token saved on Keys and connections is ha
 core/guarded_tasks.py | The server installs the newest preview of the next release that the co
 core/guarded_tasks.py | The server is detached from Ubuntu Pro: Livepatch stops and kernel fix
 core/health.py | minutes. Check the Malware scanner line above, then use Scan waiting f
+core/job_health.py | minutes ago and has not finished. The portal could not free it by itse
 core/host_tasks.py | First a safety backup of the portal as it is now is taken (kept, not r
 core/host_tasks.py | Kept: real logins (yours and other non-demo logins) with their sign-in
 core/host_tasks.py | No Ubuntu Pro token is saved on Keys and connections now.
@@ -106,12 +116,14 @@ core/make_production.py | After the switch, enter the live restricted key on Key
 core/management/commands/testcopy_seal.py | No test box public key on Keys and connections.
 core/record_chain.py | Nothing was repaired automatically. Follow the incident response proce
 core/role_map.py | every key and connection change on Keys and connections (pins and swit
+core/security_views.py | Proposed. A second board member agrees (with a fresh passkey or app ch
 core/service_bills.py | Cloudflare refused the billing token. It needs the account permission 
 core/service_bills.py | Twilio refused the saved keys. Its test credentials can't read a bill;
 core/service_bills.py | {name} refused the saved key. Check it on Keys and connections.
 core/testcopy_tasks.py | Paste the test box's public key on Keys and connections first.
 core/testcopy_tasks.py | Set production's copy-signing key first (on Keys and connections).
 core/views.py | Check the email settings on Keys and connections (see Outgoing email b
+documents/esign.py | The signed PDF is sealed, but the portal has no document seal certific
 documents/renewal_views.py | Filed in the document library (Insurance, board only).
 documents/renewals.py | is still not in force. Record the new policy under Renewals; no new le
 documents/retention.py | past the retention period in the document library. Nothing has been re

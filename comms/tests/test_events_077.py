@@ -760,7 +760,9 @@ def test_a_former_owners_answer_is_their_own_line_on_the_head_count(h):
     parts = rsvp.tally(e)["households"]
     home = [p for p in parts if p["lot_id"] == h["lot_a"].pk and not p["tenant"]]
     assert all("Jamie Fictional" not in p["names"] for p in home)
-    assert any(p["lot_id"] is None and "Jamie Fictional" in p["names"] for p in parts)
+    # A coming event: someone who sold can't change the answer, so it stops
+    # counting altogether (#706); a past event keeps its record.
+    assert all("Jamie Fictional" not in p["names"] for p in parts)
 
 
 def test_a_new_household_saves_its_own_counts_over_the_last_ones(h):

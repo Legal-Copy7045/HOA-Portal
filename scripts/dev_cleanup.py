@@ -35,6 +35,11 @@ PLAIN_NAME = re.compile(r"^[a-z0-9_]+$")
 # else may be an application's own and is left alone.
 DISPOSABLE = re.compile(r"^(test_[a-z0-9_]+|hoa_b[0-9]{2,4}(_[a-z0-9_]+)?|hoa_?[0-9]+)$")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
+# scheme://user:password@host:port/name?options, any other sign in a part percent-encoded (#606).
+PLAIN_ADDRESS = re.compile(
+    r"postgres(?:ql)?://(?:[^\s/?#@\[\]\\:]+(?::[^\s/?#@\[\]\\:]*)?@)?"
+    r"(?:[A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?(?:/[^\s/?#\\]*)?(?:\?[^\s#\\]*)?"
+)
 
 
 def worktrees_to_remove(paths: list[str], here: str, keep: list[str]) -> list[str]:
@@ -91,6 +96,8 @@ def configured_databases(folders: list[str], env: dict[str, str]) -> frozenset[s
 def is_local(url: str) -> bool:
     """True only when libpq would really connect to this machine. ``hostaddr`` in the query
     wins over the host, a query ``host`` too, and a service file can name any server."""
+    if not PLAIN_ADDRESS.fullmatch(url):  # Python and libpq may read a malformed one differently
+        return False
     parts = urlparse(url)
     if parts.scheme not in ("postgres", "postgresql") or parts.netloc.count("@") > 1:
         return False
@@ -161,6 +168,9 @@ def _heads(here: str) -> dict[str, str]:
 def _psql(url: str, sql: str) -> str:
     # These variables would name another server behind the checked address.
     redirects = ("PGHOST", "PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE")
+    if not urlparse(url).hostname and any(os.environ.get(name) for name in redirects):
+        # Without them it would mean another server here than the one they name (#622).
+        raise SystemExit("Refusing: name the database server in CLEANUP_DATABASE_URL.")
     env = {k: v for k, v in os.environ.items() if k not in redirects}
     return _run(["psql", url, "-Atc", sql], env=env)
 

@@ -69,14 +69,14 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
     fill_and_submit(rnd)
     rnd.refresh_from_db()
     assert rnd.status == RoundStatus.SUBMITTED
-    deciders = set(F.BOARD) - {inviter}
+    deciders = set(F.BOARD)  # the inviter too (D-SIMPLER)
     F.emailed(effects, sorted(F.BOARD), "Creek Masonry (flow)")
     assert vo.approvals_needed() >= 1
     words = effects.emailed("president")[0].body
     assert ("a board member needs" in words) is (vo.approvals_needed() == 1)
     F.handed_to(world, as_, url, deciders, step="the vendor submits")
 
-    # 3. Board members (never the inviter) approve until it is active.
+    # 3. Board members approve until it is active.
     approved = set()
     for key in sorted(deciders):
         rnd.refresh_from_db()
@@ -84,7 +84,12 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
             break
         effects.mark()
         assert (
-            as_(key).post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])).status_code
+            as_(key)
+            .post(
+                reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]),
+                {"seen": vo.approved_version(rnd)},
+            )
+            .status_code
             == 302
         )
         approved.add(key)
@@ -102,7 +107,8 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
     if manager:  # the inviter is not on the board: refused, nothing recorded
         effects.mark()
         assert as_("manager").post(
-            reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])
+            reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]),
+            {"seen": vo.approved_version(rnd)},
         ).status_code in (302, 403, 404)
         assert effects.nothing_changed(), effects.changes()
 
@@ -130,14 +136,14 @@ def test_flow_an_owner_notice_from_draft_to_letters_mailed(
         actor=world.user("president"),
     )
 
-    # 1. Drafted by the manager (with none, the treasurer): waiting on the
-    #    other board members to approve.
+    # 1. Drafted by the manager (with none, the treasurer): waiting for a
+    #    board member to send it, its writer too (D-ASK).
     comm = special_assessments.draft_notice(sa, actor=world.user(drafter))
     url = reverse("owner_communication", args=[comm.pk])
     assert owner_comms.status(comm).state == owner_comms.WAITING
-    F.handed_to(world, as_, url, set(F.BOARD) - {drafter}, step="drafted")
+    F.handed_to(world, as_, url, set(F.BOARD), step="drafted")
 
-    # 2. A different board member approves on its page: it goes out.
+    # 2. Another board member sends it from its page: it goes out.
     approver = "secretary"
     effects.mark()
     with background_worker():

@@ -1,0 +1,18 @@
+# Owner 2026-12-25: "Any failed process should report to the board that it failed, and have the
+# ability to cleanly recover" (D-FAILED-WORK).
+- feature: "Failed work: a job the portal does by itself that fails is run again by itself where that is safe, never at night when it writes to people and never by itself for a day after a restore; what people could get twice is left to a person"
+  since: "0.192.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_failed_work\\.py::test_(a_failed_job|what_writes|a_later|a_failure_the|a_covered|two_single|an_announcement|the_same_run|failures_from|after_a_restore|nothing_runs|what_waited|a_single_job|a_job_long)", "^unit:core/tests/test_failed_work_guard\\.py::"]
+- feature: "Failed work: a job cut off by a restart is freed and run again, and a daily, weekly or monthly run the server slept through starts late, once"
+  since: "0.192.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_failed_work\\.py::test_(a_job_whose|a_job_cut_off|a_monthly_run|a_daily_run|a_job_that_never|a_weekday_run)"]
+- feature: "Failed work: the board is told once of what the portal could not finish, by email and in My items, also when no background work runs; page work, server tasks and outages are covered too"
+  since: "0.192.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_failed_work\\.py::test_(after_three|a_frequent|page_work|a_reason|a_failed_scheduled|a_failed_update|a_check|a_dead|many_at|what_tells|my_items|one_broken|a_second_try|a_backup_that|the_parts|a_job_made|an_audit)", "^unit:ledger/tests/test_statement_email\\.py::test_a_(statement_that_failed|home_whose)", "^unit:community/tests/test_owner_setup\\.py::test_a_reminder_that_fails", "^unit:comms/tests/test_digest\\.py::test_one_refused"]
+- feature: "Failed work page: the board and the sysadmin run it again or mark it dealt with, each press in the activity log; nobody else sees it"
+  since: "0.192.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_failed_work\\.py::test_(the_page|a_press|dealt_with|nobody_else|a_made_up|running_page)", "^unit:core/tests/test_url_matrix.py::.*failed_work", "^scenarios:.*failed_work", "^manual:Failed work after a real restart"]

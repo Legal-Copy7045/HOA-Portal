@@ -53,7 +53,7 @@ from django.utils.crypto import salted_hmac
 from audit.actions import ActionSpec, register
 from audit.services import record_event
 from comms import mailhold
-from core import policy
+from core import policy, request_cache
 from core.policy import SYSTEM, require
 from operations import vendor_crypto
 from operations.models import (
@@ -158,7 +158,7 @@ for _spec in (
     ActionSpec(
         "vendor.onboarding_decided",
         "Vendor onboarding decision",
-        frozenset({"submission_id", "decision", "have", "need"}),
+        frozenset({"submission_id", "decision", "have", "need", "standing_id"}),
     ),
     ActionSpec(
         "vendor.onboarding_activated",
@@ -415,13 +415,35 @@ def profile_of(vendor) -> VendorProfile | None:
     if vendor is None:
         return None
     vendor_id = vendor if isinstance(vendor, int) else vendor.pk
+    if request_cache.active():
+        return _page_profiles().get(vendor_id)
     return VendorProfile.objects.filter(vendor_id=vendor_id).first()
+
+
+def _page_vendors() -> dict[int, Vendor]:
+    """Every vendor, read once while a page is read: a page that lists many asks for
+    the stored row several times each (core.request_cache; a form sent, or any
+    write, reads it again)."""
+    return request_cache.remember(
+        "vendor_onboarding.vendors", lambda: {v.pk: v for v in Vendor.objects.all()}
+    )
+
+
+def _page_profiles() -> dict[int, VendorProfile]:
+    return request_cache.remember(
+        "vendor_onboarding.profiles", lambda: {p.vendor_id: p for p in VendorProfile.objects.all()}
+    )
 
 
 def _vendor(vendor) -> Vendor:
     """Always the stored row: a caller's instance may be stale (an invoice's
     cached vendor from before the approval)."""
-    return Vendor.objects.get(pk=vendor if isinstance(vendor, int) else vendor.pk)
+    pk = vendor if isinstance(vendor, int) else vendor.pk
+    if request_cache.active():
+        found = _page_vendors().get(pk)
+        if found is not None:
+            return found
+    return Vendor.objects.get(pk=pk)
 
 
 def is_grandfathered(vendor) -> bool:
@@ -446,8 +468,8 @@ def invoice_block_reason(vendor) -> str | None:
     profile = profile_of(vendor)
     if profile is not None and profile.approved_at is None:
         return (
-            f"{vendor.name} isn't an approved vendor yet: its onboarding needs two board "
-            "members' approval before its invoices can be approved or paid."
+            f"{vendor.name} isn't an approved vendor yet: its onboarding needs the board's "
+            "approval before its invoices can be approved or paid."
         )
     return f"{vendor.name} is inactive, so its invoices can't be approved or paid."
 
@@ -488,25 +510,8 @@ def coi_expires_on(vendor) -> datetime.date | None:
     """The certificate of insurance expiry: the later of the approved
     onboarding's and the vendor record's (a certificate recorded on
     Renewals after onboarding moves ``insurance_expires_on`` only)."""
-    from core import request_cache
-
-    if request_cache.active():
-        # A page listing many vendors (Renewals, My items): every vendor row
-        # and profile read once for the page, not two queries per vendor
-        # (core.request_cache; a form sent, or any write, reads them again).
-        pk = vendor if isinstance(vendor, int) else vendor.pk
-        rows = request_cache.remember(
-            "vendor_onboarding.vendors", lambda: {v.pk: v for v in Vendor.objects.all()}
-        )
-        profiles = request_cache.remember(
-            "vendor_onboarding.profiles",
-            lambda: {p.vendor_id: p for p in VendorProfile.objects.all()},
-        )
-        vendor = rows.get(pk) or _vendor(pk)
-        profile = profiles.get(pk)
-    else:
-        vendor = _vendor(vendor)
-        profile = profile_of(vendor)
+    vendor = _vendor(vendor)
+    profile = profile_of(vendor)
     dates = [d for d in (profile and profile.coi_expires_on, vendor.insurance_expires_on) if d]
     return max(dates) if dates else None
 
@@ -522,9 +527,20 @@ def required_documents(vendor) -> list[str]:
     and, once known, how it is taxed."""
     vendor = _vendor(vendor)
     profile = profile_of(vendor)
+    if mail_service(vendor):  # whatever was chosen for it
+        return required_items(VendorType.ONLINE, profile.entity_type if profile else "")
     if profile is None:
         return required_items(VendorType.OTHER)
     return required_items(profile.vendor_type, profile.entity_type)
+
+
+def mail_service(vendor) -> bool:
+    """The print-and-mail service the portal itself added to the vendors when it first sent
+    a letter: an online service, like those the board adds as one (#808)."""
+    from comms.print_mail import PROVIDER_NAMES, SELF
+
+    names = {name.lower() for key, name in PROVIDER_NAMES.items() if key != SELF}
+    return vendor.name.strip().lower() in names
 
 
 def eligible_for_1099(vendor) -> bool | None:
@@ -539,6 +555,8 @@ def not_asked(vendor) -> set[str]:
     nothing chases them. A kind of work the board has not approved spares none:
     a vendor older than onboarding has ``approved_at`` without any approval."""
     profile = profile_of(vendor)
+    if mail_service(vendor):
+        return set(ITEMS) - set(required_documents(vendor))
     if profile is None or profile.approved_at is None:
         return set()
     if not OnboardingRound.objects.filter(
@@ -597,9 +615,10 @@ def missing_for_grandfathered(vendor) -> list[str]:
     """What an older vendor never gave the portal (the "complete onboarding" item)."""
     vendor = _vendor(vendor)
     missing = []
-    if not vendor.w9_on_file:
+    asked = not mail_service(vendor)
+    if asked and not vendor.w9_on_file:
         missing.append("W-9")
-    if vendor.insurance_expires_on is None:
+    if asked and vendor.insurance_expires_on is None:
         missing.append("insurance certificate")
     if not vendor.email:
         missing.append("email address")
@@ -1021,14 +1040,18 @@ def coverage_gaps(answers: dict) -> tuple[list[str], list[str]]:
     return low, expired
 
 
-def approved_version(rnd: OnboardingRound) -> str:
+def approved_version(rnd: OnboardingRound, *, shown: bool = False) -> str:
     """What an approval is of, for the page that shows it: the submission, the kind of work
-    and, for a vendor sent without the form, its record as it is now (#580)."""
+    and the vendor's record as it is now (#580). Of a vendor with the form only the name and
+    the email address: approving puts the form's answers over the rest.
+    ``shown``: of the vendor as ``rnd`` holds it, which is what the page prints; a second
+    read could already hold a later change (#622)."""
     submission = latest_submission(rnd)
-    vendor = Vendor.objects.get(pk=rnd.vendor_id)
+    vendor = rnd.vendor if shown else Vendor.objects.get(pk=rnd.vendor_id)
     parts = [submission.pk if submission else 0, round_vendor_type(rnd)]
-    if without_form(submission):
-        parts += [(getattr(vendor, field) or "").strip() for _key, _words, field in SENT_AS]
+    own = ("name", "email")
+    fields = [f for _key, _words, f in SENT_AS] if without_form(submission) else own
+    parts += [(getattr(vendor, field) or "").strip() for field in fields]
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
@@ -1059,7 +1082,9 @@ def approval_flags(rnd: OnboardingRound, submission: OnboardingSubmission | None
         out.append("an insurance limit is below the board's minimum")
     if expired:
         out.append("an insurance certificate has expired")
-    return out
+    from operations import certificate_reader
+
+    return out + certificate_reader.unclear(submission)
 
 
 def without_form(submission: OnboardingSubmission | None) -> bool:
@@ -1223,7 +1248,7 @@ def request_update(vendor, *, items: list[str], actor, request=None) -> Onboardi
             )
         _ensure_profile(vendor, actor)
         rnd = OnboardingRound.objects.create(
-            vendor=vendor, mode=RoundMode.UPDATE, items=items, created_by=actor
+            vendor=vendor, mode=RoundMode.UPDATE, items=items, created_by=_user(actor)
         )
         record_event(
             "vendor.onboarding_update_requested",
@@ -1293,9 +1318,12 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status not in OPEN_ROUND_STATES:
             raise OnboardingError("This request is already closed.")
+        by_portal = actor is SYSTEM
+        if by_portal and rnd.status != RoundStatus.DRAFT:
+            raise OnboardingError("The vendor just sent this form in.")
         now = timezone.now()
         OnboardingRound.objects.filter(pk=rnd.pk).update(
-            status=RoundStatus.CANCELLED, status_changed_at=now
+            status=RoundStatus.CANCELLED, status_changed_at=now, closed_by_portal=by_portal
         )
         OnboardingLink.objects.filter(round=rnd, ended_at__isnull=True).update(
             ended_at=now, end_reason=LinkEnd.CANCELLED
@@ -1315,6 +1343,24 @@ def cancel_round(rnd: OnboardingRound, *, actor, request=None) -> None:
         ).update(status=ProfileStatus.INVITED, status_changed_at=now)
 
 
+def narrow_round(rnd: OnboardingRound, items: list[str]) -> None:
+    """The portal stops asking for the documents of its own request that arrived
+    another way (D-VENDOR-CHASE): ``items`` are the ones still missing."""
+    with transaction.atomic():
+        rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
+        left = [i for i in rnd.items if i in items]
+        if rnd.status != RoundStatus.DRAFT or rnd.created_by_id is not None or not left:
+            raise OnboardingError("This request can't be changed now.")
+        dropped = len(rnd.items) - len(left)
+        OnboardingRound.objects.filter(pk=rnd.pk).update(items=left)
+        record_event(
+            "vendor.onboarding_narrowed",
+            actor=None,
+            target=rnd.vendor,
+            metadata={"round_id": rnd.pk, "dropped": dropped},
+        )
+
+
 def link_url(token: str) -> str:
     return settings.PORTAL_BASE_URL + reverse("vendor_onboarding_start", args=[token])
 
@@ -1332,6 +1378,34 @@ def _link_token(link: OnboardingLink) -> str:
     seed = f"{link.pk}:{link.round_id}:{link.created_at.isoformat()}"
     digest = salted_hmac("vendor-onboarding-link", seed, algorithm="sha256").digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def _what_it_asks(link: OnboardingLink) -> tuple[str, str]:
+    """(what the vendor should send, "Reminder: " or "") of a request the portal
+    made by itself (D-VENDOR-CHASE); blank for a person's, and for one the board sent back."""
+    rnd = link.round
+    if rnd.created_by_id is not None or rnd.status == RoundStatus.RETURNED:
+        return "", ""
+    words = []
+    if "coi_gl" in rnd.items:
+        ends = coi_expires_on(rnd.vendor)
+        ended = ends is not None and ends < timezone.localdate()
+        words.append(
+            "- a new certificate of general liability insurance"
+            + (
+                f": the one we have {'ran' if ended else 'runs'} out on {ends:%B} {ends.day}, "
+                f"{ends.year}"
+                if ends
+                else ""
+            )
+        )
+    if "w9" in rnd.items:
+        words.append("- a signed IRS Form W-9: we have none from you")
+    earlier = OnboardingLink.objects.filter(  # one that never went out reminds of nothing
+        round=rnd, pk__lt=link.pk, sent_at__isnull=False
+    ).exists()
+    lead = "This is a reminder. " if earlier else ""
+    return f"{lead}What we need:\n" + "\n".join(words) + "\n\n", "Reminder: " if earlier else ""
 
 
 def send_link_email(link_id: int) -> bool:
@@ -1356,9 +1430,10 @@ def send_link_email(link_id: int) -> bool:
     name = association_name()
     expires = timezone.localtime(link.expires_at).strftime("%B %-d, %Y")
     update = link.round.mode == RoundMode.UPDATE
+    asks, again = _what_it_asks(link)
     body = (
         f"Hello,\n\n{name} asks you to {'update your documents on' if update else 'fill in'} its "
-        f"vendor information form.\n\n"
+        f"vendor information form.\n\n{asks}"
         f"Open the form here:\n{link_url(token)}\n\n"
         f"The link works until {expires} or until you submit the form, whichever comes "
         f"first. You do not need an account. Please have your documents ready as PDF files "
@@ -1369,7 +1444,7 @@ def send_link_email(link_id: int) -> bool:
         f"any questions, reply to this email or contact the association's board."
     )
     email = link.round.vendor.email
-    if not send_mail(f"Vendor information form: {name}", body, None, [email]):
+    if not send_mail(f"{again}Vendor information form: {name}", body, None, [email]):
         if mailhold.held_on_purpose(email):
             return False  # the vendor's page says so (``link_state``)
         raise OnboardingError("The email went to nobody.")  # the queue tries again
@@ -1804,7 +1879,24 @@ def submit(rnd: OnboardingRound, *, request=None) -> OnboardingSubmission:
             target=rnd.vendor,
             metadata={"round_id": rnd.pk, "submission_id": submission.pk},
         )
-        _tell_board_submitted(rnd, submission)
+        from operations import certificate_reader
+
+        if certificate_reader.reads(rnd):
+            # The portal reads it first; the board hears only of an unclear one.
+            from operations.tasks import read_vendor_certificate
+
+            def read_it():
+                try:
+                    read_vendor_certificate.defer(submission_id=submission.pk)
+                except Exception as exc:  # nobody will read it: the board decides, as always
+                    logger.warning(
+                        "operations.certificate_not_queued", extra={"exc_type": type(exc).__name__}
+                    )
+                    _tell_board_submitted(rnd, submission)
+
+            transaction.on_commit(read_it)
+        else:
+            _tell_board_submitted(rnd, submission)
     return submission
 
 
@@ -1877,11 +1969,12 @@ def latest_submission(rnd: OnboardingRound) -> OnboardingSubmission | None:
 
 
 def approvers(submission: OnboardingSubmission) -> set[int]:
-    return set(
-        submission.decisions.filter(decision=Decision.APPROVE).values_list(
-            "decided_by_id", flat=True
-        )
-    )
+    """Who approved it as it stands now: an approval of an earlier version of the vendor's
+    record doesn't count, and that member may approve again (#606)."""
+    given = submission.decisions.filter(decision=Decision.APPROVE)
+    if submission.round.status == RoundStatus.SUBMITTED and given.exclude(version="").exists():
+        given = given.filter(version__in=["", approved_version(submission.round)])
+    return set(given.values_list("decided_by_id", flat=True))
 
 
 def added_by(rnd: OnboardingRound, user) -> bool:
@@ -1893,11 +1986,14 @@ def added_by(rnd: OnboardingRound, user) -> bool:
     return bool(profile and profile.approved_at is None and profile.invited_by_id == user.pk)
 
 
-def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bool:
+def _enough_others(
+    rnd: OnboardingRound, user, *, own_links: bool = False, less: frozenset | set = frozenset()
+) -> bool:
     """Enough board members can approve without ``user``, the sender and anyone named in the
     vendor's disclosure. On a small board the one who added it must be able to (SIR-3607).
     A conflict only ``user`` recorded doesn't count, or they could rule the others out and
-    approve alone (#558); ``own_links`` counts it."""
+    approve alone (#558); ``own_links`` counts it. ``less``: the ids of users held back as
+    ``user`` is, so that two of them never wait for each other."""
     from accounts import suspension
     from community.models import Person
     from core.policy_mfa import people_with_mfa
@@ -1913,15 +2009,20 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
         logins = {p.user_id: (p.pk, p.user.is_active) for p in rows.select_related("user")}
     off = suspension.states_for([uid for uid, (_pk, on) in logins.items() if not on])
     # One that ``user`` alone suspended still counts, or they could shut the others out and
-    # approve alone (#560); once a second member confirmed it, it doesn't.
+    # approve alone (#560); once a second member confirmed it, or agreed to remove the
+    # login for good, it doesn't (#590).
     able = {
         pk
         for uid, (pk, on) in logins.items()
-        if on
-        or (
-            off[uid].suspension
-            and off[uid].suspension.by_id == user.pk
-            and not off[uid].confirmation
+        if uid not in less
+        and (
+            on
+            or (
+                off[uid].suspension
+                and off[uid].suspension.by_id == user.pk
+                and not off[uid].confirmation
+                and not off[uid].removed
+            )
         )
     }
     starters = {policy.roles_for(u).person_id for u in (user, rnd.created_by) if u is not None}
@@ -1929,8 +2030,40 @@ def _enough_others(rnd: OnboardingRound, user, *, own_links: bool = False) -> bo
 
 
 def started_by(rnd: OnboardingRound, user) -> bool:
-    """``user`` sent this round, or added the vendor it is for and others can approve it."""
-    return rnd.created_by_id == user.pk or (added_by(rnd, user) and _enough_others(rnd, user))
+    """``user`` sent this round, or added the vendor it is for, or changed where the portal's
+    own request went, and others can approve it."""
+    if rnd.created_by_id == user.pk:
+        return True
+    redirected = _redirected_by(rnd) if rnd.created_by_id is None else set()
+    return (added_by(rnd, user) or user.pk in redirected) and _enough_others(
+        rnd, user, less=redirected
+    )
+
+
+def _redirected_by(rnd: OnboardingRound) -> set[int]:
+    """Who changed the vendor's name, address or email since shortly before this request: the
+    answer may be from an address of theirs (D-VENDOR-CHASE)."""
+    from audit.models import AuditEvent
+    from community.rules import rule
+
+    since = rnd.created_at - datetime.timedelta(days=rule("anomaly.payee_change_days"))
+    return set(
+        AuditEvent.objects.filter(
+            action="vendor.saved",
+            target_type="operations.vendor",
+            target_id=str(rnd.vendor_id),
+            actor__isnull=False,
+            metadata__payee_changed=True,
+            occurred_at__gte=since,
+        ).values_list("actor_id", flat=True)
+    )
+
+
+def _own_part(rnd: OnboardingRound, user, what: str = "vendor") -> str:
+    """Why ``started_by`` counts somebody who didn't send the round."""
+    if rnd.created_by_id is None and not added_by(rnd, user):
+        return "You changed this vendor's name, address or email lately"
+    return f"You added this {what}"
 
 
 def approval_refusal(
@@ -1962,7 +2095,7 @@ def approval_refusal(
             else "another board member approves"
         )
         did = (
-            "You added this vendor"
+            _own_part(rnd, actor)
             if rnd.created_by_id != actor.pk
             else "You sent this vendor for approval"
             if without_form(latest_submission(rnd))
@@ -2013,10 +2146,10 @@ def _refuse_conflicted_on(actor, vendor, request) -> None:
 
 
 def approve(
-    rnd: OnboardingRound, *, actor, note: str = "", request=None, seen: str = ""
+    rnd: OnboardingRound, *, actor, note: str = "", request=None, seen: str | None = None
 ) -> OnboardingRound:
     """One board member's approval. ``seen``: the ``approved_version`` on the page they
-    decided on."""
+    decided on; empty from a page opened before it was sent along, which is refused (#606)."""
     submission = latest_submission(rnd)
     require(
         actor,
@@ -2031,7 +2164,8 @@ def approve(
         if rnd.status != RoundStatus.SUBMITTED:
             raise OnboardingError("Only a submitted onboarding can be approved.")
         Vendor.objects.select_for_update().get(pk=rnd.vendor_id)  # its record stands still
-        if seen and seen != approved_version(rnd):
+        version = approved_version(rnd)
+        if seen is not None and seen != version:
             raise OnboardingError(
                 "The vendor's record changed after this page opened: read it again, then decide."
             )
@@ -2055,7 +2189,7 @@ def approve(
             is_starter=started and not alone,
             started_at=rnd.created_at,
             error=OnboardingError,
-            words="You added this vendor; another board member approves it."
+            words=f"{_own_part(rnd, actor)}; another board member approves it."
             if rnd.created_by_id != actor.pk
             else "You sent this vendor for approval; another board member approves it."
             if direct
@@ -2068,6 +2202,7 @@ def approve(
                     decision=Decision.APPROVE,
                     decided_by=actor,
                     reason=(note or "")[:2000],
+                    version=version,
                 )
         except IntegrityError as exc:
             raise OnboardingError("You have already approved this submission.") from exc
@@ -2096,6 +2231,44 @@ def approve(
             _activate(rnd, submission, request=request)
             rnd.refresh_from_db()
     return rnd
+
+
+def accept_certificate(submission: OnboardingSubmission, approval) -> None:
+    """The portal accepts a clear insurance certificate under the board's standing
+    approval ``approval`` (D-VENDOR-CHASE): the caller read and compared it
+    (``operations.certificate_reader``). Only an update round of that one document."""
+    from operations import certificate_reader, standing
+
+    with transaction.atomic():
+        rnd = OnboardingRound.objects.select_for_update().get(pk=submission.round_id)
+        Vendor.objects.select_for_update().get(pk=rnd.vendor_id)  # its address stays as it is
+        if (
+            rnd.status != RoundStatus.SUBMITTED
+            or latest_submission(rnd) != submission
+            or submission.decisions.exists()
+            or _redirected_by(rnd)
+            or certificate_reader.reads(rnd) is None
+            or not standing.hold(standing.state(approval))
+            or not is_active(rnd.vendor_id)
+        ):
+            raise OnboardingError("This form is no longer waiting for the portal.")
+        OnboardingDecision.objects.create(
+            submission=submission,
+            decision=Decision.APPROVE,
+            standing=approval,
+            version=approved_version(rnd),
+        )
+        record_event(
+            "vendor.onboarding_decided",
+            actor=None,
+            target=rnd.vendor,
+            metadata={
+                "submission_id": submission.pk,
+                "decision": Decision.APPROVE,
+                "standing_id": approval.pk,
+            },
+        )
+        _activate(rnd, submission)
 
 
 def _date(value) -> datetime.date | None:
@@ -2212,9 +2385,17 @@ def _activate(rnd, submission, *, request=None) -> None:
         target=vendor,
         metadata={"round_id": rnd.pk, "payee_changed": payee_changed},
     )
+    transaction.on_commit(_finish_authorized, robust=True)
     _tell_inviter_activated(rnd, vendor)
     if not direct:  # it never had a form, so there is nothing to tell it
         _tell_vendor_activated(rnd, vendor)
+
+
+def _finish_authorized() -> None:
+    """Invoices whose cost a send authorized while the vendor waited (D-SEND-AUTHORIZES)."""
+    from operations import authorize
+
+    authorize.finish_waiting()
 
 
 def _tell_vendor_activated(rnd, vendor) -> None:
@@ -2582,8 +2763,11 @@ def retention_due(on: datetime.date | None = None) -> list[dict]:
             start = timezone.localdate(f.uploaded_at)
             last_paid = None
             if f.pk == current_id or f.pk in approved:  # else never the vendor's W-9
-                payments = InvoicePayment.objects.filter(
-                    invoice__vendor_id=vendor_id, paid_on__gte=start, amount_cents__gt=0
+                payments = InvoicePayment.made.filter(
+                    invoice__vendor_id=vendor_id,
+                    paid_on__gte=start,
+                    amount_cents__gt=0,
+                    taken_back__isnull=True,
                 )
                 later = [
                     approved[g.pk]
@@ -3088,7 +3272,9 @@ def needs_w9(vendor) -> bool:
     if eligible is None:
         # Not chased when its kind of work asks for no W-9 (the board's table). How
         # it is taxed stays "not known", so the January 1099 list still shows it.
-        return profile_of(vendor) is None or "w9" in required_documents(vendor)
+        if profile_of(vendor) is None and not mail_service(vendor):
+            return True
+        return "w9" in required_documents(vendor)
     return eligible
 
 
@@ -3121,8 +3307,8 @@ def vendors_missing_w9(today: datetime.date | None = None) -> list[Vendor]:
     today = today or timezone.localdate()
     # One query (0.56.0): both vendor lists as subqueries.
     approved = Invoice.objects.filter(state="approved").values("vendor_id")
-    paid = InvoicePayment.objects.filter(
-        paid_on__year__gte=today.year - 1, amount_cents__gt=0
+    paid = InvoicePayment.made.filter(
+        paid_on__year__gte=today.year - 1, amount_cents__gt=0, taken_back__isnull=True
     ).values("invoice__vendor_id")
     vendors = Vendor.objects.filter(Q(pk__in=approved) | Q(pk__in=paid)).order_by("name")
     return [v for v in vendors if needs_w9(v)]
@@ -3196,33 +3382,38 @@ def my_items(user) -> list:
             submission = latest_submission(rnd)
             have = len(approvers(submission)) if submission else 0
             own = approval_rules.needs_second(RULE) and started_by(rnd, user)
-            sent = rnd.created_by_id == user.pk
+            part = (
+                "You sent this one" if rnd.created_by_id == user.pk else _own_part(rnd, user, "one")
+            )
             flags = approval_flags(rnd, submission)
             out.append(
                 Item(
                     "Vendors",
                     f"Review vendor onboarding: {rnd.vendor.name}",
-                    (
-                        f"You {'sent' if sent else 'added'} this one: you would approve it alone · "
-                        if own
-                        else ""
-                    )
+                    (f"{part}: you would approve it alone · " if own else "")
                     + f"{have} of {approvals_needed()} approvals · submitted "
                     f"{short_date(timezone.localdate(rnd.status_changed_at))}"
                     + (f" · Read before you approve: {'; '.join(flags)}" if flags else ""),
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
                     decision=("vendor_activation", rnd.pk),
-                    seen=approved_version(rnd),
+                    seen=approved_version(rnd, shown=True),
                 )
             )
     if policy.can(user, "vendor.onboarding_invite"):
+        from operations import vendor_chase
+
+        chasing = vendor_chase.on() is not None
+        if chasing:
+            out.extend(vendor_chase.my_items(user))
         now = timezone.now()
         for rnd in OnboardingRound.objects.filter(status__in=VENDOR_EDITABLE_STATES).select_related(
             "vendor"
         ):
             if rnd.links.filter(ended_at__isnull=True, expires_at__gt=now).exists():
                 continue
+            if rnd.created_by_id is None and rnd.status == RoundStatus.DRAFT and chasing:
+                continue  # the portal sends the next one, or says nobody answered
             out.append(
                 Item(
                     "Vendors",
@@ -3276,7 +3467,7 @@ def my_items(user) -> list:
                     "Vendors",
                     f"{len(due)} W-9{'s' if len(due) != 1 else ''} past retention to review for "
                     "disposal",
-                    "Two board members dispose of each",
+                    "The board disposes of each",
                     reverse("vendor_w9_retention"),
                     "info",
                 )

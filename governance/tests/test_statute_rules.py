@@ -371,16 +371,39 @@ def test_an_ordinary_vote_is_unchanged(w):
         statute_rules.name_reviewer(vote, person=_person(w["owners"][1]), actor=w["board"])
 
 
-def test_the_reviewer_certifies_the_absentee_count_once(w):
+def _closed_and_held(vote):
+    """Voting has closed and the owners' meeting took place (D-AMEND-MEETING-HELD)."""
+    from governance.models import Meeting, Vote
+
+    Vote.objects.filter(pk=vote.pk).update(closes_at=timezone.now() - DAY)
+    Meeting.objects.filter(pk=vote.meeting_id).update(status="held")
+    vote.refresh_from_db()
+
+
+def test_the_vote_page_offers_no_certificate_before_the_owners_meeting(w):
     from governance.models import Vote
 
     vote = _amendment(w)
     reviewer = w["owners"][3]
     statute_rules.name_reviewer(vote, person=_person(reviewer), actor=w["board"])
-    with pytest.raises(statute_rules.StatuteError, match="after online voting closes"):
-        statute_rules.certify_absentee(vote, absentee_ballots=3, actor=reviewer)
     Vote.objects.filter(pk=vote.pk).update(closes_at=timezone.now() - DAY)
     vote.refresh_from_db()
+    context = statute_rules.amendment_context(vote, reviewer)["amendment"]
+    assert not context["certify"] and "has started" in context["meeting_problem"]
+    with pytest.raises(statute_rules.StatuteError, match="has started"):
+        statute_rules.certify_absentee(vote, absentee_ballots=3, actor=reviewer)
+    _closed_and_held(vote)
+    context = statute_rules.amendment_context(vote, reviewer)["amendment"]
+    assert context["certify"] and context["meeting_problem"] == ""
+
+
+def test_the_reviewer_certifies_the_absentee_count_once(w):
+    vote = _amendment(w)
+    reviewer = w["owners"][3]
+    statute_rules.name_reviewer(vote, person=_person(reviewer), actor=w["board"])
+    with pytest.raises(statute_rules.StatuteError, match="after online voting closes"):
+        statute_rules.certify_absentee(vote, absentee_ballots=3, actor=reviewer)
+    _closed_and_held(vote)
     with pytest.raises(PermissionDenied):
         statute_rules.certify_absentee(vote, absentee_ballots=3, actor=w["owners"][0])
     cert = statute_rules.certify_absentee(vote, absentee_ballots=3, actor=reviewer)
@@ -391,13 +414,10 @@ def test_the_reviewer_certifies_the_absentee_count_once(w):
 
 
 def test_the_board_records_a_paper_certificate(w):
-    from governance.models import Vote
-
     vote = _amendment(w)
     reviewer = _person(w["owners"][3])
     statute_rules.name_reviewer(vote, person=reviewer, actor=w["board"])
-    Vote.objects.filter(pk=vote.pk).update(closes_at=timezone.now() - DAY)
-    vote.refresh_from_db()
+    _closed_and_held(vote)
     # 0.95.0 review EXP-003: a reviewer with a login certifies themselves.
     with pytest.raises(statute_rules.StatuteError, match="themselves"):
         statute_rules.certify_absentee(vote, absentee_ballots=2, actor=w["board"])
@@ -432,6 +452,7 @@ def _owners_meeting(w, days):
         kind="annual",
         location="Clubhouse",
         starts_at=timezone.now() + days * DAY,
+        agenda="1. Budget for next year",
         actor=w["board"],
     )
 
@@ -567,5 +588,5 @@ def test_the_session_and_an_open_amendment_vote_hold_their_meetings(w):
     gov.open_vote(
         vote, opens_at=timezone.now(), closes_at=meeting.starts_at - DAY, actor=w["board"]
     )
-    with pytest.raises(gov.GovernanceError, match="amendment vote is open"):
+    with pytest.raises(gov.GovernanceError, match="only at this meeting"):
         gov.set_meeting_status(meeting, "cancelled", actor=w["board"])

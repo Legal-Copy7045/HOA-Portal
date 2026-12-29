@@ -449,7 +449,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     accounts payable instead of being the expense."""
     from ledger.books import closed_figures
     from ledger.books.journal import JLine, cash_locator
-    from operations.models import InvoicePayment
+    from operations.models import InvoicePayment, PaymentMethod
 
     # Accounting setup's accounts as they were on each day (finance review
     # F7): an account changed while months are closed applies from the
@@ -525,14 +525,43 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
 
     written_off = writeoffs.JournalRoles(entries)
 
-    paid_out = disbursements.journal_roles()
+    from core import request_cache
+
+    # Once per page: My items works out the books for several periods.
+    paid_out = request_cache.remember("disbursements.journal_roles", disbursements.journal_roles)
+    # A member's expense claim put on their homeowner account (D-CLAIM-CREDIT):
+    # what is owed to them (or, while the books don't have it, the expense)
+    # against owner receivables. Its payment on the claim is the same event.
+    from operations import claim_credit
+
+    claims_credited = claim_credit.journal_roles(entries)
+    from ledger.books import accrual as books_accrual
+    from ledger.books import funds as books_funds
+
+    accrued = books_accrual.payables_of_invoices() if basis == "accrual" else {}
     for e in entries:
         gl = gl_on(e.posted_on)
         kind = e.reverses.kind if e.kind == EntryKind.REVERSAL and e.reverses else e.kind
         memo = f"{e.lot.label}: {e.get_kind_display()}"
         ref = f"L{e.pk}"
         role = paid_out.get(e.pk) or paid_out.get(e.reverses_id)
-        if role == disbursements.SURPLUS_CREDIT:
+        claim_invoice = claims_credited.get(e.pk) or claims_credited.get(e.reverses_id)
+        if claim_invoice is not None:
+            category = claim_invoice.category
+            fund, owed = accrued.get(claim_invoice.pk, (claim_invoice.fund or OP, None))
+            pair(
+                e.posted_on,
+                "Owner credits",
+                ref,
+                owed or f"{category.code} {category.name}".strip(),
+                gl["receivable"],
+                -e.amount_cents,
+                f"{e.lot.label}: expense claim {claim_invoice.number} credited",
+                e.lot,
+                dfund=fund,
+                dkind="liability" if owed else "expense",
+            )
+        elif role == disbursements.SURPLUS_CREDIT:
             # Surplus returned as a statement credit (D52): out of the fund,
             # owners owe that much less.
             pair(
@@ -720,11 +749,9 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             dfund=surplus_fund,
             cfund=fund,
         )
-    from ledger.books import accrual as books_accrual
-    from ledger.books import funds as books_funds
-
-    accrued = books_accrual.payables_of_invoices() if basis == "accrual" else {}
     for p in payments:
+        if p.method in (PaymentMethod.CREDIT, PaymentMethod.LESS):
+            continue  # no cash: booked with the homeowner's credit, or with the accrual
         inv = p.invoice
         expense = f"{inv.category.code} {inv.category.name}".strip()
         memo = f"{inv.vendor.name} invoice {inv.number}"[:120]
@@ -878,7 +905,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
         cfund,
         dkind,
         ckind,
-    ) in reserve_due.journal_items(start, end):
+    ) in reserve_due.journal_items(start, end, basis):
         pair(
             day,
             jname,
@@ -1082,7 +1109,20 @@ def void_deposit(batch: DepositBatch, *, actor, request=None) -> DepositBatch:
 
 
 def _cleared_ids(kind: str) -> set[int]:
-    return set(ReconciledItem.objects.filter(kind=kind).values_list("object_id", flat=True))
+    """What is on a reconciled statement. A page that is only read asks for each kind
+    in turn and reads them together, once (D-SPEED-SHARED)."""
+    from core import request_cache
+
+    if not request_cache.active():
+        return set(ReconciledItem.objects.filter(kind=kind).values_list("object_id", flat=True))
+
+    def read() -> dict[str, set[int]]:
+        out: dict[str, set[int]] = {}
+        for a_kind, pk in ReconciledItem.objects.values_list("kind", "object_id"):
+            out.setdefault(a_kind, set()).add(pk)
+        return out
+
+    return set(request_cache.remember("accounting.cleared", read).get(kind, ()))
 
 
 def _returned_items(since, as_of):
@@ -1156,7 +1196,7 @@ def _read_book_balance(as_of: datetime.date) -> int:
         or 0
     )
     paid = (
-        InvoicePayment.objects.filter(paid_on__gt=since, paid_on__lte=as_of).aggregate(
+        InvoicePayment.cash.filter(paid_on__gt=since, paid_on__lte=as_of).aggregate(
             t=Sum("amount_cents")
         )["t"]
         or 0
@@ -1176,19 +1216,24 @@ def uncleared(as_of: datetime.date) -> dict:
 
     setup = AccountingSetup.get()
     since = setup.opening_cash_on or datetime.date(1900, 1, 1)
+    cleared_deposits = _cleared_ids("deposit")
     deposits = [
         d
         for d in DepositBatch.objects.filter(deposited_on__gt=since, deposited_on__lte=as_of)
-        if d.pk not in _cleared_ids("deposit")
+        if d.pk not in cleared_deposits
     ]
+    from ledger.bankfeeds.settle import undone_payment_ids
+
+    gone = _cleared_ids("payment") | undone_payment_ids()
     payments = [
         p
-        for p in InvoicePayment.objects.filter(
-            paid_on__gt=since, paid_on__lte=as_of
-        ).select_related("invoice__vendor")
-        if p.pk not in _cleared_ids("payment")
+        for p in InvoicePayment.cash.filter(paid_on__gt=since, paid_on__lte=as_of).select_related(
+            "invoice__vendor"
+        )
+        if p.pk not in gone
     ]
-    returned = [e for e in _returned_items(since, as_of) if e.pk not in _cleared_ids("returned")]
+    cleared_returns = _cleared_ids("returned")
+    returned = [e for e in _returned_items(since, as_of) if e.pk not in cleared_returns]
     cleared_payouts = _cleared_ids("payout")
     payouts = [p for p in _payouts(since, as_of) if p.pk not in cleared_payouts]
     from ledger import disbursements
@@ -1355,7 +1400,7 @@ def vendor_1099_totals(year: int) -> list[dict]:
 
     threshold = rule("accounting.1099_threshold_cents") or 0
     paid = (
-        InvoicePayment.objects.filter(paid_on__year=year)
+        InvoicePayment.made.filter(paid_on__year=year)
         # Expense reimbursements (D77) repay a volunteer, not a vendor: not 1099.
         .filter(invoice__reimbursement__isnull=True)
     )
@@ -1429,9 +1474,7 @@ def send_courtesy_reminders(*, today=None) -> int:
     """On the board's chosen day of the month, a courtesy email to owners with
     a past-due balance. Off unless the board sets the day. Once per lot per
     month; never to the board's legal-notice standard (that is the letters)."""
-    from community.models import Ownership
-    from ledger import carried_stage, go_live
-    from ledger.services import past_due
+    from ledger import carried_stage, collection_holds, collection_policy
 
     day = rule("collections.courtesy_reminder_day") or 0
     today = today or timezone.localdate()
@@ -1439,30 +1482,23 @@ def send_courtesy_reminders(*, today=None) -> int:
         return 0
     period = today.strftime("%Y-%m")
     sent = 0
+    held = collection_holds.in_force_map()
     with system_access("courtesy reminders"):
         for lot in Lot.objects.order_by("number"):
-            owed = past_due(lot.pk, today, account=CURRENT)
-            # Balances the go-live grace period holds get no reminder.
-            if owed > 0 and go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
-                continue
-            if owed <= 0 or CourtesyReminder.objects.filter(lot=lot, period=period).exists():
+            if CourtesyReminder.objects.filter(lot=lot, period=period).exists():
                 continue
             # D169: an account with the attorney gets nothing from the portal.
-            if carried_stage.with_attorney(lot.pk, today):
+            if carried_stage.with_attorney(lot.pk, today) or lot.pk in held:
                 continue
-            emails = {
-                o.person.user.email
-                for o in Ownership.objects.active().filter(lot=lot).select_related("person__user")
-                if o.person.user_id and o.person.user.is_active
-            }
+            owed = collection_policy.reminder_asks(lot.pk, today)
+            emails = collection_policy.reminder_emails(lot) if owed > 0 else []
             if not emails:
                 continue
-            owed = go_live.amount_to_ask(lot.pk, today, account=CURRENT)
-            from ledger.collection_policy import CollectionPolicyError, send_courtesy_email
-
             try:
-                sent += bool(send_courtesy_email(lot, emails, owed, today))
-            except CollectionPolicyError:  # sent by hand meanwhile
+                sent += bool(collection_policy.send_courtesy_email(lot, emails, owed, today))
+            except (
+                collection_policy.CollectionPolicyError
+            ):  # sent by hand, or put on hold meanwhile
                 continue
     if sent:
         record_event("collections.courtesy_sent", actor=None, metadata={"count": sent})
@@ -1529,10 +1565,12 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
     )
     if case.state in ("closed", "referred"):
         raise AccountingError("This case is closed or referred.")
-    from ledger import carried_stage
+    from ledger import carried_stage, collection_holds
 
     if carried_stage.with_attorney(case.lot_id):
         raise AccountingError(carried_stage.ATTORNEY_REFUSAL)
+    if held := collection_holds.refusal(case.lot_id):
+        raise AccountingError(held)
     with transaction.atomic():
         # Locked so a double-click cannot record the same letter twice (BUG-013).
         case = CollectionCase.objects.unscoped("letter").select_for_update().get(pk=case.pk)
@@ -1580,7 +1618,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
             case=case,
             kind=kind,
             amount_cents=owed,
-            generated_by=actor,
+            generated_by=_user(actor),
             generated_on=timezone.localdate(),
             emailed_to=len(to),
         )
@@ -1590,7 +1628,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
             COLLECTION.apply(case, action, actor=actor, request=request)
     record_event(
         "ledger.notice_generated",
-        actor=actor,
+        actor=_user(actor),
         request=request,
         target=case.lot,
         metadata={"kind": kind, "lot_id": case.lot_id, "emailed": len(to)},

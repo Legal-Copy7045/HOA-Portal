@@ -1,0 +1,46 @@
+{
+ "branch": "part47",
+ "reviewed_commit": "cddb77b9ef1678d90a16c2157072dc369eeb7ca9",
+ "reviewed_at": "2026-12-25 08:50 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4849",
+   "severity": "low",
+   "title": "The adopted budget notice can go out promising a right to reject that has already ended",
+   "file": "ledger/services.py",
+   "line": 3869,
+   "outcome": "catch-up",
+   "note": "Left as it is: the notice names the date itself, and a budget notice goes out within days of the adoption."
+  },
+  {
+   "id": "SIR-4850",
+   "severity": "low",
+   "title": "A meeting already held but not marked so says to move it or send its notice now",
+   "file": "governance/meeting_workspace.py",
+   "line": 155,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4851",
+   "severity": "low",
+   "title": "The reminder to tell owners disappears when the project is completed inside the 30 days",
+   "file": "operations/capital_projects.py",
+   "line": 416,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  },
+  {
+   "id": "SIR-4852",
+   "severity": "info",
+   "title": "The auditor is told to write an announcement they cannot publish",
+   "file": "templates/operations/capital_project_detail.html",
+   "line": 19,
+   "outcome": "fixed",
+   "note": "Fixed on this branch, with a test where behavior changed."
+  }
+ ]
+}

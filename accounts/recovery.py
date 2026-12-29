@@ -13,7 +13,7 @@ The flow:
    The page always answers the same way. The worker emails a single-use link
    only to an eligible, active, enrolled login (``send_link``).
 2. The link opens a page where the person confirms; that starts the request
-   (``start``): it waits ``recovery.wait_hours`` (never under 48). At once the
+   (``start``): it waits ``recovery.wait_hours`` (never under 24). At once the
    person's every email address, their verified text number (if they opted
    in) and the board are told; every notice says how to cancel.
 3. Anyone can stop it: the person from a signed-in page or simply by signing
@@ -57,7 +57,7 @@ from core.scoping import system_access
 from core.site_name import short_name
 
 # Floors and ceilings that hold whatever the board's settings say.
-MIN_WAIT_HOURS = 48
+MIN_WAIT_HOURS = 24  # 48 until D-SIMPLER (owner 2026-12-25)
 MIN_LOCK_HOURS = 24
 # 30 days: the most the approval rule ``accounts.recovery_lock`` accepts
 # (owner 2026-12-16, Aikido #45); the wait's own setting still stops at 336.
@@ -174,11 +174,16 @@ def eligible(user: User | None) -> bool:
     """May this login recover itself? Ordinary roles only (D58)."""
     from accounts.auth import has_strong_authenticator
     from accounts.phone_signin import method_of
+    from accounts.signin_email import changed_by_board_lately
     from core import policy
 
     if user is None or not user.is_active or user.is_staff or user.is_superuser:
         return False
     if _staff_recently(user):
+        return False
+    # D-SIGNIN-EMAIL: just after the board changed where its emails go, a link
+    # alone must not open it; another board member resets the sign-in instead.
+    if changed_by_board_lately(user):
         return False
     groups = policy.roles_for(user).groups
     if not groups or not groups <= policy.SELF_SERVICE | {policy.COMMITTEE_MEMBER}:
@@ -451,9 +456,7 @@ def start(link: RecoveryLink, *, request=None) -> AccountRecovery:
     return recovery
 
 
-INELIGIBLE = (
-    "This account can't be recovered this way. Please ask two board members for an assisted reset."
-)
+INELIGIBLE = "This account can't be recovered this way. Please ask the board for an assisted reset."
 
 
 def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, int]:
@@ -472,11 +475,11 @@ def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, i
 
 NOT_ALERTED = (
     "The portal couldn't email the notice of this recovery to you and the board, so it can't "
-    "be finished this way. Please ask two board members for an assisted reset."
+    "be finished this way. Please ask the board for an assisted reset."
 )
 ALERT_WAITS = (
     "The portal is still trying to email the notice of this recovery to you and the board. "
-    "Please ask for a new link in an hour. If you are in a hurry, ask two board members for an "
+    "Please ask for a new link in an hour. If you are in a hurry, ask the board for an "
     "assisted reset."
 )
 
@@ -767,6 +770,25 @@ def locked_until(user) -> datetime.datetime | None:
         if end > now and (until is None or end > until):
             until = end
     return until
+
+
+def for_every_page(user) -> tuple[datetime.datetime | None, bool]:
+    """(``locked_until``, whether a recovery of this login is waiting or ready), in one
+    query: an owner still signed in learns of a recovery they didn't start (D-RECOVERY-SEEN)."""
+    from django.db.models import Q
+
+    now = timezone.now()
+    rows = list(
+        AccountRecovery.objects.unscoped("recovery banner")
+        .filter(subject_id=user.pk)
+        .filter(
+            Q(completed_at__gte=now - datetime.timedelta(hours=MAX_HOURS))
+            | Q(cancelled_at__isnull=True, completed_at__isnull=True, expires_at__gt=now)
+        )
+        .values_list("completed_at", "lock_hours")
+    )
+    ends = [at + datetime.timedelta(hours=hours) for at, hours in rows if at is not None]
+    return max((e for e in ends if e > now), default=None), any(at is None for at, _h in rows)
 
 
 def lock_message(until: datetime.datetime) -> str:

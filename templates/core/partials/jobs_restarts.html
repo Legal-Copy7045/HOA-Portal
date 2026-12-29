@@ -1,0 +1,11 @@
+  <section class="card" id="restarts"><h2>Restarts</h2>
+    <p data-testid="restart-need">{% if need %}<strong>A restart is needed.</strong> {{ need.why }}{% else %}No restart is needed now.{% endif %}</p>
+    <ul class="stat-list">
+      <li><span>Restart window</span><span data-testid="window">{{ window.words }}, next {{ next_window|date:"M j" }}</span></li>
+      <li><span>When a restart is needed</span><span data-testid="when-needed">{% if saved.when_needed %}It happens by itself in the window{% else %}It waits for a sysadmin{% endif %}</span></li>
+      <li><span>Running now</span><span>{% if running %}{{ running|join:"; " }}{% else %}Nothing{% endif %}</span></li>
+      {% for task in waiting %}<li data-testid="restart-waiting"><span>{{ task.get_kind_display }}</span><span>Set for {{ task.run_after|date:"M j, g:i A" }}</span></li>{% endfor %}
+    </ul>
+    <p class="small muted">A restart at any time first lets the jobs that are running finish.</p>
+    {% if can_run %}<div class="actions-row"><a class="btn small secondary" href="{% url 'system_restart' %}">Restart the portal</a><a class="btn small secondary" href="{% url 'server_reboot' %}">Restart the server</a></div>{% endif %}
+  </section>

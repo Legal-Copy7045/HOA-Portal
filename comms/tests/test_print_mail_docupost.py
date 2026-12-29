@@ -336,7 +336,7 @@ def test_a_collection_notice_is_refused_because_its_statement_cannot_go(d, clien
     charged. Before, it mailed the letter without the statement."""
     _rule(d)
     _case, _letter, mailing = _case_copy(d)
-    with pytest.raises(print_mail.PrintMailError, match="cannot print the statement"):
+    with pytest.raises(print_mail.PrintMailError, match="cannot print what goes with each letter"):
         print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=147)
     assert d["dp"].sent() == [] and not ProviderMailing.objects.unscoped("t").exists()
     assert not CollectionMailingCost.objects.unscoped("t").exists()
@@ -358,7 +358,7 @@ def test_a_statement_batch_is_refused_too(d):
         opening_on=timezone.localdate(),
         actor=d["board"],
     )
-    with pytest.raises(print_mail.PrintMailError, match="cannot print the statement"):
+    with pytest.raises(print_mail.PrintMailError, match="cannot print what goes with each letter"):
         print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=147)
     assert d["dp"].sent() == []
 

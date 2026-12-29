@@ -132,17 +132,32 @@ write_credentials_public_key .env \
 install -d -m 755 /var/lib/hoa-portal/agent-pub
 if [ "$FULL_RESTART" -eq 1 ]; then
   echo "==> Stopping the old containers (data volumes are kept)"
+  drain_worker
   "${COMPOSE[@]}" down --remove-orphans
 fi
 # New networks (a first start, or after --full-restart's down) get the outbound
 # firewall before any container starts (D101, review EXP-001).
 egress_firewall_before_start oak-creek-portal "${COMPOSE[@]}"
+drain_worker
 echo "==> Starting (migrations run first, as the owner role; unchanged services keep running)"
 phase_run "starting the portal" \
-  "Starting the portal. On a first install this sets up the database (usually 2-5 minutes) and ClamAV downloads its virus signatures (up to 10 minutes); later starts take about a minute..." \
+  "Starting the portal. On a first install this sets up the database (usually 5-15 minutes) and ClamAV downloads its virus signatures (up to 10 minutes); later starts take about a minute..." \
   pending_services_words \
   "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 300 \
-  && UP_OK=1 || { UP_OK=0; echo "Some services are not healthy yet; status below." >&2; }
+  && UP_OK=1 || UP_OK=0
+# A new server's empty database takes longer than that wait: web and the worker start
+# once it is set up, so wait for it and start them.
+if [ "$UP_OK" -eq 0 ] && database_setup_running; then
+  phase_run "setting up the database" \
+    "The database is still being set up. That is normal on a new server and can take 15 minutes or more; leave it running..." \
+    "" wait_database_setup "${DATABASE_SETUP_SECONDS:-2400}" || true
+  phase_run "starting the portal" "Starting the web site and the background worker..." \
+    pending_services_words \
+    "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 300 \
+    && UP_OK=1 || UP_OK=0
+fi
+[ "$UP_OK" -eq 1 ] || echo "Some services are not healthy yet; status below." >&2
+resume_worker || true  # started above already, unless the start failed
 # cloudflared stays on the edge network only (security review E3/E9): undo a
 # hand-made `docker network connect <project>_default` (D91). Idempotent.
 cloudflared_edge_only

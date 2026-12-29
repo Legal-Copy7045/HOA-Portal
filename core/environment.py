@@ -193,14 +193,50 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "arc.tasks.arc_approval_reminders",
     ),
     Job(
+        "invitation_last_days",
+        "Reminders before an invitation's link runs out",
+        "accounts.tasks.invitation_last_days",
+    ),
+    Job(
         "owner_comm_reminders",
         "Reminders to mail owner notices' paper letters",
         "comms.tasks.owner_comm_reminders",
+    ),
+    Job("mail_statements", "Paper statements mailed by the portal", "comms.tasks.mail_statements"),
+    Job(
+        "collection_notices",
+        "First two collection notices sent by the portal",
+        "ledger.tasks.collection_notices",
+    ),
+    Job(
+        "owner_notices",
+        "Standard budget and board meeting notices sent by the portal",
+        "comms.tasks.owner_notices",
+    ),
+    Job(
+        "vendor_reminders",
+        "Requests to vendors for insurance certificates and W-9s",
+        "operations.tasks.vendor_reminders",
+    ),
+    Job(
+        "learned_rules",
+        "Monthly list of new bank line rules for the board",
+        "ledger.tasks.learned_rules",
     ),
     Job(
         "volunteer_reminders",
         "Volunteer turn reminders and gap alerts",
         "operations.tasks.volunteer_reminders",
+    ),
+    Job(
+        "owner_setup_reminders",
+        "Reminders to owners who stopped partway through their setup",
+        "accounts.tasks.owner_setup_reminders",
+    ),
+    Job(
+        "esign_daily",
+        "Signature reminders and new board members' standing acknowledgments",
+        "documents.tasks.esign_daily",
     ),
 )
 JOBS_BY_NAME = {j.name: j for j in PEOPLE_FACING_JOBS}
@@ -219,10 +255,20 @@ def by_hand(name: str):
 
 def paused(name: str) -> bool:
     """True when the people-facing job ``name`` must not run now: on the test
-    box, unless a sysadmin started this very job by hand."""
+    box, unless a sysadmin started this very job by hand; anywhere, right
+    after a restore from a backup (``core.restored``)."""
     if name not in JOBS_BY_NAME:
         raise KeyError(f"{name} is not a people-facing job")
-    if not is_test() or _by_hand.get() == name:
+    if _by_hand.get() == name:
+        return False
+    if not is_test():
+        # After a restore from a backup, until the payments made since it are
+        # known (core/restored.py): nobody is charged twice or chased.
+        from core import restored
+
+        if restored.holding():
+            logger.info("environment.job_held_after_restore", extra={"job": name})
+            return True
         return False
     logger.info("environment.job_paused", extra={"job": name})
     return True

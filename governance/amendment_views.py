@@ -273,13 +273,23 @@ def amendment_ballot(request, pk):
         if manage and record["to_record"]:
             context["signed_form"] = SignedForm()
             context["recorded_form"] = RecordedForm()
+    if manage and state in ("open", "counting"):
+        # The teller can't finish the count: the board names another.
+        context["teller_problem"] = amendments.teller_problem(ballot)
+        if context["teller_problem"]:
+            context["teller_choices"] = amendments.teller_choices()
     if state == "counting":
+        from governance import statute_rules
+
+        context["meeting_problem"] = statute_rules.meeting_problem(ballot.meeting)
         teller_login = None
         if ballot.teller_id:
             with system_access("teller login"):
                 teller = Person.objects.select_related("user").get(pk=ballot.teller_id)
             teller_login = teller.user is not None and teller.user.is_active
-        context["certify"] = is_teller or (manage and teller_login is False)
+        context["certify"] = not context["meeting_problem"] and (
+            is_teller or (manage and teller_login is False)
+        )
         context["certify_on_paper"] = not is_teller
     return render(request, "governance/amendment_ballot.html", context)
 
@@ -325,16 +335,26 @@ def _notice_state(ballot) -> dict:
     a step still to do reads as one, never as an error)."""
     from django.utils import timezone
 
-    from governance import statute_rules
+    from governance import services, statute_rules
 
     meeting = ballot.meeting
+    matters = {f"amendment:{a.pk}" for a in amendments.amendments(ballot)}
+    unnamed = bool(
+        matters & set(services.notice_unnamed(meeting))
+    ) or services.notice_letters_dropped(meeting)
     by = statute_rules.notice_deadline(meeting)
     sent = meeting.notice_sent_at
+    given = None if unnamed else services.notice_given_at(meeting, matters)
     return {
         "sent": sent,
+        "given": given,
         "by": by,
-        "in_time": sent is not None and sent <= by,
-        "late": (sent is not None and sent > by) or (sent is None and timezone.now() > by),
+        "in_time": given is not None and given <= by,
+        "late": (given is not None and given > by) or (given is None and timezone.now() > by),
+        # Sent, but its letters are not marked mailed: not yet notice to everyone.
+        "letters": sent is not None and given is None and not unnamed,
+        # Sent before these amendments were added: a second notice names them.
+        "unnamed": unnamed,
     }
 
 

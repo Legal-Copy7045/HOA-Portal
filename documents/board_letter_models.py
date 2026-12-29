@@ -3,12 +3,13 @@ signatories, send for signing, mail out (via postgrid or print and mail)";
 "don't send it for signing until the wording is agreed"). Imported by
 documents.models.
 
-A letter from the board to someone outside the owner list (a vendor, a
-management company, the builder). ``BoardLetter`` is the letter;
+A letter from the board to one person or company (a vendor, a management
+company, the builder, or one owner). ``BoardLetter`` is the letter;
 ``BoardLetterVersion`` each wording of it (editing adds a version, so the
 text a board member agreed is never changed under them); ``BoardLetterEvent``
 what happened (comments, the wording agreed, sent for signing, mailed by the
-print-and-mail service or by hand, put aside). All three are append-only
+print-and-mail service or by hand, emailed by the portal or by a person, put
+aside). All three are append-only
 (model, database trigger, runtime grants); the letter's state is read from
 its events, never stored.
 """
@@ -52,6 +53,32 @@ class BoardLetterVersion(AppendOnlyModel):
     closing = models.CharField(max_length=60, default="Sincerely,")
     # "CERTIFIED AND REGULAR MAIL" printed beside the address.
     certified_note = models.BooleanField(default=False)
+    # The writer says it has to go by mail: it is never sent, or marked as sent,
+    # by email (D-LETTER-WAYS). A certified letter always does (``by_mail_only``).
+    mail_only = models.BooleanField(default=False)
+    # The owner the letter is to, and their home: their own choice, email or
+    # paper, is offered. Ids only (as ``comms.CommunicationDelivery``); empty for
+    # anyone else. Read only behind ``letters.view``.
+    owner_person_id = models.PositiveBigIntegerField(null=True, blank=True)
+    owner_lot_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # A PDF that goes behind the letter, signed and sent with it (D-MAIL-ATTACH).
+    attachment = models.ForeignKey(
+        "documents.MailAttachment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    # A letter that came as a finished PDF (D-ONE-PATH): exactly the file the board agrees
+    # and signs, in the library. ``body`` is empty then. An attachment stays a file of
+    # its own beside it: it is not part of what is signed.
+    uploaded = models.ForeignKey(
+        "documents.DocumentVersion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     # Signer lines as the e-signature send form takes them ("office:president",
     # "person:12", "board"), in order.
     signers = models.JSONField(default=list)
@@ -66,6 +93,15 @@ class BoardLetterVersion(AppendOnlyModel):
         constraints = [
             models.UniqueConstraint(fields=["letter", "number"], name="board_letter_version_once"),
         ]
+
+    @property
+    def by_mail_only(self) -> bool:
+        return self.mail_only or self.certified_note
+
+    @property
+    def owner_key(self) -> str:
+        """The owner as the form names them ("" for anyone else)."""
+        return f"{self.owner_person_id}:{self.owner_lot_id}" if self.owner_person_id else ""
 
     def __str__(self) -> str:
         return f"Board letter version #{self.pk}"
@@ -88,10 +124,18 @@ class BoardLetterEventKind(models.TextChoices):
     LOST = "lost", "The send ended without PostGrid's answer"
     NOT_SENT = "not_sent", "The send failed: PostGrid's answer is known"
     CHECKED = "checked", "PostGrid's dashboard checked: nothing left to mail"
+    # D-LETTER-WAYS: the owner's own choice, or a person's own email program.
+    EMAILED = "emailed", "Emailed to the owner by the portal"
+    EMAILED_HAND = "emailed_hand", "Emailed by a person"
+    # D-ONE-PATH: signed and kept in the library; it can still be sent later.
+    FILED = "filed", "Filed: nothing sent"
 
 
 # The events that end a letter. A PostGrid send in test mode mails nothing,
-# so it is not one (the letter can still be mailed live or by hand).
+# so it is not one (the letter can still be mailed live or by hand). An emailed
+# letter is done too, but may still be mailed (its email bounced, say), and so is
+# one that was only filed: ``board_letters.ended_q`` adds them where a list asks
+# what is finished.
 BOARD_LETTER_END = models.Q(kind__in=["mailed_hand", "set_aside"]) | models.Q(
     kind="mailed_service", live=True
 )
@@ -118,7 +162,7 @@ class BoardLetterEvent(AppendOnlyModel):
         on_delete=models.PROTECT,
         related_name="+",
     )
-    # Mailed: when, how (first_class, certified, certified_receipt) and, by
+    # Mailed or emailed: when. Mailed: how (first_class, certified, certified_receipt) and, by
     # the service, its order, whether it was live (test mode mails nothing),
     # the estimate and the service's invoice.
     mailed_on = models.DateField(null=True, blank=True)

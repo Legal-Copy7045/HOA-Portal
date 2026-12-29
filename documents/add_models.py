@@ -58,8 +58,9 @@ class AddedDocument(models.Model):
     # id means the email's own text). The email itself stays in the Inbox.
     email_id = models.PositiveBigIntegerField(null=True, blank=True)
     email_file_id = models.PositiveBigIntegerField(null=True, blank=True)
+    # Empty: the portal opened an emailed bill itself (D-BILL-AUTO), never a person's.
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
     handed_at = models.DateTimeField(null=True, blank=True)

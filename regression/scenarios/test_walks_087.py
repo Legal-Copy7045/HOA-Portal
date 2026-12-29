@@ -652,9 +652,12 @@ def test_an_owner_without_a_login_gets_the_welcome_letter_with_the_button(
     assert response.status_code == 302
     assert len(_invitations(owner.person)) == 1
     (message,) = effects.emailed("paper_no_login")
-    assert message.subject == "Welcome to the neighborhood!"
+    # An owner of two years is told the portal is here, not welcomed to the neighborhood
+    # (D-LAUNCH-LETTER).
+    assert message.subject.startswith("Activate your ")
     text = message.body
-    assert f"welcome home to {street}!" in text
+    assert f"your account for {street} is ready" in text
+    assert "Welcome to the neighborhood" not in text
     assert "$" in text and "You can now activate your Homeowner Account" in text
     assert text.count(LINK) == 1
     # 0.88.0: the why-line after the button (no "Not sure this email is real?").

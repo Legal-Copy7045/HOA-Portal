@@ -667,18 +667,18 @@ def test_a_reminder_the_mail_service_refused_is_tried_again(w):  # noqa: F811
         delivery.note_send_failure("550")
         return 0
 
-    with mock.patch("django.core.mail.send_mail", refused):
+    with mock.patch("django.core.mail.EmailMessage.send", refused):
         assert not cp.send_courtesy_email(w["lot"], {"a@example.test"}, 5000, today)
     with system_access("t"):
         assert not CourtesyReminder.objects.exists()
     # The failure itself stays on record (SIR-6301).
     assert EmailProviderState.objects.get().last_send_failure == "550"
 
-    def one_of_two(_s, _b, _f, to, **_k):
-        return int(to == ["a@example.test"])
+    def one_of_two(message, **_k):
+        return int(message.to == ["a@example.test"])
 
     # Only the copies taken are counted (SIR-505).
-    with mock.patch("django.core.mail.send_mail", one_of_two):
+    with mock.patch("django.core.mail.EmailMessage.send", one_of_two):
         both = {"a@example.test", "b@example.test"}
         assert cp.send_courtesy_email(w["lot"], both, 5000, today) == 1
     with pytest.raises(cp.CollectionPolicyError, match="already went"):

@@ -55,6 +55,14 @@ def _flash(request, fn, ok, error_tags=""):
     return result
 
 
+def _recorded(request, fn, ok) -> None:
+    """As ``_flash``, for an answer from a paper form: also says when the form is an old one."""
+    answer = _flash(request, fn, ok)
+    if answer is not None:
+        for words in signoffs.old_form_words([answer]):
+            messages.warning(request, words)
+
+
 def panel_context(user, req: ArcRequest) -> dict:
     """For the sign-off panel on the ARC detail page."""
     can_arrange = signoffs.can_arrange(user, req)
@@ -62,9 +70,17 @@ def panel_context(user, req: ArcRequest) -> dict:
     from arc.services import is_recused
 
     staff = staff and not is_recused(user, req)
+    reviewer = policy.can(user, "arc.view_all") and not is_recused(user, req)
     summary = signoffs.summary(req)
     data = {
         "signoff": summary,
+        # Reviewers who are not recused are pointed to an objection at the top
+        # of the request while it can still inform the decision, and read every
+        # comment in full; everyone else reads its start, as before.
+        "signoff_reviewer": reviewer,
+        "signoff_objection_notice": bool(
+            reviewer and summary["objections"] and req.state in signoffs.OBJECTION_STATES
+        ),
         # 0.88.0: waiting neighbors never asked yet (the email button then
         # says "Send by email", otherwise it is a reminder).
         "signoff_not_asked": sum(
@@ -147,7 +163,11 @@ def arc_signoff_action(request, pk, action):
             # a home added later is asked at once (email with the review
             # link, or counted as asked on the printed form), never left
             # "not asked yet".
-            sent = signoffs.send_signoffs(req, actor=user, request=request, only=[added.pk])
+            try:
+                sent = signoffs.send_signoffs(req, actor=user, request=request, only=[added.pk])
+            except signoffs.SignoffError as exc:  # decided a moment ago
+                messages.error(request, str(exc))
+                return redirect("arc_detail", pk=req.pk)
             if sent["portal"]:
                 messages.info(request, "They were emailed a link to review it.")
             elif sent["no_contact"]:
@@ -201,7 +221,7 @@ def arc_signoff_action(request, pk, action):
         if not policy.can(user, "arc.intake"):
             raise PermissionDenied
         signoff = get_object_or_404(_of(req), pk=request.POST.get("signoff"))
-        _flash(
+        _recorded(
             request,
             lambda: signoffs.respond(
                 signoff,
@@ -221,13 +241,9 @@ def arc_signoff_action(request, pk, action):
             messages.error(request, "Choose the scanned form.", extra_tags=UPLOAD_SIGNED)
             return redirect(f"{_detail_url(req)}#signed-form-upload")
         else:
-            if not signoffs.can_arrange(user, req):
-                raise PermissionDenied
             stored = _flash(
                 request,
-                lambda: attachments.attach(
-                    req, upload, actor=user, label=SIGNED_FORM, request=request
-                ),
+                lambda: signoffs.add_signed_form(req, upload, actor=user, request=request),
                 "Signed form uploaded.",
                 error_tags=UPLOAD_SIGNED,
             )
@@ -252,7 +268,7 @@ def arc_signoff_action(request, pk, action):
             target = None
             if request.POST.get("signoff"):
                 target = get_object_or_404(_of(req), pk=request.POST["signoff"])
-            _flash(
+            _recorded(
                 request,
                 lambda: signoffs.confirm_proposal(
                     proposal,
@@ -369,16 +385,21 @@ def signoff_detail(request, pk):
     can_answer = signoffs.may_answer_in_portal(request.user, signoff)
     posted = {}
     error = ""
+    shown_round = signoff.ask_round
     if request.method == "POST":
         posted = {
             "position": request.POST.get("position", ""),
             "comment": request.POST.get("comment", ""),
             "signer_name": request.POST.get("signer_name", ""),
         }
+        seen = request.POST.get("round", "")
+        # A page from before it carried its round shows the project as first asked about.
+        seen_round = int(seen) if seen.isdecimal() and len(seen) < 6 else 1
         try:
             signoffs.respond(
                 signoff,
                 **posted,
+                seen_round=seen_round,
                 channel=SignoffChannel.PORTAL,
                 actor=request.user,
                 request=request,
@@ -386,6 +407,10 @@ def signoff_detail(request, pk):
         except (signoffs.SignoffError, DocumentError) as exc:
             # Shown again with what the neighbor chose and typed.
             error = str(exc)
+            if isinstance(exc, signoffs.ProjectChanged):
+                posted["position"] = ""  # chosen for the project as it was
+            else:
+                shown_round = seen_round  # still the page they looked at
         else:
             messages.success(
                 request, "Thank you. Your acknowledgment has been sent to the committee."
@@ -398,6 +423,7 @@ def signoff_detail(request, pk):
         {
             "posted": posted,
             "error": error,
+            "shown_round": shown_round,
             # View as a person: the page as they see it, without the form.
             "previewing": current_for(request.user) is not None,
         }

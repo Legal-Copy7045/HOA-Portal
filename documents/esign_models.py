@@ -315,6 +315,28 @@ class SignedDocument(AppendOnlyModel):
         return f"Signed document #{self.pk}"
 
 
+class SignedCopy(AppendOnlyModel):
+    """The one copy of a completed signing made later without its certificate
+    page (D-ONE-SHEET-UPLOADS), from the same original and signatures. The first
+    signed file stays as it was filed; Verify knows both."""
+
+    signed = models.OneToOneField(SignedDocument, on_delete=models.PROTECT, related_name="short")
+    version = models.ForeignKey(
+        "documents.DocumentVersion", on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64, db_index=True)
+    pages = models.PositiveIntegerField()
+    sealed = models.BooleanField(default=False)
+    seal_certificate_sha256 = models.CharField(max_length=64, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"Signed copy #{self.pk}"
+
+
 class StandingAcknowledgement(models.Model):
     """A library document every newly seated board member is asked to sign
     (code of conduct, confidentiality agreement, ...). Switched off, not

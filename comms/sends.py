@@ -52,10 +52,15 @@ WINDOW_DAYS = 7
 ABOUT_WORDS = {
     "arc_decision": "ARC decision",
     "arc_ack": "ARC approval acknowledgment",
+    "arc_appeal": "ARC appeal",
+    "arc_appeal_reminder": "ARC appeal reminder",
     "arc_signoff": "Neighbor acknowledgment request",
     "arc_request": "ARC request",
     "arc_completion": "ARC request",
     "arc_return": "ARC request",
+    "arc_review_started": "ARC vote needed",
+    "arc_review_due": "ARC review deadline reminder",
+    "arc_deemed": "ARC approval by the deadline",
     "thread.request": "Request",
     "thread.arc": "ARC request",
     "thread.violation": "Violation notice",
@@ -71,8 +76,12 @@ ABOUT_WORDS = {
     "action_item": "Action item",
     "live_minutes": "Meeting minutes",
     "presidents_letter": "Annual Board Letter",
+    "board_letter": "Board letter",
     "autopay_lapsed": "Yearly automatic payment not made",
+    "autopay_late": "Automatic payment for a month posted late",
     "arc_signoff_closed": "Neighbor acknowledgment closed",
+    "announcement": "Announcement",
+    "monthly_statement": "Monthly statement",
 }
 DOCUMENT_ABOUT = "document."  # comms.document_send.ABOUT_PREFIX: a document sent by email
 
@@ -90,7 +99,10 @@ ABOUT_PERMISSION = {
 SUBJECT_PERMISSION = {
     "": "owner_comms.view",
     "work_order": "workorder.manage",
+    "board_letter": "letters.view",
     "owner_comm": "owner_comms.view",
+    "announcement": "owner_comms.view",
+    "monthly_statement": "owner_comms.view",
 }
 NO_SUBJECT_CLOSED = "Subject not shown: you can't open this item"
 NO_SUBJECT_PRIVATE = "Subject not kept: it is about someone's own login"
@@ -182,8 +194,10 @@ def about_words(about: str) -> str:
     if area.startswith(DOCUMENT_ABOUT):
         return area.removeprefix(DOCUMENT_ABOUT).replace("_", " ").capitalize()
     words = ABOUT_WORDS.get(area, area.replace("_", " ").capitalize())
+    # "12.2.10" is request 12, round 2: its number is enough here.
+    pk = pk.partition(".")[0]
     # That number is the send's, not the request's.
-    return f"{words} #{pk}" if pk and area != "arc_return" else words
+    return f"{words} #{pk}" if pk and area not in ("arc_return", "arc_deemed") else words
 
 
 def _by(user) -> str:
@@ -509,6 +523,7 @@ def _send_matter(area: str, pk: str, about_items, apps):
             raise LookupError("a document that can no longer be checked")
         return matter
     pk, _dash, envelope = pk.partition("-")
+    pk = pk.partition(".")[0]  # "12.2.10": request 12, round 2 (arc.review_emails)
     if not pk.isdigit():
         return None
     with system_access("sends: is the viewer recused from this matter"):

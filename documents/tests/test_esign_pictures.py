@@ -233,7 +233,7 @@ def test_the_audit_names_the_style_never_the_picture(board):
 # --- Signing with a picture ---------------------------------------------------------------
 
 
-def test_signing_with_a_style_records_it_and_the_certificate_shows_it(
+def test_signing_with_a_style_records_it_and_prints_it_on_the_page(
     client, board, signer1, library_doc
 ):
     envelope = send(board, library_doc, [signer1], spot_preset="last_left")
@@ -259,9 +259,8 @@ def test_signing_with_a_style_records_it_and_the_certificate_shows_it(
     assert esign.adopted_for(signer1) == event.adopted
     data = signed_bytes(envelope)
     original = PdfReader(io.BytesIO(data))
-    assert len(original.pages) == 3  # two pages and the certificate
+    assert len(original.pages) == 2  # no certificate page (D-ONE-SHEET-UPLOADS)
     assert images_on(data, 0) == 0 and images_on(data, 1) == 1  # stamped on page 2
-    assert images_on(data, 2) == 1  # and on the certificate page
     assert AuditEvent.objects.get(action="esign.signed").metadata["picture"] == "vibes"
 
 

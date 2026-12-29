@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("accounts", "0021_weather_units"),
+        ("accounts", "0026_invitation_past_hashes"),
     ]
 
     operations = [

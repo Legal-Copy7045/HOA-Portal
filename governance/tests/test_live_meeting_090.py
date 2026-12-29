@@ -193,14 +193,16 @@ def test_while_a_vote_is_open_the_members_vote_card_comes_first_in_the_page(w):
     item = _item(m, b[0])
     _post(c[0], m, "item", item=item.pk)
     page = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
-    assert page.index('data-testid="live-agenda"') < page.index('data-testid="live-current"')
+    # What is happening now comes before the agenda, so a phone shows it first (0.207.0); a
+    # computer keeps the agenda in its own column.
+    assert page.index('data-testid="live-current"') < page.index('data-testid="live-agenda"')
     _post(c[0], m, "open_vote")
     page = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
-    # The one thing the member must act on comes first in the HTML (no CSS reordering).
+    # The one thing the member must act on comes first in the HTML.
     assert page.index('data-testid="live-vote-card"') < page.index('data-testid="live-agenda"')
     assert page.count('data-testid="live-vote-card"') == 1
     chair = c[0].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
-    assert chair.index('data-testid="live-agenda"') < chair.index('data-testid="live-vote-card"')
+    assert chair.index('data-testid="live-vote-card"') < chair.index('data-testid="live-agenda"')
 
 
 def test_a_recused_member_sees_youre_recused_and_no_buttons(w):
@@ -512,10 +514,13 @@ def test_minutes_are_assembled_edited_approved_on_each_device_and_published(
     minutes.refresh_from_db()
     assert minutes.mode == "now" and minutes.sha256
     # An approval of an older text is refused.
+    assert "data-send-check" not in c[1].get(review).content.decode()
     c[1].post(review, {"action": "approve", "sha": "0" * 64})
     assert not LiveMinutesApproval.objects.unscoped("test").exists()
     c[1].post(review, {"action": "approve", "sha": minutes.sha256})
     assert LiveMinutesApproval.objects.unscoped("test").count() == 1
+    # The first approval sends nothing; the one that publishes asks for SEND (D-ASK).
+    assert "data-send-check" in c[2].get(review).content.decode()
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         c[2].post(review, {"action": "approve", "sha": minutes.sha256})
@@ -850,7 +855,7 @@ def test_an_owner_vote_on_a_typed_matter_opens_as_that_type(w):
     b = w["board"]
     _owner_rules()
     m, c = _running(w)
-    item = _item(m, b[0], title="Remove director Pat Example")
+    item = _item(m, b[0], title="Capital improvement: a new pavilion")
     _post(c[0], m, "item", item=item.pk)
     _post(c[0], m, "owner_vote")
     decision = live_meeting.open_decision(m)
@@ -858,7 +863,19 @@ def test_an_owner_vote_on_a_typed_matter_opens_as_that_type(w):
         _post(client, m, "cast", choice="approve", decision=decision.pk)
     _post(c[0], m, "close_vote")
     vote = LiveItemWork.objects.get(meeting=m, item=item).owner_vote
-    assert vote is not None and vote.vote_type == "director_removal"
+    assert vote is not None and vote.vote_type == "capital_improvement"
+
+
+def test_a_directors_removal_is_refused_before_the_board_votes(w):
+    """§ 5303(f): only owners at their own noticed meeting remove a director (#679)."""
+    b = w["board"]
+    _owner_rules()
+    m, c = _running(w)
+    item = _item(m, b[0], title="Remove director Pat Example")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "owner_vote")
+    assert live_meeting.open_decision(m) is None
+    assert not Vote.objects.exists()
 
 
 def test_a_bylaws_amendment_is_refused_before_the_board_votes(w):

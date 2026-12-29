@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from core.tests.script_env import script_env
+
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 GIT = shutil.which("git")
@@ -593,7 +595,7 @@ def test_curl_bootstrap_clones_the_newest_release_and_hands_over_to_its_install_
 def test_the_bootstrap_address_is_pinned_to_a_release_tag_never_main():
     readme = (POC / "README.md").read_text()
     script = (POC / "install.sh").read_text()
-    pinned = r"https://raw\.githubusercontent\.com/Legal-Copy7045/HOA-Portal/v[0-9<]"
+    pinned = r"https://updates\.oakcreekhoa\.com/raw/HOA-Portal/v[0-9<]"
     assert re.search(pinned + r"[^ ]*/infra/poc/install\.sh \| sudo bash", readme)
     assert re.search(pinned + r"[^ ]*/infra/poc/install\.sh \| sudo bash", script)
     for text in (readme, script, (POC / "provision-vm.sh").read_text()):
@@ -603,6 +605,83 @@ def test_the_bootstrap_address_is_pinned_to_a_release_tag_never_main():
     assert "tag --merged origin/main --list 'v*' | pick_release_tag" in lib
     assert 'checkout_release "$APP_DIR"' in script
     assert 'checkout_release "$APP_DIR" "$APP_USER"' in (POC / "provision-vm.sh").read_text()
+
+
+def test_no_install_or_recovery_address_names_the_old_github_account():
+    # The account was renamed on 2026-12-27. GitHub only redirects the old name until someone
+    # else takes it, and these addresses fetch code that runs as root (0.216.1 review SIR-001).
+    root = POC.parent.parent
+    files = [root / "core" / "emergency_sheet.py"]
+    for folder in (root / "infra", root / "docs" / "manual"):
+        files += [p for p in folder.rglob("*") if p.suffix in {".sh", ".md", ".py", ".yml"}]
+    assert len(files) > 10
+    old = [str(p.relative_to(root)) for p in files if "legal-copy7045" in p.read_text().lower()]
+    assert old == []
+    # An example release older than 0.216.1 still clones from the old name (EXP-001).
+    for guide in ("infra/poc/README.md", "docs/manual/sysadmin-setup.md"):
+        tags = re.findall(r"\bv(\d+)\.(\d+)\.(\d+)\b", (root / guide).read_text())
+        assert tags and all(tuple(map(int, t)) >= (0, 216, 1) for t in tags), guide
+
+
+@pytest.mark.skipif(GIT is None, reason="git not installed")
+@pytest.mark.parametrize(
+    ("mirror", "cloned"),
+    [(True, False), (False, False), (True, True)],
+    ids=["mirror", "own_address", "stopped_after_the_download"],
+)
+def test_a_first_download_falls_back_to_github_only_from_the_default_address(
+    tmp_path, mirror, cloned
+):
+    """D-UPDATES-ADDRESS: the domain may be what is down on the day a server is rebuilt. An address
+    given by hand is never swapped for another."""
+    origin = _origin(tmp_path)
+    box = Box(tmp_path / "box")
+    target = tmp_path / "opt" / "hoa-portal"
+    gone = tmp_path / "gone"
+    if cloned:  # an earlier run stopped between the download and the checkout
+        target.parent.mkdir()
+        _git("clone", "--quiet", "--no-checkout", str(origin), str(target), cwd=tmp_path)
+        _git("remote", "set-url", "origin", str(gone), cwd=target)
+    script = (POC / "install.sh").read_text()
+    for address, local in (
+        ("https://updates.oakcreekhoa.com/HOA-Portal.git", gone),
+        ("https://github.com/suspicious-goose/HOA-Portal.git", origin),
+    ):
+        assert script.count(f'"{address}"') == 1
+        script = script.replace(f'"{address}"', f'"{local}"')
+    env = {
+        "PATH": f"{box.bin}:/usr/sbin:/usr/bin:/sbin:/bin",
+        "HOA_INSTALL_LOG": str(box.log),
+        "HOA_INSTALL_STATE_DIR": str(box.state),
+        "HOA_OS_RELEASE": str(box.os_release),
+        "HOA_MEMINFO": str(box.meminfo),
+        "HOA_CHECK_WAIT": "0",
+        "HOA_EGRESS_BIN": str(box.bin / "hoa-egress-firewall"),
+        "HOME": str(tmp_path),
+        "APP_DIR": str(target),
+        "APP_USER": "root",
+        **({} if mirror else {"REPO_URL": str(gone)}),
+    }
+    result = subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-s", "--", "--skip-first-officer"],
+        input=script,
+        capture_output=True,
+        text=True,
+        env=script_env(env),
+        cwd=tmp_path,
+        start_new_session=True,
+        timeout=3 * 3600,
+    )
+    assert result.returncode == 1
+    if mirror:
+        assert f"fetching from {origin} instead" in result.stderr
+        # Later updates come from the default address all the same.
+        assert _git("remote", "get-url", "origin", cwd=target).strip() == str(gone)
+        assert (target / "VERSION").read_text() == "0.10.0\n"
+        assert "No tunnel token" in result.stderr  # the release's own install.sh took over
+    else:
+        assert f"Could not fetch the code from {gone}" in result.stderr
+        assert not (target / "VERSION").exists()
 
 
 def test_install_calls_the_step_scripts_instead_of_repeating_them():

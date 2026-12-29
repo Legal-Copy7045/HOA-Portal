@@ -12,6 +12,7 @@ import io
 import itertools
 
 import pytest
+import time_machine
 from django.urls import reverse
 from pypdf import PdfReader
 
@@ -106,6 +107,44 @@ def test_a_new_letter_is_a_draft_the_writer_cannot_agree_alone(board, board2):
         bl.agree(letter, actor=board, version_number=1)
     bl.agree(letter, actor=board2, version_number=1)
     assert bl.state(letter).status == bl.AGREED
+
+
+def test_nobody_agrees_a_letter_to_themselves_alone(client, board, board2):
+    """Own matters (D65) hold where one board member is enough: the writer's letter to
+    themselves or to their home waits for another board member, and is on no list of theirs."""
+    from core import approval_rules as ar
+    from core import setup_mode
+    from core.tests.test_approval_rules import fresh as checked
+
+    ar._record(bl.AGREE_RULE, ar.APPROVERS, ar.ONE, actor=None, how="t")
+    ar.forget()
+    home = LotFactory(street_address="45 Example Lane")
+    writer = make_member(board=True, lots=[home])
+    other = write(writer, [writer])
+    with time_machine.travel(datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=9)):
+        named = write(writer, [writer], recipient_name=name_of(writer))
+        housed = write(writer, [writer], recipient_address="45 Example Lane\nAnytown, PA 19380")
+    fresh(client, writer)
+    ar._record(bl.AGREE_RULE, ar.ESCALATE, 3, actor=None, how="t")  # the days waited neither
+    ar.forget()
+    for letter in (named, housed):
+        assert not bl.writer_could_agree(bl.state(letter).version, writer)
+        with pytest.raises(bl.LetterError, match="to you, your home"):
+            bl.agree(letter, actor=writer, version_number=1, request=checked(writer))
+        page = client.get(reverse("board_letter", args=[letter.pk])).content.decode()
+        assert "another board member agrees it" in page
+        assert "Agree the wording</button>" not in page
+    listed = " ".join(i.url for i in items_for(writer))
+    assert reverse("board_letter", args=[other.pk]) in listed
+    assert reverse("board_letter", args=[named.pk]) not in listed
+    assert bl.writer_could_agree(bl.state(other).version, writer)
+    bl.agree(named, actor=board2, version_number=1)
+    assert bl.state(named).status == bl.AGREED
+    # In setup mode the writer may finish it alone, so it is on their list too.
+    setup_mode.start(reason="fresh install")
+    assert reverse("board_letter", args=[housed.pk]) in " ".join(i.url for i in items_for(writer))
+    bl.agree(housed, actor=writer, version_number=1, request=checked(writer))
+    assert bl.state(housed).status == bl.AGREED
 
 
 def test_agreeing_is_bound_to_the_version_shown(board, board2):
@@ -282,20 +321,20 @@ def test_signing_leads_back_to_the_letter_to_mail_it(client, board, board2):
     sign_all(client, envelope, [board])
     page = signing_page(board)
     assert f"Still to sign: {name_of(board2)}." in page and f'href="{url}"' in page
-    assert "Mail the signed letter" not in page
+    assert "Send the signed letter" not in page
 
     sign_all(client, envelope, [board2])
     detail = client.get(reverse("signature_detail", args=[envelope.pk])).content.decode()
     for page in (signing_page(board), signing_page(board2), detail):
-        assert f'href="{url}#mail"' in page and "Next: mail the letter" in page
+        assert f'href="{url}#mail"' in page and "Next: send the letter" in page
     assert 'id="mail"' in client.get(url).content.decode()
     client.force_login(board)
-    assert any(f"Mail the signed letter {letter.ref}" in i.title for i in bl.my_items(board))
+    assert any(f"Send the signed letter {letter.ref}" in i.title for i in bl.my_items(board))
 
     today = timezone.localdate()
     bl.mailed_by_hand(letter, actor=board, mailed_on=today, mail_class="first_class")
     page = signing_page(board)
-    assert "Next: mail the letter" not in page and f"Letter {letter.ref}: Mailed." in page
+    assert "Next: send the letter" not in page and f"Letter {letter.ref}: Mailed." in page
 
 
 def test_only_someone_who_sees_board_letters_is_led_to_one(client, board, board2):
@@ -424,6 +463,25 @@ def test_other_forms_that_need_an_expense_line_say_so_too(client, board, page):
     assert 'data-testid="no-expense-lines"' not in client.get(reverse(page)).content.decode()
 
 
+def test_the_letters_page_shows_the_cost_and_the_send_authorizes_it(
+    client, board, signed, fake_postgrid, settings
+):
+    """D-SEND-AUTHORIZES: what each way costs is on the page, and the send approves it."""
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    fake_postgrid.live = True
+    line = ops.save_category(code="5390", name="Postage", actor=board)
+    cents = bl.estimate(signed_state := bl.state(signed), bl.CERTIFIED)
+    assert cents > bl.estimate(signed_state, bl.FIRST_CLASS) > 0
+    fresh(client, board)
+    url = reverse("board_letter", args=[signed.pk])
+    page = client.get(url).content.decode()
+    assert f"about ${cents / 100:.2f}" in page and "Sending it authorizes this cost" in page
+    event = bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
+    event.invoice.refresh_from_db()
+    assert (event.invoice.state, event.invoice.amount_cents) == ("approved", cents)
+    assert event.invoice.authorization.person == board
+
+
 def test_a_live_letter_counts_in_the_monthly_postgrid_true_up(
     board, signed, fake_postgrid, settings
 ):
@@ -434,15 +492,17 @@ def test_a_live_letter_counts_in_the_monthly_postgrid_true_up(
     from comms import postgrid_trueup as trueup
 
     month = timezone.localdate().replace(day=1)
-    assert trueup.estimated_cents(month) == 0
+    dates = trueup.month_dates(month)
+    assert trueup.suggested(*dates) == []
     settings.POSTGRID_API_KEY = LIVE_KEY
     fake_postgrid.live = True
     line = ops.save_category(code="5390", name="Legal notices", actor=board)
     event = bl.mail_by_service(signed, actor=board, mail_class=bl.CERTIFIED, category=line)
     assert event.live is True and event.estimated_cents > 0 and event.invoice is not None
-    assert trueup.estimated_cents(month) == event.estimated_cents
+    pieces = trueup.suggested(*dates)
+    assert [(p.key, p.cents) for p in pieces] == [(f"l{event.pk}", event.estimated_cents)]
     # A lower bill credits the line the letter's invoice used.
-    assert trueup._expense_account(month) == "5390 Legal notices"
+    assert trueup._expense_account(pieces) == "5390 Legal notices"
     # A bill equal to the estimates enters nothing more.
     row = trueup.record(month=month, bill_cents=event.estimated_cents, actor=board)
     assert row.difference_cents == 0 and row.invoice is None

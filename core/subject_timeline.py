@@ -36,6 +36,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass, field
 
+from django.db.models import Q
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -56,7 +57,7 @@ LABELS = {
 }
 SOURCES = {
     "activity": "Activity",
-    "step": "Workflow step",
+    "step": "Update",
     "file": "Document",
     "message": "Message",
     "money": "Payment or charge",
@@ -133,19 +134,21 @@ def _staff(user, permission: str, obj) -> bool:
 # --- Sources ------------------------------------------------------------------------------
 
 
-def _steps(workflow: str, obj) -> list[Entry]:
+def _steps(workflow: str, obj, rows=None) -> list[Entry]:
+    """``rows``: only these events, when the reader may not see them all."""
     from core.models import WorkflowEvent
     from core.templatetags.portal import state_label, step_label
 
-    rows = WorkflowEvent.objects.filter(workflow=workflow, object_id=str(obj.pk)).select_related(
-        "actor"
-    )
+    if rows is None:
+        rows = WorkflowEvent.objects.filter(
+            workflow=workflow, object_id=str(obj.pk)
+        ).select_related("actor")
     return [
         Entry(
             e.created_at,
             "step",
             step_label(e),
-            f"Now {state_label(e.to_state)}",
+            "" if step_label(e) == state_label(e.to_state) else f"Now {state_label(e.to_state)}",
             who=e.actor,
             note=e.note,
         )
@@ -153,12 +156,14 @@ def _steps(workflow: str, obj) -> list[Entry]:
     ]
 
 
-def _files(obj, url_name: str = "") -> list[Entry]:
+def _files(obj, url_name: str = "", readable=None) -> list[Entry]:
+    """``readable``: picks the files this reader may see, when not all."""
     from documents.attachments import attachments_for
 
     out = []
     with system_access("timeline: files of a subject already in scope"):
-        for f in attachments_for(obj):
+        files = attachments_for(obj)
+        for f in files if readable is None else readable(files):
             out.append(
                 Entry(
                     f.uploaded_at,
@@ -289,7 +294,9 @@ def _lot(pk: int, user) -> Timeline:
     violations = list(Violation.objects.for_user(user).filter(lot=lot))
     requests = list(OwnerRequest.objects.for_user(user).filter(lot=lot))
     if not staff:
-        violations = [v for v in violations if v.noticed_at is not None]
+        from compliance.services import rows_as_read
+
+        violations = rows_as_read(user, [v for v in violations if v.noticed_at is not None])
     out: list[Entry] = []
     for a in arcs:
         out.append(_summary(a.created_at, "Architectural request", a, "arc_detail", user))
@@ -349,12 +356,36 @@ def _account(pk: int, user) -> Timeline:
         own_now = account.lot_id in roles.account_lot_ids and account.is_active
         if not (own_now or account.pk in roles.former_account_ids):
             raise Http404  # another owner's period of a home (a buyer, a seller)
-    entries = LedgerEntry.objects.for_user(user).filter(account=account).select_related("posted_by")
-    out = _ledger(entries)
+    # The page of an account was checked above; a former owner's own account is not in the
+    # list of entries a present owner reads.
+    entries = LedgerEntry.objects.unscoped("timeline of an account the person may open").filter(
+        account=account
+    )
+    if not staff and not own_now:
+        entries = entries.filter(_own_time(user, account))
+    out = _ledger(entries.select_related("posted_by"))
     if staff:
         out += _audit([("community.account", account.pk)])
     back = reverse("lot_detail", args=[account.lot_id]) if staff else reverse("my_account")
     return Timeline("account", account, f"Account {account.number}", staff, back, out)
+
+
+def _own_time(user, account) -> Q:
+    """The entries of an account from a former owner's own time on it. Somebody who left the
+    deed while the others stayed reads nothing posted since; when the account ended with
+    them, what was recorded on it later (a last payment) is still theirs."""
+    from ledger.yearly_summary import _owner_windows
+
+    mine = Q(pk__in=[])
+    for theirs, start, last in _owner_windows(user, account.lot):
+        if theirs.pk != account.pk or (last is not None and last < start):
+            continue  # another account, or an ownership taken back the day it began
+        window = Q(posted_on__gte=start)
+        ended = account.closed_on
+        if last is not None and (ended is None or last + datetime.timedelta(days=1) < ended):
+            window &= Q(posted_on__lte=last)
+        mine |= window
+    return mine
 
 
 def _matter(kind: str, pk: int, user) -> Timeline:
@@ -368,11 +399,26 @@ def _matter(kind: str, pk: int, user) -> Timeline:
         raise Http404  # not yet sent to the owner
     file_url = {"arc": "arc_file", "violation": "violation_file", "request": "request_file"}[kind]
     detail_url = threads.DETAIL_URLS[kind]
-    out = _steps({"arc": "arc", "violation": "violation", "request": "request"}[kind], obj)
-    out += _files(obj, file_url)
+    rows = readable = None
+    if kind == "violation":
+        # Each owner reads the steps and files of their own time (#706).
+        from compliance import services as compliance
+
+        rows = compliance.history_for(user, obj)
+
+        def readable(files):
+            return compliance.readable_files(user, obj, files)
+
+    out = _steps({"arc": "arc", "violation": "violation", "request": "request"}[kind], obj, rows)
+    out += _files(obj, file_url, readable)
     out += _messages(kind, obj, user)
     if staff:
         out += _audit([(obj._meta.label_lower, obj.pk)])
+    if kind == "violation":
+        # A former owner reads the notice as it stood when they left (#706).
+        from compliance.services import in_readers_time
+
+        out = [e for e in out if in_readers_time(user, obj, e.at)]
     return Timeline(kind, obj, _name(obj), staff, reverse(detail_url, args=[obj.pk]), out)
 
 
@@ -396,7 +442,11 @@ def _invoice(pk: int, user) -> Timeline:
             Entry(
                 _aware(p.paid_on),
                 "money",
-                "Payment recorded" if p.amount_cents > 0 else "Payment reversed",
+                ("Rest closed, not paid" if p.amount_cents > 0 else "Rest owed again")
+                if p.method == "less"
+                else "Payment recorded"
+                if p.amount_cents > 0
+                else "Payment reversed",
                 p.get_method_display(),
                 who=p.recorded_by,
                 amount_cents=p.amount_cents,

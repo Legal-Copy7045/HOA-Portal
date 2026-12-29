@@ -199,7 +199,8 @@ def test_the_printed_letter_has_no_signup_text(_defer, board):
     data, n = rollout.print_letters([person.pk], actor=board)
     text = pdf_text(data)
     assert n == 1 and "{signup}" not in text
-    assert "Homeowner Account" not in text and "Activate your Account" not in text
+    assert "Your personal activation code is on the next page" in text
+    assert "Activate your Account" not in text
 
 
 def test_the_board_preview_shows_where_the_button_goes(board):
@@ -246,7 +247,8 @@ def _sale(django_capture_on_commit_callbacks, *, with_login=True):
     return buyer, lot
 
 
-def test_after_sale_is_off_by_default(django_capture_on_commit_callbacks):
+def test_after_sale_sends_nothing_once_turned_off(django_capture_on_commit_callbacks):
+    _set_rule("welcome.after_sale", "false")
     _sale(django_capture_on_commit_callbacks)
     assert not [m for m in mail.outbox if m.attachments]
     assert not AuditEvent.objects.filter(action="welcome.letter_sent").exists()
@@ -276,7 +278,7 @@ def test_the_after_sale_setting_is_in_the_wizard():
     from community.rules import REGISTRY
 
     spec = REGISTRY["welcome.after_sale"]
-    assert spec.default == "false"
+    assert spec.default == "true"
     groups = {g for step in setup.STEPS for g in getattr(step, "groups", ())}
     assert spec.group in groups
 
@@ -287,7 +289,7 @@ def test_the_default_wording_is_short_and_warm_with_the_assessment(board):
     assert subject == "Welcome to the neighborhood!"
     assert paras[0] == "Dear Warm Owner,"
     text = " ".join(paras)
-    assert f"welcome home to {lot.street_address}!" in text and "due on day" in text
+    assert f"welcome home to {lot.street_address}!" in text and "due on the" in text
     assert "{" not in text
     # Owner 2026-12-02: a letter that mentions the owner portal states its
     # address, printed without the scheme or "www.".

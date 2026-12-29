@@ -53,6 +53,9 @@ SURFACED = {
     "records.dispose": "documents.retention.my_items",
     "vendor.w9_dispose": "operations.vendor_onboarding.w9_my_items",
     "invoice.approve": 'inline:can(user, "invoice.approve")',
+    "service.topup": "operations.service_topups.my_items",
+    "automation.turn_on": "operations.standing.my_items",
+    "automation.one_approver": "operations.standing.my_items",
     # 2026-12-12 sweep: a draft contract and an estimate waited unseen.
     "contract.approve": "operations.spending.approval_items",
     "workorder.estimate": "operations.spending.approval_items",
@@ -81,6 +84,7 @@ SURFACED = {
     "ledger.capital_contribution": "ledger.capital_contribution.board_items",
     "ledger.petty_cash_count": "ledger.petty_cash.board_items",
     "owner_comms.approve": "comms.owner_comms.my_items",
+    "owner_comms.announcement": "comms.owner_comms.my_items",  # D-SIMPLER
     "owner_comms.prelaunch": "comms.owner_comms.my_items",
     "board_letters.agree": "documents.board_letters.my_items",  # D-LETTERS
     "inbox.purge": "core.delayed.board_items",

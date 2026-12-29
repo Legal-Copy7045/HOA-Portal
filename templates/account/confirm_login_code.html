@@ -13,7 +13,7 @@
     <div class="field{% if field.errors %} has-error{% endif %}">
       <label for="{{ field.auto_id }}">Sign-in code</label>
       <input type="text" name="{{ field.html_name }}" id="{{ field.auto_id }}" value="{{ field.value|default:'' }}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required autofocus{% if field.errors %} aria-invalid="true" aria-describedby="{{ field.auto_id }}_errors"{% endif %}>
-      {% if field.errors %}<ul class="errorlist" id="{{ field.auto_id }}_errors" role="alert">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      {% if field.errors %}<div id="{{ field.auto_id }}_errors" role="alert"><ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
     </div>
     {% endwith %}
     {% for e in verify_form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ e }}</span></div>{% endfor %}

@@ -500,7 +500,7 @@ def test_start_portal_holds_builds_keeps_then_cleans_after_a_healthy_start():
     hold = text.index("\nhold_previous_image\n")
     build = text.index('"${COMPOSE[@]}" build')
     keep = text.index("\nkeep_previous_image\n")
-    up = text.index("&& UP_OK=1 || { UP_OK=0;")
+    up = text.index("&& UP_OK=1 || UP_OK=0")
     clean = text.index('bash "$APP_DIR/infra/poc/free-disk.sh"')
     assert hold < build < keep < up < clean
     assert 'if [ "$UP_OK" -eq 1 ]; then' in text[up:clean]

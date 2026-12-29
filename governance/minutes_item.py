@@ -41,14 +41,20 @@ def _full_day(value) -> str:
     return f"{d:%B} {d.day}, {d.year}"
 
 
+def _held(previous):
+    from governance import live_meeting
+
+    return live_meeting.held_at(previous)
+
+
 def title(previous) -> str:
-    return f"Approve the minutes of the {_day(previous.starts_at)} meeting"
+    return f"Approve the minutes of the {_day(_held(previous))} meeting"
 
 
 def motion(previous) -> str:
     return (
-        f"Moved: approve the minutes of the board meeting on {_full_day(previous.starts_at)} "
-        "as written."
+        "Moved: approve the minutes of the board meeting on "
+        f"{_full_day(_held(previous))} as written."
     )
 
 
@@ -191,7 +197,7 @@ def _adopted(previous, resolution, actor, request) -> str:
     from governance import live_minutes, services
     from governance.models import LiveMinutes
 
-    when = _full_day(previous.starts_at)
+    when = _full_day(_held(previous))
     if approved(previous):
         return f"The minutes of the {when} meeting were already approved"
     decision = _decision_for(previous)

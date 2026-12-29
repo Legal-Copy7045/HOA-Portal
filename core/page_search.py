@@ -25,6 +25,8 @@ EXTRA = (
     ("Error reports", "error_reports", "system.view_status"),
     ("Keys and connections", "keys_connections", "system.manage_keys"),
     ("Restore from a backup", "backup_restore", "system.run_task"),
+    ("Scheduled jobs and restarts", "scheduled_jobs", "system.view_tasks"),
+    ("Failed work", "failed_work", "failed_work.handle"),
     ("Emergency sheet", "emergency_sheet", "system.view_tasks"),
     ("Restart the portal", "system_restart", "system.run_task"),
     ("Incident timeline", "ops_timeline", "system.view_status"),
@@ -49,7 +51,10 @@ KEYWORDS = {
     "administration dashboard graphs trends memory disk",
     "error_reports": "errors error log logs debug bugs problems traceback support export",
     "backup_restore": "backup restore",
+    "failed_work": "failed work jobs did not finish run again retry recover error stopped late",
     "emergency_sheet": "emergency access envelope breakglass break glass locked out lockout print",
+    "scheduled_jobs": "scheduled jobs times schedule cron automatic nightly when does it run "
+    "restart window reboot maintenance",
     "system_restart": "restart reboot",
     "owner_budget": "budget reserves reserve money where our money stands finances charts "
     "spending percent funded",
@@ -82,6 +87,12 @@ def _pages(user):
             yield label, name
 
 
+def page_names(user) -> set[str]:
+    """The URL names of the pages the user can open from a menu, a hub or the search."""
+    names = {name.partition("?")[0] for _label, name in _pages(user)}
+    return {name for name in names if features.url_name_enabled(name)}
+
+
 @register("pages", "Pages", url_name="search")
 def pages(user, q):
     out = []
@@ -89,7 +100,8 @@ def pages(user, q):
         base = name.partition("?")[0]
         if not features.url_name_enabled(base):
             continue
-        if not contains(q, label, KEYWORDS.get(base, "")):
+        # Each word on its own: "budget 2027" finds nothing here, "keys api" finds its page.
+        if not all(contains(word, label, KEYWORDS.get(base, "")) for word in q.split()):
             continue
         try:
             url = reverse(base)

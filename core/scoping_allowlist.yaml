@@ -45,6 +45,11 @@
   "start_from_pay_code": {uses: 1, reason: "pay code sign-up: the chosen owner, checked to be an owner of the pay code's home with no login"}
 "accounts/invite_email.py":
   "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
+"accounts/invite_last_days.py":
+  "_never_went": {uses: 1, reason: "daily job, no signed-in user: open reminders with no link sent yet, by the invitation's own address"}
+  "due": {uses: 1, reason: "daily job, no signed-in user: open emailed invitations about to run out, for one email each to the invitee"}
+"accounts/invite_reasons.py":
+  "why": {uses: 1, reason: "invitation: what happened to the whole link or code typed, no name shown"}
 "accounts/keep_logins.py":
   "_hold": {uses: 1, reason: "keep_logins"}
   "_security_holds": {uses: 3, reason: "keep_logins"}
@@ -69,11 +74,13 @@
   "tell_subject": {uses: 1, reason: "mfa reset: tell the person"}
 "accounts/new_methods.py":
   "_holds": {uses: 1, reason: "new sign-in method holds"}
+  "_undo_phone": {uses: 1, reason: "this wasn't me, by the link in the email: puts back the sign-in phone changed after that method, for that login only"}
   "cancel": {uses: 2, reason: "cancel new sign-in method"}
   "confirm": {uses: 2, reason: "confirm new sign-in method"}
   "hold": {uses: 2, reason: "new sign-in method; new method"}
   "inherit": {uses: 2, reason: "SEC-002 option A: records the inherited 'not confirmed' mark on the person's own new passkey or app"}
   "phone_session": {uses: 2, reason: "new sign-in method check; new method"}
+  "remove_not_me": {uses: 1, reason: "new sign-in method: this wasn't me, by the link in the email; removes only that method and what came after it, for that login"}
   "tell_added": {uses: 2, reason: "new sign-in method email: whether the login has phone codes (the hold already told it); the login's strong methods"}
 "accounts/owner_session.py":
   "offer": {uses: 1, reason: "remember-device offer: the login part-way through its own sign-in (not signed in yet)"}
@@ -82,6 +89,8 @@
   "other_way_in": {uses: 1, reason: "password removal: whether each login still has a passkey, app or email (no owner data shown)"}
   "remove": {uses: 1, reason: "password removal by a sysadmin (system.password_purge, fresh check): the login row only"}
   "with_password": {uses: 1, reason: "who has a password: logins only (homeowners shown to the sysadmin as a count)"}
+"accounts/password_reset.py":
+  "_can_set_up": {uses: 1, reason: "password reset: the person behind the login whose emailed reset link is open, only to choose which help to offer (no owner data shown)"}
 "accounts/phone_signin.py":
   "_check": {uses: 1, reason: "phone code check"}
   "_elevated_ids": {uses: 1, reason: "phone sign-in eligibility"}
@@ -121,6 +130,7 @@
   "complete": {uses: 1, reason: "complete account recovery"}
   "deliver_started": {uses: 1, reason: "The recovery alert's own recipients (the person and the board), sent by the worker for a recovery already started; ids only in the audit"}
   "find_link": {uses: 1, reason: "recovery link"}
+  "for_every_page": {uses: 1, reason: "the signed-in person's own waiting recovery, for the notice on their own pages; nobody else's is read"}
   "has_recovery_on_record": {uses: 1, reason: "recovery on record"}
   "link_from_session": {uses: 1, reason: "recovery link from session"}
   "locked_until": {uses: 1, reason: "recovery lock"}
@@ -139,6 +149,7 @@
 "accounts/rollout.py":
   "_bind_letter": {uses: 1, reason: "ties one mailed letter's invitations (made by the board in this call) to a shared placeholder hash"}
   "_home_invitations": {uses: 1, reason: "printed invitation: the owners of record of the home the board prints for (invite.send)"}
+  "_invited_since": {uses: 1, reason: "weekly job, no actor: whether any owner still waiting was invited or reminded lately; yes or no only"}
   "_letter_under_way": {uses: 1, reason: "which printed invitations one home letter covers, so none of its owners is sent a second one (board, invite.send); ids only"}
   "_mark_mailed": {uses: 1, reason: "a home letter went out: every open printed invitation sharing its code is marked (board, invite.send, or its Paper mail mailing closing)"}
   "_share_code": {uses: 1, reason: "printed invitation: the sibling invitations of one home letter (board, invite.send)"}
@@ -149,14 +160,22 @@
   "others_waiting": {uses: 1, reason: "waiting invitations of people who are not owners"}
   "overview": {uses: 1, reason: "roll-out"}
   "stale_person_ids": {uses: 1, reason: "roll-out stale count"}
+  "tenant_lot_ids": {uses: 1, reason: "printed invitation: the homes with a tenant, lot ids only"}
 "accounts/services.py":
   "_matches_record": {uses: 1, reason: "invitation address check"}
+  "_owns": {uses: 1, reason: "invitation: whether its person still owns the home it was made for"}
+  "_tell_board_first_email_signup": {uses: 1, reason: "invitation: which board member recorded a first email, for the board's notice"}
   "accept_invitation": {uses: 1, reason: "accept_invitation"}
+  "close_invitations_of_called_off_sale": {uses: 1, reason: "the buyers of a sale the board just called off (ownership.manage checked): their own open invitations, to cancel them"}
+  "close_letters_of_ended_owner": {uses: 1, reason: "printed invitations: the ended owner's own open ones, to cancel them"}
+  "close_moved_for_unmerge": {uses: 1, reason: "a merge undone closes the invitation it moved; called inside the merge service after its permission check"}
   "create_invitation": {uses: 1, reason: "create_invitation"}
   "email_on_a_login": {uses: 1, reason: "email on a login"}
+  "email_taken": {uses: 1, reason: "invitation: whether its address already signs in to an account (yes or no only)"}
   "find_open_invitation": {uses: 1, reason: "find_open_invitation"}
   "issue_invitation_link": {uses: 1, reason: "issue_invitation_link"}
   "mark_opened": {uses: 1, reason: "invitation opened"}
+  "move_or_close_for_merge": {uses: 1, reason: "a merge moves or closes the duplicate's open invitations; called inside the merge service after its permission check"}
   "onboarding_rows": {uses: 1, reason: "onboarding status"}
   "resend_invitation": {uses: 1, reason: "resend_invitation"}
   "revoke_for_new_address": {uses: 1, reason: "invitations: email on record changed"}
@@ -171,6 +190,10 @@
   "record_request": {uses: 1, reason: "setup link request"}
 "accounts/signals.py":
   "connect_optional_signals._locked": {uses: 1, reason: "lockout record: the account the locked-out email names (its id only, for Sign-in insights)"}
+"accounts/signin_email.py":
+  "_tell": {uses: 1, reason: "the login's own sign-in phone, to text it that its email changed"}
+  "_write": {uses: 1, reason: "the login whose own sign-in email changes, and its own open recovery links"}
+  "changed_by_board_lately": {uses: 1, reason: "the audit trail, ids only: whether the board changed this login's sign-in email in the last week; returns yes or no"}
 "accounts/stronger_signin.py":
   "_phone_only.read": {uses: 1, reason: "own sign-in methods"}
 "accounts/suspension.py":
@@ -190,6 +213,7 @@
   "phone_signin_state": {uses: 1, reason: "sign-in and security page"}
 "accounts/views.py":
   "_setting_up_for": {uses: 1, reason: "sign-up: the name and home of the invitation the visitor holds in this session"}
+  "_signups_closed_for": {uses: 1, reason: "sign-up while closed: whether the typed address is the invited person's own on record, yes or no only; the answer is the same for any other address"}
   "invite_accept": {uses: 1, reason: "invitation sign-up: the pending invitation this session holds"}
 "analytics/setup_funnel.py":
   "_covered": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): homes paid automatically; no name, id or home leaves the module"}
@@ -198,23 +222,35 @@
   "_reach": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): delivery choice made; no name, id or home leaves the module"}
   "_reminder": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): reminder totals; no name, id or home leaves the module"}
   "_signups": {uses: 1, reason: "Totals only for the board's Site use page (analytics.view, checked in report): sign-up totals; no name, id or home leaves the module"}
+"arc/appeals.py":
+  "reminder_needed": {uses: 1, reason: "ARC appeal reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
+  "run_reminders": {uses: 1, reason: "daily system task: denied requests a week or less before the appeal deadline, emailed only to owners who still own the home; no actor"}
+  "send_board_email": {uses: 1, reason: "system task: one appealed request and the board members who may still vote on it; the email names the request number and street only"}
 "arc/approval_notice.py":
   "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
   "_ownerships": {uses: 1, reason: "ARC approval: owners"}
+  "_their_time": {uses: 1, reason: "one owner's own ownership dates, to leave a buyer out of the emails about an earlier request; yes or no only"}
   "_user_name": {uses: 1, reason: "ARC approval: who"}
   "acknowledge": {uses: 2, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approval: the owner acknowledging"}
   "acknowledgement_for": {uses: 1, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope"}
   "collect": {uses: 3, reason: "SEC-002: one ARC decision's approval acknowledgements, read after the caller opened that decision in scope; ARC approvals waiting"}
+  "denials_to_mail": {uses: 1, reason: "the denials nobody was emailed about, for the board and Paper mail My items line; callers filter by recusal"}
   "email_targets": {uses: 1, reason: "ARC approval: who chose email"}
   "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
+  "my_items": {uses: 1, reason: "which waiting approvals the signed-in owner may open, by the same scope as the request page (scope_for_owner)"}
   "paper_letter_sent": {uses: 1, reason: "ARC approval: paper letter"}
+  "reminder_needed": {uses: 1, reason: "ARC approval reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "run_reminders": {uses: 1, reason: "ARC approval reminders"}
+"arc/check_in.py":
+  "missing": {uses: 1, reason: "the portal checks one submitted request's own files and answers; only plain words of what is missing reach a page, for a person allowed to take it in"}
+  "run": {uses: 1, reason: "the worker starts the review of complete requests (no signed-in actor)"}
 "arc/completion.py":
   "_addresses": {uses: 1, reason: "system task: the applicant's login email for the completion reminder, no request or actor"}
   "_already_told": {uses: 1, reason: "system task: which addresses the mail record says this reminder already went to (hashes only)"}
   "_open_approved": {uses: 1, reason: "daily system task: every approved request not yet completed, no actor"}
   "approved_on": {uses: 1, reason: "the request's own latest approval date, read for a request already in scope"}
   "next_reminder_on": {uses: 1, reason: "the request's own completion reminders, read for a request already in scope"}
+  "reminder_needed": {uses: 1, reason: "arc completion reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "run_reminders": {uses: 1, reason: "daily system task: records the reminder sent, no actor"}
 "arc/neighbor_import.py":
   "_open_requests": {uses: 2, reason: "neighbors import: open requests; neighbors import"}
@@ -240,6 +276,7 @@
   "issue_application_reference": {uses: 1, reason: "arc paper application reference"}
   "keep_only": {uses: 1, reason: "arc paper check"}
   "objection_marked_ids": {uses: 1, reason: "arc paper objections"}
+  "old_form_words": {uses: 1, reason: "the answers recorded from the one paper form the reviewer has open, already checked for them"}
   "reference_for_request": {uses: 1, reason: "arc paper reference"}
   "resolve": {uses: 1, reason: "arc paper reference lookup"}
   "return_to_inbox": {uses: 1, reason: "arc paper check"}
@@ -247,23 +284,38 @@
   "waiting": {uses: 1, reason: "arc paper waiting scan"}
   "waiting_count": {uses: 1, reason: "arc paper waiting"}
   "waiting_requests": {uses: 1, reason: "arc paper waiting requests"}
+"arc/paper_sender.py":
+  "_home": {uses: 1, reason: "the label of one home, for the note on who emailed a form; only people who may check the form read it"}
+"arc/review_emails.py":
+  "_send": {uses: 1, reason: "background job, no actor: address hashes this email went to already, so nobody gets it twice"}
+  "reminder_needed": {uses: 1, reason: "ARC review reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
+  "run_reminders": {uses: 1, reason: "daily job, no actor: requests in review near their deadline; emails only to who may vote, by number and street"}
+  "send_deemed": {uses: 1, reason: "background job, no actor: one decision's request, emailed to reviewers and board members not recused from it"}
+  "send_started": {uses: 1, reason: "background job, no actor: one request, emailed to who may vote on it, never a recused reviewer"}
 "arc/services.py":
   "_acknowledgment_note": {uses: 1, reason: "the request's own acknowledgment, read for a request already in scope"}
   "_add_neighbors_as_affected": {uses: 2, reason: "neighbors are affected lots; affected lots"}
   "_apply_agreed": {uses: 1, reason: "send back"}
   "_has_neighbors": {uses: 1, reason: "neighbors on a request"}
   "_latest_return": {uses: 1, reason: "arc permit returns"}
+  "_left_on": {uses: 1, reason: "system, at a sale or in the daily job (no reader): the day the applicant left the deed of the request's home, so the request closes and is never deemed approved; nothing is shown"}
   "_not_recused_ids": {uses: 1, reason: "arc recusal of deciders"}
   "_participants": {uses: 1, reason: "arc participants"}
   "_record_decision": {uses: 1, reason: "decision timestamps"}
   "_record_position": {uses: 1, reason: "lock arc request"}
+  "_recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
+  "_recusal_lots_of_open": {uses: 2, reason: "the homes recused from each open ARC request, ids only, for the recusal check of My items; the requests themselves are read scoped"}
   "_resubmit_to_neighbors": {uses: 1, reason: "ask neighbors again after changes"}
+  "_took_part": {uses: 1, reason: "whether this one login took part in the decision, for a request already in scope"}
   "_user_ids_with": {uses: 1, reason: "arc deciders"}
   "_vote": {uses: 1, reason: "arc vote"}
   "_waiting_acknowledgements": {uses: 1, reason: "acknowledgements waiting"}
   "add_owner_files": {uses: 1, reason: "add files to arc draft"}
   "add_permit_files": {uses: 1, reason: "add permit to arc request"}
+  "agree_with_vote": {uses: 1, reason: "the request locked to read the vote agreed with, after the reviewer was checked against the policy and recusal"}
   "apply_deemed_approvals": {uses: 1, reason: "deemed approvals"}
+  "close_for_sale": {uses: 1, reason: "system, called by the transfer a board member records: the sold home's open requests of the sellers, to close them as withdrawn; only a count goes back"}
+  "close_sold_requests": {uses: 1, reason: "system, daily job with no actor: open requests whose applicant no longer owns the home (sales dated ahead or entered step by step)"}
   "create_request": {uses: 1, reason: "create arc request"}
   "create_request_for_owner": {uses: 1, reason: "arc request for owner"}
   "decision_letter": {uses: 1, reason: "decision letter"}
@@ -274,7 +326,6 @@
   "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
   "permits_requested": {uses: 1, reason: "the permits named by the prevailing votes of a request already in scope"}
   "record_board_meeting_votes": {uses: 1, reason: "arc board meeting: locks the ARC request the board's adopted motion is about (the adoption is the authorization)"}
-  "recusal_lots": {uses: 2, reason: "SEC-002: a request's own, affected and neighboring homes, to decide an ARC reviewer's recusal; recusal check"}
   "recusal_reason": {uses: 1, reason: "recusal reason"}
   "refer_if_short": {uses: 2, reason: "arc referral"}
   "refer_short_requests": {uses: 2, reason: "arc referral sweep"}
@@ -286,6 +337,7 @@
   "roles_for_person": {uses: 1, reason: "arc owner check"}
   "set_affected_lots": {uses: 2, reason: "affected lots: own-matter check; set affected lots"}
   "set_project_sizes": {uses: 1, reason: "arc project size"}
+  "settle_decisions": {uses: 2, reason: "daily system job: decides requests whose votes already agree, voters named (#684)"}
   "settle_returns": {uses: 2, reason: "daily system task: requests in review whose return votes now suffice, no actor"}
   "track_shortfall": {uses: 2, reason: "arc shortfall"}
   "voters": {uses: 2, reason: "arc voters"}
@@ -305,9 +357,12 @@
   "neighbor_address": {uses: 1, reason: "neighbor address"}
   "neighbor_sides": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbor sides"}
   "neighbors_of": {uses: 2, reason: "SEC-002: one ARC request's neighboring homes, for its sign-off forms and asks (request opened in scope first); neighbors of lot"}
+  "old_form_words": {uses: 1, reason: "the signer's own form on a project already opened through its scoped page"}
+  "open_objections": {uses: 1, reason: "how many neighbors object per request, a count only, for requests the caller already read through its own scope"}
   "owner_names": {uses: 1, reason: "neighbor names"}
   "prepare_signoffs": {uses: 1, reason: "prepare signoffs"}
   "recorded_answers": {uses: 1, reason: "signoff answers"}
+  "reminder_needed": {uses: 1, reason: "neighbor reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "respond": {uses: 1, reason: "record signoff"}
   "run_deadlines": {uses: 1, reason: "acknowledgement deadlines"}
   "run_reading": {uses: 2, reason: "scan reading"}
@@ -327,18 +382,24 @@
   "_items_of": {uses: 1, reason: "Activity log: loads the agenda item an event's record belongs to, only to check whether it is a private item of the viewer's own matter; nothing from it is shown"}
   "_meeting_of": {uses: 1, reason: "Activity log: loads the agenda item or decision an event's record belongs to, only to find its meeting and whether it is private (L-3); nothing from it is shown"}
   "_withhold": {uses: 3, reason: "Activity log loads each event's record (and, for a live-meeting event, whether the agenda item it names is private) only to check whether the viewer may read it or is recused; nothing from it is shown, and withheld rows lose their person and details"}
+"comms/auto_mail.py":
+  "failed": {uses: 1, reason: "automatic mailings: tells the automation whose mailing the worker could not send; nothing shown"}
 "comms/background_kinds.py":
   "owner_communication": {uses: 1, reason: "owner communication run"}
 "comms/board_digest.py":
   "send_digests": {uses: 1, reason: "board digest"}
 "comms/bounces.py":
+  "Blocked.__init__": {uses: 1, reason: "background and board-side delivery planning: which address hashes bounce, compared in memory, never shown"}
+  "_about_of": {uses: 1, reason: "the worker reads what a bounced email was about from its own send record, no person's data"}
+  "_emailed_people": {uses: 1, reason: "the worker matches a bounce's address hash to the people that notice was emailed to"}
   "_known_addresses": {uses: 1, reason: "bounce matching"}
   "_person_addresses": {uses: 1, reason: "person addresses for bounces"}
   "_was_recipient": {uses: 1, reason: "bounce recipients"}
   "bouncing": {uses: 1, reason: "bouncing addresses"}
+  "came_back": {uses: 1, reason: "a count of returned addresses for one board letter's email; no address or person is shown"}
   "health": {uses: 1, reason: "bounce counts"}
+  "homes_done": {uses: 1, reason: "the worker asks for which homes the board already sent this notice's paper copy another way"}
   "paper_copies_needed": {uses: 1, reason: "bounced official notices"}
-  "record": {uses: 1, reason: "bounced notice"}
 "comms/combine.py":
   "envelope_pdf": {uses: 1, reason: "the mailings whose letters one combined envelope carries, printed for a board or manager page already checked for mail.print"}
   "holders": {uses: 1, reason: "which combined mailing carries each listed mailing and its closing records, for mail.print pages and the send refusals"}
@@ -356,7 +417,9 @@
   "chosen_way": {uses: 1, reason: "document send: notice choice"}
   "mail_groups": {uses: 1, reason: "document send: postal address"}
   "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
+  "mailings_state": {uses: 1, reason: "whether this document already went to a home by paper mail, for the sender's repeat warning"}
   "record_of": {uses: 1, reason: "Whose matter a document already sent is about, read only to check the viewer's recusal; the row loses its details when it is theirs"}
+  "release_held": {uses: 1, reason: "the violation letter drawn again as the pre-launch hold lets it go, after the release checked its recipient"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
 "comms/email_backup.py":
   "used": {uses: 1, reason: "The backup email service's allowance: sums of recipients only, no person or home"}
@@ -375,6 +438,7 @@
   "thread_of_about": {uses: 1, reason: "inbox arc decision thread"}
   "with_current_state": {uses: 1, reason: "inbox state annotation"}
 "comms/inbox_documents.py":
+  "_take_bills": {uses: 1, reason: "The worker, as the portal: a new emailed bill of a vendor the board switched this on for; no person to scope by"}
   "deleted": {uses: 1, reason: "Yes or no, under the email's lock: a document is never filed from an email deleted as junk, whoever holds its open copy"}
   "filed": {uses: 1, reason: "The one email a person opened a form from: marks its file as filed for everyone, after their own permission was checked"}
   "notice": {uses: 1, reason: "The phishing reasons and sender of the one email a bill came from, for the person already allowed to see that bill"}
@@ -383,6 +447,8 @@
   "rows_for": {uses: 1, reason: "The files and readings of the one email the person's own Inbox scope already opened"}
   "senders": {uses: 1, reason: "Addresses that sent bills the board approved, to compare with a new bill's sender; yes or no reaches the page"}
   "sent_on": {uses: 1, reason: "Yes or no: a board member's or the manager's checked address sent it, so their own name and home are not filled in"}
+  "sent_on_by": {uses: 1, reason: "Whose login sent the one email a bill came from, so that person never approves it; not shown to anyone"}
+  "staff_user": {uses: 1, reason: "Whose login sent a bill on, so that person never approves it; not shown to anyone"}
   "start_reading": {uses: 1, reason: "How often this one email was read, to name the next run; a number only"}
   "use": {uses: 2, reason: "One email's own file, copied for a person with inbox.act and document.add; a file of another email is 404"}
 "comms/inbox_filing.py":
@@ -479,30 +545,51 @@
   "tab_rows": {uses: 1, reason: "topic move lookup"}
 "comms/inbox_views.py":
   "_folder_context": {uses: 1, reason: "inbox list files: a subquery of email ids that narrows the reader's own scoped rows"}
+"comms/mail_prices.py":
+  "_charges": {uses: 1, reason: "how many letters each settled PostGrid charge held, for the price: counts only, nothing shown"}
 "comms/mailhold.py":
   "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
   "_home_letter_paper": {uses: 1, reason: "mail hold: whether the mailing being sent is a home invitation letter (its document kind only)"}
   "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}
   "_read_waiting": {uses: 1, reason: "Register addresses of current board members and sysadmins with no login yet, so their own invitation passes the message hold; compared in memory, never shown"}
+  "held_about": {uses: 1, reason: "Whether one email the record's own page is about went out, still waits or never will; one word reaches the page, which checked its reader"}
+  "held_fate": {uses: 1, reason: "Whether one email the record's own page is about went out, still waits or never will; one word reaches the page, which checked its reader"}
 "comms/mailhold_release.py":
   "_contact": {uses: 1, reason: "held mail: consent"}
   "_current": {uses: 1, reason: "held mail: still current"}
+  "_elsewhere": {uses: 1, reason: "the worker checks whether the same held notice reached the person at another address of theirs"}
   "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
+  "_left_already": {uses: 1, reason: "reads the person a held email is kept under, to note whether they had already left when it was written; runs inside the send that was held, for no person"}
+  "_mailing": {uses: 1, reason: "held mail review (board only): the mailing a kept message is about, to say whether it is gone or closed; none of its words are shown"}
+  "_notice_ended": {uses: 1, reason: "held mail review (board only): whether the notice a kept message carries was withdrawn or canceled since (yes or no only)"}
+  "_notice_over": {uses: 1, reason: "held mail review (board only): whether the meeting or announcement of a kept notice is over (yes or no only)"}
+  "_on_paper_instead": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
+  "_paper_for_the_others": {uses: 1, reason: "the worker reads the released notice to queue its own paper copy, on the board's approval of it"}
   "_person": {uses: 1, reason: "held mail: recipient"}
   "_person_for_number": {uses: 1, reason: "held text: whose number"}
   "_release_one": {uses: 1, reason: "held push: devices"}
   "_release_paper": {uses: 2, reason: "The held mailing the board chose to release and whether it was mailed, called off or sent meanwhile; run by the worker, nothing shown"}
   "_role_words": {uses: 1, reason: "held mail review: roles"}
+  "_settle": {uses: 1, reason: "SEC-002: clears the kept copy of a held message the board's release has settled"}
+  "_sharing": {uses: 1, reason: "the worker finds who else uses a held message's address, to re-check whom it was for"}
   "_source_changed": {uses: 1, reason: "held mail review: source"}
   "_store": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "decide": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "expire_old": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "keep_none": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
   "keep_push": {uses: 1, reason: "held push: whose login"}
-  "run": {uses: 2, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
+  "run": {uses: 1, reason: "SEC-002: held mail payloads for the pre-launch hold's release step (board only, never shown to owners)"}
 "comms/models.py":
+  "_find_own_noted": {uses: 1, reason: "which emails became an internal note on the reader's own matter, only to hide those emails from them"}
   "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
-  "_staff_hidden": {uses: 3, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4), and an email whose document or file is a paper of the reader's own private matter; ids only"}
+  "_staff_hidden": {uses: 1, reason: "inbox: paper ballot items are hidden from staff and the board (only the teller reads them, D-AMEND-PAPER card 4); ids only"}
+  "own_paper_email": {uses: 2, reason: "inbox: closes an email that brought a paper of the reader's own private matter, as a file, a document or a contract; ids only, it only hides more"}
+"comms/notice_auto.py":
+  "_drafted": {uses: 1, reason: "automatic notices: which sources somebody drafted a notice for already; ids only"}
+  "_last": {uses: 1, reason: "automatic notices: what the portal did last with one budget or meeting; no home in it"}
+  "_meetings": {uses: 1, reason: "automatic notices: the board meetings whose notice is due, for the daily job and its tasks"}
+  "called_by_board.read": {uses: 1, reason: "automatic notices: whether the one who called a meeting sat on the board that day; yes or no"}
+  "recent": {uses: 1, reason: "automatic notices: last six for the Automations page; kind, cost and reason, no home"}
 "comms/notify.py":
   "_wants_digest": {uses: 1, reason: "digest preferences"}
   "board_digest_modes": {uses: 1, reason: "board digest preferences"}
@@ -517,7 +604,9 @@
   "_waiting_paper": {uses: 1, reason: "owner communications"}
   "deliveries": {uses: 1, reason: "owner communication deliveries"}
   "email_people": {uses: 1, reason: "owner communication deliveries"}
+  "emailed": {uses: 1, reason: "the worker reads one released notice's email recipients or release time by its id"}
   "for_mailing": {uses: 1, reason: "owner communication"}
+  "given": {uses: 1, reason: "whether the paper copy of one communication was mailed, and when: the mailing named on its own release"}
   "held_mailing_ids": {uses: 1, reason: "owner communications"}
   "on_bounce": {uses: 1, reason: "owner communication bounce"}
   "paper_instead": {uses: 1, reason: "The owners an approved notice's email missed, for the worker that sends it; nothing shown"}
@@ -527,6 +616,7 @@
   "reached_by_paper": {uses: 1, reason: "How many of the owners an approved notice's email missed have a letter; counts only, for the worker's message"}
   "recorded_elsewhere": {uses: 1, reason: "Whether a letter is already named on another communication, so the monthly run names it once; a yes or no, nothing shown"}
   "release_of": {uses: 1, reason: "owner communication release"}
+  "released_at": {uses: 1, reason: "the worker reads one released notice's email recipients or release time by its id"}
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":
   "owner_communication": {uses: 1, reason: "owner communication decisions"}
@@ -542,11 +632,13 @@
   "batch_for": {uses: 1, reason: "paper statement batches"}
   "for_lot": {uses: 1, reason: "paper statements for a home"}
 "comms/papermail.py":
+  "_mailed_at": {uses: 1, reason: "when a mailing was handed to a print-and-mail service: its time only, on pages that already hold the mailing"}
   "_no_live_mailing": {uses: 1, reason: "legacy notices"}
   "_on_the_layer": {uses: 1, reason: "legacy notices"}
   "_pieces": {uses: 2, reason: "mail pieces"}
   "audit_printed": {uses: 1, reason: "mail pieces"}
   "case_account_closed": {uses: 1, reason: "whether the home was sold since the case was opened; a yes or no for whoever may already write to that home"}
+  "case_copy_state": {uses: 1, reason: "state of one collection letter's own paper copies, for the case page the viewer already opened"}
   "case_costs_misplaced": {uses: 1, reason: "whether a sale recorded after the case was opened predates it, before a cost is charged (caller checked collections.manage or legal.post_costs); a yes or no only"}
   "closing_event": {uses: 1, reason: "mailing status"}
   "goes_alone": {uses: 1, reason: "whether the mailing being shown or printed used the tracking barcode, after the page's own permission check; yes or no"}
@@ -558,21 +650,25 @@
   "paper_mail_held_mailed": {uses: 1, reason: "the held statement of a mailing the page already checked the reader may see; marking asks for mail.print"}
   "postgrid_bill": {uses: 1, reason: "postgrid true-up"}
 "comms/postgrid_trueup.py":
-  "_expense_account": {uses: 1, reason: "postgrid true-up"}
-  "_standing": {uses: 1, reason: "postgrid true-up"}
-  "estimated_cents": {uses: 1, reason: "postgrid true-up"}
+  "Covered.__init__": {uses: 1, reason: "Which mailings are on a PostGrid bill already: numbers and dates only; every caller asked for mail.print or invoice.enter, or shows totals to the board"}
+  "goes_with": {uses: 1, reason: "Which invoices belong to the mailings on a PostGrid bill: invoice numbers only, for the charge settling the board approved and its list of exceptions"}
   "history": {uses: 1, reason: "postgrid true-up"}
-  "record": {uses: 1, reason: "postgrid true-up"}
+  "open_pieces": {uses: 1, reason: "The mailings no bill covers yet, for whoever may enter PostGrid's bill: number, day, pieces and estimate, never a name or home"}
+  "record": {uses: 3, reason: "After mail.print and invoice.enter: whether this bill, or its number, was entered before"}
+  "reverse": {uses: 1, reason: "After mail.print and invoice.enter: whether the entry being corrected is still in force"}
 "comms/print_mail.py":
   "_refuse_own_one": {uses: 1, reason: "own matter: the collection case of the letter, so nobody sends paper mail about their own case"}
+  "all_canceled": {uses: 1, reason: "whether the mail service canceled every letter of one mailing, so it counts as not sent"}
   "case_letter": {uses: 1, reason: "case letter copy"}
   "completes_notice": {uses: 1, reason: "Whether a letter the service did not send holds back its mailing, after the page's or service's own permission check; yes or no"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
   "held_statements": {uses: 1, reason: "statements held back from a live send, for My items of those who may mail them"}
+  "is_own": {uses: 1, reason: "own matter: the collection case of a letter, so a hold on it is never named to the home's own board member"}
   "mark_checked": {uses: 1, reason: "service pieces"}
   "mark_held_mailed": {uses: 1, reason: "marks a held statement as mailed by hand, after its own mail.print check"}
   "none_sent": {uses: 1, reason: "Counts only: whether the service finished one mailing and sent none of it; the caller already holds the mailing after its own permission check"}
   "none_went": {uses: 1, reason: "whether DocuPost mailed no letter of this one mailing; the caller already found the mailing for this user, yes or no only"}
+  "on_hold": {uses: 1, reason: "collection notice: whether the letter in this mailing is for a home on hold; refused, nothing shown"}
   "open_pieces": {uses: 1, reason: "service pieces"}
   "piece_rows": {uses: 1, reason: "service pieces"}
   "poll": {uses: 2, reason: "service status; service settlement"}
@@ -591,10 +687,12 @@
   "subscribe": {uses: 1, reason: "push: one row per endpoint"}
   "unsubscribe": {uses: 1, reason: "push: own rows"}
 "comms/rsvp.py":
+  "_going": {uses: 1, reason: "email on record of people marked Going who have no login, only to email them"}
   "_going_emails": {uses: 1, reason: "event reminder recipients"}
   "_household_person_ids": {uses: 1, reason: "rsvp household members"}
   "_household_since": {uses: 1, reason: "rsvp household start"}
   "_invited_without_login": {uses: 1, reason: "rsvp household: committee members"}
+  "_left_before": {uses: 1, reason: "counts only: which answering people have no active login that may still open this event (sold, switched off), so their answer stops counting; no name is shown from it"}
   "_lot_label": {uses: 1, reason: "rsvp household label"}
   "answer": {uses: 1, reason: "own rsvp"}
   "answers_with_names": {uses: 1, reason: "rsvp names for the board"}
@@ -606,6 +704,7 @@
   "tally": {uses: 1, reason: "rsvp tally"}
 "comms/sendable.py":
   "_current_account": {uses: 1, reason: "document send: current account"}
+  "_has_address": {uses: 1, reason: "yes or no: a home's owners have a mailing address, for the send form's choices"}
   "_lot": {uses: 1, reason: "document send: home"}
   "_scoped": {uses: 1, reason: "document send: printing a prepared mailing"}
   "_sold_since": {uses: 1, reason: "document send: case account"}
@@ -643,6 +742,7 @@
   "_announcement_link": {uses: 1, reason: "announcement link"}
   "case_letter_sent_by_service": {uses: 1, reason: "case letter copies"}
   "mailing_outcome": {uses: 1, reason: "mailing outcome"}
+  "owners_by_email_without_sign_in": {uses: 1, reason: "the worker's recipient list for a community announcement: owners who chose email, addresses never shown"}
   "paper_copy_of_case_letter": {uses: 1, reason: "own matter: case of the letter"}
   "paper_fee_entry_ids": {uses: 1, reason: "the books: which entries are paper fees, association-wide, ids only"}
   "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
@@ -651,6 +751,7 @@
   "forget_old_codes": {uses: 1, reason: "the daily clean-up deletes used and expired codes over a day old; it returns a count"}
   "start_verification": {uses: 3, reason: "the hourly limit counts codes per login and per number across logins; then this login's own earlier codes, and its new one when the text was refused, stop working"}
   "stop": {uses: 1, reason: "the signed-in login's own waiting code stops working when it turns texts off"}
+  "turn_on_with_signin_number": {uses: 2, reason: "text alerts: the login's own sign-in phone, and its own waiting codes used up"}
 "comms/social.py":
   "_bring_rows": {uses: 1, reason: "bring list"}
   "_claimed": {uses: 1, reason: "bring list: claimed"}
@@ -677,9 +778,18 @@
   "homes_to_ask": {uses: 1, reason: "bring list: homes to ask"}
   "line_for_user": {uses: 1, reason: "bring list: line"}
   "owners_to_name": {uses: 1, reason: "bring list: current owners"}
+  "owners_without_sign_in": {uses: 1, reason: "who a committee's announcement goes to by email; only the worker's own email job calls it, and no page shows it"}
   "remove_bring_item": {uses: 1, reason: "bring list: remove line"}
   "remove_want": {uses: 1, reason: "bring list: detach lines"}
   "wants_for": {uses: 1, reason: "bring list: wants"}
+"comms/statement_autosend.py":
+  "_batches": {uses: 1, reason: "automatic statements: earlier statement batches PostGrid took, to compare the letter count"}
+  "_run_of": {uses: 1, reason: "automatic statements: what the portal did with one period's batch (counts, no home)"}
+  "_went": {uses: 1, reason: "How many of a batch were held back: a number for the Automations page, no home named"}
+  "failed": {uses: 1, reason: "automatic statements: the run a failed send belongs to, to tell the board"}
+  "recent": {uses: 1, reason: "automatic statements: the last runs for the board's Automations page (counts, no home)"}
+"comms/tasks.py":
+  "email_announcement": {uses: 1, reason: "the worker reads address hashes already sent this announcement, so a retry repeats nobody"}
 "comms/testmail.py":
   "_insert": {uses: 4, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
   "remove": {uses: 2, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
@@ -690,9 +800,12 @@
   "_page": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
 "comms/texts.py":
   "_finish": {uses: 1, reason: "the worker marks one queued text sent, failed or skipped by its own id"}
+  "_number_had_it": {uses: 1, reason: "whether another person's text already went to the same number, so a shared phone gets one"}
+  "_on_account": {uses: 1, reason: "the worker rechecks that a queued payment text's login is still on that account; yes or no only"}
   "_queue": {uses: 1, reason: "creates the waiting text of a login already chosen by its own switch; no text is read back to anyone"}
   "_still_wanted": {uses: 1, reason: "the worker rechecks, for the text's own login, whether a home they own still owes"}
   "_will_owe": {uses: 1, reason: "the worker asks whether one home will owe on the due day; yes or no only, never shown"}
+  "household_logins": {uses: 1, reason: "the logins of the household members who can pay one ownership account; ids only"}
   "owner_logins": {uses: 1, reason: "the logins of the owners on the deed of the home whose payment came back or failed; ids only"}
   "queue_dues_reminders": {uses: 1, reason: "the daily job reads the homes of people who turned dues reminders on; the audit holds a count"}
   "send_queued": {uses: 1, reason: "the worker reads every waiting text to send it"}
@@ -711,6 +824,9 @@
   "_issue_outside_code": {uses: 1, reason: "outside code issue"}
   "_previous": {uses: 1, reason: "thread previous message"}
   "_record_outside": {uses: 1, reason: "thread delivery"}
+  "_split_by_owners": {uses: 1, reason: "decides who may still be on a conversation from the home's owners, for every reader alike"}
+  "_split_codes": {uses: 1, reason: "reply codes of one thread for the callers' own access checks (thread_people), split by the home's owners"}
+  "_split_participants": {uses: 1, reason: "participants of one thread for the callers' own access checks (thread_people), split by the home's owners"}
   "code_valid": {uses: 1, reason: "outside code valid"}
   "conversation_for": {uses: 1, reason: "thread conversation"}
   "deliver": {uses: 1, reason: "thread delivery"}
@@ -721,8 +837,7 @@
   "is_participant": {uses: 1, reason: "thread participant check"}
   "match_outside": {uses: 1, reason: "outside reply subject"}
   "outside_code_record": {uses: 1, reason: "outside code lookup"}
-  "outside_codes": {uses: 1, reason: "thread outside codes"}
-  "participants": {uses: 1, reason: "thread participants"}
+  "owners_changed_at": {uses: 1, reason: "account dates of one home, to tell whom a conversation's people were added for; dates only"}
   "refuse_address": {uses: 1, reason: "outside address block check"}
   "revoke_code": {uses: 1, reason: "outside code revoke"}
   "stop_code": {uses: 1, reason: "outside code stop"}
@@ -758,7 +873,6 @@
 "community/checklist.py":
   "_autopay_offer": {uses: 1, reason: "the signed-in owner's own homes (roles.owned_lot_ids, payable_lot_ids) read to offer or show automatic payments; no other home"}
   "_has_asked": {uses: 1, reason: "own checklist: has asked"}
-  "_profile": {uses: 1, reason: "own checklist profile"}
   "_welcome_letter_step": {uses: 1, reason: "welcome letter saved"}
 "community/config_transfer.py":
   "blank_problems": {uses: 1, reason: "config import: is this install blank"}
@@ -783,6 +897,8 @@
   "seed": {uses: 1, reason: "seed_demo states"}
 "community/docread.py":
   "sources": {uses: 1, reason: "governing documents for setup"}
+"community/first_month.py":
+  "_something_new": {uses: 1, reason: "the signed-in member's own seat, office and role dates, to tell another term from a first one"}
 "community/forms.py":
   "LotOwnershipForm.clean": {uses: 1, reason: "board ownership form: whether the home has owners that day (no person data read)"}
   "_PersonLabels.label_from_instance": {uses: 1, reason: "person picker labels"}
@@ -816,6 +932,7 @@
   "_contact_rows": {uses: 1, reason: "merge: contacts"}
   "_do_merge": {uses: 1, reason: "merge people"}
   "_do_unmerge": {uses: 1, reason: "undo a merge"}
+  "_elected_refusal": {uses: 1, reason: "merging two records (board only): whether the one to hide stands in an election or waits for a seat, yes or no only"}
   "_get": {uses: 1, reason: "merge: person"}
   "_has_active_login": {uses: 1, reason: "merge: login"}
   "_moved_ties": {uses: 1, reason: "merge: moved homes"}
@@ -846,17 +963,21 @@
 "community/owned_homes.py":
   "has_owner": {uses: 1, reason: "home has an owner"}
   "owned_lot_ids": {uses: 1, reason: "homes with an owner"}
+  "owned_lot_ids_at": {uses: 1, reason: "ids of the homes that had an owner at one moment, to count homes for a vote; no names leave it"}
   "uncounted_homes": {uses: 1, reason: "homes without an owner"}
 "community/owner_setup.py":
   "board_rows": {uses: 1, reason: "owner setup: the board's table on Invitations (invite.send), steps done only"}
-  "finished_at": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished time"}
+  "finished_at.read": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished time"}
   "homes": {uses: 1, reason: "owner setup: the signed-in owner's own homes"}
   "household_autopay": {uses: 1, reason: "owner setup: whether the owner's own home already has autopay, first name and method kind only"}
   "mark": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}
   "person_of": {uses: 1, reason: "owner setup: the signed-in login's own Person"}
   "progress": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}
   "remind_stalled": {uses: 2, reason: "owner setup: the scheduled weekly reminder (no actor) over stalled rows; marks each reminded"}
+  "reminder_needed": {uses: 1, reason: "owner setup: reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "suggested_text_number": {uses: 1, reason: "owner setup: the signed-in login's own sign-in phone, to prefill urgent texts"}
+"community/privacy_policy.py":
+  "_emails_read": {uses: 1, reason: "Yes or no: whether any email was ever kept, so the public policy says how it is read; nothing of an email is read"}
 "community/profile_photo.py":
   "_person_of": {uses: 1, reason: "profile photo: the actor's own person"}
   "_profile": {uses: 1, reason: "profile photo: whose photo"}
@@ -867,11 +988,16 @@
   "_is_owner": {uses: 1, reason: "my profile: owner on the deed"}
   "_is_resident": {uses: 1, reason: "my profile: whether the signed-in person is a household member or tenant (their own contact rows only), to offer the directory choice"}
 "community/register_import.py":
+  "_add_phone": {uses: 1, reason: "register import: whether a person on record already lists the phone in the file"}
   "_apply": {uses: 1, reason: "register import: apply a choice"}
   "_deliveries": {uses: 1, reason: "register: delivery choices on record"}
   "_email_holders": {uses: 1, reason: "register import: emails in the portal"}
+  "_fill_mailing": {uses: 1, reason: "register import: an address saved since the check is kept"}
+  "_holders_of": {uses: 1, reason: "register import: who has the file's emails on record, to match owners by email and name"}
   "_importer_email": {uses: 1, reason: "register import: importer email"}
+  "_note_same_names": {uses: 1, reason: "register import: names on record, to say when an owner without an email may be recorded twice"}
   "_person_of": {uses: 1, reason: "register import: importer"}
+  "_plan_contacts": {uses: 1, reason: "register import: the people the file names and whether they chose post, to plan what to add"}
   "_profiles": {uses: 1, reason: "register import: contact details on record"}
   "check": {uses: 1, reason: "register import: check"}
   "export_rows": {uses: 1, reason: "register export"}
@@ -893,7 +1019,19 @@
   "schedule": {uses: 1, reason: "reservations: busy times"}
 "community/retention.py":
   "candidates": {uses: 1, reason: "retention: find former owners"}
+  "clear_staff_cells": {uses: 2, reason: "the nightly task (retention.manage checked): locks the former managers and board members due, then clears their cell number for texts (D-STAFF-CELL)"}
   "run": {uses: 2, reason: "the retention run, daily or by a board member's Run now (retention.manage checked): locks the former owners due, then clears their contact details"}
+  "staff_cells": {uses: 1, reason: "who once had a staff role or seat, never a home, and holds nothing since 90 days (D-STAFF-CELL); returns ids to the nightly task only"}
+"community/right_home.py":
+  "address_today": {uses: 1, reason: "a letter's address: where its reader gets mail now, for whoever may send that letter; only the address goes back"}
+  "left_by_name": {uses: 1, reason: "a letter's address: whether the home belonged to somebody of this name before; only its street goes back, to whoever may send the letter"}
+  "left_home_at": {uses: 1, reason: "a letter's address: whether its reader sold or left the home; only its street goes back, to whoever may send the letter"}
+"community/sale_change.py":
+  "change": {uses: 1, reason: "one home's sale, moved or called off by a board member the service checked (ownership.manage, own matters refused)"}
+  "latest": {uses: 1, reason: "the home's own last sale, for the board's Change this sale page; its callers check ownership.manage"}
+  "not_emailed": {uses: 1, reason: "the hold drops an email about a changed sale (no actor): the one home it names, for the audit event"}
+  "note_told": {uses: 1, reason: "the home an email about its changed sale was for, to record that it went (ids only)"}
+  "told_by_hand": {uses: 1, reason: "locks the one home the board member was checked for, while it is recorded that a person was told"}
 "community/scantext.py":
   "_file_searchable_copy": {uses: 1, reason: "the worker locks the listed governing document to file its searchable copy (no actor)"}
 "community/services.py":
@@ -901,6 +1039,8 @@
   "_account_for": {uses: 1, reason: "community accounts"}
   "_address_change_notice": {uses: 1, reason: "address change letter"}
   "_board_directory_details": {uses: 1, reason: "board page: directory-shared fields only"}
+  "_close_account": {uses: 1, reason: "closes the sellers' account of the home whose sale is being recorded or called off"}
+  "_close_sellers_requests": {uses: 2, reason: "a recorded sale ends the sellers' open requests, whoever recorded it; nothing is shown"}
   "_end_office": {uses: 1, reason: "end_office"}
   "_left_home": {uses: 1, reason: "postal address: former owner"}
   "_next_account_number": {uses: 1, reason: "community accounts"}
@@ -908,12 +1048,14 @@
   "_person_name": {uses: 1, reason: "staff contact change notice"}
   "_person_of": {uses: 1, reason: "person of user"}
   "_record_role": {uses: 1, reason: "record_role"}
+  "_refuse_booked": {uses: 1, reason: "Counts every home's upcoming bookings of an area before it is put away; only the number is shown, to the board member who may manage areas"}
   "_refuse_later_owners": {uses: 1, reason: "whether the home already has a later owner's account, to refuse a date in words; no name or account is shown"}
   "_refuse_later_sale": {uses: 1, reason: "whether the home has a later sale already recorded, to refuse an earlier date in words; no name or account is shown"}
   "_refuse_own_owner_change": {uses: 1, reason: "self-grant check"}
   "_refuse_self_grant": {uses: 1, reason: "self-grant check"}
   "_reopen_account": {uses: 1, reason: "community accounts"}
   "_reset_email_choice_on_new_address": {uses: 1, reason: "D-NOLOGIN: reset an email choice when the email on record changes (internal, after the caller checked person.manage or system import)"}
+  "_signs_in_already": {uses: 1, reason: "whether the person being added to the deed already has a working login, so no invitation is sent; a yes or no only"}
   "_sole_self_grant_refusal": {uses: 1, reason: "sole board: self-grant lot"}
   "_staff_change_notice": {uses: 1, reason: "staff contact change notice"}
   "_sync_account_closing": {uses: 1, reason: "sets one account's closing date from its own ownerships, inside a change the board was authorized to make"}
@@ -922,11 +1064,13 @@
   "_welcome_after_sale": {uses: 1, reason: "welcome after sale"}
   "add_account_contact": {uses: 2, reason: "add account contact: lot; add account contact"}
   "add_contact_method": {uses: 1, reason: "add contact method"}
+  "address_has_login": {uses: 1, reason: "yes or no: the address an email goes to has a login, for its footer"}
   "approve_sysadmin": {uses: 1, reason: "approve_sysadmin"}
   "board_emails": {uses: 1, reason: "board notification recipients"}
   "board_members_public": {uses: 1, reason: "board and committees page"}
   "board_roster_public": {uses: 1, reason: "directory: board roster"}
   "board_user_ids": {uses: 1, reason: "board members' user ids"}
+  "close_sold_account_requests": {uses: 1, reason: "the daily pass finds waiting requests of accounts a sale has closed, for every home; no person reads the result"}
   "close_transfer_requests": {uses: 1, reason: "close the owners' transfer requests"}
   "current_homes": {uses: 1, reason: "current homes"}
   "decide_account_change": {uses: 3, reason: "one account change request by id, after the permission was checked: whether it is still open, its row under lock, and the invitation's outcome"}
@@ -941,12 +1085,19 @@
   "end_ownership": {uses: 1, reason: "end_ownership"}
   "end_role": {uses: 1, reason: "end_role"}
   "fill_email_from_register": {uses: 1, reason: "register import: fill in an email"}
+  "gets_urgent_texts": {uses: 1, reason: "whether one person may still be texted urgent notices; yes or no only"}
   "has_board_seat": {uses: 1, reason: "has board seat"}
+  "hold_home": {uses: 1, reason: "locks the home's row before a request about it is decided; the caller has checked the actor, and nothing is returned"}
+  "home_deeds.read": {uses: 1, reason: "dates and person ids of every ownership of one home, to tell whose notice it was; compared here, never shown"}
+  "kept_person_id": {uses: 1, reason: "one person id to the id of the record it was merged into; ids only"}
+  "letter_after_sale": {uses: 1, reason: "system: yes or no, whether recording this ownership emails the welcome letter"}
   "letter_owner_ids": {uses: 1, reason: "The owners a home's letter is addressed to on its date, for the caller that already checked who may send it; returns ids only"}
+  "letter_owners": {uses: 1, reason: "names and streets of today's owners for the board's letter form; the caller checks letters.write first"}
+  "letter_way": {uses: 1, reason: "one owner's delivery choice and address for a letter the board sends them; the caller checks its action first"}
   "link_login": {uses: 1, reason: "link_login"}
   "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
   "lots_by_ids": {uses: 1, reason: "lots by ids"}
-  "needs_address_check": {uses: 1, reason: "address check"}
+  "needs_sign_in_reset": {uses: 1, reason: "yes or no about the person being changed, asked by staff already allowed to change the account"}
   "nominate_sysadmin": {uses: 1, reason: "nominate_sysadmin"}
   "notice_choice_counts": {uses: 1, reason: "notice choice counts"}
   "notice_choice_due.read": {uses: 1, reason: "notice choice due"}
@@ -954,6 +1105,7 @@
   "notice_emails_for_users": {uses: 1, reason: "notice emails for users"}
   "old_address": {uses: 1, reason: "old mailing address"}
   "own_first_phone": {uses: 1, reason: "own phone for a form"}
+  "own_profile.read": {uses: 1, reason: "One person's contact profile, by the id the caller already may see: for their checklist, and yes or no whether to check the address"}
   "owner_notice_plan": {uses: 1, reason: "notice recipients"}
   "owner_notice_recipients": {uses: 1, reason: "notice recipients"}
   "paper_mail_groups": {uses: 1, reason: "paper mail recipients"}
@@ -961,6 +1113,7 @@
   "paper_statement_groups": {uses: 1, reason: "paper statement recipients"}
   "paper_statement_lots": {uses: 1, reason: "paper statement recipients"}
   "person_and_homes": {uses: 1, reason: "person and homes"}
+  "positions_held": {uses: 1, reason: "Reads one person's own seat, offices and roles, so the board member recording their sale sees what does not end with it"}
   "postal_address": {uses: 1, reason: "postal address"}
   "propose_board_seat": {uses: 1, reason: "propose board seat"}
   "record_board_seat": {uses: 1, reason: "record_board_seat"}
@@ -970,25 +1123,28 @@
   "record_office": {uses: 2, reason: "record_office: seat check; record_office"}
   "record_ownership": {uses: 1, reason: "record_ownership"}
   "record_person": {uses: 1, reason: "record_person"}
+  "record_signin_email": {uses: 1, reason: "the login changing its own sign-in email (accounts.signin_email checked it): its own person only"}
   "recovery_contacts": {uses: 1, reason: "account recovery contacts"}
   "refresh_account_closings": {uses: 2, reason: "after a person merge or its undo, the closing dates of the accounts it touched; ids only"}
   "remove_contact_method": {uses: 1, reason: "remove contact method"}
   "request_account_change": {uses: 1, reason: "request account change"}
   "seat_needs_second_approval": {uses: 1, reason: "count board seats"}
   "set_account_number": {uses: 1, reason: "set account number"}
-  "set_common_area_in_use": {uses: 1, reason: "common area bookings check"}
   "set_email_by_board": {uses: 1, reason: "board sets the email on record"}
   "set_email_from_signup": {uses: 1, reason: "email from sign-up"}
   "set_lot_address": {uses: 1, reason: "set lot address"}
   "set_method_notices": {uses: 1, reason: "set method notices"}
   "set_ownership_type": {uses: 1, reason: "set ownership type"}
+  "set_signin_email_by_board": {uses: 2, reason: "the board member's change of one owner's sign-in email (person.manage, fresh check, own matters refused)"}
   "set_sms_number": {uses: 1, reason: "set sms number"}
   "set_text_choices": {uses: 1, reason: "the signed-in person's own contact profile (checked against sms.opt_in)"}
+  "signin_email_refusal": {uses: 1, reason: "whether the login of the person on the board's page may be changed; returns words only"}
   "sms_recipients": {uses: 1, reason: "urgent text recipients"}
   "sms_settings": {uses: 1, reason: "own sms settings"}
   "staff_people": {uses: 1, reason: "staff people"}
   "statement_emailed_lots": {uses: 1, reason: "paper statement recipients"}
   "stop_sms": {uses: 1, reason: "stop sms"}
+  "term_before": {uses: 1, reason: "the caller holds board.manage: the same person's present seat, which their next term ends"}
   "text_choice_counts": {uses: 1, reason: "how many owners turned each switch on, for the board's Urgent texts page; counts only"}
   "text_choices": {uses: 1, reason: "the signed-in person's own switches"}
   "text_numbers": {uses: 1, reason: "the numbers of the logins given who turned that switch on, for sending; never shown"}
@@ -1009,14 +1165,16 @@
   "email_taken": {uses: 1, reason: "transfer: email already on a record"}
   "enclosure_paragraphs": {uses: 1, reason: "paper mail: the settlement statement enclosed"}
   "forwarding_items": {uses: 1, reason: "transfer: notices waiting for an address"}
+  "notice_not_emailed": {uses: 1, reason: "reads the home and how its previous owners were told (audit rows), to ask the board to mail a held notice that was never emailed; called by the worker, no person acts"}
   "seller_how": {uses: 1, reason: "transfer: how the previous owner is told"}
   "send_queued": {uses: 2, reason: "queued transfer invitations"}
   "service_items": {uses: 1, reason: "transfer: letters the service could not send"}
   "settlement": {uses: 1, reason: "transfer: the sellers' settlement"}
   "summary": {uses: 1, reason: "transfer finish: invitations"}
 "community/vendor_review_photos.py":
+  "_check_may_add": {uses: 1, reason: "counts one review's photos against its limit, for the writer it was just checked to be; a number only"}
   "_decide_photo": {uses: 2, reason: "moderate a photo; vendor review photos: service"}
-  "add_photo": {uses: 3, reason: "add a photo; photo count; vendor review photos: service"}
+  "add_photo": {uses: 2, reason: "locks the one review its writer adds to, checked again under the lock, and gives back the photo just made"}
   "decide_photo": {uses: 1, reason: "vendor review photos: moderate"}
   "photo_count": {uses: 1, reason: "photo count"}
   "photos_of": {uses: 1, reason: "photo decision"}
@@ -1037,7 +1195,7 @@
   "edit_vendor": {uses: 2, reason: "edit vendor; vendor reviews: service"}
   "ensure_default_trades": {uses: 1, reason: "vendor reviews: the starting trades"}
   "hidden_reason": {uses: 1, reason: "hidden reason for the writer"}
-  "is_new_business": {uses: 1, reason: "new business check"}
+  "is_new_business.reviewed": {uses: 1, reason: "new business check: whether any review of the vendor is approved; yes or no"}
   "merge": {uses: 4, reason: "merge; vendor reviews: service"}
   "report": {uses: 3, reason: "report; duplicate report; vendor reviews: service"}
   "save_trade": {uses: 1, reason: "vendor reviews: service"}
@@ -1053,15 +1211,27 @@
   "_sale_money": {uses: 1, reason: "sellers' credits on the home page"}
 "community/welcome_letter.py":
   "_documents": {uses: 1, reason: "welcome letter documents"}
+  "already_here": {uses: 1, reason: "welcome letter: since when its person owns the home, and whether the home had an earlier owner"}
   "current": {uses: 1, reason: "welcome letter wording"}
   "history": {uses: 1, reason: "welcome letter history"}
   "home_for": {uses: 1, reason: "welcome letter: the person's own home"}
   "kind_for": {uses: 1, reason: "welcome letter: owner of record?"}
+  "sample_kind": {uses: 1, reason: "welcome letter, for the board's preview and links: counts only, how many owners without a login have owned their home for a while and how many are new"}
   "save": {uses: 1, reason: "welcome letter save"}
   "values": {uses: 1, reason: "welcome letter owners"}
+"compliance/models.py":
+  "Violation._decided_matters": {uses: 1, reason: "which decided matters of the viewer's own homes were the seller's: only their ids are used, to hide them"}
+  "Violation.sellers_matters": {uses: 1, reason: "which decided matters of one home were the seller's: only their ids are used, to hide them from the buyer"}
+  "before_sale": {uses: 1, reason: "the moment one home's sale that day was recorded, to tell the seller's violation decision from the buyer's; no owner data returned"}
 "compliance/services.py":
+  "_restart_for_buyer": {uses: 1, reason: "the sale moves the open notice to the buyer after compliance rules allowed it; nothing is shown"}
+  "_tell_owners.after.tell": {uses: 1, reason: "the one notice just changed, read again after the save to email that home's own owners"}
+  "email_owner_again": {uses: 1, reason: "the one notice whose email was not taken, read by the worker to email that home's own owner again"}
+  "home_sold": {uses: 1, reason: "system, called by the transfer and the daily job: the sold home's open notices, to put them back to Reported for a fresh notice to the new owner"}
+  "letters_for": {uses: 1, reason: "which letters the signed-in owner may open: their own person id against the addressees at the time"}
   "notice_letter": {uses: 1, reason: "violation notice letter"}
-  "respond": {uses: 2, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
+  "notice_went_out": {uses: 1, reason: "the one notice whose letter just went out; its sender was checked by the page that sends it, or the pre-launch hold let it go, or Paper mail recorded it mailed"}
+  "respond": {uses: 3, reason: "SEC-002: one violation's owner responses, written by the owner of that home through the service; owner response"}
   "set_follow_up": {uses: 1, reason: "follow-up"}
   "waiting_on_board": {uses: 1, reason: "the board agenda lists violations waiting on the board (D204)"}
 "core/backups.py":
@@ -1105,6 +1275,8 @@
   "uses_phone_codes": {uses: 1, reason: "elevation guard"}
 "core/emergency_sheet.py":
   "sysadmins": {uses: 1, reason: "printed emergency sheet: the sysadmins' names and sign-in emails, printed by a sysadmin and compared by the daily reminder (no actor)"}
+"core/exports.py":
+  "_community": {uses: 1, reason: "The person's own record of every home they owned, sold ones included; filtered to the signed-in person, whose list of present homes would leave those out"}
 "core/growth.py":
   "files_total": {uses: 1, reason: "uploaded file sizes"}
 "core/keep_config.py":
@@ -1124,6 +1296,7 @@
   "write_placeholders": {uses: 1, reason: "test copy placeholders"}
 "core/my_items.py":
   "_online_payment_items": {uses: 1, reason: "treasurer exists"}
+  "_paper_mail_items": {uses: 1, reason: "whether any home was ever put on hold, a yes or no, before the open mailings are checked against it"}
   "items_for": {uses: 2, reason: "SEC-002: My items lists only the reader's own tasks, letters to sign and deadlines (each filtered by the reader); seats without a home"}
 "core/ops_trends.py":
   "email_per_day": {uses: 1, reason: "System administration email-per-day chart: sums OutgoingEmail recipient counts by day only (no address or text), sysadmin page"}
@@ -1152,6 +1325,7 @@
   "_lot_number": {uses: 1, reason: "sole board: lot number"}
   "board_people_now": {uses: 1, reason: "sole board: members"}
 "core/subject_timeline.py":
+  "_account": {uses: 1, reason: "The account was opened above only for staff, its present owner or its own former owner; the entries of that one account follow, for a former owner only those of their own time"}
   "_election": {uses: 2, reason: "SEC-002: an election's candidates on the board's subject timeline; timeline: ballots cast per day, counts only"}
   "_files": {uses: 1, reason: "timeline: files of a subject already in scope"}
   "_own_accounts": {uses: 1, reason: "timeline: the viewer's own former accounts, to keep their history"}
@@ -1160,8 +1334,9 @@
 "documents/add_places.py":
   "match_owner": {uses: 1, reason: "The owner a paper ARC request names, to fill in the form for a board member or the manager, who see every home"}
 "documents/board_letters.py":
-  "live_service_category": {uses: 1, reason: "postgrid true-up: the expense line of the month's latest board letter mailed live"}
-  "live_service_estimates_cents": {uses: 1, reason: "postgrid true-up: the month's total of estimates for board letters mailed live (a sum only)"}
+  "_out_for_signing": {uses: 1, reason: "board letter: how many people sign, for the audit record only"}
+  "_signed_by_one": {uses: 1, reason: "board letter: whether another board member signed, for the approval rule; nobody is shown"}
+  "live_service_events": {uses: 1, reason: "Board letters mailed live through PostGrid: their number, day and estimate for its bills, never the letter or who it went to"}
 "documents/demo_renewals.py":
   "_board": {uses: 1, reason: "demo renewals: board logins"}
 "documents/esign.py":
@@ -1227,29 +1402,35 @@
 "governance/agenda.py":
   "_board_named": {uses: 2, reason: "Names of the board members at a meeting, for its published minutes: public votes and the attendance only, after agenda.publish or agenda.view"}
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
+  "_held_document": {uses: 1, reason: "locks and re-reads the approved minutes' document while its file is filed again; called after the caller's permission check, returns it to that service only"}
   "_items": {uses: 1, reason: "board agenda service"}
+  "_kept": {uses: 1, reason: "maps a merged record to the kept one, ids only, to count a written consent (#680)"}
+  "_last_approver": {uses: 1, reason: "who approved one written consent last, to record its resolution under them"}
+  "_lock_item": {uses: 1, reason: "keeps a signature and the nightly run from closing one consent at the same moment; reads nothing out and no actor waits on it"}
   "_locked": {uses: 1, reason: "Locks and re-reads the agenda item being changed or sent, after the caller's permission and own-matter checks (Aikido #22)"}
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
+  "_short_of_first_asked": {uses: 1, reason: "counts the approvals of one written consent by the directors it was sent to, ids only (0.196.0 review)"}
+  "_signed": {uses: 1, reason: "who answered a written consent, ids only, to count it and refuse a second answer (#680)"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
   "_topic_follows": {uses: 2, reason: "accept; considering"}
-  "_vote_rows": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
+  "_topic_waits_again": {uses: 1, reason: "Sets back the one topic of the item just taken off a meeting, after agenda.send was checked; its owner's scope is not the actor's"}
+  "_vote_rows": {uses: 4, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}
   "agree_reply": {uses: 1, reason: "The owner topic being answered, after the caller's decide permission and own-matter checks"}
-  "awaiting_signature": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
-  "close_due": {uses: 1, reason: "lock"}
+  "ask_new_directors": {uses: 1, reason: "daily system job: directors whose seat starts today, to email them about an open written consent"}
   "consent_signers": {uses: 1, reason: "names of the members asked to sign one consent, for the item page the viewer already passed agenda.view for"}
   "consent_to_meeting": {uses: 1, reason: "Locks the agenda item to close its written consent, after agenda.send and the own-matter refusal (catch-up #304)"}
   "decline_topic": {uses: 1, reason: "decline"}
   "open_consent_counts": {uses: 1, reason: "how many approved or objected per open consent, never who, for items already scoped to the viewer"}
   "record_meeting_votes": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
   "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
-  "send_reminders": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "serving_people": {uses: 1, reason: "agenda: serving board members"}
-  "sign": {uses: 3, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
+  "sign": {uses: 2, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access); lock"}
+  "signers_without_login": {uses: 1, reason: "Board members an open written consent still waits for, read to tell which cannot sign in yet; shown on the agenda item to those who may open it (agenda item access is checked first) (review G4)"}
   "tally": {uses: 1, reason: "SEC-002: board votes and live ballots of a board decision, which the minutes and tallies publish (meeting pages check access)"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
-  "unreachable_signers": {uses: 2, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}
+  "unreachable_signers": {uses: 1, reason: "Board members asked to sign one written consent and their signatures, to tell which can no longer sign; shown on the agenda item to those who may open it (board, officers, manager; agenda item access is checked first) (catch-up #304)"}
   "withdraw_item": {uses: 2, reason: "The agenda item being withdrawn and its topic, after the caller's permission and own-matter checks"}
   "withdraw_topic": {uses: 1, reason: "withdraw"}
 "governance/agenda_sources.py":
@@ -1284,6 +1465,7 @@
   "find_by_token": {uses: 1, reason: "amendment paper: resolves a QR link's reference before its HMAC is compared in constant time; nothing shown on a mismatch"}
   "from_inbox": {uses: 2, reason: "amendment paper: a scan arriving from the inbox, matched by its coded reference, filed on that ballot (ids only)"}
   "owners_at": {uses: 1, reason: "amendment paper: the home's owners on the received date, so the teller checks the signature against them"}
+  "paper_out": {uses: 1, reason: "Yes or no: whether signed paper ballots may be on their way, so a scan waits for a person; no ballot or home is named"}
   "reference_for": {uses: 1, reason: "amendment paper: the home's coded reference for its printed ballot (created once, ids only)"}
   "reject": {uses: 1, reason: "amendment paper: the teller rejects a scan with a reason, after the caller checked the teller"}
   "resolve": {uses: 1, reason: "amendment paper: a typed AMD reference looked up, then its code compared in constant time"}
@@ -1291,6 +1473,7 @@
   "scan_for": {uses: 1, reason: "amendment paper: one scan of the ballot for the teller's page, after the caller checked the teller"}
   "scans": {uses: 1, reason: "amendment paper: the ballot's scans for the teller's list, after the caller checked the teller"}
   "waiting_lot_ids": {uses: 1, reason: "amendment paper: homes with a paper ballot waiting, so online voting is refused for them meanwhile (ids only)"}
+  "waits_for_another": {uses: 1, reason: "amendment paper: whether a waiting paper ballot is one this teller can't check; only a yes or no leaves the service"}
 "governance/amendment_paper_views.py":
   "_ballot_of": {uses: 1, reason: "amendment photo page: the ballot of the reference the HMAC link names, for its title only"}
   "paper_file": {uses: 1, reason: "amendment paper: streams a scan's file to the teller, after _teller_ballot checked the teller and the scan belongs to that ballot"}
@@ -1309,6 +1492,7 @@
   "certified": {uses: 1, reason: "amendment ballot: the teller's certificate rows (counts only)"}
   "certify": {uses: 2, reason: "amendment ballot: the teller certifies the count; ballots read to tally per question (totals only)"}
   "of_vote": {uses: 1, reason: "amendment ballot: which amendment ballot a question's Vote belongs to (ids only)"}
+  "teller_problem": {uses: 1, reason: "amendment ballot: the named teller's own record, to say why they can't finish the count (vote.manage shown)"}
   "turnout": {uses: 2, reason: "amendment ballot: turnout counts the board sees before certification (numbers only, D-AMEND card 4)"}
 "governance/attendance_log.py":
   "_last": {uses: 1, reason: "SEC-002: one meeting's attendance events and pings for its attendance log (the caller opened the meeting in scope; an owner's own status filters by their person)"}
@@ -1332,6 +1516,7 @@
   "deliver": {uses: 2, reason: "The vote a send record names and who already has a link for it; run by the worker, nothing shown"}
   "resolve": {uses: 1, reason: "ballot link"}
 "governance/certified_minutes.py":
+  "_decided_on": {uses: 1, reason: "certified minutes: only whether the vote that approved these minutes was taken live, for the day printed on the copy"}
   "_hold_minutes": {uses: 1, reason: "keeps the approved minutes' own document from moving while its copy is signed; reads only its id"}
   "_holders": {uses: 1, reason: "certified minutes: login ids of whoever holds the Secretary's or President's office now, to say who signs"}
   "_known_names": {uses: 1, reason: "certified minutes: current names of the board members already on the attendance table, to compare it with the approved text"}
@@ -1363,31 +1548,39 @@
   "meeting_extras": {uses: 2, reason: "board names; my lots"}
   "proxy_grant": {uses: 4, reason: "own lot checked by service; board member by id; holder must be on the board; proxy holder by home"}
 "governance/elections.py":
+  "_carry_proxies": {uses: 1, reason: "a meeting's proxies in force copied to the meeting that takes its place, after the caller checked the board member"}
   "_email_new_close": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; live nominees"}
   "_email_nominee": {uses: 1, reason: "nominee"}
   "_is_owner": {uses: 1, reason: "is owner"}
   "_login_email": {uses: 1, reason: "login email"}
   "_person.read": {uses: 1, reason: "person of actor"}
+  "_represented_lots": {uses: 2, reason: "quorum: homes with an owner present or by proxy at the one meeting; ids only, to count them"}
   "_tell_nominator": {uses: 1, reason: "nominee"}
   "accept_nomination": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "ballot_candidates": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "cast_election_ballot": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "certify": {uses: 1, reason: "the elected candidate's own record, to follow a merge approved a moment before the seat is proposed; the actor was checked and only the kept record's id is used"}
   "consents_awaiting": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consents awaiting a signer"}
+  "election_quorum": {uses: 2, reason: "quorum of one election: homes that took part, counted, never how anyone voted"}
   "grant_proxy": {uses: 1, reason: "grant proxy"}
+  "holds_proxy": {uses: 1, reason: "My items: whether the person holds a live proxy for a coming meeting (yes or no only)"}
+  "homes_counted": {uses: 2, reason: "one election's total of homes: whether homes that voted had no owner when voting opened, only their number leaves"}
   "is_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; candidate check"}
   "lots_actor_may_vote_for": {uses: 3, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; proxy lots; voted lots"}
   "my_lots_participation": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my lots' election participation"}
   "nominate": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "open_nominations_for": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; my open nominations"}
   "propose_consent": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
-  "quorum_status": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; quorum"}
+  "proxies_carried_from": {uses: 1, reason: "which earlier meeting's proxies count at this one: only its title and date leave"}
   "remind_nominee": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; nominee"}
   "revoke_proxy": {uses: 1, reason: "revoke proxy"}
   "sign_consent": {uses: 6, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; consent signers"}
   "tally": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; turnout"}
   "unaccepted_count": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart; unaccepted nominees"}
+  "whole_board_stands": {uses: 2, reason: "whether every serving board member stands in the election: only yes or no leaves"}
   "withdraw_candidate": {uses: 2, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
   "withdraw_consent": {uses: 1, reason: "SEC-002: an election's candidates, turnout and consent signatures read by the election service, which checks the actor first; secret choices stay apart"}
+  "without_candidate_sessions": {uses: 1, reason: "which meetings are meet-the-candidates sessions (ids), left out of a list of owners' meetings"}
 "governance/govcal.py":
   "_board_terms": {uses: 1, reason: "governance calendar: board terms"}
   "_open_coi_envelope": {uses: 1, reason: "governance calendar: conflict of interest"}
@@ -1427,13 +1620,17 @@
   "_missed": {uses: 1, reason: "minutes on paper: who already has these minutes, so a later try writes only to those without"}
   "_publish": {uses: 2, reason: "live minutes: the meeting's minutes document and its notices, after a board majority approved on their own devices"}
   "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
-  "_vote_line": {uses: 2, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
+  "_vote_line": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "approval_hold": {uses: 1, reason: "Reads this meeting's dispute resolutions and whether a later meeting started, only to hold the minutes' approval; behind minutes.adopt (Aikido #37, #51)"}
   "approve": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
   "review_context": {uses: 1, reason: "SEC-002: live ballots and minutes approvals of one meeting, for its minutes review"}
 "governance/live_views.py":
   "_certified_page": {uses: 1, reason: "certified minutes: the signer's own office, for the certificate they are about to sign"}
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
+"governance/meeting_prep.py":
+  "_waiting": {uses: 1, reason: "the worker, or the board's My items: what waits for the next board meeting; a private item is counted, never named"}
+  "missing": {uses: 2, reason: "the board's and the manager's list of what a meeting lacks; a private item is counted, never named"}
+  "run": {uses: 1, reason: "the daily job prepares the next board meetings (no signed-in actor)"}
 "governance/minutes_item.py":
   "_cast_live": {uses: 1, reason: "SEC-002: live ballots cast on one agenda item, recorded into its minutes"}
   "_decision_for": {uses: 1, reason: "the board's meeting vote on a previous meeting's minutes item (adopted, by source id): approval source, no actor"}
@@ -1444,10 +1641,12 @@
   "refresh_later_items.make_room": {uses: 1, reason: "shifts a meeting's items down one place to put the minutes item at 2; under meeting.manage"}
 "governance/minutes_withheld.py":
   "own_item_document_ids.find": {uses: 1, reason: "lists the private items a member's own papers belong to, to close them in the library (#606); called by for_user, returns only ids to leave out"}
+  "withhold_filed": {uses: 1, reason: "adds a recused member to the withheld list of minutes filed already; no actor, writes only who, and shows nothing"}
   "withhold_from_recused": {uses: 1, reason: "Lists the members recused from this meeting's items when its board-only minutes are filed, to withhold them (0.118 review BUG-003); no actor, called by the filing services"}
   "withhold_vote_record": {uses: 1, reason: "which serving members a private decision's record is kept from; writes only who, and shows nothing"}
 "governance/opcal.py":
   "_existing": {uses: 1, reason: "SEC-002: the association's compliance items shown on the operational calendar (board and manager)"}
+  "budget_adopted": {uses: 1, reason: "moves the due dates of the association's own two budget deadlines once the budget is adopted"}
 "governance/packet_notice.py":
   "due_meetings": {uses: 1, reason: "packet notice: meetings with a board packet, for the scheduled ready notice (no actor)"}
 "governance/packet_sections.py":
@@ -1456,11 +1655,16 @@
   "_budget": {uses: 1, reason: "packet: number of homes, a count for the budget section"}
   "_collection": {uses: 1, reason: "packet: collection case totals (no names), in the board packet"}
   "_topic": {uses: 1, reason: "packet: the owner's topic of an agenda item, in the packet build (owner packet: public items only)"}
+  "library": {uses: 1, reason: "packet: the papers of a board packet the portal builds itself, without the copies made for one reader; who may read the packet is judged when it is opened"}
 "governance/packets.py":
+  "_refuse_made_private_since": {uses: 1, reason: "packet: before a build is saved, whether an item it shows as public was made private meanwhile; only yes or no, shows nothing"}
   "agenda_document_ids": {uses: 1, reason: "packet: the agenda's documents"}
   "approved_minutes": {uses: 1, reason: "packet: approved minutes"}
   "financial_summary": {uses: 1, reason: "packet: receivables totals"}
+  "meetings_showing": {uses: 1, reason: "which meetings' packets show one agenda item; only their ids, to build them again"}
+  "minutes_label.label": {uses: 1, reason: "packet: the date and kind of the meeting whose minutes a document holds, for its title in a packet the caller may build"}
   "open_items": {uses: 1, reason: "packet: open-item counts"}
+  "rebuild_coming": {uses: 1, reason: "nightly, no actor: the coming meetings whose board packet names a paper withheld since; rebuilds with the first builder's choices, shows nothing"}
 "governance/paper_voting.py":
   "_attachment_for.attachment": {uses: 1, reason: "voting notice: renders the home's coded ballot PDF for the owner who chose email (sent only to that home's notice addresses)"}
   "_homes": {uses: 1, reason: "homes without a ballot email at a vote opening (system task, counts only)"}
@@ -1500,30 +1704,40 @@
   "_writeoff_get": {uses: 1, reason: "the write-off behind an agenda item; shown only after _writeoff_visible checks finance.view"}
 "governance/resolution_summary.py":
   "send_summaries": {uses: 1, reason: "daily summary"}
+"governance/routine_answers.py":
+  "acknowledge": {uses: 1, reason: "documents open to every owner, and only those this requester may open, to offer in their own acknowledgment"}
+  "offered": {uses: 1, reason: "the documents offered on one request its reader already opened, limited to what the requester may open now"}
 "governance/services.py":
+  "_ballot_lots.read": {uses: 1, reason: "the person's own and proxy homes still to vote, chosen by ballot_choices_for"}
   "_end_membership": {uses: 1, reason: "end membership"}
+  "_hold_proxy": {uses: 1, reason: "locks the one proxy the ballot names, already checked for this voter"}
   "_lock_open": {uses: 1, reason: "share: lock"}
+  "_minutes_approval": {uses: 1, reason: "whether the minutes' current file is the one the board approved, for a meeting the caller already read; no owner or home record"}
   "_notice_meeting": {uses: 1, reason: "meeting notice"}
   "_own_request": {uses: 1, reason: "own request check"}
+  "_proxy_lot_ids": {uses: 1, reason: "the homes the given person holds a live proxy for at the one meeting, to let them vote for those"}
   "_requester_emails": {uses: 1, reason: "records request: requester email"}
   "_requester_user": {uses: 1, reason: "records request: requester login"}
   "_tell_requester": {uses: 1, reason: "records request: fulfilled email"}
+  "_voted_lots": {uses: 1, reason: "which of the person's own and proxy homes have voted, home and vote ids only, never a choice"}
   "appoint_committee_member": {uses: 1, reason: "appoint committee member"}
   "approve_minutes": {uses: 1, reason: "approve minutes"}
-  "ballot_choices_for": {uses: 3, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes); lots for ballot"}
+  "ballot_choices_for": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes); lots for ballot"}
   "cast_ballot": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "committee_members": {uses: 1, reason: "committee members"}
   "complete_notice_deadline": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "documents_requester_may_open": {uses: 3, reason: "records request: requester still current; records request: nothing to offer; records request: owner-wide documents"}
   "end_committee_membership": {uses: 1, reason: "end committee membership"}
+  "homes_counted": {uses: 1, reason: "homes that voted in the one vote, to add those owned only since it opened; a count leaves it"}
   "mark_shared_homes": {uses: 1, reason: "co-owned homes"}
-  "minutes_approval": {uses: 1, reason: "minutes approval status"}
   "move_memberships_for_merge": {uses: 1, reason: "merge: committee memberships"}
   "my_ballots": {uses: 3, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes); my lots' ballots"}
   "notice_deadlines": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
   "record_attendance": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
+  "register_notice.over": {uses: 1, reason: "whether the meeting a notice is about was canceled (yes or no only)"}
   "requester_homes": {uses: 1, reason: "records request: requester's home"}
   "results": {uses: 1, reason: "SEC-002: ballots counted for a vote's results, and attendance and notice deadlines of meetings (callers check vote or meeting permissions; own ballots filter by person and homes)"}
+  "stands_in_open_election": {uses: 1, reason: "merging two records (board only): whether a person stands in an election not certified yet, yes or no only"}
   "submit_records_request": {uses: 1, reason: "submit records request"}
   "submit_records_request_for_owner": {uses: 1, reason: "records request for owner"}
   "take_records_step": {uses: 1, reason: "fulfil: lock"}
@@ -1537,9 +1751,11 @@
   "amendment_context": {uses: 2, reason: "counts online ballots for the named reviewer or the board, never who voted"}
   "can_request": {uses: 1, reason: "the signed-in user's own candidacy in an election they can open"}
   "certificate": {uses: 1, reason: "the vote's absentee certificate, shown on a vote page the caller can open"}
+  "check_amendment_vote": {uses: 1, reason: "a vote's own amendment and meeting, checked against the notice the law asks for"}
   "check_cancel": {uses: 1, reason: "whether the meeting being canceled holds a candidates session or an open Bylaws amendment vote; only a yes or no leaves the service"}
   "contested": {uses: 1, reason: "counts accepted candidates against seats; no names leave the service"}
   "current_session": {uses: 1, reason: "the session meeting of an election the caller can open"}
+  "meeting_problem": {uses: 1, reason: "whether the vote's own meeting is running on its live page; only a sentence leaves the service"}
   "name_reviewer": {uses: 1, reason: "SEC-002: the amendment reviewer named for one vote (board only)"}
   "notice_sentence": {uses: 1, reason: "whether this meeting's notice carries the statutory quorum sentence"}
   "on_amendment_ballot": {uses: 1, reason: "statute rules: whether a Vote is an amendment ballot question (ids only)"}
@@ -1548,6 +1764,7 @@
   "reviewer": {uses: 2, reason: "the reviewer's name on a vote page the caller can open"}
   "reviewer_choices": {uses: 1, reason: "owners by name and home for the board's reviewer list, as on the nomination list"}
   "schedule_session": {uses: 1, reason: "candidate names for the session agenda, already public on the ballot"}
+  "takes_amendment": {uses: 1, reason: "whether the one meeting votes on an amendment (yes or no only)"}
 "governance/statute_views.py":
   "vote_reviewer": {uses: 1, reason: "board picks a person by id; the service refuses board members and the manager"}
 "governance/surveys.py":
@@ -1570,10 +1787,12 @@
   "facts": {uses: 4, reason: "One adopted decision's votes with the voters' names and offices, for its PDF (get_or_make requires agenda.view) or for Verify after an exact file or code match; private decisions are refused before this on the public page"}
 "governance/window.py":
   "_amendment_done_lots": {uses: 1, reason: "amendment reminder: lot ids of homes that answered every question of the ballot (ids only), to leave them out of the reminder"}
-  "_not_voted_people": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; voted homes; homes not voted"}
+  "_not_voted_people": {uses: 1, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; homes not voted"}
   "_owner_people_count": {uses: 1, reason: "eligible owners"}
+  "_voted_lots": {uses: 3, reason: "SEC-002: which homes voted (never the choice), for the reminders and the board's voting window"}
   "_voter_emails": {uses: 1, reason: "voters to notify"}
   "deliver_extension": {uses: 1, reason: "voting extension: an after-commit send record names the vote or election (system task, ids only)"}
+  "reminder_needed": {uses: 1, reason: "vote reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "turnout": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; election turnout; survey turnout"}
   "who_has_voted": {uses: 4, reason: "SEC-002: a vote's ballots and turnout, as counts and who has voted (never the choice), for the board's voting window; election participation; homes that voted"}
 "ledger/accounting.py":
@@ -1603,16 +1822,24 @@
   "apply": {uses: 1, reason: "allocation"}
   "charge_status": {uses: 1, reason: "allocation"}
   "charges": {uses: 1, reason: "allocation"}
+  "credit_pays": {uses: 1, reason: "allocation of one home's credit, worked out and never saved"}
+  "free_credit": {uses: 1, reason: "allocation: autopay sees the credit that will pay later charges, a sum only"}
+  "left_of_next": {uses: 1, reason: "allocation: autopay sees what the next charge will cost, a sum only"}
   "load_book": {uses: 1, reason: "allocation"}
+  "month_paid": {uses: 1, reason: "whether one account's month was paid in full in time; called by the late fee runs after their permission check, returns yes or no"}
   "on_the_way_to": {uses: 1, reason: "allocation: autopay sees which charges a bank payment still processing will pay, in memory only"}
+  "open_after": {uses: 1, reason: "what would have been open of a home's charges had its bank payments arrived that day, on the account as it stood; called by the late fee and interest runs after their permission check, returns amounts only"}
   "open_before": {uses: 1, reason: "allocation"}
   "post_moved": {uses: 1, reason: "allocation"}
+  "preview": {uses: 1, reason: "what a payment would pay of the payer's own account; called by the payment page after flow.require_can_pay, records nothing"}
+  "release_held": {uses: 1, reason: "allocation: after payments.manage on the refund request, applies the home's own credit; nothing is shown"}
   "state_as_of": {uses: 1, reason: "allocation"}
   "unapplied_credit": {uses: 1, reason: "allocation"}
 "ledger/anomalies.py":
   "_check_gaps": {uses: 1, reason: "anomaly check numbers"}
   "_large_payments": {uses: 1, reason: "anomaly owner payments"}
   "_off_hours": {uses: 1, reason: "anomaly off hours"}
+  "_own_sends": {uses: 1, reason: "the daily check runs for nobody: reads which invoices the portal made for its own mailings (ids only) so they are not called duplicates"}
   "_owner_credits": {uses: 1, reason: "anomaly owner credits"}
   "_refund_payees": {uses: 1, reason: "anomaly refund payees"}
   "_reversal_clusters": {uses: 1, reason: "anomaly reversals"}
@@ -1621,6 +1848,8 @@
   "detect": {uses: 1, reason: "anomaly checks"}
   "open_findings": {uses: 1, reason: "anomaly list"}
   "run": {uses: 1, reason: "anomaly checks"}
+"ledger/auto_budget.py":
+  "run": {uses: 1, reason: "the daily job drafts next year's budget (no signed-in actor); association totals, no home"}
 "ledger/bankfeeds/matching.py":
   "_open_items": {uses: 1, reason: "bank matching: payment references"}
   "item_date": {uses: 1, reason: "bank matching: the date of the item a match names (the closed-month check), a date only"}
@@ -1634,6 +1863,8 @@
   "_charge_reversal": {uses: 1, reason: "batch decision: charge reversal"}
   "_disbursement": {uses: 1, reason: "batch decision: disbursement"}
   "_payment_plan": {uses: 1, reason: "batch decision: payment plan"}
+"ledger/books/adjustments.py":
+  "_from_a_page": {uses: 1, reason: "yes or no: whether PostGrid's bill prepared a journal entry"}
 "ledger/books/audit_export.py":
   "_StaffWho.__init__": {uses: 1, reason: "audit export: staff names"}
   "_adjustments": {uses: 2, reason: "audit export: adjustments; audit export: voided checks"}
@@ -1643,11 +1874,16 @@
 "ledger/books/close.py":
   "_assessment_check": {uses: 1, reason: "books: assessments posted"}
   "_refuse_own_lot": {uses: 1, reason: "books: waiver lot"}
+  "_returned_in": {uses: 1, reason: "where a returned payment is counted before its own match, to refuse a match into a closed month (D70); called by matching after its permission check, returns an account id"}
+  "_returned_moves": {uses: 1, reason: "One entry by the id of a match the caller may undo; only which bank account holds it is worked out, nothing is shown"}
   "closed_fund_positions": {uses: 1, reason: "books: closed_fund_positions"}
   "evaluate_month": {uses: 1, reason: "books: evaluate_month"}
   "evaluate_year": {uses: 1, reason: "books: evaluate_year"}
   "fund_positions": {uses: 1, reason: "books: fund_positions"}
   "run": {uses: 1, reason: "books: run"}
+"ledger/books/coding.py":
+  "_paid_people": {uses: 1, reason: "names of vendors and of people whose expense claims were paid, compared with a bank line's words by the worker; none is shown"}
+  "reconciled_check_lines": {uses: 1, reason: "ids of bank lines whose check a finished statement already has; no person or home is read"}
 "ledger/books/filing.py":
   "filed_document": {uses: 2, reason: "books: the filed statements document, looked up by folder and title for the system and the statements page (board readers only)"}
 "ledger/books/general_ledger.py":
@@ -1695,6 +1931,7 @@
   "ensure_deadlines": {uses: 3, reason: "SEC-002: the association's tax filing deadlines in its compliance calendar"}
   "form_1120h": {uses: 1, reason: "books: form_1120h"}
   "iris_rows": {uses: 1, reason: "books: iris_rows"}
+  "missing_months": {uses: 1, reason: "the tax worksheet's caller holds books.view: the first month of the books and whole-association totals"}
   "package_files": {uses: 1, reason: "books: package_files"}
   "recipient_paragraphs": {uses: 1, reason: "books: recipient_paragraphs"}
   "residential_test": {uses: 1, reason: "tax: counts every lot for the 85% residential test (no personal data)"}
@@ -1707,11 +1944,18 @@
   "homes": {uses: 1, reason: "budget homes"}
   "income_actuals": {uses: 1, reason: "budget preparation income"}
 "ledger/capital_contribution.py":
+  "_buyers_account": {uses: 1, reason: "the account of one contribution's own sale, for its day and whether the sale was called off"}
+  "_lock_home": {uses: 1, reason: "locks the contribution's home while its exemption is decided; returns nothing"}
   "_refuse_own": {uses: 1, reason: "capital contribution: seller account"}
   "board_items": {uses: 1, reason: "capital contribution items"}
+  "entry_ids": {uses: 2, reason: "entry ids of the home's contributions, so they stay on their own sale's account; returns ids only"}
   "for_lot": {uses: 1, reason: "capital contributions of a home"}
   "fund_of_entries": {uses: 1, reason: "accounting export: capital contribution funds"}
   "record_on_transfer": {uses: 1, reason: "ledger service"}
+  "recorded_amount": {uses: 1, reason: "the amount of the sale's own contribution, for the board's Change this sale page"}
+  "sale_moved": {uses: 1, reason: "the contribution of the sale the board just moved, redated with it"}
+  "take_back_unheld": {uses: 1, reason: "the contribution of the sale the board just called off, reversed with it"}
+  "was_exempt": {uses: 1, reason: "whether one sale's contribution was exempted, for the board's Change this sale page; returns yes or no"}
 "ledger/carried_stage.py":
   "applying": {uses: 1, reason: "carried collection stage"}
   "history": {uses: 1, reason: "carried collection stage history"}
@@ -1741,20 +1985,48 @@
   "reverse": {uses: 1, reason: "charge-back entry"}
 "ledger/check_numbers.py":
   "bank_line_used": {uses: 1, reason: "Whether a bank line already cleared a check, for the check register (board and manager only); returns yes or no"}
+  "bank_lines_used": {uses: 1, reason: "Which of the given bank lines already cleared a check, so none pays a bill too; ids only"}
+  "cleared_items": {uses: 1, reason: "Bank lines belong to the association, not to a home: which check each one cleared, for the finance pages whose permission is checked first"}
   "suggest_next": {uses: 1, reason: "next check number"}
   "taken": {uses: 1, reason: "check numbers in use"}
 "ledger/collect_views.py":
   "notice_emailed_message": {uses: 1, reason: "notice emailed count"}
+"ledger/collection_auto.py":
+  "_asked": {uses: 1, reason: "automatic collection: homes with an open billing question are left to a person; ids only"}
+  "_first_days": {uses: 1, reason: "automatic collection: which cases have a first notice, for homes already due; ids and days only"}
+  "_first_mailed_on": {uses: 1, reason: "automatic collection: the day one case's first notice was mailed; a date, nothing shown"}
+  "_last_steps": {uses: 1, reason: "automatic collection: the newest record per home, joined to the scoped timelines a page shows"}
+  "_mail": {uses: 1, reason: "automatic collection: the letter the job made a moment ago, kept with its record"}
+  "_next_reminder": {uses: 1, reason: "automatic collection: which homes got this month's reminder already, so none goes twice; ids only"}
+  "_plan_waits": {uses: 1, reason: "automatic collection: homes with a plan waiting are left to a person; ids only"}
+  "_room": {uses: 1, reason: "automatic collection: how many notices went out today; a count"}
+  "_said_spread": {uses: 1, reason: "automatic collection: whether the board heard already that notices are spread out; yes or no"}
+  "_sent_by_hand": {uses: 1, reason: "automatic collection: whether one notice ever went through PostGrid by hand; yes or no"}
+  "_week_after_reminder": {uses: 1, reason: "automatic collection: the day each home's last reminder went, so the first notice waits a week; dates only"}
+  "board_homes": {uses: 1, reason: "automatic collection: board members' own homes are left to a person; ids only"}
+  "failed": {uses: 1, reason: "automatic collection: whether PostGrid may still print a stopped letter, for the board's email, which names no home"}
+  "recent": {uses: 1, reason: "automatic collection: last eight for the Automations page; the page names no home"}
+  "record": {uses: 1, reason: "automatic collection: whether the newest record says the same already; nothing shown"}
+  "stopped": {uses: 1, reason: "automatic collection: whether the newest record is a stopped day; its reason names no home"}
 "ledger/collection_costs.py":
   "charge": {uses: 1, reason: "collection mailing cost"}
+  "charged_for": {uses: 1, reason: "mailing costs charged for one case's letters, to point out those of canceled ones"}
   "existing": {uses: 1, reason: "collection mailing cost"}
+"ledger/collection_holds.py":
+  "PastHolds.__init__": {uses: 1, reason: "the days each home was on hold, only to leave out late fees that fell due then; nothing is shown"}
+  "PastHolds._bought": {uses: 1, reason: "the day a home without owners was bought, which ends its hold; nothing is shown"}
+  "_newest": {uses: 1, reason: "collection holds: the newest row per home; callers show it only on a page scoped to that home"}
+  "_standing": {uses: 1, reason: "the day a home without owners was bought, which ends its hold; nothing is shown"}
+  "bankrupt": {uses: 1, reason: "collection holds: whether one former owner's account is on hold for a bankruptcy, before anything is written; yes or no"}
+  "in_force": {uses: 1, reason: "collection holds: one home's newest row, checked before a letter or a fee whoever asks"}
 "ledger/collection_policy.py":
   "_former_owners_address": {uses: 1, reason: "The mailing address of the case's own former owners, for the referral packet the board makes; never another home's"}
   "_letter": {uses: 1, reason: "timeline letter"}
   "_letters": {uses: 1, reason: "collection timeline"}
   "_reminded": {uses: 1, reason: "collection timeline"}
+  "_reminder_recipients": {uses: 1, reason: "the home's own owners today, as the address list of its reminder; nobody else is told who they are"}
   "referral_packet_pdf": {uses: 4, reason: "The packet the board makes for the association's counsel: one case and only its own account's entries, owners and letters"}
-  "reminder_emails": {uses: 1, reason: "reminder recipients"}
+  "reminder_asks": {uses: 1, reason: "daily job, no actor: the home's own open case, to leave out debt a formal notice already asks for"}
   "send_courtesy_email": {uses: 1, reason: "Whether this home already had its reminder this month, before the daily run or a board member sends one"}
   "timeline": {uses: 1, reason: "collection timeline"}
   "timelines": {uses: 1, reason: "collection timeline"}
@@ -1777,6 +2049,7 @@
   "_checks_to_write": {uses: 1, reason: "checks to write"}
   "_create": {uses: 1, reason: "disbursement proposal"}
   "_open_account": {uses: 1, reason: "home's open account"}
+  "_recipient_person_ids": {uses: 1, reason: "check payees and the current owners of a credit that stays with the home"}
   "_refuse_own_refund": {uses: 2, reason: "own refund check"}
   "_refuse_payment": {uses: 1, reason: "payment refusal"}
   "account_credit": {uses: 1, reason: "disbursement credit"}
@@ -1787,6 +2060,7 @@
   "board_items": {uses: 1, reason: "disbursement items"}
   "board_person_ids": {uses: 1, reason: "disbursement recipients"}
   "book_cents": {uses: 1, reason: "checks in the cash book"}
+  "check_entry_ids": {uses: 1, reason: "which ledger entries belong to a refund check, so nobody reverses one by hand (#650); returns ids to the service and the ledger page only"}
   "check_status": {uses: 1, reason: "disbursement state"}
   "checks_for_account": {uses: 1, reason: "checks for owners"}
   "checks_pdf": {uses: 1, reason: "a sole board member's own-refund step, after checks_pdf refused what the actor may not print"}
@@ -1804,7 +2078,8 @@
   "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
   "payee_owners": {uses: 1, reason: "disbursement payee"}
   "propose_refund": {uses: 1, reason: "refund proposal"}
-  "recipient_person_ids": {uses: 2, reason: "check payees and the current owners of a credit that stays with the home"}
+  "recent_returnable": {uses: 1, reason: "how much of a home's credit a bank can still take back (#650); shown only on the refund pages, after disbursement permission"}
+  "recipient_person_ids": {uses: 1, reason: "check payees and the current owners of a credit that stays with the home"}
   "register_rows": {uses: 1, reason: "check register"}
   "reserve_surplus": {uses: 1, reason: "reserve surplus"}
   "reserved_cents": {uses: 1, reason: "disbursement credit"}
@@ -1816,6 +2091,8 @@
   "_treasurer_or_board": {uses: 1, reason: "treasurer exists"}
   "flags": {uses: 1, reason: "double payment check"}
   "mark_checked": {uses: 1, reason: "double payment check"}
+"ledger/dues.py":
+  "posted_from": {uses: 1, reason: "board pages only (budget draft, Owner accounts): which months already have the monthly charge posted, as month numbers; no home or person is read out"}
 "ledger/duties.py":
   "build": {uses: 2, reason: "SEC-002: bank signers and check signers for the separation-of-duties check (board financial controls); segregation of duties"}
 "ledger/exports.py":
@@ -1838,6 +2115,7 @@
   "_on_paper": {uses: 1, reason: "which people of one former owner's account this month's own letters were addressed to, so nobody gets the statement twice"}
   "_sent": {uses: 1, reason: "former owner notices"}
   "_statement_args": {uses: 1, reason: "former owner statement"}
+  "_with_counsel": {uses: 1, reason: "whether a former owner's own account is with the attorney (its case or the carried-over stage), yes or no only"}
   "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}
   "enclosure_paragraphs": {uses: 1, reason: "paper mail: former owner statement"}
   "former_owners": {uses: 1, reason: "former owners of a dormant account"}
@@ -1845,6 +2123,9 @@
   "standing": {uses: 1, reason: "former owner standing"}
   "statement_letters": {uses: 1, reason: "The month's own statement letters to former owners, for the delivery record the board and manager read"}
   "take_step": {uses: 1, reason: "former owner notice"}
+"ledger/go_live.py":
+  "awaiting_first_charge_date": {uses: 1, reason: "first charge: whether any monthly charge stands on the live portal (yes or no only)"}
+  "skipped_month": {uses: 1, reason: "first charge: which recent months have no charge on any home (a month only)"}
 "ledger/golive_views.py":
   "_own_left_out": {uses: 1, reason: "opening balances: labels of the board member's own homes in the file they checked (board page)"}
 "ledger/insights.py":
@@ -1854,6 +2135,12 @@
   "candidates": {uses: 1, reason: "interest candidates"}
   "post_interest": {uses: 1, reason: "the accounts the month's interest is posted to, to leave out the board member's own"}
   "recent_postings": {uses: 1, reason: "interest list"}
+"ledger/late_fee_auto.py":
+  "_posted": {uses: 1, reason: "automatic late fees: homes charged this month, counted against the board's limit"}
+  "_typed": {uses: 1, reason: "automatic late fees: fees a person typed lately, so none is charged twice; ids and days only"}
+  "moved_months": {uses: 1, reason: "which months a changed sale moved to other owners, to look at their late day (periods only)"}
+  "panel": {uses: 1, reason: "automatic late fees: what stopped the month and which homes wait, joined to the late list"}
+  "recent": {uses: 1, reason: "automatic late fees: last six for the Automations page; no home named"}
 "ledger/legal.py":
   "events": {uses: 1, reason: "legal timeline"}
   "is_with_counsel": {uses: 1, reason: "legal check"}
@@ -1861,7 +2148,9 @@
   "post_cost": {uses: 1, reason: "posted?"}
 "ledger/letters.py":
   "_account_owners": {uses: 1, reason: "resale certificate: the sellers on the account being certified"}
+  "_plan_recipients": {uses: 1, reason: "The letter of one plan goes to the owners of the plan's own account, who may have sold and be in nobody's current scope"}
   "_recipients": {uses: 1, reason: "letter recipients"}
+  "period_totals": {uses: 1, reason: "Looks up only the kind of the entries that the statement's own reversals point at; the statement was scoped before"}
   "statement_paragraphs": {uses: 2, reason: "One account's entries for its own statement; the caller already checked who may open it"}
 "ledger/models.py":
   "ResaleRequest.by_number_label": {uses: 3, reason: "Verify: the certificate a PDF names by lot and sequence, read under Verify's system access like an id"}
@@ -1889,6 +2178,7 @@
   "waiting_lines": {uses: 1, reason: "opening balances: home labels of a waiting proposal, for the board member asked to agree"}
 "ledger/opening_statements.py":
   "_accounts_not_reached": {uses: 1, reason: "opening statements not reached"}
+  "_autopay_line": {uses: 1, reason: "whether the home's own opening statement says automatic payments are set up; the caller already chose who that statement goes to"}
   "_sent_accounts": {uses: 1, reason: "opening statements sent"}
   "email_sends": {uses: 1, reason: "opening statements"}
   "plan": {uses: 1, reason: "opening statements"}
@@ -1912,28 +2202,49 @@
   "check_plans": {uses: 1, reason: "payment plan check"}
   "covered_charges": {uses: 1, reason: "payment plan charges"}
   "for_owner": {uses: 1, reason: "owner payment plans"}
+  "kept_plan": {uses: 1, reason: "the home's own approved plan, for its statement, reminder and late fees; the caller read the account"}
   "late_fee_suspended": {uses: 1, reason: "late fees suspended"}
   "late_fee_suspended_lots": {uses: 1, reason: "late fees suspended"}
-  "paid_cents": {uses: 1, reason: "payment plan progress"}
+  "not_due_yet": {uses: 1, reason: "amounts of a plan the caller already read, for the same home's statement"}
   "plan_for_case": {uses: 1, reason: "payment plan of a case"}
   "plan_kept": {uses: 1, reason: "payment plan kept"}
-  "prepare": {uses: 1, reason: "plan case"}
+  "prepare": {uses: 2, reason: "the collection case a payment plan is prepared for, read as it is today and again under its lock, after payment_plan.prepare and the own-matter check"}
   "schedule": {uses: 1, reason: "payment plan schedule"}
+  "statement_words": {uses: 1, reason: "a statement whose caller already read the account: its own plan's next installment in one sentence"}
+  "toward_plan": {uses: 1, reason: "amounts of a plan the caller already read: what its own account paid toward it"}
 "ledger/payment_slips.py":
   "homes": {uses: 1, reason: "payment slips: every home"}
   "slips": {uses: 1, reason: "payment slips: the home's installments"}
+"ledger/payoff.py":
+  "certificate_issued": {uses: 1, reason: "yes or no only: was a certificate issued for the account the caller asks for (request_resale checked the home)"}
+  "closing_payment_ids": {uses: 1, reason: "ids only, of one home's closing payments, for the move of entries when its sale is recorded"}
+  "figures": {uses: 1, reason: "internal: the caller holds a request already scoped to the reader"}
+  "is_paid": {uses: 1, reason: "one certificate request the caller already resolved: whether its closing check stands"}
+  "keep_payment": {uses: 1, reason: "writes the link on the one request record_payment checked with pays()"}
+  "pays": {uses: 1, reason: "yes or no only, for a request the caller already holds"}
 "ledger/period_statements.py":
   "download": {uses: 1, reason: "period statement account"}
+"ledger/plan_money.py":
+  "standing": {uses: 1, reason: "amounts of a plan the caller already read: its own account's entries since it was prepared"}
+"ledger/prepaid_gap.py":
+  "gap_for": {uses: 1, reason: "an account the caller already read: its own credit and posted months, for its statement and My account"}
+  "left_by_a_rise": {uses: 1, reason: "open charges of the one account the yearly payment is worked out for"}
+  "left_to_come": {uses: 1, reason: "the months already charged of the one account the yearly payment is worked out for"}
+  "line_for_account": {uses: 1, reason: "the statement being made: its own account by id, one sentence printed on it"}
+  "line_for_home": {uses: 1, reason: "My account calls it for a home in the viewer's own scope: the open account's one sentence"}
+  "only_the_rise_is_open": {uses: 1, reason: "late fees read one charge's own home and account: which payments paid its months"}
 "ledger/resale.py":
+  "_account_number": {uses: 1, reason: "the pinned account of a request already scoped to the reader"}
   "_prefill": {uses: 3, reason: "resale certificate prefill for the board member preparing it: the last certificate and settings"}
   "current_insurance": {uses: 1, reason: "resale certificate insurance"}
-  "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
+  "facts": {uses: 1, reason: "the certificate's figures and statements for one home, built after resale.require for people who may prepare it; the home is the one the request names"}
   "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
   "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
   "prefill": {uses: 1, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
   "signatory": {uses: 1, reason: "resale: signatory"}
   "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}
+  "violations_on_file": {uses: 2, reason: "the certificate's item 10 for one home, built for people who may prepare it (ledger.resale): that home's violation records by category and dates, and whether the reader may open each"}
 "ledger/resale_history.py":
   "history": {uses: 1, reason: "resale history: audit events about a request the reader opened through its scoped queryset"}
 "ledger/reserve_due.py":
@@ -1949,9 +2260,11 @@
   "take_back_check_fee": {uses: 1, reason: "reversing a payment: its own fee, found by the payment the caller was authorized for"}
 "ledger/services.py":
   "_actual_for": {uses: 1, reason: "ledger service"}
+  "_contribution_payments": {uses: 1, reason: "ids only, of one home's contribution payments, for the duplicate check of a recorded payment"}
   "_correct": {uses: 1, reason: "ledger service: corrected resale certificate (workflow step)"}
   "_duplicate_reference": {uses: 1, reason: "duplicate check"}
   "_issue": {uses: 1, reason: "ledger service"}
+  "_months_to_charge_again": {uses: 1, reason: "one home's months and owners' dates, read for its account page and the charge itself; both check the permission first"}
   "_move_check_fee": {uses: 1, reason: "board reassigning a payment it was authorized for: that payment's own fee"}
   "_recorded_refunds": {uses: 1, reason: "recorded refunds"}
   "_refuse_own_account": {uses: 1, reason: "own matter: target account"}
@@ -1963,8 +2276,10 @@
   "auto_post_status": {uses: 1, reason: "auto-post status"}
   "balance": {uses: 1, reason: "ledger service"}
   "balances": {uses: 1, reason: "ledger service"}
+  "balances_by_account": {uses: 1, reason: "The finance pages add up what every account owes; the page checks finance access first and shows totals, never a home"}
   "budget_vs_actual": {uses: 1, reason: "ledger service"}
   "certificate_revisions": {uses: 1, reason: "resale: certificates of a request the caller fetched through its scoped queryset"}
+  "charge_month_again": {uses: 1, reason: "counts one month's earlier charges on one home after ledger.manage and the own-home check, then posts one entry"}
   "charges_began": {uses: 1, reason: "charges began"}
   "check_move_notice": {uses: 1, reason: "check move notice"}
   "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
@@ -1989,13 +2304,14 @@
   "post_credit": {uses: 1, reason: "ledger service"}
   "post_first_month": {uses: 1, reason: "first month"}
   "post_late_fees": {uses: 1, reason: "ledger service"}
-  "post_monthly_assessments": {uses: 2, reason: "post assessments; ledger service"}
+  "post_monthly_assessments": {uses: 1, reason: "post assessments; ledger service"}
   "reassign_entry": {uses: 3, reason: "board moves an entry to another account; reassign"}
   "record_capital_contribution": {uses: 1, reason: "ledger service"}
   "record_online_payment": {uses: 1, reason: "ledger service"}
   "record_online_refund": {uses: 1, reason: "the refund entry is written on the account the payment lives on now (its live copy after a move, catch-up #326), by the board or the system after an authorization check"}
   "record_payment": {uses: 1, reason: "ledger service"}
   "record_payments": {uses: 1, reason: "ledger service"}
+  "refuse_new_fiscal_year_start": {uses: 2, reason: "answers only whether any budget is adopted, for a settings save that has checked its permission"}
   "request_resale": {uses: 1, reason: "ledger service"}
   "resale_capital_by_year": {uses: 1, reason: "resale capital expenditures by year"}
   "resale_capital_expenditures": {uses: 1, reason: "resale capital expenditures"}
@@ -2005,6 +2321,7 @@
   "set_case_follow_up": {uses: 1, reason: "follow-up"}
   "special_installments_not_posted": {uses: 1, reason: "installments of one home, for its autopay charge (callers check the payer)"}
   "statement_pdf": {uses: 1, reason: "ledger service"}
+  "tell_resale_requested": {uses: 1, reason: "internal: emails those who issue it about a request just made"}
   "uncharged_since_owner": {uses: 2, reason: "charges since the owner"}
   "upcoming_charges": {uses: 1, reason: "ledger service"}
   "upcoming_within": {uses: 1, reason: "ledger service"}
@@ -2038,12 +2355,27 @@
 "ledger/stages.py":
   "_batch_state": {uses: 1, reason: "stage tracker"}
   "_budget_state": {uses: 1, reason: "budget stage"}
+"ledger/statement_again.py":
+  "_corrected": {uses: 1, reason: "Which address hashes of one home's statement email went, to send it to a corrected address"}
+  "_refused": {uses: 1, reason: "The worker reads which address hashes of one home's statement email were refused and which went"}
+  "_sent_by_hand": {uses: 1, reason: "Whether the board has emailed this home's statement since, so the portal does not repeat it"}
+  "_tell": {uses: 1, reason: "Which homes the board was already told of this month, account ids only"}
+  "_unclear_lately": {uses: 1, reason: "The worker reads address hashes whose last try had no clear answer, to wait a day"}
+  "_unreached": {uses: 1, reason: "Whether anything of one home's statement went, so the board is told only of homes nobody was reached in"}
+  "bounced": {uses: 1, reason: "The worker finds the home a bounced statement email was for, by the email's own reference"}
+  "on_paper_already": {uses: 1, reason: "Person ids on the letters of one home's statement, so nobody gets a second one"}
+  "returned": {uses: 1, reason: "Address hashes that bounced a statement since it was sent, no person or home"}
+  "run": {uses: 1, reason: "The worker lists the last days' statement emails of every home to repeat the refused ones"}
+"ledger/statement_checks.py":
+  "_rose": {uses: 1, reason: "The sum of one account's entries, for the worker to compare; only whether it jumped is kept"}
+  "_with_attorney": {uses: 1, reason: "automatic statements: whether a home on the batch has a case with the attorney (its statement waits)"}
 "ledger/statement_email.py":
+  "_nothing_to_pay": {uses: 1, reason: "the statement email's own account: whether this month was covered by its credit"}
+  "_owed_a_letter": {uses: 1, reason: "the worker finds the account's own owners whose statement email failed, ids only"}
   "deliver_mail_fallback": {uses: 1, reason: "statement mailed after a failed email (system after-commit send, that account only)"}
   "recipients": {uses: 1, reason: "statement email recipients"}
   "send_for_account": {uses: 2, reason: "The one account a statement email is for and its sent mark, kept from changing hands while it is sent; run for the board's send or the owner's own"}
   "send_monthly_statements": {uses: 1, reason: "statement emails"}
-  "status_line": {uses: 1, reason: "statement email charge"}
 "ledger/statement_send.py":
   "_account_owner_ids": {uses: 1, reason: "statement send: the account's owners"}
   "_names_of": {uses: 1, reason: "statement send: owner names"}
@@ -2082,6 +2414,7 @@
   "propose": {uses: 1, reason: "write-off account"}
   "recover": {uses: 2, reason: "write-off: duplicate reference; write-off postings"}
   "recovered_cents": {uses: 1, reason: "write-off: recovered"}
+  "recovered_on": {uses: 1, reason: "The year-end credit reads every home at once; its caller checks who may see the split."}
   "refuse_reversal": {uses: 1, reason: "write-off: reversal check"}
   "rows": {uses: 1, reason: "write-off list"}
   "status": {uses: 1, reason: "write-off decision"}
@@ -2104,14 +2437,30 @@
 "ledger/yearly_summary_views.py":
   "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":
+  "_claim_line": {uses: 1, reason: "the claim's expense line now, to refuse an approval of a line the page no longer shows"}
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
+  "_invoice_version": {uses: 1, reason: "The expense line of the one invoice the approver's own list named, to refuse if it changed since"}
   "_project_version": {uses: 1, reason: "the budget and resolution stored now, compared with what the page showed; only a mark of them leaves"}
   "_vendor_version": {uses: 1, reason: "the vendor's record as a hash, to refuse an approval of what the page no longer shows"}
 "operations/bills.py":
   "_claims": {uses: 1, reason: "bill duplicate check with no reader: the portal's own check for a claim of the same amount and payee; a person's check reads for_user"}
+  "_private_paper": {uses: 1, reason: "Yes or no: whether the bill's own email brought a paper of the reader's private matter; it only closes the bill to them"}
+"operations/certificate_reader.py":
+  "process": {uses: 1, reason: "the worker reads one submitted vendor certificate by its id (no signed-in actor)"}
+"operations/claim_credit.py":
+  "_pending": {uses: 1, reason: "which claims wait to be credited; the page or list has already checked who sees each claim, and only the claim's own row is used"}
+  "_with_copies": {uses: 1, reason: "ids of the copies of a claim credit's own account entry, for the books and the home's ledger page; no person or amount is read"}
+  "homes": {uses: 1, reason: "the homes the claimant is on the deed of, by the claim's own claimant id; shown to the claimant and to the board members who may credit it"}
+"operations/claim_requests.py":
+  "items": {uses: 1, reason: "every item of one request, after the page got that request through for_user or My items its own list; items share the request's claimant"}
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}
+"operations/one_approver.py":
+  "_alone": {uses: 1, reason: "the board's Automations page: number and amount of what one board member finished, never a name or home"}
+  "chargeback": {uses: 1, reason: "yes or no: whether one more charge stays within the board's 30-day total for that home"}
+  "standard_plan": {uses: 1, reason: "yes or no: whether an earlier plan on the same account was missed"}
+  "to_own": {uses: 1, reason: "yes or no: whether a letter's address or name is the writer's home or household"}
 "operations/register.py":
   "_pays_signer": {uses: 1, reason: "self-payment check on the month's payments; sign() requires register.sign first"}
   "_pays_treasurer": {uses: 1, reason: "whether the Treasurer was paid this month, to name the acting signer; board-only service"}
@@ -2120,13 +2469,16 @@
   "payments": {uses: 1, reason: "the association's own vendor payments for the month; the view checks the register view permission first"}
   "waited": {uses: 1, reason: "only the newest record time of the association's own vendor payments in the month, for the acting-signer wait; sign() requires register.sign first"}
 "operations/reimbursements.py":
-  "_board_person_ids": {uses: 1, reason: "board people"}
+  "_another_can": {uses: 1, reason: "the logins of the other board members, only to tell whether one of them can take the step on a co-owner's claim; nothing is shown"}
+  "_board_person_ids.read": {uses: 1, reason: "person ids of the active board seats, only to tell whether a claimant is on the board; nothing is shown"}
+  "_co_owners.read": {uses: 1, reason: "person ids on a deed together with the board member, only to tell whether a claimant is one; nothing is shown"}
+  "_may_decide": {uses: 1, reason: "login ids of who decided a claim or its request, only to tell who else could; nothing is shown"}
   "approve": {uses: 1, reason: "claim lock"}
   "board_items": {uses: 1, reason: "reimbursement items"}
   "claim_for_invoice": {uses: 1, reason: "claim of an invoice"}
   "decline": {uses: 1, reason: "claim lock"}
+  "mail_claimant": {uses: 1, reason: "the claimant's own email address, by the claim's claimant id, to tell them what was decided; shown to nobody"}
   "payee_and_address": {uses: 1, reason: "reimbursement payee"}
-  "tell_claimant": {uses: 1, reason: "reimbursement: claimant email"}
   "withdraw": {uses: 1, reason: "claim lock"}
 "operations/services.py":
   "_owner_spoke_last": {uses: 1, reason: "requests: who spoke last"}
@@ -2135,6 +2487,7 @@
   "assign_request": {uses: 1, reason: "assign"}
   "close_committee_task": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
   "complete_compliance_item": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
+  "compliance_reminder_needed": {uses: 1, reason: "compliance reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "create_committee_task": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
   "create_task": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
   "due_soon": {uses: 1, reason: "SEC-002: board tasks and compliance deadlines for the board and manager (task.manage, compliance.manage)"}
@@ -2146,6 +2499,12 @@
   "start_on_staff_reply": {uses: 1, reason: "reply moves to in progress"}
   "submit_request": {uses: 1, reason: "open request cap"}
   "submit_request_for_person": {uses: 1, reason: "request for person"}
+"operations/standing_start.py":
+  "run": {uses: 1, reason: "automations on from the start: which kinds had a row already, and turning on the rest; no owner data"}
+"operations/standing_together.py":
+  "_mailing_cents": {uses: 1, reason: "automations: how many homes there are, for the price of a letter to each"}
+"operations/vendor_chase.py":
+  "run": {uses: 1, reason: "the daily job asks vendors for documents (no signed-in actor)"}
 "operations/vendor_checks.py":
   "clearing_suggestions": {uses: 1, reason: "bank feed for vendor checks"}
 "operations/vendor_onboarding.py":
@@ -2161,7 +2520,8 @@
   "tasks": {uses: 2, reason: "SEC-002: Tasks and deadlines pages, behind task.manage and compliance.manage"}
 "operations/volunteer_calls.py":
   "_answers": {uses: 1, reason: "the answers to one request for help the reader may open (or the daily run); names follow the activity's names rule"}
-  "remove_helper": {uses: 2, reason: "The runners of one help-when-needed list end one named person's place on it and that person's open answers; who runs it is checked first."}
+  "remove_helper": {uses: 1, reason: "The runners of one help-when-needed list end one named person's place on it and that person's open answers; who runs it is checked first."}
+  "remove_helper.end_their_yes": {uses: 1, reason: "that person's open yes ends with their place on the list; called by remove_helper, which checks who runs it"}
 "operations/volunteer_shifts.py":
   "_on": {uses: 1, reason: "who is on each shift of a visible activity; names follow the activity's names rule, neighbors get the count"}
   "_others": {uses: 1, reason: "one person's shifts of the same activity, to keep them off two at one time; their own when they sign up"}
@@ -2178,6 +2538,7 @@
   "_locked_turn": {uses: 1, reason: "row-locks one turn to change it; every caller checks the actor's right (holder, runner) after the lock"}
   "_person_accepted": {uses: 1, reason: "whether one person accepted the terms in force: a yes/no for name display and the take or assign check"}
   "_refuse_if_done": {uses: 1, reason: "whether a turn the caller already holds or runs is marked done (an existence check, nothing returned)"}
+  "_turn_to_do": {uses: 1, reason: "volunteering: reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "accepted": {uses: 1, reason: "the reader's own acceptance of the terms (filtered to their own person id)"}
   "answer_swap": {uses: 2, reason: "reads the swap being answered (only the person asked may answer, checked right after) and whether its asker still takes part"}
   "ask_swap": {uses: 3, reason: "the activity's state under lock, the target turn of a trade (same activity, any volunteer may ask) and whether the asker has a waiting request"}
@@ -2191,6 +2552,7 @@
   "join_backup": {uses: 1, reason: "whether the person already has an active backup entry (their own person id)"}
   "leave_backup": {uses: 1, reason: "ends the person's own backup entry (filtered to their own person id)"}
   "mark_done": {uses: 2, reason: "who holds the turn (an id) for the holder-or-runner check before any photo is read, and whether the locked turn already has a done record"}
+  "release_departed": {uses: 2, reason: "system, at a sale and in the daily job (no reader): coming turns held by someone who may no longer volunteer, and the locked turn being opened again"}
   "runner_emails": {uses: 1, reason: "addresses of the activity's committee members for alerts; the worker and services have no reader"}
   "set_state": {uses: 2, reason: "whether an activity has its turns yet before opening, and ending its waiting offers and trades at closing; the runner check ran first"}
   "swap_for": {uses: 1, reason: "one swap, then returned only to the asker, the person asked, any volunteer for an open offer, or the board side"}
@@ -2221,6 +2583,7 @@
   "_enrolled_accounts": {uses: 1, reason: "autopay accounts"}
   "_failed": {uses: 1, reason: "autopay failed"}
   "_failed_after_window": {uses: 1, reason: "autopay: a one-time bank payment that failed after the window (system task)"}
+  "_late_notice": {uses: 1, reason: "autopay: the account's own notice about a month posted late, for its amount and day"}
   "_monthly_held": {uses: 1, reason: "autopay monthly in flight"}
   "_payer_emails": {uses: 1, reason: "autopay emails"}
   "_read_back": {uses: 1, reason: "autopay check"}
@@ -2231,6 +2594,7 @@
   "board_failure_items": {uses: 1, reason: "autopay failures for the board"}
   "board_summary": {uses: 1, reason: "autopay board"}
   "bridge_text": {uses: 1, reason: "autopay bridge text"}
+  "cancel": {uses: 1, reason: "finds the login whose card it was, to email them that somebody else turned their automatic payment off (#650)"}
   "change_schedule": {uses: 1, reason: "autopay schedule"}
   "charge_approved": {uses: 1, reason: "autopay approved"}
   "charge_due": {uses: 1, reason: "autopay run"}
@@ -2242,6 +2606,7 @@
   "installment_amount": {uses: 1, reason: "the closing day of the account being charged, so a seller pays no installment due after the sale; callers check who may see the amount"}
   "next_charge": {uses: 1, reason: "autopay next date"}
   "next_charge_kind": {uses: 1, reason: "autopay next date"}
+  "on_hold": {uses: 1, reason: "whether the board, a restore or the opening balances hold the home's automatic payments; a yes or no, no owner data"}
   "ownership_changed": {uses: 1, reason: "autopay ownership ended"}
   "payer_emails": {uses: 1, reason: "autopay emails"}
   "payer_items": {uses: 1, reason: "autopay to-dos"}
@@ -2249,14 +2614,20 @@
   "pays_installments": {uses: 1, reason: "the home's own autopay state; callers already scoped the home"}
   "poll_attempts": {uses: 1, reason: "autopay poll"}
   "poll_setups": {uses: 1, reason: "autopay setups poll"}
+  "posted_late_cents": {uses: 1, reason: "daily job, no actor: the home's own months posted late, amounts only, for reminders and collection steps"}
+  "posted_late_pays": {uses: 1, reason: "daily job, no actor: only among the home's own charges the reminder already read, an amount only"}
   "prepaid_through": {uses: 1, reason: "autopay prepaid"}
+  "retry_cents": {uses: 1, reason: "daily job, no actor: the home's own failed automatic payment, an amount only"}
   "retry_due": {uses: 1, reason: "autopay retries"}
+  "retry_pays": {uses: 1, reason: "daily job, no actor: which of the home's own late charges the second try pays, an amount only"}
   "set_installments": {uses: 1, reason: "payer checked by flow.require_can_pay before the account is read"}
   "shortfall": {uses: 1, reason: "autopay shortfall: one home's own figures for the note on its My account and Dashboard (callers pass a lot already in the viewer's scope)"}
   "start_setup_with_id": {uses: 2, reason: "the payer checked by flow.require_can_pay; counts the payer's own set-ups for the hourly limit, then stores the new set-up's Stripe session id"}
   "state": {uses: 1, reason: "autopay state"}
+  "statement_line": {uses: 1, reason: "the statement email's own account: what its automatic payment covers of the amount due"}
   "status_line": {uses: 1, reason: "autopay status line"}
   "will_pay": {uses: 1, reason: "whether the board turned down the yearly payment a month belongs to, for one account the dues reminder job names"}
+  "yearly_collects": {uses: 1, reason: "open charges of the home's present account, for the daily jobs, the collection steps and the payoff figures, whose callers check access; charge ids only"}
 "payments/autopay_review.py":
   "_payer": {uses: 1, reason: "the login that set up the automatic payment a review was made for, only to tell them it was not made"}
   "approve": {uses: 1, reason: "autopay review decide"}
@@ -2279,8 +2650,12 @@
   "all_processing_cents": {uses: 1, reason: "autopay shortfall: a sum of one home's payments on the way, never per payer"}
   "email_failed": {uses: 1, reason: "bank payment emails"}
   "email_returned": {uses: 1, reason: "bank payment emails"}
+  "fell_through": {uses: 4, reason: "late fees: whether a bank payment on this charge's own account failed or came back; answers yes or no"}
   "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}
   "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
+  "paid_but_for_fees": {uses: 2, reason: "the account's own bank payments sent in time, for the late fee run after its permission check; returns yes or no"}
+  "refused_since": {uses: 2, reason: "late fees: whether any owner's bank payment failed or came back lately, so older months are looked at too; answers yes or no"}
+  "sent_by": {uses: 2, reason: "late fees and interest: bank payments of one account, sent by a day and on their way or cleared since (amount and chosen charges); never per payer"}
 "payments/checkout.py":
   "_from_payment_intent": {uses: 1, reason: "checkout state"}
   "_payer_account": {uses: 1, reason: "payer account"}
@@ -2302,6 +2677,11 @@
   "PaymentAlert.account_ids": {uses: 4, reason: "payment alert: every account its payment is or was on (moves included), so a board member is refused their own matter; account IDs only, never shown"}
   "RefundRequest.conflict_of_interest": {uses: 1, reason: "whose payment it is and every account it was on, to refuse an own matter"}
   "StripePayment.every_account_id": {uses: 1, reason: "every account a payment is or was on (moves included), so whoever was on one is refused its refund; account IDs only, never shown"}
+"payments/opening_hold.py":
+  "_all_reversed": {uses: 1, reason: "whether an opening balance was ever loaded, for the board's own words; answers yes or no"}
+  "_left_out_lot_ids": {uses: 1, reason: "opening balances: homes a posted file named whose balance was never loaded, so automatic payments wait; ids only"}
+  "_listed_lot_ids": {uses: 1, reason: "opening balances: the homes named in the files the board posted, to know whose balance is unknown; ids only, never shown"}
+  "waiting_lot_ids": {uses: 1, reason: "the homes a posted opening-balance file left out (#652); returns ids to the hourly task and the board's own reminders"}
 "payments/pay_codes.py":
   "_only_the_newest": {uses: 1, reason: "pay code checkout: the same home's other pay-code checkouts (no person on them), under the home's lock, so only the newest page stays payable"}
   "_row": {uses: 1, reason: "pay code: the code row matching the typed code's hash (the code is the credential), or why it ended"}
@@ -2331,17 +2711,28 @@
   "_account_credit": {uses: 1, reason: "board refund page only after payments.manage on the payment: reads the paying account's balance to cap the refund; no owner sees it"}
   "_approved_open": {uses: 1, reason: "system poll and daily sweep, no actor: reads approved open refund requests to watch their payments at Stripe"}
   "_check_refunds_reserved": {uses: 1, reason: "after payments.manage on the payment: sums check refunds waiting on that account so a refund request and a check refund never share the credit"}
+  "_made": {uses: 1, reason: "system: Stripe's ids of the refunds already made for one approved request, so nobody is asked to make it again; no amounts or people are shown"}
+  "_made_by_hand": {uses: 1, reason: "system: whether a refund of an approved request was already dealt with by hand, so no credit is kept for it; answers yes or no"}
   "_matters": {uses: 1, reason: "The accounts a payment was and is on, only to say whether its refund is the asker's own matter; nothing of them is shown"}
   "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
   "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
+  "_seen_not_recorded": {uses: 1, reason: "system: cents of the refunds Stripe shows for one approved request that the board has not recorded; keeps that credit, never shown"}
+  "_taken_back": {uses: 1, reason: "after payments.manage on the payment: whether its bank took it back"}
   "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
   "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
+  "on_its_way": {uses: 1, reason: "whether Stripe reported this very refund, by its id, for a request the caller already holds"}
+  "on_refund_seen": {uses: 1, reason: "system poll, no actor: whether a refund Stripe reported was only the card surcharge, by its id"}
   "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}
   "refundable_entry_ids": {uses: 1, reason: "Home account page after payments.manage and the scoped lot: which of its rows are online payments that can be refunded"}
   "refunded_so_far": {uses: 1, reason: "after payments.manage, or the system poll: refunds Stripe reported for one payment, to cap the next refund"}
+  "reminder_needed": {uses: 1, reason: "refund reminder still needed (D-STILL-NEEDED): a job reads the record again and gets only yes or no"}
   "steps": {uses: 1, reason: "refund request page after payments.manage or refund_approve on the request: its own steps only"}
   "stripe_amount": {uses: 1, reason: "refund request: whether a card surcharge is still owed back on this payment (a yes/no)"}
   "tell_owners": {uses: 1, reason: "system, no actor, once a refund is booked: reads the home's notice emails to tell its owners; nothing is shown"}
+"payments/restore_catchup.py":
+  "_lines": {uses: 1, reason: "system, after a restore: the home of each online payment missing from the books, for the list emailed to the board (home number and amount only)"}
+  "_online_payments_used": {uses: 1, reason: "system: whether any online payment exists at all, to skip the check after a restore; a yes or no"}
+  "_since": {uses: 1, reason: "system, after a restore with no actor: which payment references the books already hold, to find those made since the backup"}
 "payments/saved_bank.py":
   "_end": {uses: 1, reason: "saved bank end"}
   "_failed": {uses: 2, reason: "checkout state; saved bank failed"}
@@ -2367,10 +2758,12 @@
   "_email_board_and_sysadmins": {uses: 1, reason: "reconciliation alert"}
   "close_before_first_charge": {uses: 1, reason: "poller: payment pages opened before the first portal charge day, closed at the processor; ids only"}
   "health": {uses: 1, reason: "payments health"}
+  "poll_missed_refunds": {uses: 1, reason: "system nightly check, no actor: when the last one finished, then poll_recent_refunds"}
   "poll_open_checkouts": {uses: 1, reason: "payments poll"}
   "poll_processing": {uses: 1, reason: "payments poll"}
   "poll_recent_refunds": {uses: 1, reason: "system 15-minute poll, no actor: matches refunds and disputes Stripe lists to their payments by charge id; nothing is shown"}
   "poll_recorded": {uses: 1, reason: "payments poll"}
+  "poll_recorded_by_hand": {uses: 1, reason: "system daily poll, no actor: payments recorded by hand with a Stripe reference, asked about at Stripe; the board is told by a home's name and amount"}
   "reconcile": {uses: 1, reason: "payments reconcile"}
   "sync_balance": {uses: 1, reason: "daily balance check, no actor: when the oldest payment without its Stripe balance line was recorded; nothing is shown"}
 "payments/views.py":

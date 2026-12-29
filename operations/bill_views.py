@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from core import policy
 from documents.services import DocumentError
-from operations import bills, services
+from operations import bill_auto, bills, services
 
 FROM_BILL = "From the bill \u2014 check this."
 UNCLEAR = "Not clear on the bill: enter it by hand."
@@ -32,7 +32,7 @@ def list_context(user) -> dict:
     if not policy.can(user, "invoice.enter"):
         return {}
     rows = []
-    for reading in bills.open_bills().select_related("created_by")[:50]:
+    for reading in bills.open_for(user).select_related("created_by")[:50]:
         bill = bills.bill_of(reading)
         rows.append({"reading": reading, "bill": bill, "file": bills.attachment(reading)})
     ready = bills.ai_ready()
@@ -41,6 +41,7 @@ def list_context(user) -> dict:
         "ai_ready": ready,
         "ai_unconfirmed": not ready and bills.ai_unconfirmed(),
         "open_bills": rows,
+        "bills_enter_on": bill_auto.on(),
     }
 
 
@@ -66,6 +67,14 @@ def bill_upload(request):
     except DocumentError as exc:
         messages.error(request, str(exc))
         return redirect("invoices")
+    if reading.invoice_id:
+        messages.success(
+            request,
+            "The bill was clear, so the portal entered it, and it is approved as the board set up."
+            if reading.invoice.state == "approved"
+            else "The bill was clear, so the portal entered it and sent it for approval.",
+        )
+        return redirect("invoice_detail", pk=reading.invoice_id)
     return redirect(bills.check_url(reading))
 
 
@@ -98,6 +107,15 @@ def bill_check(request, pk):
     if reading.set_aside_at:
         messages.info(request, "That bill was set aside.")
         return redirect("invoices")
+    if policy.can(request.user, "mail.print") and bills.goes_on_postgrids_page(
+        bills.bill_of(reading).vendor_name
+    ):
+        messages.info(
+            request,
+            "This is PostGrid's bill. The portal already entered an invoice for each mailing, so "
+            "here you only check the total.",
+        )
+        return redirect(f"{reverse('postgrid_bill')}?reading={reading.pk}")
     got = bills.suggest(reading)
     initial = dict(got["initial"])
     if initial.get("amount_cents"):

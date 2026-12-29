@@ -4,7 +4,7 @@ where: Board Mode
 ### Enter an invoice
 for: invoice.enter
 page: invoices
-words: invoice bill vendor enter new pay supplier upload submit
+words: invoice bill vendor enter new pay supplier upload submit electric water utility gas got by email
 1. Open [[Invoices]] (under Finance), open [[Enter an invoice by hand]], fill in the vendor, amount, category and fund, and choose [[Save as draft]].
 2. If the portal warns about a duplicate or a vendor changed lately, check it first, then check the box to confirm and choose [[Save as draft]] again.
 3. Attach the invoice file and wait for its malware scan.
@@ -18,6 +18,7 @@ words: upload bill read photo scan pdf draft invoice fill in automatically vendo
 2. Compare each value on [[Check the bill]] with the bill itself. If the vendor is new, add it under Vendors first.
 3. Read every warning. If the bank details look new, call the vendor on a number you already have before you confirm.
 4. Choose [[Save as draft invoice]], then submit it so the board can approve it.
+While the AI reader is off, the values are blank and you type them from the bill.
 A duplicate or something that isn't a bill: choose [[Set aside]]. No invoice is made from it.
 
 ### Pay an invoice from a vendor who isn't in the portal yet
@@ -29,7 +30,7 @@ covers: Add a vendor; Approve a vendor; Enter an invoice; Approve an invoice; Pa
 1. Open [[Vendors]] (under Property & vendors), open [[Add a vendor]], fill it in and choose [[Add vendor]]. An online service or a utility needs no insurance or W-9.
 2. For any other vendor, keep [[Send the onboarding form]] checked if it shows, and wait for the vendor to send it back.
 3. If the vendor's page says it waits for the board, a board member approves it there. Until then you can't choose it on an invoice.
-4. Open [[Invoices]] (under Finance). Upload the file under [[Upload a bill]], compare the values with it and choose [[Save as draft invoice]]. Or open [[Enter an invoice by hand]], choose the vendor and choose [[Save as draft]].
+4. Open [[Invoices]] (under Finance). Upload the file under [[Upload a bill]], compare the values with it, check the box beside each warning, if there are any, and choose [[Save as draft invoice]]. Or open [[Enter an invoice by hand]], choose the vendor and choose [[Save as draft]].
 5. On the invoice's page, attach the file if you typed the invoice in. Once its malware scan is done, choose [[Submit for approval]].
 6. The board approves it on that page or under Decisions waiting for you. Normally that isn't the person who entered it.
 7. Pay the vendor from the bank or by check, then [[Record payment]] on the invoice's page. The portal doesn't move the money.
@@ -41,6 +42,7 @@ words: approve invoice bill payment authorize reject dual approval
 1. Open [[Invoices]] (under Finance) and open the one waiting for approval, or use Decisions waiting for you.
 2. Read [[Before you approve]]: the budget line, the contract and the estimate.
 3. Approve it, or reject it with a note. Over budget or over the contract, you must say why.
+If it is on the wrong expense line, open [[Change the expense line]] first.
 A large invoice needs two board members. The amount is on Approval rules.
 
 ### Cancel or correct an invoice
@@ -65,7 +67,7 @@ To print a check, use Checks from the Finance overview.
 for: vendor_check.issue
 page: vendor_checks
 feature: vendor_checks
-words: check print register two signatures signer void cleared check number
+words: check print register two signatures signer void cleared check number write a to pay plumber
 1. Open [[Checks]] from the Finance overview.
 2. Choose the approved invoices or claims to pay and print the checks on the association's check stock.
 3. Record them as issued with the check number, the date and, where asked, who signed.
@@ -74,7 +76,7 @@ Mark each one cleared when the bank shows it.
 ### Record payments received
 for: ledger.manage
 page: record_payments
-words: payment received check deposit owner paid by check enter record cash
+words: payment received check deposit owner paid by check enter record cash mailed us a put in someone money order
 1. Open [[Owner accounts]] (under Finance) and choose [[Record payments]].
 2. Enter the home, amount, check number and date for each one. [[Add another row]] makes room for more.
 3. Choose [[Record these payments]].
@@ -86,6 +88,14 @@ words: owner account balance charges ledger waive late fee reverse credit statem
 1. Open [[Owner accounts]] (under Finance) and open the home.
 2. The page lists every charge and payment. The actions menu on a line has what you may do with it, such as reversing a charge.
 Nothing is edited or deleted. A correction is a new entry, and never on your own home.
+
+### Charge a month again after it was reversed
+for: ledger.manage
+page: ledger_home
+words: monthly charge reversed by mistake post again repost missing month recharge assessment put back
+1. Open [[Owner accounts]] (under Finance) and open the home.
+2. Find the month that says [[Reversed]] and choose [[Charge again]] beside it.
+It posts the month at the amount now set for that month, dated today (or its due day, if that is still ahead), on the account of whoever owned the home then. The button shows only while the month is not charged.
 
 ### Post the monthly charge
 for: ledger.manage
@@ -104,10 +114,48 @@ Statements go out by themselves, as often as the board has set. Owners who chose
 2. Print and mail it, or send it through the mail service, then mark it as mailed.
 Statements the portal held back show in My items, with what to check.
 
+### Have the paper statements mailed by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically automate paper statements mail themselves postgrid every month limit turn on off
+1. Send one batch of paper statements through PostGrid yourself first, and look at what arrives.
+2. Open [[Automations]] and find Mail the paper statements.
+3. Type the most one batch may cost, choose the expense line and propose it. Another board member approves it.
+4. From then on the portal sends each batch once the month's assessment is posted. My items shows what it held back, and why.
+Any board member can turn it off at once.
+
+### Have the first two collection notices sent by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically collection reminder first second notice letter overdue policy portal sends turn on off
+1. Send one collection notice through PostGrid yourself first, and look at what arrives.
+2. Open [[Automations]] and find Send the first two collection notices.
+3. Fill in the limits, choose the expense line and propose it. The page says who approves it.
+4. My items then shows only the homes the portal left to you, and why. The final notice and what follows are always yours.
+Any board member can turn it off at once.
+
+### Hold collection for a home
+for: collections.manage
+page: collections
+words: hold pause stop hardship dispute bankruptcy bankrupt payment on its way letters late fee widow hard time
+1. Open [[Collections]] (under Finance) and choose the home.
+2. Open Hold collection for this home, choose the reason and add a note if it helps.
+3. Choose Hold collection. No reminder, notice or late fee goes out.
+The board lifts the hold on the same page. A late fee is not charged afterward if the hold was on when it fell due or later that month. You can't hold or lift your own home.
+
+### Have late fees posted by themselves
+for: community.manage_rules
+page: automations
+words: automatic automatically penalty grace period resolution portal posts turn on off
+1. Have the board set the late fee by resolution. The Declaration provides for interest, not for a late fee.
+2. Record the fee, with that resolution, and the grace days in the Setup guide, under Late fees.
+3. Open [[Automations]] and find Post the late fees. Fill in the limits and propose it. The page says who approves it.
+While a payment is on its way the fee waits, and only the board waives a fee.
+
 ### Follow up on overdue balances
 for: collections.manage
 page: collections
-words: collections unpaid behind owes hasn paid overdue late past due reminder letter delinquent notice lien attorney
+words: collections unpaid behind owes hasn paid overdue late past due reminder letter delinquent notice lien attorney who is on dues
 1. Open [[Collections]] (under Finance). Each overdue home shows its next step and date.
 2. Choose [[Send reminder]] or [[Prepare the letter]] when a step is due. The letter then waits on Paper mail.
 3. Referring an account to an attorney is the board's decision, on the case's page.
@@ -117,7 +165,7 @@ Another board member handles your own home.
 for: payment_plan.prepare
 page: collections
 feature: payment_plans
-words: payment plan installments owner can't pay arrangement overdue
+words: payment plan installments owner can't pay arrangement overdue let a family what they owe over time all at once catch up
 1. Open [[Collections]] (under Finance) and open the home's case.
 2. Prepare the plan: the charges, the number of installments and the dates.
 3. The page says who approves it. Then the owner agrees to it on My account.
@@ -125,7 +173,7 @@ words: payment plan installments owner can't pay arrangement overdue
 ### Record a returned check
 for: ledger.manage
 page: ledger_home
-words: bounced check nsf returned by the bank returned payment fee
+words: bounced check nsf returned by the bank returned payment fee bounce
 1. Open [[Owner accounts]] (under Finance) and open the home.
 2. Find the payment, open its actions and choose [[Check returned by the bank]].
 The payment is reversed and the owners are emailed. A returned-check fee is added only if the board has set one.
@@ -134,7 +182,7 @@ The payment is reversed and the owners are emailed. A returned-check fee is adde
 for: payments.manage
 page: online_payments
 feature: online_payments
-words: refund overpaid online payment give back too much stripe
+words: refund overpaid online payment give back too much stripe paid wrong amount instead of twice
 1. Open [[Owner accounts]] (under Finance), open the home and find the payment.
 2. In its actions, choose [[Refund this payment]] and give the amount and the reason.
 3. The page says who approves it and when.
@@ -144,7 +192,7 @@ words: refund overpaid online payment give back too much stripe
 for: disbursement.propose
 page: disbursements
 feature: disbursements
-words: refund credit former owner surplus distribution check disbursement seller
+words: refund credit former owner surplus distribution check disbursement seller give the money back sold
 1. Open [[Disbursements]] from the Finance overview.
 2. Propose an owner refund, or a surplus distribution with its resolution.
 3. A board member who didn't propose it approves it.
@@ -159,7 +207,7 @@ covers: Prepare next year's budget; Adopt a budget and tell owners; Post the mon
 2. Edit the lines, use [[Propose assessment amount]] to set the amount per home, then [[Balance to Zero]].
 3. Choose [[Send for board approval]]. The board normally decides it at a meeting owners may attend.
 4. Once the budget is adopted, the new amount is scheduled by itself.
-5. Send the drafted notice for approval, so owners hear about it. Its page says who approves it.
+5. The notice to owners is drafted and waits for approval by then. Open it and approve it, so owners hear about it. Its page says who may.
 An increase above the yearly limit set from your documents needs an owners' vote first. The budget page says so.
 To change the amount during the year, restate the budget instead.
 
@@ -213,7 +261,7 @@ words: reserve study import spreadsheet components engineer csv upload
 for: reserves.manage
 page: reserve_plan
 feature: reserves
-words: fund reserve target minimum sweep transfer contribution due to the reserve operating surplus credit
+words: fund reserve target minimum sweep transfer contribution due to the reserve operating surplus credit savings
 1. Open [[Reserve plan]] from the Finance overview.
 2. Record the reserve target and the operating minimum with the board resolution.
 3. Each November the portal proposes one resolution: money above the operating minimum goes to the reserve up to its target, and the rest is credited to owners.
@@ -232,7 +280,7 @@ words: loan between funds borrow from reserve operating repay
 for: special_assessment.levy
 page: special_assessments
 feature: special_assessments
-words: special assessment one-time charge levy installments every home
+words: special assessment one-time charge levy installments every home big bill all owners share cost
 1. Open [[Special assessments]] from the Finance overview and start a new one.
 2. Give the purpose, the amount, the installments and the board resolution. Large ones need an owners' vote first.
 3. Levy it, then choose [[Draft the owner notice]]. The page says who approves the notice.
@@ -241,11 +289,34 @@ words: special assessment one-time charge levy installments every home
 for: reimbursement.submit
 page: reimbursements
 feature: reimbursements
-words: reimbursement expense claim receipt paid myself out of pocket startup costs
+words: reimbursement expense claim receipt paid myself out of pocket startup costs own card money get my back for bought supplies reimburse board member stamps
 1. Open [[Reimbursements]] from the Finance overview or your committee's page.
 2. Enter what you bought, the amount and the date, and attach the receipt.
 3. Check [[Startup cost]] if you paid it before the association had a bank account.
-The page says who approves it. The payment is then recorded there.
+4. To claim several expenses together, choose [[add another item to this request]] and fill it in the same way, with its own receipt.
+The page says who approves it, never you. Once it is approved, open the claim again to have it as a credit on your homeowner account instead of a check or transfer, if you own a home here.
+
+### Pay back an expense claim
+for: reimbursement.pay
+page: reimbursements
+feature: reimbursements
+words: pay claim reimbursement credit homeowner account undo credit member owed startup costs several items one check
+1. Open [[Reimbursements]] from the Finance overview and choose the approved claim. It can't be your own. If you own a home together with the claimant, another board member takes it when one can.
+2. If the claimant asked for a credit, choose [[Credit the account]]. No cash is paid, and the claim is settled on both sides. Only a board member can do this.
+3. Otherwise print a check from [[Checks]], or give the reference of the bank transfer and choose [[Record bank transfer]].
+4. To take a credit back, give the reason and choose [[Undo the credit]]. The claim is then owed to the member again.
+A request with several items is paid or credited in one step, for everything approved.
+
+### Approve an expense claim
+for: reimbursement.approve
+page: reimbursements
+feature: reimbursements
+words: approve decline expense claim reimbursement items change expense line category recategorize budget
+1. Open [[Reimbursements]] from the Finance overview and choose the claim that waits. It can't be your own. If you own a home together with the claimant, another board member takes it when one can.
+2. Read the receipt. If it is on the wrong expense line, open [[Change the expense line]] first. The budget is then checked on the new line.
+3. Choose [[Approve]], or give a reason and choose [[Decline]]. Over budget, add a note.
+4. On a request with several items, clear the check mark of an item you decline and say why, then choose [[Record the decision]].
+The claimant is told. A large request needs two board members, counted on its total.
 
 ### Import a bank statement
 for: bank_feed.import
@@ -259,7 +330,7 @@ words: bank statement upload import csv ofx qfx pdf transactions
 for: books.code
 page: books_close
 feature: books
-words: code categorize match bank lines transactions deposit unmatched rule category
+words: code categorize match bank lines transactions deposit unmatched rule category what was it for reconcile checking account say
 1. Open [[Month and year close]] from the Finance overview and open the month.
 2. For each line without a match, confirm the suggested match or choose its category.
 Bank categories and rules, on the Finance overview, code repeating lines by themselves.
@@ -286,22 +357,46 @@ The statements of each closed month are also filed in Documents for the board.
 ### Prepare the tax return figures
 for: tax.view
 page: tax_worksheet
-words: tax 1120-h irs return 1099 accountant worksheet
+words: tax 1120-h irs return 1099 accountant worksheet pennsylvania copy iris access code mypath
 1. Open [[Tax worksheet]] from the Finance overview and pick the year.
 2. Check the tests at the top. Each figure is labeled with its line on Form 1120-H.
 3. Copy the figures to the form or send the PDF to your accountant. The portal files nothing.
+4. For the vendors' 1099s, work through the checklist on the same page in January. Each form goes to the vendor and to the IRS by January 31, and for Pennsylvania income of an individual, a partnership or a single-member LLC also to the PA Department of Revenue. In November, check that the association's IRS online filing (IRIS) access code works, because a new one can take weeks. Before you first pay an individual or a single-member LLC from outside Pennsylvania, ask your tax preparer whether to withhold Pennsylvania income tax: it is optional below $5,000 a year.
 
 ### Handle the sale of a home from start to finish
 for: ownership.manage
 page: lot_list
 words: home sold sale closing seller buyer new owner whole process steps resale certificate transfer invite credit
-covers: Prepare a resale certificate; Record a sale to a new owner; Invite owners to the portal; Pay an owner's credit back
+covers: Prepare a resale certificate; Record the check from a closing; Record a sale to a new owner; Invite owners to the portal; Pay an owner's credit back
 1. If the seller or the title company needs a resale certificate and the portal is set to make them, prepare and issue it under [[Resale certificates]] on the Finance overview.
-2. After the closing, open [[Homes and owners]] (under Association), open the home and choose [[Transfer to new owner]], or [[Start the transfer]] on the owners' sale request.
-3. Enter the closing date and the new owners, check it and record it.
-4. Invite the new owners under [[Invitations]] (under Association) if they have no login yet.
-5. If the seller's account has a credit, propose an owner refund under [[Disbursements]] on the Finance overview, if that page is in use.
+2. When the title company's check arrives, open the certificate and choose [[Record the closing check]]. If the portal made no certificate, record it on the seller's account like any other payment. If the seller owed nothing, skip this step.
+3. After the closing, open [[Homes and owners]] (under Association), open the home and choose [[Transfer to new owner]], or [[Start the transfer]] on the owners' sale request.
+4. Enter the closing date and the new owners, check it and record it.
+5. Invite the new owners under [[Invitations]] (under Association) if they have no login yet.
+6. If the seller's account has a credit, propose an owner refund under [[Disbursements]] on the Finance overview, if that page is in use.
 You can't record the sale of your own home. Another board member does that.
+
+### Send a payoff page to a title company or lender
+for: resale.manage
+page: resales
+feature: resale
+words: payoff statement refinance lender title company closing good through amount owed binding ten business days updated
+1. For a sale, issue the resale certificate. The payoff page is the page right after it.
+2. For a refinance, or when the good-through date has passed, open [[Resale certificates]] from the Finance overview, then [[Request a certificate or a payoff page]], and choose Payoff page only (or Updated payoff page only for a sale).
+3. Press [[Request]]. The page is issued as you, unless something is missing or it is your own home.
+4. Download the PDF and send it to the title company or lender. Send by email and Send by mail on the page reach the owners.
+The law gives the association ten business days, and the amount is binding.
+
+### Record the check from a closing
+for: ledger.manage
+page: resales
+feature: resale
+words: closing check title company payoff wire payment sale arrived deposit
+1. Open [[Resale certificates]] from the Finance overview and open the sale's certificate or payoff page.
+2. Choose [[Record the closing check]]. If the seller owed nothing, there is no such button: go to step 4. The home, the account and the amount are filled in.
+3. Type the check number, correct the amount if the check says something else, and record it.
+4. Record the sale. The buyer's capital contribution is recorded there with the same check number.
+A title company may always pay by check, also when owners can't.
 
 ### Prepare a resale certificate
 for: resale.manage
@@ -310,7 +405,7 @@ feature: resale
 words: resale certificate sale closing 5407 buyer issue title company correct
 1. Open [[Resale certificates]] from the Finance overview and open the request.
 2. Answer what is still missing. Each item has a link to where it is set.
-3. Check the draft, then choose [[Issue]]. That signs it as you.
+3. Check the draft, then choose [[Issue]]. That signs it as you. The payoff page for the closing goes with it.
 A mistake after that? Choose [[Correct this certificate]] on the same page.
 
 ### See the fees owners can be charged
@@ -334,7 +429,7 @@ words: anomaly fraud duplicate invoice unusual suspicious check double payment
 for: bank_feed.connect
 page: bank_feed
 feature: bank_feeds
-words: bank feed simplefin connect sync link account automatic
+words: bank feed simplefin connect sync link account automatic transactions come in by themselves automatically download
 1. The sysadmin adds the connection on Keys and connections, and a board member approves it.
 2. Open [[Bank feed]] from the Finance overview and then [[Bank connections]].
 3. Read the account list and link each account by its last four digits.
@@ -369,7 +464,7 @@ words: historic history import previous manager old records past years
 ### Give an auditor or accountant the records
 for: books.audit_export
 page: audit_exports
-words: audit export accountant year-end package journal download
+words: audit export accountant year-end package journal download year end give our
 1. Open [[Audit export]] from the Finance overview.
 2. Pick the fiscal year or the dates and ask for the export. It is built in the background.
 3. Download it when it is ready. Every download is recorded.
@@ -465,15 +560,26 @@ words: outside services cost twilio amazon cloudflare postgrid stripe gemini pri
 3. For a service that can't report its price, such as a domain name, fill in its name and price under [[Prices you type in]] and choose [[Add the price]].
 Typing a price never enters an invoice or changes the books.
 
+### Match a service's top-ups on the bank statement
+for: invoice.from_service
+page: service_costs
+words: top up topup credits prepaid prepay twilio postgrid gemini balance recharge bank statement match expense automatic refund
+1. Open [[Outside service costs]] from the Finance overview.
+2. Under [[How each service is paid]], open the service, choose Topped up in advance and press [[Save]].
+3. Copy the words from a real bank line, choose the expense line, type the most for one top-up and for a month, and press [[Propose the rule]]. Another board member presses [[Approve the rule]].
+4. From then on the portal books each top-up within the limits by itself. You only see the exceptions, under [[Check these service charges]] at the top of the page: check one and press [[Book the top-up]].
+Exceptions are a top-up over a limit, one that looks like an invoice or an expense claim, one you undid, and money coming back. For a service somebody pays personally, choose Not on the association's account yet: nothing is entered for it.
+
 ### Have a service's monthly bill entered as an invoice
 for: invoice.from_service
 page: service_costs
 words: twilio amazon aws cloudflare bill invoice automatic monthly expense line enter
 1. Open [[Outside service costs]] from the Finance overview.
-2. Under [[Enter these bills as invoices]], open the service, choose its expense line and vendor, and start entering its bills.
-3. A few days after each month ends, the portal enters that month's real bill as an invoice. Another board member approves it.
-4. When the page asks [[Is this bill already entered?]], press [[It's the same bill]] beside the one it is, or [[Enter it for approval]].
-The first bill entered is last month's. Estimates are never entered.
+2. Under [[How each service is paid]], choose Billed afterward for the service and the first month the association pays, and press [[Save]].
+3. Under [[Enter these bills as invoices]], open the service, choose its expense line and vendor, and start entering its bills.
+4. A few days after each month ends, the portal enters that month's real bill as an invoice. Another board member approves it.
+5. When the page asks [[Is this bill already entered?]], press [[It's the same bill]] beside the one it is, or [[Enter it for approval]].
+The first bill entered is that first month's. Estimates are never entered.
 
 ### Confirm that the Gemini key is on a paid plan
 for: community.manage_rules
@@ -483,3 +589,89 @@ words: gemini google key tier free confirm ai reading off
 2. Open [[Outside service costs]] from the Finance overview.
 3. If it is paid, choose [[This key is on a paid Google plan]].
 Until this is confirmed, vendors' bills and added documents are not sent to Google and you fill in the form by hand. PDF bank statements, insurance pages, governing documents, scans and signed forms wait for it too. A portal that already read them goes on for 14 days after the update that began asking. A new key asks again.
+
+### Let the portal handle routine bills by itself
+for: community.manage_rules
+page: automations
+words: automatic automation automations auto approve bill invoice tolerance percent limit vendor lawn turn on off routine
+1. Open [[Automations]] (under Settings). Each card says what the portal would do and what still comes to a person.
+2. To approve a vendor's routine bills, choose the vendor and expense line under [[Approve routine bills]], fill in the expected amount, the tolerance and the most for a year, and choose [[Propose this vendor]].
+3. To set up several at once, choose [[Set them up together]] instead: the limits are filled in, and another board member approves them all with one button.
+4. The ones that only save work, such as entering clear bills, are on from the start.
+5. To stop one, choose [[Turn off]]. It stops at once.
+The President or the Treasurer can change a tolerance with [[Set the tolerance]], up to what the board approved.
+
+### Turn on the automations that spend money or write to owners
+for: community.manage_rules
+page: automations_together
+words: automatic automation together one approval resolution statements collection notices late fees notices routine bills all at once
+1. Open [[Automations]] (under Settings) and choose [[Set them up together]].
+2. Check the limits, which are filled in for you. Uncheck what you don't want yet, and choose [[Propose the checked ones]].
+3. Another board member opens the same page and chooses the Approve all button.
+4. Copy the wording under [[One board resolution]] into the next board meeting's minutes. Once it has passed, add its number there.
+What isn't ready yet is listed at the bottom with what to do first.
+
+### Check a bank payment the portal couldn't match
+for: invoice.record_payment
+page: invoices
+words: bank payment check match invoice paid statement line unmatched wrong amount undo part payment
+1. Open [[Invoices]] (under Finance). [[Bank payments to check]] is at the top when something waits.
+2. Read why it waits: another amount, two bills that fit, or no bill.
+3. If it paid one of the invoices shown, choose the button that names it. For part of a larger invoice, say why and record a part payment.
+4. If it wasn't for a bill, choose [[Code it to an expense line]].
+To take back a wrong one, open the invoice and undo the payment there.
+
+### Let the portal settle a vendor that charges as you use it
+for: community.manage_rules
+page: automations
+words: postgrid charge card debit usage use tolerance difference cents estimate mailing postage settle match automatic
+1. Open [[Automations]] (under Settings) and find [[Settle charges of a vendor that bills as you use it]].
+2. Choose the vendor, the most one charge may be, and the tolerance: how far a charge may be from the invoices it covers, in percent, dollars or both. Propose it.
+3. Another board member opens the same page and chooses [[Approve]].
+4. From then on a charge within the tolerance settles by itself, and the difference goes on the same expense line. A larger one waits under [[Bank payments to check]] on [[Invoices]], where you accept it or choose the invoices it paid.
+The President or the Treasurer can change the tolerance up to what the board approved.
+
+### Check what PostGrid charges for letters
+for: community.manage_rules
+page: print_mail_choice
+words: postgrid price prices postage increase letter page certified estimate cost update changed
+1. Open [[Paper mail]] from the Association overview, then [[Print and mail service]].
+2. [[What PostGrid charges]] shows the four prices mailings are estimated with, and says when a bank charge doesn't fit them.
+3. Enter the prices from one of PostGrid's invoices and choose [[Save these prices]].
+Letters already sent don't change. Later collection notices use the new price.
+
+### Let the portal book bank lines it has seen before
+for: community.manage_rules
+page: automations
+feature: books
+words: automatic automatically bank line rule learn code coding category repeat same way monthly list
+1. Open [[Automations]] and find Learn how to book bank lines.
+2. It is on from the start, as soon as it can work. You can change how many times people must have booked a line the same way, and the most one line may be.
+3. The portal starts the rule by itself, and emails the board the month's new rules.
+4. To end one that is wrong, press End beside it on [[Bank categories and rules]].
+
+### Have next year's budget drafted
+for: community.manage_rules
+page: automations
+words: automatic automatically draft next year budget contracts spending before fiscal year
+1. Open [[Automations]] and find Draft next year's budget.
+2. It is on from the start, as soon as it can work. You can change how many days before the fiscal year it drafts.
+3. My items tells you when the draft is there. Change what is wrong, then put it before the board.
+
+### Waive a late fee
+for: books.waive_late_fee
+page: books_close
+feature: books
+words: waive forgive skip excuse take off remove
+1. Open [[Month and year close]] from the Finance overview and open the month.
+2. Under the late fees, find the home, type the [[Reason for waiving]] and choose [[Waive]].
+A late fee already on the account is taken off there instead: open the home under [[Owner accounts]] and reverse the charge.
+
+### Understand money in transit on a reconciliation
+for: books.view
+page: books_close
+feature: books
+words: in transit outstanding check deposit reconciliation difference bank statement books not cleared mean
+1. Open [[Month and year close]] from the Finance overview, open the month and look at the reconciliation.
+2. In transit means the books have it and the bank doesn't yet, such as a check nobody has cashed or a deposit on its way.
+3. It is already counted. Only the difference that is left needs a cause.

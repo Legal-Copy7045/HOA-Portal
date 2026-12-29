@@ -69,6 +69,14 @@ class Payable:
     memo: str
     claim: object = None
     refusal: str = ""
+    # (invoice, still to pay) of the other items of the same request
+    # (D-CLAIM-ITEMS): one check pays them all; ``invoice`` stands for them.
+    more: tuple = ()
+
+    @property
+    def parts(self) -> list[tuple[Invoice, int]]:
+        rest = sum(cents for _invoice, cents in self.more)
+        return [(self.invoice, self.remaining_cents - rest), *self.more]
 
 
 def payee_for(invoice: Invoice) -> tuple[str, str, str, object]:
@@ -78,6 +86,8 @@ def payee_for(invoice: Invoice) -> tuple[str, str, str, object]:
     claim = claim_for_invoice(invoice)
     if claim is not None:
         name, address = payee_and_address(claim)
+        if claim.request_id:
+            return name, address, f"Reimbursement request #{claim.request_id}", claim
         return name, address, f"Reimbursement claim #{claim.pk}", claim
     vendor = invoice.vendor
     return vendor.name, vendor.address or "", f"Invoice {invoice.number}"[:60], None
@@ -95,14 +105,24 @@ def _refusal(actor, invoice, claim) -> str:
         return OWN_VENDOR if conflicts.own_matter(actor, invoice) else ""
     from operations.reimbursements import payment_refusal
 
-    return payment_refusal(actor, claim)
+    return payment_refusal(actor, claim, may_take("check"))
+
+
+def may_take(action: str):
+    """Whether a login could print and record, clear or void a check."""
+    from core.policy import can
+
+    permission = "vendor_check.void" if action == "void" else "vendor_check.issue"
+    return lambda user: can(user, permission)
 
 
 def payables(actor=None) -> list[Payable]:
-    """Approved invoices with money still to pay, oldest first."""
+    """Approved invoices with money still to pay, oldest first. The items of
+    one reimbursement request are one payable."""
     from operations.services import paid_cents
 
     out = []
+    requests: dict[int, Payable] = {}
     for invoice in (
         Invoice.objects.filter(state="approved")
         .select_related("vendor")
@@ -112,7 +132,16 @@ def payables(actor=None) -> list[Payable]:
         if remaining <= 0:
             continue
         payee, mail_to, memo, claim = payee_for(invoice)
+        request_id = claim.request_id if claim is not None else None
+        if request_id in requests:
+            _join(requests[request_id], invoice, remaining)
+            continue
         refusal = _refusal(actor, invoice, claim) if actor is not None else ""
+        if not refusal and claim is not None:
+            # Asked for as a credit on their homeowner account (D-CLAIM-CREDIT).
+            from operations.claim_credit import blocks_payout
+
+            refusal = blocks_payout(claim)
         if not refusal:
             # D79: an unapproved or inactive vendor is never paid.
             from operations.services import payment_block_reason
@@ -129,7 +158,16 @@ def payables(actor=None) -> list[Payable]:
                 refusal,
             )
         )
+        if request_id:
+            requests[request_id] = out[-1]
     return out
+
+
+def _join(payable: Payable, invoice, cents: int) -> None:
+    """The oldest invoice stands for the request, whatever their dates."""
+    parts = sorted([*payable.parts, (invoice, cents)], key=lambda part: part[0].pk)
+    payable.invoice, payable.more = parts[0][0], tuple(parts[1:])
+    payable.remaining_cents += cents
 
 
 def _selected(invoice_ids, actor) -> list[Payable]:
@@ -140,9 +178,10 @@ def _selected(invoice_ids, actor) -> list[Payable]:
     for p in rows:
         if p.refusal:
             from core import conflicts
+            from operations.reimbursements import CO_OWNER_WORDS, own_claim
 
             if p.claim is not None:
-                if conflicts.own_matter(actor, p.claim):
+                if own_claim(actor, p.claim) or p.refusal == CO_OWNER_WORDS:
                     conflicts.audit_refusal(actor, p.claim, area="vendor_check", action="check")
             elif p.refusal == OWN_VENDOR:
                 conflicts.audit_refusal(actor, p.invoice, area="invoice", action="check")
@@ -168,6 +207,11 @@ def _printed_cents(invoice) -> int | None:
     return int(newest.metadata["amount_cents"]) if newest is not None else None
 
 
+def printed_unrecorded(invoice) -> bool:
+    """A paper check for this invoice may be on its way: printed, not recorded yet."""
+    return _printed_cents(invoice) is not None
+
+
 def _refuse_changed_since_printing(rows) -> None:
     for p in rows:
         printed = _printed_cents(p.invoice)
@@ -191,9 +235,13 @@ def _held(rows, actor) -> list[Payable]:
     """``rows`` read again, one person at a time for each invoice until the transaction
     ends: printing its check with the record of what the paper says, and issuing with the
     check of that (#522)."""
-    ids = [p.invoice.pk for p in rows]
-    lock(Invoice, *ids)
-    return _selected(ids, actor)
+    lock(Invoice, *[invoice.pk for p in rows for invoice, _cents in p.parts])
+    return _selected([p.invoice.pk for p in rows], actor)
+
+
+def _lines(p: Payable) -> str:
+    names = {str(invoice.category) for invoice, _cents in p.parts}
+    return names.pop() if len(names) == 1 else f"{len(names)} expense lines"
 
 
 def _print(rows, *, on: datetime.date, actor, request) -> bytes:
@@ -211,7 +259,7 @@ def _print(rows, *, on: datetime.date, actor, request) -> bytes:
             amount_cents=p.remaining_cents,
             memo=p.memo,
             address=p.mail_to,
-            stub=f"{on.isoformat()} · {p.memo} · {p.invoice.category}"[:110],
+            stub=f"{on.isoformat()} · {p.memo} · {_lines(p)}"[:110],
             two_signatures=needs_two(p.remaining_cents, threshold),
         )
         for p in rows
@@ -277,29 +325,32 @@ def issue(
         if taken:
             raise VendorCheckError(f"Check number {sorted(taken)[0]} is already recorded.")
         for p, number in zip(rows, numbers, strict=True):
-            if issued_on < p.invoice.invoice_date:
+            if issued_on < max(invoice.invoice_date for invoice, _cents in p.parts):
                 raise VendorCheckError(
                     f"The check for {p.memo} cannot be dated before the invoice."
                 )
             try:
-                payment = ops.record_payment(
-                    p.invoice,
-                    paid_on=issued_on,
-                    method="check",
-                    amount_cents=p.remaining_cents,
-                    reference=number,
-                    note=f"Check #{number}",
-                    actor=actor,
-                    request=request,
-                    from_claim=True,
-                )
+                payments = [
+                    ops.record_payment(
+                        invoice,
+                        paid_on=issued_on,
+                        method="check",
+                        amount_cents=cents,
+                        reference=number,
+                        note=f"Check #{number}",
+                        actor=actor,
+                        request=request,
+                        from_claim=True,
+                    )
+                    for invoice, cents in p.parts
+                ]
             except ops.OperationsError as exc:
                 raise VendorCheckError(str(exc)) from exc
             try:
                 with transaction.atomic():
                     check = VendorCheck.objects.create(
                         invoice=p.invoice,
-                        payment=payment,
+                        payment=payments[0],
                         number=number,
                         issued_on=issued_on,
                         amount_cents=p.remaining_cents,
@@ -319,12 +370,22 @@ def issue(
                 metadata={
                     "check_id": check.pk,
                     "invoice_id": p.invoice.pk,
-                    "payment_id": payment.pk,
+                    "payment_id": payments[0].pk,
                     "amount_cents": check.amount_cents,
                 },
             )
             out.append(check)
-            if p.claim is not None:
+            if p.claim is not None and p.claim.request_id:
+                from operations import claim_requests
+
+                req = p.claim.request
+                claim_requests.record_payout(req, payments, actor=actor)
+                claim_requests.tell(
+                    req,
+                    "paid",
+                    f"{format_cents(check.amount_cents)} was paid by check #{number}.",
+                )
+            elif p.claim is not None:
                 # 0.89.0: the claimant hears their claim was paid by check, as
                 # a transfer tells them (sent after the commit, no bank details).
                 from operations.reimbursements import tell_claimant
@@ -338,22 +399,59 @@ def issue(
 
 def status(check: VendorCheck) -> str:
     """issued | cleared | voided. A check whose payment is on a reconciled bank
-    statement is cleared even without its own cleared record."""
+    statement, or matched to its bank line, is cleared even without its own
+    cleared record; undoing the match makes it issued again."""
     event = VendorCheckEvent.objects.filter(check_record=check).first()
     if event is not None:
         return event.kind
-    return VendorCheckEventKind.CLEARED if _reconciled([check]) else "issued"
+    return VendorCheckEventKind.CLEARED if _paid_by_bank([check]) else "issued"
 
 
-def _reconciled(checks) -> set[int]:
-    """The payments of ``checks`` that are on a reconciled bank statement."""
+def _paid_by_bank(checks) -> set[int]:
+    """The payments of ``checks`` on a reconciled statement or matched to a bank line."""
+    from ledger.bankfeeds.matching import matched_ids
     from ledger.models import ReconciledItem
 
-    return set(
-        ReconciledItem.objects.filter(
-            kind="payment", object_id__in=[c.payment_id for c in checks]
-        ).values_list("object_id", flat=True)
+    ids = [c.payment_id for c in checks]
+    if not ids:
+        return set()
+    reconciled = ReconciledItem.objects.filter(kind="payment", object_id__in=ids)
+    return set(reconciled.values_list("object_id", flat=True)) | matched_ids("payment", ids)
+
+
+def voided_payment_ids() -> set[int]:
+    """The payments of voided checks (every item's, for a request's check) and what
+    voiding wrote to take them back: neither waits for the bank. If the bank pays
+    one after all, its line is for a person to look at."""
+    from operations.models import RequestPayoutItem
+
+    paid = set(
+        VendorCheckEvent.objects.filter(kind=VendorCheckEventKind.VOIDED).values_list(
+            "check_record__payment_id", flat=True
+        )
     )
+    payouts = RequestPayoutItem.objects.filter(payment_id__in=paid).values("payout_id")
+    items = RequestPayoutItem.objects.filter(payout_id__in=payouts)
+    paid |= set(items.values_list("payment_id", flat=True))
+    written = InvoicePayment.objects.filter(pk__in=paid).values_list("invoice_id", "reference")
+    back = InvoicePayment.objects.filter(
+        method="check", amount_cents__lt=0, invoice_id__in={i for i, _ in written}
+    ).values_list("pk", "invoice_id", "reference")
+    return paid | {pk for pk, invoice_id, number in back if (invoice_id, number) in set(written)}
+
+
+def cleared_by_hand(by: datetime.date) -> set[int]:
+    """The payments (every item's) of checks marked cleared on or before ``by``."""
+    from operations.models import RequestPayoutItem
+
+    paid = set(
+        VendorCheckEvent.objects.filter(kind=VendorCheckEventKind.CLEARED, on__lte=by).values_list(
+            "check_record__payment_id", flat=True
+        )
+    )
+    payouts = RequestPayoutItem.objects.filter(payment_id__in=paid).values("payout_id")
+    items = RequestPayoutItem.objects.filter(payout_id__in=payouts)
+    return paid | set(items.values_list("payment_id", flat=True))
 
 
 NOT_CLEARABLE = "Only an issued check can be marked cleared."
@@ -379,7 +477,7 @@ def _claim_refusal(actor, check: VendorCheck, action: str, request=None) -> None
         )
     else:
         try:
-            refuse_payment(actor, claim, action, request)
+            refuse_payment(actor, claim, action, request, may_take(action))
         except ValueError as exc:
             raise VendorCheckError(str(exc)) from exc
 
@@ -389,11 +487,16 @@ def _refused_own(actor, check: VendorCheck, action: str, request=None) -> None:
     attempt is in the audit log (#514). The sole board member's step is not taken, and so
     not recorded as approved alone."""
     from core import conflicts, sole_board
-    from operations.reimbursements import claim_for_invoice
+    from operations.reimbursements import claim_for_invoice, own_claim
 
+    claim = claim_for_invoice(check.invoice)
+    if claim is not None:  # not even the only board member (D-CLAIM-DUTIES)
+        if own_claim(actor, claim):
+            _claim_refusal(actor, check, action, request)
+        return
     if sole_board.applies(actor):
         return
-    if conflicts.own_matter(actor, claim_for_invoice(check.invoice) or check.invoice):
+    if conflicts.own_matter(actor, check.invoice):
         _claim_refusal(actor, check, action, request)
 
 
@@ -408,9 +511,12 @@ def _event_date(on, check: VendorCheck, what: str) -> datetime.date:
 
 def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, request=None):
     require(actor, "vendor_check.issue")
+    day = on
     on = _event_date(on, check, "cleared")
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise VendorCheckError("That bank line is not this check's amount.")
+    from ledger.bankfeeds import settle
+
     if bank_transaction is not None:
         # The same rules as an owner's refund check (ledger.disbursements).
         from ledger.bankfeeds import services as bank_services
@@ -421,18 +527,34 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
             raise VendorCheckError("That bank line is from before the check was issued.")
         if check_numbers.bank_line_used(bank_transaction):
             raise VendorCheckError(LINE_USED)
+        if settle.pays_bills(bank_transaction):
+            raise VendorCheckError(settle.PAYS_BILL)
+        if day is None:
+            on = _event_date(bank_transaction.posted_on, check, "cleared")
     if status(check) != "issued":
         _refused_own(actor, check, "clear", request)
         raise VendorCheckError(NOT_CLEARABLE)
     # Last: a sole board member's step on their own matter is recorded here,
     # so a step refused above leaves no record (#456).
     _claim_refusal(actor, check, "clear", request)
+    from ledger.bankfeeds import matching
+    from ledger.models import AccountingSetup
+
     with transaction.atomic():
+        # The matching lock first, as when a check is voided.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         check_numbers.lock()
         if status(check) != "issued":
             raise VendorCheckError(NOT_CLEARABLE)
-        if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
-            raise VendorCheckError(LINE_USED)
+        if bank_transaction is not None:
+            try:
+                matching.refuse_taken(bank_transaction)
+            except matching.BankFeedError as exc:
+                raise VendorCheckError(str(exc)) from exc
+            if check_numbers.bank_line_used(bank_transaction):
+                raise VendorCheckError(LINE_USED)
+            if settle.pays_bills(bank_transaction):
+                raise VendorCheckError(settle.PAYS_BILL)
         event = VendorCheckEvent.objects.create(
             check_record=check,
             kind=VendorCheckEventKind.CLEARED,
@@ -456,7 +578,9 @@ def mark_cleared(check: VendorCheck, *, on=None, bank_transaction=None, actor, r
 
 def void_check(check: VendorCheck, *, reason: str, actor, request=None):
     """Void an issued, uncleared check (board only): a negative payment
-    reverses it and the invoice waits for payment again."""
+    reverses it and the invoice waits for payment again (a request's check:
+    each item's)."""
+    from operations.claim_requests import payments_with
     from operations.services import INVOICE
 
     require(actor, "vendor_check.void")
@@ -468,32 +592,41 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
         raise VendorCheckError(NOT_VOIDABLE)
     _claim_refusal(actor, check, "void", request)  # last, as above
     today = timezone.localdate()
+    from ledger.models import AccountingSetup
+
     with transaction.atomic():
+        # The matching lock first: a bank line can't be matched to the check meanwhile.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         check_numbers.lock()
         if status(check) != "issued":
             raise VendorCheckError(NOT_VOIDABLE)
-        reversal = InvoicePayment.objects.create(
-            invoice=check.invoice,
-            paid_on=today,
-            method="check",
-            reference=check.number,
-            amount_cents=-check.amount_cents,
-            note=f"Check #{check.number} voided: {reason}"[:200],
-            recorded_by=actor,
-        )
+        reversals = [
+            InvoicePayment.objects.create(
+                invoice_id=paid.invoice_id,
+                paid_on=today,
+                method="check",
+                reference=check.number,
+                amount_cents=-paid.amount_cents,
+                note=f"Check #{check.number} voided: {reason}"[:200],
+                recorded_by=actor,
+            )
+            for paid in payments_with(check.payment)
+        ]
         event = VendorCheckEvent.objects.create(
             check_record=check,
             kind=VendorCheckEventKind.VOIDED,
             on=today,
             reason=reason,
-            reversal=reversal,
+            reversal=reversals[0],
             recorded_by=actor,
         )
-        invoice = Invoice.objects.get(pk=check.invoice_id)
-        if invoice.state == "paid":
-            INVOICE.apply(
-                invoice, "payment_voided", actor=SYSTEM, note=f"Check #{check.number} voided"
-            )
+        for back in reversals:
+            invoice = Invoice.objects.get(pk=back.invoice_id)
+            if invoice.state == "paid":
+                INVOICE.apply(
+                    invoice, "payment_voided", actor=SYSTEM, note=f"Check #{check.number} voided"
+                )
+        _tell_voided(check, reason)  # kept with the void, or neither (#759)
     record_event(
         "vendor_check.voided",
         actor=actor,
@@ -502,10 +635,35 @@ def void_check(check: VendorCheck, *, reason: str, actor, request=None):
         metadata={
             "check_id": check.pk,
             "amount_cents": check.amount_cents,
-            "reversal_id": reversal.pk,
+            "reversal_id": reversals[0].pk,
         },
     )
     return event
+
+
+def _tell_voided(check: VendorCheck, reason: str) -> None:
+    """The claimant may hold the check: they hear it is void and still owed."""
+    from operations import claim_requests
+    from operations.reimbursements import claim_for_invoice, tell_claimant
+
+    claim = claim_for_invoice(check.invoice)
+    if claim is None:
+        return
+    if claim.request_id:
+        claim_requests.tell(
+            claim.request,
+            "check_voided",
+            f"check #{check.number} of {format_cents(check.amount_cents)} was voided, so please "
+            f"don't cash it. That amount is owed to you again. The reason: {reason}",
+        )
+    else:
+        tell_claimant(
+            claim,
+            "check_voided",
+            reason,
+            check_number=check.number,
+            paid_cents=check.amount_cents,
+        )
 
 
 # --- Register, reconciliation, bank feed ----------------------------------------------------
@@ -517,10 +675,10 @@ def register(limit: int = 300) -> list[dict]:
     checks = list(
         VendorCheck.objects.select_related("invoice__vendor", "invoice__category")[:limit]
     )
-    reconciled = _reconciled(checks)
+    paid = _paid_by_bank(checks)
     for check in checks:
         event = events.get(check.pk)
-        settled = VendorCheckEventKind.CLEARED if check.payment_id in reconciled else "issued"
+        settled = VendorCheckEventKind.CLEARED if check.payment_id in paid else "issued"
         out.append(
             {
                 "check": check,
@@ -549,22 +707,19 @@ def outstanding_checks(
     as_of: datetime.date, since: datetime.date | None = None
 ) -> list[OutstandingCheck]:
     """Vendor checks issued through ``as_of`` (after ``since``), not voided by
-    then and not reconciled (their ``InvoicePayment`` not on a statement).
-    For the Checks page and the cash-book reconciliation; the books count
+    then and not paid by the bank (their ``InvoicePayment`` not on a statement
+    nor matched to a bank line). For the Checks page; the books count
     vendor checks through their ``InvoicePayment`` (do not add these again)."""
-    from ledger.models import ReconciledItem
-
-    reconciled = set(
-        ReconciledItem.objects.filter(kind="payment").values_list("object_id", flat=True)
-    )
     events = {e.check_record_id: e for e in VendorCheckEvent.objects.filter(on__lte=as_of)}
     rows = VendorCheck.objects.filter(issued_on__lte=as_of)
     if since is not None:
         rows = rows.filter(issued_on__gt=since)
+    checks = list(rows.order_by("issued_on", "id"))
+    paid = _paid_by_bank(checks)
     out = []
-    for c in rows.order_by("issued_on", "id"):
+    for c in checks:
         event = events.get(c.pk)
-        if c.payment_id in reconciled or (event and event.kind == "voided"):
+        if c.payment_id in paid or (event and event.kind == "voided"):
             continue
         cleared = event.on if event and event.kind == "cleared" else None
         out.append(

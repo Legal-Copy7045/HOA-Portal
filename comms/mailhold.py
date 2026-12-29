@@ -50,7 +50,8 @@ sign-ups with a second board member's agreement (approval rule
 ``mail_hold.signups_open``, ``comms/signups.py``). Then account mail passes
 the hold to anyone it is addressed to: the sign-in mail ``core.email``
 marks (``signin_mail``: sign-in and email codes, invitations and co-owner
-invites, "your account was activated", "this wasn't me", recovery links),
+invites, "your account was activated", "this wasn't me", recovery links, the
+reminder to finish the setup),
 phone sign-in codes and number confirmations, and the home invitation letters
 (the invitation letters of ``accounts.rollout.mail_letters``) through the
 print-and-mail service. Statements, notices, announcements and everything
@@ -264,6 +265,17 @@ def address_allowed(address: str) -> bool:
     return (address or "").strip().lower() in allowed()["addresses"]
 
 
+def invitation_held(address: str) -> bool:
+    """Would an invitation emailed to ``address`` be stopped here: the hold is on, sign-ups
+    are closed, and it is no board member's or sysadmin's (D-GOLIVE-FIXES)? A held
+    invitation is never kept, so it must not be recorded as sent."""
+    if not active() or signups_open():
+        return False
+    return not address_allowed(address) and (address or "").strip().lower() not in (
+        waiting_addresses()
+    )
+
+
 def _number(raw: str) -> str:
     from comms.sms import normalize_number
 
@@ -445,7 +457,7 @@ def hold_emails(messages) -> list:
 
 
 def _prelaunch_passes(message) -> set[str]:
-    """A released pre-launch send's email (D-PRELAUNCH, two board approvals):
+    """A released pre-launch send's email (D-PRELAUNCH):
     the addresses it may reach past the hold, read from the communication's
     own delivery rows, never from the message. Empty for anything else."""
     about = getattr(message, "portal_about", "") or ""
@@ -546,9 +558,10 @@ def _push_area(path: str) -> str:
     return (parts[0] if parts else "general")[:40]
 
 
-def hold_push(user_ids, *, path: str = "", title: str = "") -> list[int]:
+def hold_push(user_ids, *, path: str = "", title: str = "", reminder: str = "") -> list[int]:
     """The logins a push may reach: the board's and sysadmins' only. What
-    is held is kept per login for the board's review (D178)."""
+    is held is kept per login for the board's review (D178), with its ``reminder``
+    (``core.reminders``), so a release skips one nobody needs any more."""
     wanted = sorted({int(u) for u in user_ids})
     if not active():
         return wanted
@@ -557,7 +570,7 @@ def hold_push(user_ids, *, path: str = "", title: str = "") -> list[int]:
     if len(kept) < len(wanted):
         held = [u for u in wanted if u not in ok]
         rows = note_held(PUSH, kind="push", area=_push_area(path), count=len(held))
-        _keep("keep_push", held, rows, title=title, path=path)
+        _keep("keep_push", held, rows, title=title, path=path, reminder=reminder)
     return kept
 
 
@@ -801,6 +814,34 @@ def held_since(last: int) -> bool:
     from comms.models import HeldMessage
 
     return HeldMessage.objects.filter(pk__gt=last, channel=EMAIL).exists()
+
+
+def held_about(source: str, last: int):
+    """(the held email about ``source`` ("area:pk") kept after ``last``, whether its
+    content is kept to go out later); (None, False) when there is none."""
+    from comms.models import HeldPayload
+
+    found = HeldPayload.objects.unscoped("a held email's fate, by its record")
+    row = found.filter(held_id__gt=last, source=source).order_by("-held_id").first()
+    return (row.held_id, row.kept) if row is not None else (None, False)
+
+
+def held_fate(ids) -> dict[int, str]:
+    """What became of these held messages: "waiting", "sent", or "lost" (never kept,
+    or not sent when the board decided)."""
+    from comms.models import HeldMessage, HeldOutcome
+
+    out = {}
+    rows = HeldMessage.objects.filter(pk__in=list(ids)).select_related("outcome", "payload")
+    with system_access("a held email's fate, by its record"):
+        for row in rows:
+            outcome, payload = getattr(row, "outcome", None), getattr(row, "payload", None)
+            if outcome is not None:
+                went = outcome.outcome == HeldOutcome.Outcome.RELEASED
+                out[row.pk] = "sent" if went else "lost"
+            else:
+                out[row.pk] = "waiting" if payload is not None and payload.kept else "lost"
+    return out
 
 
 def held_on_purpose(address: str) -> bool:

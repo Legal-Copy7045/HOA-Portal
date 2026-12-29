@@ -88,25 +88,31 @@ def _violation(item, ctx):
         return _nothing()
     out = [("normal", "**The violation**")]
     with system_access("packet: the violation's home"):
-        home = v.lot.street_address.splitlines()[0]
+        home = (v.lot.street_address.splitlines() or [v.lot.label])[0]
     out.append(("normal", pdf.plain(f"Violation #{v.pk}, {home}: {v.get_category_display()}")))
     out.append(("normal", pdf.plain(v.description)))
     out.append(_row("Observed", _day(v.observed_on)))
     out.append(_line("State", v.get_state_display()))
     out += [("normal", ""), ("normal", "**Rule and citation**")]
     out.append(("normal", f"Category: {v.get_category_display()}"))
+    kept_days, kept_cure, _hearing = compliance.notice_cites(v) if v.noticed_at else (None, "", "")
     for key, words in (
         ("violation.cure_days", "Days to cure"),
         ("violation.hearing_notice_days", "Hearing notice (days)"),
     ):
         value, citation = rule_with_citation(key)
+        if v.noticed_at and key == "violation.cure_days":  # as the notice said
+            value, citation = kept_days, kept_cure
         shown = str(value) if value is not None else "not set"
         cite = pdf.plain(citation) if citation else "no citation recorded"
         out.append(("normal", f"{words}: {shown} ({cite})"))
     out += [("normal", ""), ("normal", "**Notices**")]
     if v.noticed_at:
-        out.append(_row("Notice sent", _local(v.noticed_at)))
+        out.append(_row("Notice recorded", _local(v.noticed_at)))
+        out.append(_row("Letter sent", _day(v.sent_on) if v.sent_on else "none recorded"))
         out.append(_row("Cure by", _day(v.cure_by) if v.cure_by else "no date set"))
+        if v.hearing_at:
+            out.append(_row("Hearing", pdf.plain(compliance.hearing_words(v))))
     else:
         out.append(("normal", "No notice sent yet."))
     out += [("normal", ""), ("normal", "**History**")]
@@ -177,6 +183,8 @@ def _invoice(item, ctx):
         out.append(_row(f"FY{budget['fiscal_year']} budget", format_cents(budget["budget_cents"])))
         out.append(_row("Spent so far", format_cents(budget["spent_cents"])))
         out.append(_row("Left after this invoice", format_cents(budget["left_cents"])))
+    elif budget.get("reserve"):
+        out.append(("normal", "Paid by the reserve fund, not the operating budget."))
     else:
         out.append(("normal", "No budget line for this category and year."))
     if inv.description:

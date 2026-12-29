@@ -1,5 +1,6 @@
 import datetime
 import difflib
+import logging
 import time
 
 from django import forms
@@ -17,6 +18,9 @@ from core import features, policy
 from documents import add_document, add_places, services
 from documents.models import Category, Document, DocumentVersion, Folder, Visibility
 from documents.validation import download_filename
+from governance.packets import newest_only
+
+log = logging.getLogger(__name__)
 
 
 class NewDocumentForm(forms.Form):
@@ -240,6 +244,8 @@ def detail(request, pk):
     see_history = policy.can(request.user, "document.view_board")
     record_event("document.viewed", request=request, actor=request.user, target=document)
     versions = list(document.versions.select_related("uploaded_by")) if see_history else []
+    if len(versions) > 1 and newest_only(document):
+        versions = [v for v in versions if v.pk == document.current_version_id]
     from documents import retention
     from documents.models import DocumentDisposal
 
@@ -545,6 +551,17 @@ def _send(request, document, version):
     if not services.downloadable(version):
         messages.error(request, "This file can't be downloaded until it passes a malware scan.")
         return redirect("document_detail", pk=document.pk)
+    # Opened before the download is logged, as attachments are (#688).
+    try:
+        stream = version.file.open("rb")
+    except (OSError, ValueError):
+        log.warning("documents.library_file_missing", extra={"version_id": version.pk})
+        messages.error(
+            request,
+            "This file can't be opened: its stored copy is missing. Its record is kept. "
+            "Someone who looks after the system can restore it from a backup.",
+        )
+        return redirect("document_detail", pk=document.pk)
     record_event(
         "document.downloaded",
         request=request,
@@ -553,7 +570,7 @@ def _send(request, document, version):
         metadata={"version": version.number},
     )
     response = FileResponse(
-        version.file.open("rb"),
+        stream,
         as_attachment=True,
         filename=download_filename(version.original_filename, version.content_type),
         content_type=version.content_type,
@@ -585,6 +602,8 @@ def download_version(request, pk, version):
     policy.require(request.user, "document.view_board")
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
     v = get_object_or_404(DocumentVersion, document=document, number=version)
+    if v.pk != document.current_version_id and newest_only(document):
+        raise Http404  # an earlier build can hold what was withheld since (#615)
     return _send(request, document, v)
 
 

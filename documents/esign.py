@@ -58,6 +58,7 @@ from documents.models import (
     SignatureEnvelope,
     SignatureEvent,
     SignatureStyle,
+    SignedCopy,
     SignedDocument,
     SignerSlot,
     SigningOrder,
@@ -864,7 +865,7 @@ def _ask_ready(envelope, already: set[int]) -> None:
     if not st.is_open:
         return
     for s in st.slots:
-        if s.status != READY or s.slot.pk in already:
+        if s.status != READY or s.slot.pk in already or left(s.slot):
             continue
         _mail(
             [s.slot.user.email],
@@ -922,6 +923,11 @@ def _office_at_signing(slot) -> str:
     if slot.committee_id:
         return f"{slot.committee.name} member"[:60]
     return "Member"
+
+
+def left(slot) -> bool:
+    """Whether this signer can no longer sign: their role that let them has ended (#685)."""
+    return not policy.can(slot.user, "esign.sign")
 
 
 def signing_as(slot) -> capacity.Capacity:
@@ -1144,9 +1150,9 @@ def replace_signer(
         # page (D-ESIGN-PLACE), usually a line naming its signer, unless the
         # same office signs there. A preset spot carries over.
         from documents.esign_place import PLACE
-        from documents.models import BoardLetterEvent
+        from documents.letter_sheet import written_here
 
-        keep_spot = not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        keep_spot = not written_here(envelope)
         if envelope.spot_choice == PLACE and not use_office:
             keep_spot = False
         new = SignerSlot.objects.unscoped("replace signer: signer slots").create(
@@ -1221,7 +1227,8 @@ def remind(envelope: SignatureEnvelope, *, actor, request=None) -> int:
         last = max((e.at for e in st.events if e.kind == EventKind.REMINDED), default=None)
         if actor is not SYSTEM and last and timezone.now() - last < MANUAL_REMINDER_GAP:
             raise EsignError("A reminder went out less than an hour ago.")
-        ready = [s for s in st.slots if s.status == READY]
+        # Never someone who can no longer sign: whoever sent it is told on My items.
+        ready = [s for s in st.slots if s.status == READY and not left(s.slot)]
         if not ready:
             return 0
         SignatureEvent.objects.create(
@@ -1353,7 +1360,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
                 )
     except services.InfectedUpload as exc:
         # Its audit record went with the step that was undone.
-        services.record_infected(envelope.document, actor=actor, request=request)
+        exc.recorded = services.record_infected(envelope.document, actor=actor, request=request).pk
         raise EsignError(str(exc)) from exc
     except services.DocumentError as exc:
         raise EsignError(str(exc)) from exc
@@ -1418,8 +1425,8 @@ def _certificate(
         p.append(
             (
                 "normal",
-                # Later, the name signed under, whatever the person is called now.
-                f"{n}. **{plain(e.typed_name if record else s.slot.person.display_name)}** · "
+                # The name signed under, whatever the person is called now (#685).
+                f"{n}. **{plain(e.typed_name or s.slot.person.display_name)}** · "
                 f"{plain(e.office_label)}",
             )
         )
@@ -1515,7 +1522,9 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
         from documents import letter_sheet
 
         stamps, extra = _stamps(st), {}
-        alone = False
+        alone = letter_sheet.pages_only(envelope, st, original)
+        if alone:  # D-ONE-SHEET-UPLOADS
+            extra = _on_pages(envelope, st, stamps)
         if letter_sheet.laid_out(envelope):  # D-ONE-SHEET: the letter says it itself
             stamps, notes = letter_sheet.marks(st)
             extra = {"notes": notes, "check": letter_sheet.check_line(envelope.ref)}
@@ -1586,9 +1595,186 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
     return signed
 
 
+def _on_pages(envelope, st, stamps: list) -> dict:
+    """What ``esign_pdf.build`` gets for a document signed on its own pages."""
+    from documents import letter_sheet
+
+    return {
+        "notes": letter_sheet.typed_marks(st, stamps),
+        "foot": lambda page, pages: letter_sheet.page_foot(envelope.ref, page, pages),
+    }
+
+
 def has_certificate_page(signed: SignedDocument) -> bool:
-    """False for a board letter on its own page (D-ONE-SHEET)."""
+    """False for a board letter on its own page (D-ONE-SHEET) and for a PDF with
+    every signature on its pages (D-ONE-SHEET-UPLOADS)."""
     return signed.pages > signed.envelope.original_pages
+
+
+def on_certificate(envelope, st: EnvelopeState, signed: SignedDocument | None) -> bool:
+    """Whether the signed PDF people get has (or, still open, will have) a
+    certificate page. Still open, a reason that needs the file read (a document
+    signed here before, a very narrow page) is only known at the end."""
+    from documents import letter_sheet, services
+
+    if signed is not None:
+        short = short_copy(signed)
+        served = short is not None and services.downloadable(short.version)
+        return has_certificate_page(signed) and not served
+    return not (
+        letter_sheet.stands_alone(envelope, st) or letter_sheet.signs_on_pages(envelope, st)
+    )
+
+
+def short_copy(signed: SignedDocument | None) -> SignedCopy | None:
+    """The copy without the certificate page, when one was made later."""
+    if signed is None:
+        return None
+    return SignedCopy.objects.filter(signed=signed).select_related("version").first()
+
+
+KEEPS_CERTIFICATE = (
+    "The certificate page has to stay on this one: a copy without it needs every signature to "
+    "print whole on the document's own pages, room for a line at the foot of each page, and a "
+    "document that was not signed here before."
+)
+TRY_AGAIN = "The copy could not be made now. Try again later."
+
+
+def _keeps_certificate(signed: SignedDocument) -> bool:
+    """Whether no copy can be made without the certificate page, as far as is known
+    without reading the file."""
+    from documents import letter_sheet, services
+
+    envelope = signed.envelope
+    st = state(envelope)
+    if not has_certificate_page(signed) or any(s.slot.spot is None for s in st.slots):
+        return True
+    if services.disposed(envelope.version) or services.disposed(signed.version):
+        return True
+    return not letter_sheet.signs_on_pages(envelope, st)
+
+
+def may_shorten(signed: SignedDocument | None) -> bool:
+    """Whether the signing's page offers a copy without the certificate page. The
+    file itself is read only when the copy is asked for: that can take seconds."""
+    if signed is None or short_copy(signed) is not None:
+        return False
+    return not _keeps_certificate(signed)
+
+
+def make_short_copy(envelope: SignatureEnvelope, *, actor, request=None) -> SignedCopy:
+    """A copy of a completed signing without its certificate page
+    (D-ONE-SHEET-UPLOADS), from the same original and the same signatures: nobody
+    signs again. It is filed as the signed document's newest version; the first
+    signed file and its record stay, and Verify answers genuine for both."""
+    policy.require(actor, "esign.send")
+    if not may_open(actor, envelope):
+        raise EsignError("That signing is not open to you.")
+    try:
+        with removed_on_failure() as written, transaction.atomic():
+            transaction.on_commit(written.clear)
+            return _short_copy(envelope, actor=actor, request=request)
+    except EsignError:
+        raise
+    except Exception as exc:  # the PDF, the seal or the file store; nothing is kept
+        logger.exception("esign.short_copy_failed", extra={"envelope_id": envelope.pk})
+        raise EsignError(TRY_AGAIN) from exc
+
+
+def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
+    from documents import esign_pdf, esign_seal, letter_sheet, services
+    from documents.models import LegalHold
+
+    # One after the other with a disposal under the retention schedule: it either
+    # sees this copy, and leaves the first file, or is done before this looks.
+    lock(LegalHold, 0)
+    envelope = _locked(envelope)
+    signed = SignedDocument.objects.filter(envelope=envelope).first()
+    if signed is None:
+        raise EsignError("This has not been signed by everyone yet.")
+    existing = short_copy(signed)
+    if existing is not None:
+        return existing
+    if _keeps_certificate(signed):
+        raise EsignError(KEEPS_CERTIFICATE)
+    original = _read(envelope.version)
+    if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
+        raise EsignError("The stored original no longer matches its fingerprint.")
+    st = state(envelope)
+    if not letter_sheet.pages_only(envelope, st, original):
+        raise EsignError(KEEPS_CERTIFICATE)
+    stamps = _stamps(st)
+    data = esign_pdf.build(
+        original,
+        [],
+        ref=envelope.ref,
+        fingerprint=envelope.original_sha256,
+        title=envelope.title,
+        stamps=stamps,
+        **_on_pages(envelope, st, stamps),
+    )
+    pages = esign_pdf.page_count(data, limit=None)
+    seal_sha = ""
+    sealed = esign_seal.configured() is not None
+    if sealed:
+        data, seal_sha = esign_seal.seal(
+            data, reason=f"Signing {envelope.ref}: copy without the certificate page"
+        )
+    elif signed.sealed:
+        raise EsignError(
+            "The signed PDF is sealed, but the portal has no document seal certificate now. "
+            "Add one on Keys and connections first."
+        )
+    version = services._store_version(
+        signed.document,
+        SimpleUploadedFile(f"{envelope.ref}-signed.pdf", data, content_type="application/pdf"),
+        actor=actor,
+        note=f"Signing {envelope.ref}, without the certificate page",
+        request=request,
+    )
+    if not services.downloadable(version):
+        # Kept, it would take the first signed file's place while nobody can open it.
+        raise EsignError(TRY_AGAIN)
+    copy = SignedCopy.objects.create(
+        signed=signed,
+        version=version,
+        sha256=hashlib.sha256(data).hexdigest(),
+        pages=pages,
+        sealed=sealed,
+        seal_certificate_sha256=seal_sha,
+        created_by=actor,
+    )
+    record_event(
+        "esign.short_copy_made",
+        actor=actor,
+        request=request,
+        target=envelope,
+        metadata={
+            "envelope_id": envelope.pk,
+            "document_id": signed.document_id,
+            "pages": pages,
+            "sealed": sealed,
+        },
+    )
+    return copy
+
+
+def signed_by_hash(digest: str):
+    """(signing's record, the file's own row) of exactly a signed file, or (None, None)."""
+    signed = (
+        SignedDocument.objects.filter(sha256=digest)
+        .select_related("envelope", "envelope__version")
+        .first()
+    )
+    if signed is not None:
+        return signed, signed
+    copy = (
+        SignedCopy.objects.filter(sha256=digest)
+        .select_related("signed__envelope", "signed__envelope__version")
+        .first()
+    )
+    return (copy.signed, copy) if copy is not None else (None, None)
 
 
 def record_pdf(signed: SignedDocument) -> bytes:
@@ -1608,7 +1794,7 @@ def record_pdf(signed: SignedDocument) -> bytes:
 def complete_due() -> int:
     """Sweep: complete any fully signed envelope whose completion did not run
     (an error after the last signature)."""
-    done = 0
+    done = failed = 0
     ended = SignatureEvent.objects.filter(kind__in=[EventKind.COMPLETED, EventKind.CANCELLED])
     for envelope in SignatureEnvelope.objects.exclude(pk__in=ended.values("envelope_id")):
         if all_signed(state(envelope)):
@@ -1617,6 +1803,9 @@ def complete_due() -> int:
                     done += 1
             except Exception:
                 logger.exception("esign.complete_failed", extra={"envelope_id": envelope.pk})
+                failed += 1
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} signed document(s) could not be completed")
     return done
 
 
@@ -1833,7 +2022,22 @@ def my_items(user) -> list:
         for envelope in SignatureEnvelope.objects.filter(created_by=user).exclude(
             pk__in=ended.values("envelope_id")
         ):
-            if state(envelope).status == DECLINED:
+            st = state(envelope)
+            gone = [
+                s.slot.person.display_name for s in st.slots if s.status == READY and left(s.slot)
+            ]
+            if st.status == OPEN and gone:
+                out.append(
+                    Item(
+                        "Signatures",
+                        f"Can't be signed: {envelope.title}",
+                        f"{', '.join(gone)} can no longer sign: replace them or cancel",
+                        reverse("signature_detail", args=[envelope.pk]),
+                        "warning",
+                        icon="pencil",
+                    )
+                )
+            if st.status == DECLINED:
                 out.append(
                     Item(
                         "Signatures",
@@ -1896,15 +2100,15 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
         raise EsignError("Too many checks in the last hour. Try again later.")
     digest = hashlib.sha256(data).hexdigest()
     result = None
-    signed = SignedDocument.objects.filter(sha256=digest).select_related("envelope").first()
+    signed, exact = signed_by_hash(digest)
     if signed is not None:
         result = Verification(
             "genuine",
             signed.envelope,
             signed,
             fingerprint_matches=True,
-            seal=esign_seal.validate(data) if signed.sealed else None,
-            pages=signed.pages,
+            seal=esign_seal.validate(data) if exact.sealed else None,
+            pages=exact.pages,
         )
     else:
         original = SignatureEnvelope.objects.filter(original_sha256=digest).first()
@@ -1964,7 +2168,9 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
     return result
 
 
-RESALE_TITLE = re.compile(rb"Resale certificate (draft )?(\d{1,9})(?:(?:-|\\055)(\d{1,4}))?")
+RESALE_TITLE = re.compile(
+    rb"(?:Resale certificate|Payoff page) (draft )?(\d{1,9})(?:(?:-|\\055)(\d{1,4}))?"
+)
 
 
 def _resale_check(data: bytes, digest: str, *, by_title: bool = True) -> Verification | None:
@@ -2038,13 +2244,15 @@ def _resale_check(data: bytes, digest: str, *, by_title: bool = True) -> Verific
         )
     else:
         out.differences.append(
-            "The content differs from the issued certificate (text, pages or the file's "
+            "The content differs from the issued file (text, pages or the file's "
             "structure changed)."
         )
     return out
 
 
 def _compare(data: bytes, seen) -> Verification:
+    from documents import esign_pdf, services
+
     if not seen.readable:
         return Verification("unreadable")
     candidates = SignatureEnvelope.objects.filter(ref__in=sorted(seen.refs)[:5])
@@ -2070,8 +2278,14 @@ def _compare(data: bytes, seen) -> Verification:
                 else "Its footers name this signing but not the fingerprint of the document "
                 "that was signed."
             )
-        stored = _read(signed.version)
-        if data.startswith(stored) and len(data) > len(stored):
+        # Compared with the file it was made from: the first, or the copy
+        # without the certificate page (told apart by the total in its footers).
+        short = short_copy(signed)
+        filed = short if short is not None and seen.stated_total == short.pages else signed
+        # A file disposed of under the retention schedule can't be read: its pages
+        # were counted when it was filed.
+        stored = b"" if services.disposed(filed.version) else _read(filed.version)
+        if stored and data.startswith(stored) and len(data) > len(stored):
             out.differences.append(
                 "Changes were added to the end of the signed file after it was completed "
                 "(an incremental update, e.g. an annotation, form entry or another signature)."
@@ -2080,30 +2294,35 @@ def _compare(data: bytes, seen) -> Verification:
         # Pages past what is read (a limit in number and time) are counted, never called
         # missing or out of order (#558).
         looked = seen.looked
-        if seen.pages < signed.pages:
-            missing = sorted(set(range(1, signed.pages + 1)) - set(numbers))
+        if seen.pages < filed.pages:
+            missing = sorted(set(range(1, filed.pages + 1)) - set(numbers))
             if looked < seen.pages:
                 missing = []
-            words = f"{signed.pages - seen.pages} page(s) were removed"
-            if missing and len(missing) <= 20:
+            words = f"{filed.pages - seen.pages} page(s) were removed"
+            if missing and len(missing) == filed.pages - seen.pages <= 20:
                 words += " (page " + ", ".join(str(n) for n in missing) + " of the signed file)"
             out.differences.append(
-                words + f": the signed file has {signed.pages}, this copy {seen.pages}."
+                words + f": the signed file has {filed.pages}, this copy {seen.pages}."
             )
-        elif seen.pages > signed.pages:
+        elif seen.pages > filed.pages:
             extra = sum(1 for f in seen.footers[:looked] if not f)
             out.differences.append(
-                f"{seen.pages - signed.pages} page(s) were added: the signed file has "
-                f"{signed.pages}, this copy {seen.pages}"
+                f"{seen.pages - filed.pages} page(s) were added: the signed file has "
+                f"{filed.pages}, this copy {seen.pages}"
                 + (f" ({extra} without the signing footer)." if extra else ".")
             )
-        elif sorted(numbers) != list(range(1, looked + 1)):
+        # Pages behind a letter have no number of their own (D-MAIL-ATTACH).
+        elif (
+            stored
+            and numbers != list(range(1, looked + 1))
+            and numbers != esign_pdf.inspect(stored).page_numbers[:looked]
+        ):
             out.differences.append("The pages are out of order or some were swapped.")
         if not out.differences or (len(out.differences) == 1 and not matches):
             out.differences.append(
                 (
                     "The pages are all there, but"
-                    if looked >= seen.pages
+                    if stored and looked >= seen.pages
                     else "It has as many pages as the signed file, but"
                 )
                 + " the content differs from the signed file (text, pictures or the file's "
@@ -2111,6 +2330,27 @@ def _compare(data: bytes, seen) -> Verification:
             )
         return out
     return Verification("unknown", pages=seen.pages)
+
+
+def replaced_words(envelope: SignatureEnvelope, *, unfinished: bool = True) -> str:
+    """What Verify says of a signing whose document was changed and sent again (#685), or "".
+    ``unfinished``: also while the changed one waits for signatures, which the public page
+    never tells (D-VERIFY-PUBLIC)."""
+    newer, following = None, envelope
+    while following is not None:  # a correction may itself have been corrected (SIR-504)
+        following = SignatureEnvelope.objects.filter(supersedes=following).order_by("-pk").first()
+        if following is None or state(following).status == CANCELLED:
+            continue
+        if unfinished or SignedDocument.objects.filter(envelope=following).exists():
+            newer = following  # publicly, the newest one that is signed
+    if newer is None:
+        return ""
+    signed = SignedDocument.objects.filter(envelope=newer).first()
+    if signed is None:
+        day = timezone.localtime(newer.created_at)
+        return f"A changed version was sent for signatures on {day:%B} {day.day}, {day.year}."
+    day = timezone.localtime(signed.created_at)
+    return f"Replaced by a newer version, signed by {day:%B} {day.day}, {day.year}."
 
 
 def verify_ref(ref: str, *, actor, request=None) -> SignatureEnvelope | None:
@@ -2121,6 +2361,11 @@ def verify_ref(ref: str, *, actor, request=None) -> SignatureEnvelope | None:
     if not _rate_ok(actor):
         raise EsignError("Too many checks in the last hour. Try again later.")
     envelope = SignatureEnvelope.objects.filter(ref=ref).first()
+    if envelope is not None and not may_open(actor, envelope):
+        from documents.public_verify import _executive
+
+        if _executive(envelope):
+            envelope = None  # as the public page answers someone who only has the code (#685)
     record_event(
         "esign.verified",
         actor=actor,

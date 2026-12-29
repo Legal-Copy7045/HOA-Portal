@@ -47,8 +47,9 @@ from core import policy
 
 GUARD_DAYS = 90
 BANNER = (
-    "You are the only board member: you can complete every board step alone; each is "
-    "recorded and shown to the next board member."
+    "You are the only board member: you can complete every board step alone, except "
+    "approving or paying your own expense claims; each is recorded and shown to the next board "
+    "member."
 )
 ALONE_WORDS = "approved alone (sole board member)"
 BASIS = "sole_board"
@@ -138,6 +139,8 @@ def _removed(actor) -> bool:
         meta = meta or {}
         if person_id in (meta.get("person_id"), meta.get("kept_by")):
             continue  # one's own resignation, or one's own duplicate merged (0.85.0)
+        if meta.get("new_term") is True:
+            continue  # re-elected: the next term started the same day (#655)
         until = occurred_at
         try:
             ended_on = datetime.date.fromisoformat(str(meta.get("ended_on") or ""))

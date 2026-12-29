@@ -30,6 +30,8 @@ from django.utils.safestring import mark_safe
 
 from community.terms import term_text
 from core import policy
+from operations import standing
+from operations.standing_specs import LATE_FEES
 
 FEATURE = "owner_help"
 MAX_TEXT = 5000
@@ -235,6 +237,29 @@ def _days(n: int) -> str:
 NOT_SET = "The board has not recorded this yet; ask the board if you need it."
 
 
+def _grace_now() -> str:
+    """The go-live grace period in one paragraph while it has not ended (#654): the late
+    fee and notices below it don't apply yet."""
+    from django.utils import timezone
+
+    from ledger import go_live
+
+    w = go_live.window()
+    if w is None or timezone.localdate() > w[1]:
+        return ""
+    start, end = (f"{d:%B} {d.day}, {d.year}" for d in w[:2])
+    if go_live.covers_all():
+        return (
+            f"No late fees while you switch to the portal: from {start} to {end}{_cite(w[2])} "
+            "nothing you owe carries a late fee or interest, and no overdue reminder or notice "
+            "goes out. The rules below apply after that."
+        )
+    return (
+        f"A balance owed before {start} carries no late fee or interest and gets no notice "
+        f"until {end}{_cite(w[2])}. The rules below apply to new charges."
+    )
+
+
 def _paying(request=None) -> list[Section]:
     out = []
     from ledger.services import dues_current_with_citation, dues_next_change
@@ -269,7 +294,8 @@ def _paying(request=None) -> list[Section]:
     late = Section("If a payment is late")
     grace, grace_cite = _rule("late_fee.grace_days")
     fee, fee_cite = _rule("late_fee.cents")
-    auto, _auto_cite = _rule("late_fee.auto_apply")
+    fee = fee if fee_cite else None  # none is owed without the board's resolution
+    auto = standing.shown(LATE_FEES) is not None
     notice, notice_cite = _rule("collections.notice_days")
     if grace is not None:
         late.paras.append(
@@ -285,6 +311,8 @@ def _paying(request=None) -> list[Section]:
         late.paras.append(how)
     else:
         late.paras.append("Late fee: " + NOT_SET)
+    if now := _grace_now():
+        late.paras.insert(0, now)
     if notice:
         late.paras.append(
             "If an account stays behind, the board sends a written notice giving "
@@ -328,7 +356,11 @@ def _paying(request=None) -> list[Section]:
         term_text("Payments pay {terms} first (oldest first), then late fees and other charges")
         + f"{order_cite}."
         if order
-        else "Each payment pays the oldest open charge first."
+        else term_text(
+            "Each payment pays interest first, then late fees, then collection costs, then the "
+            "oldest open charge (68 Pa.C.S. § 5315(i)). When you pay the month's {terms} in full "
+            "and an older fee takes part of the money, there is no new late fee."
+        )
     )
     out.append(late)
 
@@ -363,12 +395,15 @@ def _paying(request=None) -> list[Section]:
     if autopay_enabled(request):
         ways.paras.append(
             term_text(
-                "Automatic payments: on My account, choose Pay {terms} automatically to have "
-                "each month's {term} paid on its due day, or the next twelve months once a "
-                "year. Late fees, special assessment installments and other charges are never paid "
-                "automatically: Upcoming charges on My account marks which charges autopay pays "
-                "and which you pay yourself. You can turn it off at any time, and it ends when "
-                "the home is sold."
+                "Automatic payments: on My account, choose Set up monthly auto-pay to have each "
+                "month's {term} paid on its due day, or Set up annual auto-pay to pay the next "
+                "twelve months once a year. Late fees and fines are never added to it; if you owe "
+                + ("an older month or fee" if not order else "an older month")
+                + ", the money pays that first. "
+                "Special assessment installments are paid only if you include them in monthly "
+                "auto-pay. Upcoming charges on My account marks which charges autopay pays and "
+                "which you pay yourself. You can turn it off at any time, and it ends when the "
+                "home is sold."
             )
         )
         ways.items.append(
@@ -461,7 +496,8 @@ def _arc(request=None) -> list[Section]:
     if deemed:
         review_line += (
             " If no decision is made in that time, the request is approved automatically"
-            f"{deemed_cite}."
+            f"{deemed_cite}. If you uploaded a township permit, a committee member still checks "
+            "it before you may start."
         )
     steps.items.append(review_line)
     steps.items.append(
@@ -483,7 +519,8 @@ def _arc(request=None) -> list[Section]:
         )
     else:
         steps.items.append(
-            "Appeal: if you disagree with a denial or with conditions, ask the board how to appeal."
+            "Appeal: if you disagree with a denial or with conditions, appeal to the board on "
+            "the request's page."
         )
     steps.items.append(f"{labels['completed']}: tell the board when the work is finished.")
     tips = Section("Good to know")
@@ -811,9 +848,9 @@ def _events(request=None) -> list[Section]:
                 'you. The list then shows "added by" them, and you can still change or remove it.',
                 "Nobody else can add a line in your name.",
                 "The committee may ask your home to bring something. You get an email and it "
-                "shows in My items and on the event's page, under What to bring. Anyone in "
-                "your home can Accept it, change how many or the note, or Decline it; a "
-                "decline takes it off the list and tells the committee.",
+                "shows under For you to do on your home page and on the event's page, under "
+                "What to bring. Anyone in your home can Accept it, change how many or the "
+                "note, or Decline it; a decline takes it off the list and tells the committee.",
             ],
         ),
         Section(

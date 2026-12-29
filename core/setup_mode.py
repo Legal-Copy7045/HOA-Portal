@@ -308,7 +308,7 @@ def alone_words(obj=None) -> str:
     """How a page names a step completed alone: by the record's basis (D177:
     "approved alone (sole board member)"), else by what applies now."""
     from core import sole_board
-    from core.models import SoloApproval
+    from core.models import ApprovalRuleUse, SoloApproval
 
     if obj is not None and getattr(obj, "pk", None) is not None and hasattr(obj, "_meta"):
         target_type, target_id = _target(obj)
@@ -320,6 +320,9 @@ def alone_words(obj=None) -> str:
         )
         if basis:
             return sole_board.ALONE_WORDS if basis == sole_board.BASIS else ALONE_WORDS
+        # Under its approval rule, or small enough (D-ONE-APPROVER).
+        if ApprovalRuleUse.objects.filter(target_type=target_type, target_id=target_id).exists():
+            return "approved by one board member, as the board's rules allow"
     if not on() and sole_board.holds():
         return sole_board.ALONE_WORDS
     return ALONE_WORDS

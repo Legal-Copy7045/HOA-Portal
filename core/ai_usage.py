@@ -50,6 +50,7 @@ FEATURES = {
     "scan_text": "Scanned governing documents (reading the pages)",
     "sort": "Add a document (what a file is)",
     "bill": "Vendor bills",
+    "certificate": "Vendors' insurance certificates",
 }
 
 # Paid prices in dollars per million tokens (input, output), checked

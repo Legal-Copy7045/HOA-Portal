@@ -46,6 +46,9 @@ class Result:
     label: str
     ok: bool
     detail: str
+    # Not a failure and nobody is emailed, but not working yet either: it waits
+    # to be set up (full review 1228 O4: outgoing email on a new portal).
+    waiting: bool = False
 
 
 def _database():
@@ -62,6 +65,11 @@ def _worker():
         return False, "The background worker has not reported yet"
     age = timezone.now() - beat.at
     minutes = int(age.total_seconds() // 60)
+    draining = Heartbeat.objects.filter(
+        name="worker_drain", at__gte=timezone.now() - datetime.timedelta(minutes=30)
+    ).exists()
+    if draining and minutes <= 2 * WORKER_STALE_MINUTES:
+        return True, f"Last report {minutes} min ago: a restart lets its jobs finish"
     if age > datetime.timedelta(minutes=WORKER_STALE_MINUTES):
         return False, f"No report from the background worker for {minutes} minutes"
     return True, f"Last report {minutes} min ago"
@@ -160,6 +168,36 @@ def _errors():
     return total < ERRORS_PER_HOUR, f"{total} server error(s) in the last hour"
 
 
+EMAIL_NOT_SET_UP = (
+    "Not set up yet: no email service is connected, so no email can go out. "
+    "A sysadmin connects one: Keys and connections"
+)
+# Django's own stand-ins (a developer's console, the tests' memory outbox):
+# nothing to set up, and nothing leaves the machine.
+_STAND_IN_BACKENDS = ("locmem.EmailBackend", "console.EmailBackend", "dummy.EmailBackend")
+
+
+def email_set_up() -> bool:
+    """Whether the portal has something to send email with (full review 1228 O4):
+    the chosen API's keys, or a mail server other than the built-in default. A
+    brand-new portal has neither; that is not a failure (nobody is emailed about
+    it and the monitored health check stays green), but the pages say so."""
+    from django.conf import settings
+
+    from comms import email_api
+    from core import credentials
+    from core.email import transport_backend
+
+    api = email_api.selected()
+    if api is not None:
+        return bool(api.config().configured)
+    if settings.EMAIL_BACKEND.endswith(_STAND_IN_BACKENDS) or not transport_backend().endswith(
+        "smtp.EmailBackend"
+    ):
+        return True
+    return credentials.method_configured(credentials.METHOD_SMTP)
+
+
 def _email():
     from django.core.cache import cache
 
@@ -175,6 +213,10 @@ def _email():
         problem = email_backup.health_problem()
         if problem:
             return False, problem
+        if not email_set_up():
+            # Green on purpose: a new portal pages nobody. The words, the row's
+            # "waiting" mark and the Setup guide's step say it plainly.
+            return True, EMAIL_NOT_SET_UP
         return True, f"No send failures in the last day{via}"
     when, kind = failed
     words = email_api.failure_words(kind)
@@ -185,12 +227,29 @@ def _email():
     )
 
 
+def last_drill() -> tuple[datetime.datetime | None, int]:
+    """When a restore was last proved, and how many days that counts: the restore
+    drill, or the recovery test where the board lets it count (D-TEST-IS-DRILL)."""
+    from core import dr_test
+    from core.models import Heartbeat
+
+    drill = Heartbeat.objects.filter(name=RESTORE_DRILL_BEAT).values_list("at", flat=True).first()
+    test = dr_test.as_drill()
+    proofs = [(drill, RESTORE_DRILL_STALE_DAYS)] if drill is not None else []
+    if test is not None:
+        proofs.append((test.recorded_at, dr_test.STALE_DAYS))
+    return max(  # the one that counts longest
+        proofs,
+        key=lambda p: p[0] + datetime.timedelta(days=p[1]),
+        default=(None, RESTORE_DRILL_STALE_DAYS),
+    )
+
+
 def _backups():
     from core import offsite
     from core.models import Heartbeat
 
     beats = dict(Heartbeat.objects.filter(name__startswith="backup_").values_list("name", "at"))
-    beats.update(Heartbeat.objects.filter(name=RESTORE_DRILL_BEAT).values_list("name", "at"))
     now = timezone.now()
     production = settings.DEPLOYMENT_STAGE == "production"
 
@@ -198,9 +257,9 @@ def _backups():
         at = beats.get(name)
         return None if at is None else int((now - at).total_seconds() // 3600)
 
-    drill_at = beats.get(RESTORE_DRILL_BEAT)
+    drill_at, drill_lasts = last_drill()
     drill_days = None if drill_at is None else (now - drill_at).days
-    drill_late = drill_days is None or drill_days > RESTORE_DRILL_STALE_DAYS
+    drill_late = drill_at is None or now - drill_at > datetime.timedelta(days=drill_lasts)
     drill = (
         "restore drill never run" if drill_days is None else f"restore drill {drill_days} days ago"
     )
@@ -228,11 +287,10 @@ def _backups():
     detail = f"Last backup {local} h ago; off-site {remote} h ago, {locked}; {drill}"
     if production and drill_late:
         return False, (
-            f"{detail}: a restore drill is needed at least every {RESTORE_DRILL_STALE_DAYS} "
-            "days in production"
+            f"{detail}: a restore drill is needed at least every {drill_lasts} days in production"
         )
     if drill_late:
-        detail += f". Not production-ready: no restore drill in {RESTORE_DRILL_STALE_DAYS} days"
+        detail += f". Not production-ready: no restore drill in {drill_lasts} days"
     return True, detail
 
 
@@ -510,9 +568,12 @@ def _reboot_required():
         else f"Restart needed ({st['packages']} packages)"
     )
     if st["scheduled"]:
-        return True, detail + "; a restart is scheduled tonight"
+        return True, detail + "; a restart is set for the restart window"
     if since and timezone.now() - since > datetime.timedelta(hours=REBOOT_ALERT_HOURS):
-        return False, detail + ". System administration, Restart the server (now or tonight)."
+        return (
+            False,
+            detail + ". System administration, Restart the server (now or in the restart window).",
+        )
     return True, detail
 
 
@@ -606,7 +667,7 @@ def run_checks() -> list[Result]:
             ok, detail = result
         except Exception as exc:  # a broken check is itself a failure
             ok, detail = False, f"Check failed ({type(exc).__name__})"
-        out.append(Result(key, label, ok, detail))
+        out.append(Result(key, label, ok, detail, waiting=ok and detail == EMAIL_NOT_SET_UP))
     # Automated provider tests (D107): one check per configured provider,
     # read from the newest stored result (the hourly task runs the tests).
     try:

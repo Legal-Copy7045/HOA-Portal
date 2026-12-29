@@ -83,8 +83,13 @@ def test_steps_follow_the_role(w):
     assert checklist.for_user(w["board2"]) is None
 
 
-def test_staff_without_a_home_cannot_open_getting_started(client, w):
+def test_staff_without_a_home_see_only_their_first_month(client, w):
+    """Issue 697: a board member without a home gets the board's list, none of the owner's steps."""
     client.force_login(w["board2"])
+    page = client.get(reverse("getting_started")).content.decode()
+    assert 'data-testid="first-month-board"' in page
+    assert "Your steps" not in page and 'data-testid="flow-start"' not in page
+    client.force_login(make_member(roles=["manager"]))
     assert client.get(reverse("getting_started")).status_code == 403
     assert client.post(reverse("getting_started"), {"action": "docs_read"}).status_code == 403
 
@@ -97,7 +102,7 @@ def test_optional_steps_appear_when_their_features_are_on(w):
         owner = _keys(w["owner"])
         assert "texts" in owner and "autopay" in owner
         assert "autopay" not in _keys(w["view_only"])  # cannot pay
-        assert "texts" not in _keys(w["tenant"])  # texts are for owners
+        assert "texts" in _keys(w["tenant"])  # urgent notices (owner 2026-12-24)
     autopay = _step(w["owner"], "texts")
     assert autopay.optional and autopay.dismissible
 

@@ -1,0 +1,184 @@
+{
+ "branch": "claude/project-thread-uf7q2y",
+ "reviewed_commit": "f67eff2bc15a573bbad958a1abe4dc625b6c4f68",
+ "reviewed_at": "2026-12-28 22:57 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A board letter's attachment can't be renamed: the portal says \"Nothing changed\"",
+   "file": "documents/board_letters.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "An announcement's emails are never sent, and not retried, when the attachment can't be read at that moment",
+   "file": "comms/tasks.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "An attachment whose file can't be read makes the letter's page and an announcement's PDF a server error",
+   "file": "documents/board_letter_views.py",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A correction draft saved from a second page silently keeps the earlier attachment",
+   "file": "comms/drafts.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The masked copy fails once one person has uploaded two attachments whose names mask alike",
+   "file": "core/maskcopy_fields.py",
+   "line": 1620,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The mailing page's price and the send confirmation leave out the attachment's pages",
+   "file": "comms/print_mail.py",
+   "line": 432,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Replacing a letter's attachment with the same file under a better name is refused as 'Nothing changed.'",
+   "file": "documents/board_letters.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "A second saved correction draft silently loses its new attachment",
+   "file": "comms/drafts.py",
+   "line": 121,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "An attachment that can't be read makes the announcement's PDF and the board letter's page a Server Error",
+   "file": "comms/views.py",
+   "line": 601,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A file name in another alphabet prints as question marks and downloads as '.pdf'",
+   "file": "documents/mail_attachments.py",
+   "line": 53,
+   "outcome": "fixed",
+   "note": "73e03e5"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A correction draft saved from a second page swaps the replacement file back to the announcement's original attachment",
+   "file": "comms/drafts.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "f67eff2"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "A mailed announcement's emails are never sent when its attachment can't be read at that moment",
+   "file": "comms/owner_comms.py",
+   "line": 1346,
+   "outcome": "fixed",
+   "note": "f67eff2"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A correction draft saved from a second page can bring back the earlier attachment, or one that was taken off",
+   "file": "comms/drafts.py",
+   "line": 90,
+   "outcome": "fixed",
+   "history": [
+    "fixed: f67eff2"
+   ],
+   "note": "2f11ef9"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "An attachment with an accent in its name downloads with letters missing",
+   "file": "documents/mail_attachment_forms.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "f67eff2"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "medium",
+   "title": "A mailed announcement's emails are never sent when its attachment can't be read at that moment",
+   "file": "documents/mail_attachments.py",
+   "line": 165,
+   "outcome": "fixed",
+   "note": "2f11ef9"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A correction draft saved from a second page can bring back an attachment that was taken off",
+   "file": "comms/drafts.py",
+   "line": 126,
+   "outcome": "fixed",
+   "note": "2f11ef9"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "A second page opened from a saved draft counts the draft's file as one chosen just now",
+   "file": "comms/drafts.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "2f11ef9"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "After the attachment is taken off in a second page's draft, the message says the draft has the attachment chosen just now",
+   "file": "comms/views.py",
+   "line": 310,
+   "outcome": "fixed",
+   "note": "2f11ef9"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "A restart during the paper copies after an unreadable attachment can email owners who already got a letter",
+   "file": "comms/background_kinds.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "2f11ef9"
+  }
+ ]
+}

@@ -110,8 +110,8 @@ def test_signing_up_closes_the_others_on_the_letter(client, board, paper_on, cou
     client.post(reverse("invite_who"), {"owner": str(_invs(morgan)[0].pk)})
     client.post(reverse("invite_accept"), {"step": "email", "email": "morgan@example.com"})
     number = re.search(r"\b(\d{6})\b", mail.outbox[-1].body).group(1)
-    client.post(reverse("invite_accept"), {"step": "code", "code": number})
-    response = client.post(reverse("invite_accept"), {"step": "passwordless"})
+    # The right code makes the login: nothing more to press (#670).
+    response = client.post(reverse("invite_accept"), {"step": "code", "code": number})
     assert response["Location"] == reverse("mfa_index")
     user = User.objects.get(email="morgan@example.com")
     assert not user.has_usable_password()
@@ -123,7 +123,7 @@ def test_signing_up_closes_the_others_on_the_letter(client, board, paper_on, cou
     # The letter's code no longer works for anyone.
     other = Client()
     page = other.post(reverse("invite_code"), {"code": _pdf_code(data)})
-    assert page.status_code == 200 and b"That code doesn" in page.content
+    assert page.status_code == 404 and b"This code was already used" in page.content
 
 
 def test_one_owner_on_the_letter_goes_straight_on(client, board, paper_on):
@@ -413,15 +413,15 @@ def test_which_owner_are_you_never_offers_an_owner_with_a_role(client, board, pa
     """Release 0.142 review EXP-001: whoever holds the home's letter can't sign
     up as a co-owner with a seat, office or role."""
     _morgan, casey = couple
-    _arc_role(casey)
     code = _pdf_code(_print(client, board, couple))
+    _arc_role(casey)  # after the letter: none is offered once they have it
     response = client.post(reverse("invite_code"), {"code": code})
     assert response["Location"] == reverse("invite_who")
     page = client.get(reverse("invite_who")).content.decode()
     assert "Morgan Lee (demo)" in page and "Casey Lee (demo)" not in page
     casey_inv = _invs(casey)[0]
     response = client.post(reverse("invite_who"), {"owner": str(casey_inv.pk)})
-    assert response.status_code == 200 and "Pick your name." in response.content.decode()
+    assert response.status_code == 200 and "Pick your name to go on." in response.content.decode()
 
 
 def _owned_lot(person):
@@ -443,8 +443,8 @@ def test_a_letter_down_to_one_owner_with_a_role_is_refused(client, board, paper_
     """Release 0.142 stand-in SIR-001: when only the role holder's copy of a
     shared letter is still open, the letter doesn't go straight to their sign-up."""
     morgan, casey = couple
-    _arc_role(casey)
     code = _pdf_code(_print(client, board, couple))
+    _arc_role(casey)
     with system_access("t"):
         Invitation.objects.filter(pk=_invs(morgan)[0].pk).update(revoked_at=timezone_now())
     response = client.post(reverse("invite_code"), {"code": code})
@@ -483,8 +483,8 @@ def test_which_owner_are_you_never_offers_an_owner_of_another_home_too(
     from community.tests.factories import LotFactory
 
     morgan, casey = couple
-    _owner_also(casey, LotFactory())
     code = _pdf_code(_print(client, board, [morgan, casey]))
+    _owner_also(casey, LotFactory())
     response = client.post(reverse("invite_code"), {"code": code})
     assert response["Location"] == reverse("invite_who")
     page = client.get(reverse("invite_who")).content.decode()

@@ -69,6 +69,7 @@ from core.money import format_cents
 from core.policy import BOARD, SYSTEM, can, require, roles_for
 from core.scoping import internal, system_access
 from ledger.models import (
+    AccountingSetup,
     CheckEventKind,
     CheckPrintSettings,
     DisbursementBatch,
@@ -265,6 +266,16 @@ def recipient_person_ids(batch: DisbursementBatch) -> set[int]:
     """Everyone ever on the deed of an account the batch pays, and, where a
     credit stays with the home (D67), the owners of the account it would go
     to today after a sale (CodeRabbit sweep: the buyer is a recipient too)."""
+    from core import request_cache
+
+    return set(
+        request_cache.remember(
+            f"disbursements.recipients:{batch.pk}", lambda: _recipient_person_ids(batch)
+        )
+    )
+
+
+def _recipient_person_ids(batch: DisbursementBatch) -> set[int]:
     lines = list(
         DisbursementLine.objects.filter(batch=batch).values_list("account_id", "lot_id", "method")
     )
@@ -295,8 +306,12 @@ def line_recipient_ids(line: DisbursementLine) -> set[int]:
 def board_person_ids() -> set[int]:
     """People holding a board seat today."""
     from community.models import BoardSeat
+    from core import request_cache
 
-    return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+    def read() -> set[int]:
+        return set(BoardSeat.objects.active().values_list("person_id", flat=True))
+
+    return set(request_cache.remember("disbursements.board_people", read))
 
 
 def payment_refusal(actor, line: DisbursementLine, recipients=None, board=None) -> str:
@@ -439,14 +454,24 @@ def _approved_alone(batch) -> bool:
 
 @internal("disbursement state")
 def check_status(check: DisbursementCheck) -> str:
-    """issued | cleared | voided. A check on a reconciled bank statement is
-    cleared even without its own cleared record."""
+    """issued | cleared | voided. A check on a reconciled bank statement, or
+    matched to its bank line, is cleared even without its own cleared record;
+    undoing the match makes it issued again."""
     event = DisbursementCheckEvent.objects.filter(check_record=check).first()
     if event is not None:
         return event.kind
-    if ReconciledItem.objects.filter(kind="check", object_id=check.pk).exists():
-        return CheckEventKind.CLEARED
-    return "issued"
+    return CheckEventKind.CLEARED if _paid_by_bank([check.pk]) else "issued"
+
+
+def _paid_by_bank(check_ids) -> set[int]:
+    """The checks on a reconciled statement or matched to a bank line."""
+    from ledger.bankfeeds.matching import matched_ids
+
+    ids = list(check_ids)
+    if not ids:
+        return set()
+    reconciled = ReconciledItem.objects.filter(kind="check", object_id__in=ids)
+    return set(reconciled.values_list("object_id", flat=True)) | matched_ids("check", ids)
 
 
 @internal("disbursement state")
@@ -609,10 +634,14 @@ def assessments_paid(year: int) -> list[tuple[Account, int]]:
     """Each ownership account (open or dormant) with what it paid towards the
     {term}s of fiscal year ``year``, in address order, accounts that paid
     nothing left out. Paid = the charge less what is still open on it
-    (open-item allocation); reversed charges count for nothing."""
+    (open-item allocation) and less what the board wrote off as bad debt
+    and the owner never paid after all (#708);
+    reversed charges count for nothing."""
     from ledger.allocation import charges
+    from ledger.writeoffs import recovered_on
 
     start, end = fiscal_year_range(year)
+    back = recovered_on()
     accounts = Account.objects.select_related("lot").filter(opened_on__lt=end)
     out = []
     for account in accounts:
@@ -621,7 +650,8 @@ def assessments_paid(year: int) -> list[tuple[Account, int]]:
             if c.entry.kind != EntryKind.ASSESSMENT or c.reversed:
                 continue
             if start <= c.entry.posted_on < end:
-                paid += max(0, c.original_cents - max(0, c.open_cents))
+                lost = max(0, c.written_off_cents - back.get(c.entry.pk, 0))
+                paid += max(0, c.original_cents - max(0, c.open_cents) - lost)
         if paid > 0:
             out.append((account, paid))
     return sorted(out, key=lambda pair: (home_sort_key(pair[0].lot), pair[0].opened_on))
@@ -746,6 +776,51 @@ def propose_surplus(
     )
 
 
+# A bank can still send back a payment that shows as received: most returns come
+# within a few business days. Only a warning, so no rule of its own.
+RETURN_DAYS = 10
+
+
+@internal("disbursement credit")
+def recent_returnable(account_ids, on: datetime.date | None = None) -> list[LedgerEntry]:
+    """Bank and check payments received lately on these accounts, newest first: the
+    credit a refund pays back may rest on one the bank still sends back (#650)."""
+    from ledger.returned_checks import RETURNABLE, method_of
+    from payments.models import Method, StripePayment
+
+    since = (on or timezone.localdate()) - datetime.timedelta(days=RETURN_DAYS)
+    rows = list(
+        LedgerEntry.objects.filter(
+            account_id__in=list(account_ids),
+            kind=EntryKind.PAYMENT,
+            posted_on__gte=since,
+            reversed_by__isnull=True,
+        )
+        .select_related("lot")
+        .order_by("-posted_on", "-pk")
+    )
+    # A payment moved to another account is on Stripe's record by its first entry (#744).
+    firsts = {e.pk: e.pk for e in rows}
+    moved = {e.pk: e.moved_from_id for e in rows if e.moved_from_id}
+    while moved:
+        firsts |= moved
+        earlier = dict(
+            LedgerEntry.objects.filter(pk__in=moved.values(), moved_from__isnull=False).values_list(
+                "pk", "moved_from_id"
+            )
+        )
+        moved = {pk: earlier[first] for pk, first in moved.items() if first in earlier}
+    paid_by_bank = set(
+        StripePayment.objects.filter(
+            entry__in=set(firsts.values()), method=Method.BANK
+        ).values_list("entry_id", flat=True)
+    )
+    online = {pk for pk, first in firsts.items() if first in paid_by_bank}
+    for e in rows:
+        e.paid_cents = -e.amount_cents
+    return [e for e in rows if e.pk in online or method_of(e) in RETURNABLE]
+
+
 def refund_defaults(account: Account) -> dict:
     """What a refund proposal for this account starts from."""
     payee, address, source = payee_for(account)
@@ -757,6 +832,7 @@ def refund_defaults(account: Account) -> dict:
         "mail_to": address,
         "address_source": source,
         "former": not account.is_active,
+        "recent": recent_returnable([account.pk]),
     }
 
 
@@ -1157,16 +1233,12 @@ def _count_checks_to_write(actor, batches) -> dict[int, int]:
     events: dict[int, str] = {}
     for event in DisbursementCheckEvent.objects.filter(check_record_id__in=check_ids):
         events.setdefault(event.check_record_id, event.kind)  # as check_status's .first()
-    reconciled = set(
-        ReconciledItem.objects.filter(kind="check", object_id__in=check_ids).values_list(
-            "object_id", flat=True
-        )
-    )
+    paid = _paid_by_bank(check_ids)
 
     def status(check) -> str:  # check_status, from the rows read above
         if check.pk in events:
             return events[check.pk]
-        return CheckEventKind.CLEARED if check.pk in reconciled else "issued"
+        return CheckEventKind.CLEARED if check.pk in paid else "issued"
 
     to_issue = [
         line
@@ -1377,14 +1449,27 @@ def mark_cleared(
     if check_status(check) != "issued":
         raise DisbursementError("Only an issued check can be marked cleared.")
     _refuse_payment(actor, [line], "clear", request)
+    from ledger.bankfeeds import matching
+
     with transaction.atomic(), system_access("clear check"):
+        # The matching lock first, as when a check is voided.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check can be marked cleared.")
+        if bank_transaction is not None:
+            try:
+                matching.refuse_taken(bank_transaction)
+            except matching.BankFeedError as exc:
+                raise DisbursementError(str(exc)) from exc
         from ledger import check_numbers
+        from ledger.bankfeeds import settle
 
-        if bank_transaction is not None and check_numbers.bank_line_used(bank_transaction):
-            raise DisbursementError("That bank line already cleared another check.")
+        if bank_transaction is not None:
+            if check_numbers.bank_line_used(bank_transaction):
+                raise DisbursementError("That bank line already cleared another check.")
+            if settle.pays_bills(bank_transaction):
+                raise DisbursementError(settle.PAYS_BILL)
         event = DisbursementCheckEvent.objects.create(
             check_record=check,
             kind=CheckEventKind.CLEARED,
@@ -1408,10 +1493,32 @@ def mark_cleared(
     return event
 
 
+@internal("disbursement reversal check")
+def check_entry_ids(entry_ids) -> set[int]:
+    """Of these ledger entries, those a refund check posted."""
+    return set(
+        DisbursementEntry.objects.filter(
+            entry_id__in=list(entry_ids), check_record__isnull=False
+        ).values_list("entry_id", flat=True)
+    )
+
+
+def refuse_check_reversal(entry: LedgerEntry) -> None:
+    """A refund paid by check is taken back by voiding the check: reversed by hand,
+    the credit would be open again while the check can still be cashed (#650)."""
+    if check_entry_ids([entry.pk]):
+        from ledger.services import LedgerError
+
+        raise LedgerError(
+            "This refund was paid by check. Void the check on Disbursements instead, which "
+            "puts the credit back; one that has cleared can't be taken back."
+        )
+
+
 def void_check(
     check: DisbursementCheck, *, reason: str, actor, request=None
 ) -> DisbursementCheckEvent:
-    """Void an issued, uncleared check: a refund's entry is reversed (the
+    """Void an issued check the bank has not paid: a refund's entry is reversed (the
     owner's credit is open again) and the line can get a new check."""
     require(actor, "disbursement.void")
     reason = _clean_text(reason, 150).replace("\n", " ")
@@ -1425,6 +1532,8 @@ def void_check(
     _refuse_own_refund(actor, line.batch, "void", request)
     today = timezone.localdate()
     with transaction.atomic(), system_access("void check"):
+        # The matching lock first: a bank line can't be matched to the check meanwhile.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check that has not cleared can be voided.")
@@ -1433,15 +1542,19 @@ def void_check(
         reversal = None
         if link is not None:
             _lock_lot(link.entry.lot_id)
-            reversal = LedgerEntry.objects.create(
-                lot_id=link.entry.lot_id,
-                posted_on=today,
-                kind=EntryKind.REVERSAL,
-                amount_cents=-link.entry.amount_cents,
-                reverses=link.entry,
-                description=f"Check #{check.number} voided, credit restored: {reason}"[:200],
-                posted_by=_user(actor),
-            )
+            # Reversed by hand before #650: the credit is open already, so only the
+            # check itself is voided.
+            reversal = LedgerEntry.objects.filter(reverses=link.entry).first()
+            if reversal is None:
+                reversal = LedgerEntry.objects.create(
+                    lot_id=link.entry.lot_id,
+                    posted_on=today,
+                    kind=EntryKind.REVERSAL,
+                    amount_cents=-link.entry.amount_cents,
+                    reverses=link.entry,
+                    description=f"Check #{check.number} voided, credit restored: {reason}"[:200],
+                    posted_by=_user(actor),
+                )
         event = DisbursementCheckEvent.objects.create(
             check_record=check,
             kind=CheckEventKind.VOIDED,

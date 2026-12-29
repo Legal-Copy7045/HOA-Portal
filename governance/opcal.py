@@ -39,13 +39,11 @@ from django.utils import timezone
 from audit.services import record_event
 from community.rules import WEEKDAYS, rule, rule_with_citation
 from core.policy import require
+from governance.statute_rules import NOTICE_MAX_DAYS, NOTICE_MIN_DAYS, REJECTION_DAYS
 
 ACT = "68 Pa.C.S."
 CONFIRM = "Confirm with your governing documents."
-REJECTION_DAYS = 30  # § 5303(b): owners may reject a budget within 30 days of approval
 STATEMENT_DAYS = 180  # § 5316(b): annual financial statements within 180 days
-NOTICE_MAX_DAYS = 60  # § 5308(a): notice not more than 60 days before a meeting
-NOTICE_MIN_DAYS = 10  # § 5308(a): and not less than 10
 
 CADENCE_MONTHS = {"monthly": 1, "every_other_month": 2, "quarterly": 3}
 
@@ -448,13 +446,23 @@ def plan(
                 ),
             )
         )
+    # Once the board adopted it, what follows counts from that day, as on Tasks and
+    # deadlines (``budget_adopted``), whatever day the meeting was planned for (#765).
+    from ledger.models import Budget, BudgetStatus
+
+    adopted_on = (
+        Budget.objects.filter(fiscal_year=fiscal_year + 1, status=BudgetStatus.ADOPTED)
+        .values_list("adopted_on", flat=True)
+        .first()
+        or budget_day
+    )
     adopted, adopted_cite, _doc = _cited("opcal.adopted_budget_days", "Board choice")
     out.lines.append(
         Line(
             key="adopted-budget",
             kind="publication",
             title=f"Send every owner the adopted FY{fiscal_year + 1} budget",
-            on=budget_day + datetime.timedelta(days=int(adopted or 10)),
+            on=adopted_on + datetime.timedelta(days=int(adopted or 10)),
             citation=f"{ACT} § 5303(b); {adopted_cite}",
             source="law",
             note=(
@@ -468,7 +476,7 @@ def plan(
             key="budget-rejection",
             kind="deadline",
             title=f"Owners' 30-day window to reject the FY{fiscal_year + 1} budget ends",
-            on=budget_day + datetime.timedelta(days=REJECTION_DAYS),
+            on=adopted_on + datetime.timedelta(days=REJECTION_DAYS),
             citation=f"{ACT} § 5303(b)",
             source="law",
             note=(
@@ -725,6 +733,33 @@ def check_overrides(
                 f"The budget meeting must be at least {days} days before the fiscal year starts "
                 f"on {_when(next_start)}."
             )
+
+
+def budget_adopted(fiscal_year: int, adopted_on: datetime.date, *, actor, request=None) -> None:
+    """The board adopted the FY``fiscal_year`` budget: the deadlines that count from that
+    day (send it to every owner, the owners' 30 days to reject it) follow it when the
+    budget meeting was held on another day than planned (#683)."""
+    from audit.services import record_event as audit
+    from governance.models import BaseCalendarEntry
+    from operations.models import ComplianceItem
+
+    days = {
+        "adopted-budget": int(rule("opcal.adopted_budget_days") or 10),
+        "budget-rejection": REJECTION_DAYS,
+    }
+    entries = BaseCalendarEntry.objects.filter(
+        fiscal_year=fiscal_year - 1, key__in=days, compliance_item__isnull=False
+    )
+    items = ComplianceItem.objects.unscoped("base calendar: the adopted budget's deadlines")
+    for entry in entries:
+        due_on = adopted_on + datetime.timedelta(days=days[entry.key])
+        moved = (
+            items.filter(pk=entry.compliance_item_id, active=True)
+            .exclude(due_on=due_on)
+            .update(due_on=due_on, reminded_for=None)
+        )
+        if moved:
+            audit("compliance.saved", actor=actor, request=request, target=entry.compliance_item)
 
 
 def confirm(

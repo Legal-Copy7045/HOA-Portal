@@ -258,9 +258,10 @@ Tell people to start there.
    cancels it. Or open the link in the email ("Account recovery" page) and
    press Cancel, or call the board.
 5. **Setup link expired or never finished:** Can't sign in?, "My setup link
-   expired ...", enter your email and press "Ask the board". The page says
-   the same whatever you type; the board gets a My items entry only if the
-   address belongs to a login that never added a passkey or app.
+   expired ...", enter your email and press "Email me a new setup link". The
+   page says the same whatever you type. An owner who never added a way to
+   sign in gets the link by email at once (3 a day, 6 in 30 days); for a
+   board member or staff the board gets a My items entry and sends it.
 6. **No access to the email any more:** Can't sign in?, "I can't get into my
    email any more" explains it and names the sign-in help contact (Community
    settings). Only the board can help: the assisted reset below, after
@@ -322,9 +323,10 @@ app, or after 14 days. Nobody was emailed about it.
    Reminders, payment plans and referrals are recorded by hand. Late fees:
    the board posts them from the late list with a button (allowed while
    `LEDGER_LATE_FEES_ENABLED` is true, the default; set it to false in
-   `.env` as an emergency off switch). They are posted automatically only
-   if the board switches on "Post late fees automatically after the grace
-   period" (`late_fee.auto_apply`, off by default) in Community settings.
+   `.env` as an emergency off switch), once the fee is recorded with the
+   board resolution that sets it: the Declaration provides for interest, not
+   for a late fee. They are posted automatically only if the board turns on
+   "Post the late fees" on Settings, Automations (off by default).
 5. **Reports**: Reports page; every report downloads as CSV.
 
 ## Filling in the governing rules
@@ -422,8 +424,10 @@ Ubuntu installs its security updates every day (unattended-upgrades,
 `harden-host.sh`) and never reboots on its own; System administration says
 when a restart is waiting. Docker Engine, Compose, containerd, Buildx and
 Falco come from their own package sources, which those updates do not cover:
-`infra/poc/host-updates.sh run` updates them every Sunday at 04:30 (server
-time; timer `hoa-host-updates.timer`, installed by `start-portal.sh`). It
+`infra/poc/host-updates.sh run` updates them once a week halfway through the
+restart window set on Scheduled jobs and restarts (Sunday 1:30 AM community time unless
+changed; timer `hoa-host-updates.timer`, installed by `start-portal.sh`, its time kept by
+the agent). It
 waits for the server agent's lock, does nothing while the portal is
 unhealthy, notes the versions, installs the newer ones, checks that Docker
 answers, every container is healthy and the tunnel connects (and Falco runs),
@@ -509,8 +513,8 @@ password manager and the POC VM's `.env`.
   SSL/TLS -> Edge Certificates). Turn it on once https://oakcreekhoa.com
   loads cleanly. SSL mode is "Full"; switch to "Full (strict)" after
   confirming the website origin has a valid certificate.
-- The zone and Zero Trust organisation are in a personal Cloudflare account.
-  Move them to an HOA-owned account before production.
+- The zone, its registration and the Zero Trust organization are in the
+  association's own Cloudflare account (moved 2026-12-27).
 
 ## Backups (to be completed before any real data)
 
@@ -643,7 +647,8 @@ To take a backup at any other time, use the portal: **Admin → System administr
 Back up now** (sysadmins; also on System administration next to the Backups
 check). The server's agent runs it within a minute and the page shows the
 result, for example "Backup 2026-11-26T1830Z, 5.3M, copied off-site" (D36).
-If the portal is down, run `sudo bash /opt/hoa-portal/infra/poc/backup.sh`.
+If the portal is down, run `sudo bash /opt/hoa-portal/infra/poc/backup.sh`. It works
+while the web site is stopped; only the database has to run.
 
 Prove a backup restores, without touching the live portal: **Admin → Server
 tasks → Restore drill → Start**. If the portal is down:
@@ -679,7 +684,9 @@ board and the sysadmins are emailed, then the agent, within a minute:
    release first) or one that does not say which release made it;
 2. takes a safety backup of the portal as it is now (kept: the 14-day clean-up
    leaves folders with a `KEEP` file; delete it by hand when no longer needed);
-   if that fails nothing is changed;
+   if that fails nothing is changed. A complete copy on the server is enough: when the
+   off-site bucket does not answer, or a new server has only the recovery kit's
+   read-only key, it says so and goes on;
 3. stops web and worker, empties the database, loads the backup, migrates it
    up to the installed release, ends every session, puts its files back, and
    starts the portal with both compose files;
@@ -691,6 +698,11 @@ board and the sysadmins are emailed, then the agent, within a minute:
    finished (`/var/lib/hoa-portal/restore-unfinished` marks it). To load an
    off-site copy then, put the bucket's `BACKUP_S3_*` values in the server's
    `.env` first: the keys saved in the portal are in the emptied database.
+   When the bucket still can't be read, the half-restored database may hold older
+   keys, and keys saved in the portal win over `.env`: remove them with
+   `sudo docker compose run --rm -T --no-deps worker python manage.py clear_portal_keys offsite_backup`
+   and the same command with `offsite_readonly` (the read-only key is used first),
+   both in `/opt/hoa-portal`, then run the restore again.
 
 Afterwards everyone signs in again with the logins, passkeys and
 authenticator apps of the backup; service keys are the backup's too, so
@@ -812,8 +824,11 @@ counts only: never a name, an address, a home or a message. Sysadmins only.
 The checks added with it:
 
 - **Background jobs**: a job that failed in the last day, keeps retrying (more
-  than 3 tries), has hung (running over 45 minutes) or is waiting over 20
-  minutes to start. System administration → Background job problems says which job in
+  than 3 tries), has hung and could not be freed, or is waiting over 20
+  minutes to start. A job that runs over 45 minutes (a long scan: 8 hours) has
+  hung: the worker ends itself and starts again, and Failed work runs the job
+  again where that is safe, so it is reported only after an hour. A job cut off
+  by a restart is no failure. System administration → Background job problems says which job in
   plain words with its task name underneath. A failed job runs again at its
   next time; if one keeps failing, look in the worker's log for the task name
   (`sudo docker compose logs worker --since 24h | grep <task name>`), fix the
@@ -1194,8 +1209,9 @@ The association is self-managed, so these are the treasurer's (and the board's) 
 
 **Expense reimbursement** (a board member or committee member who paid an association expense: My reimbursements → Claim an expense, linked from the Finance overview and their committee's page, D95; owners on neither do not claim)
 1. Submit the amount, date, shop, category and description with the receipt.
-2. A board member other than the claimant approves (two above the set limit). Nobody approves or pays their own claim; a board member's claim is paid by another board member, never the manager.
-3. Pay by check from Checks, or "Record bank transfer" with the transfer's reference (never account numbers).
+2. A board member other than the claimant approves (two above the set limit). Nobody approves, credits or pays their own claim, not even as the only board member: it waits for another one. A board member's claim is paid by another board member, never the manager.
+3. Before anyone approves, an approver can move a claim to another expense line ("Change the expense line"); a request with several items is decided, paid or credited once (D-CLAIM-ITEMS).
+4. Pay by check from Checks, or "Record bank transfer" with the transfer's reference (never account numbers). If the claimant asked for a credit on their homeowner account instead, another board member chooses "Credit the account" on the claim: no cash is paid (D-CLAIM-CREDIT).
 
 **Checks** (Checks)
 1. Tick the approved invoices and reimbursements to pay; print them on the check stock ("Print checks (PDF)", 100% scale). Test the alignment first with Disbursements → Check printing → alignment page on plain paper; the positions are shared with refund checks.

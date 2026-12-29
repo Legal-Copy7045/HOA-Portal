@@ -497,7 +497,7 @@ def test_a_button_beside_taller_text_is_not_a_wrapped_row():
                 "name": "text-beside-button",
                 "width": 1280,
                 "body": '<ul class="hub-steps"><li class="hub-step"><div class="grow step-text">'
-                '<strong class="step-title">Finish setting up · 7 left</strong>'
+                '<strong class="step-title">Finish setting up · 3 of 10 done</strong>'
                 '<span class="step-detail">'
                 + "Add a phone number, choose how notices reach you and check your household. "
                 * 6

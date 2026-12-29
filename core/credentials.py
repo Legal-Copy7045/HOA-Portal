@@ -697,7 +697,7 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "sms",
         "Text messages (Twilio)",
-        "Sends urgent alerts as texts to owners who chose them. The test sends one text to "
+        "Sends urgent alerts as texts to people who chose them. The test sends one text to "
         "the number you enter (with Twilio's test credentials nothing is delivered).",
         (
             Field("SMS_ACCOUNT_SID", "Account SID", TEXT, "Starts with AC.", max_length=34),
@@ -1956,7 +1956,9 @@ ROTATING_WORDS = (
     "a few minutes."
 )
 _ROTATING_KEY = "credentials:kek-rotating"
-ROTATING_SECONDS = 15 * 60  # an interrupted replacement never blocks saving for longer
+# An interrupted replacement never blocks saving for longer. It covers the restart in the
+# middle, which waits up to 20 minutes for running jobs (core.restart_window.DRAIN_MOST).
+ROTATING_SECONDS = 40 * 60
 
 
 def rotating() -> bool:
@@ -2924,7 +2926,7 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
         transaction.on_commit(forget)
     forget()
     after = change_state(change)
-    words = {"approve": "approved", "reject": "refused", "cancel": "cancelled"}[decision]
+    words = {"approve": "approved", "reject": "refused", "cancel": "canceled"}[decision]
     body = (
         f"{_name(actor)} {words} the change of {service.label} made by "
         f"{_name(change.requested_by)} on {_when(change.requested_at)}."

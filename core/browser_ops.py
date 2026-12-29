@@ -235,6 +235,8 @@ def request(
         _check_reboot()
     try:
         with transaction.atomic():
+            if state == State.SCHEDULED:
+                run_after = host_tasks.window_start(kind)
             task = HostTask.objects.create(
                 kind=kind,
                 requested_by=actor,
@@ -317,7 +319,7 @@ def _check_reboot() -> None:
     if UpdateStatus.objects.filter(pk=1, state__in=["requested", "running"]).exists():
         raise HostTaskRefused("An update is being installed: restart the server afterwards.")
     if HostTask.objects.filter(kind=Kind.REBOOT_SERVER, state=State.SCHEDULED).exists():
-        raise HostTaskRefused("A restart is already scheduled for tonight.")
+        raise HostTaskRefused("A restart is already set for the restart window.")
 
 
 def reboot_status() -> dict:
@@ -491,7 +493,7 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
         target=locked,
         metadata={"kind": task.kind, "decision": decision},
     )
-    words = {"approve": "approved", "reject": "refused", "cancel": "cancelled"}[decision]
+    words = {"approve": "approved", "reject": "refused", "cancel": "canceled"}[decision]
     _tell_board(
         locked,
         f"{spec.label}: {words}",

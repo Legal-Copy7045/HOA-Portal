@@ -640,10 +640,32 @@ def former_letters(account: Account, as_of: datetime.date) -> list[dict]:
     return list(groups.values())
 
 
-def plan(lot, *, channel: str, period: str, actor, account: Account | None = None) -> Plan:
+def _letters_for(groups: list[dict], only) -> list[dict]:
+    """The letters with only these people on them (None: everyone)."""
+    from community.services import _names
+
+    if only is None:
+        return groups
+    out = []
+    for g in groups:
+        keep = [
+            (pid, name) for pid, name in zip(g["people"], g["names"], strict=True) if pid in only
+        ]
+        if keep:
+            names = [name for _pid, name in keep]
+            out.append(
+                {**g, "people": [p for p, _n in keep], "names": names, "owner_names": _names(names)}
+            )
+    return out
+
+
+def plan(
+    lot, *, channel: str, period: str, actor, account: Account | None = None, only=None
+) -> Plan:
     """Who would get the home's statement and how (read-only). ``account``:
     only the system's mailed fallback names one (``_given_account``); a page
-    always sends the home's current account."""
+    always sends the home's current account. ``only``: letters to these
+    people alone (the same fallback)."""
     from comms import services as comms
 
     require(actor, "statements.send")
@@ -660,14 +682,14 @@ def plan(lot, *, channel: str, period: str, actor, account: Account | None = Non
         # Sold since: that account's own owners by mail, never the new owners.
         if channel != MAIL:
             raise StatementSendError("A former owners' statement goes by mail.")
-        out.letters = former_letters(account, as_of)
+        out.letters = _letters_for(former_letters(account, as_of), only)
         if out.letters:
             out.service = comms.print_mail_outlook(len(out.letters), _pages(account, key, as_of))
         out.recent = _recent(account)
         return out
     if channel in (EMAIL, CHOSEN):
         out.emails = email_recipients(account)
-    out.letters = letter_groups(lot, channel)
+    out.letters = _letters_for(letter_groups(lot, channel), only)
     reached = {r["name"] for r in out.emails} | {n for g in out.letters for n in g["names"]}
     out.left_out = sorted(n for n in _people(account).values() if n not in reached)
     if out.letters:
@@ -784,11 +806,20 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     else:
         what = f"{p.as_of:%B %Y} {v['term']} statement"
         lines = [f"Your {what} for {p.lot.street_address}.", ""]
-    lines.append(f"Amount due now: {format_cents(max(owed, 0))}")
+    # On its way, paid automatically or not due yet: never asked for again (#653).
+    ahead = _month_line(p, owed)
+    lines.append(f"Amount due now: {format_cents(ahead.due_cents if ahead else max(owed, 0))}")
+    if ahead is not None:
+        lines[-1] += " (payment on its way)" if ahead.on_the_way else ""
+        lines.append(ahead.text)
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(p.lot.pk):
+        lines.append(opening_hold.STATEMENT_NOTE)
     grace = go_live.owner_line(p.lot.pk)
     if grace:
         lines.append(grace)
-    if owed > 0:
+    if owed > 0 and (ahead is None or ahead.to_pay_cents):
         # Online first (owner 2026-12-04).
         from ledger.statement_email import autopay_line
         from payments.services import email_pay_lines
@@ -815,6 +846,17 @@ def _email_body(p: Plan, *, has_login: bool = True, code_lines=()) -> str:
     return "\n".join(lines)
 
 
+def _month_line(p: Plan, owed: int):
+    """What to do about today's statement (``statement_email.month_line``), or None for a
+    past period, a former owner's account or nothing owed."""
+    closed = p.account.closed_on
+    if owed <= 0 or p.period != CURRENT or (closed and closed <= timezone.localdate()):
+        return None
+    from ledger.statement_email import month_line
+
+    return month_line(p.account, year=p.as_of.year, month=p.as_of.month)
+
+
 def _gets_code(recipient: dict) -> bool:
     return not recipient.get("has_login", True) and bool(recipient.get("may_pay"))
 
@@ -826,8 +868,12 @@ def _code_lines(p: Plan) -> list[str]:
     from ledger import services
     from payments import pay_codes
 
-    if p.period != CURRENT or services.balance(p.lot.pk, account=p.account.pk) <= 0:
+    owed = services.balance(p.lot.pk, account=p.account.pk)
+    if p.period != CURRENT or owed <= 0:
         return []
+    ahead = _month_line(p, owed)
+    if ahead is not None and not ahead.to_pay_cents:
+        return []  # nothing left to pay
     return pay_codes.email_lines(p.lot, p.account.pk)
 
 
@@ -892,6 +938,7 @@ def send(
     actor,
     request=None,
     account: Account | None = None,
+    only=None,
 ) -> dict:
     """Send the home's statement now. ``again`` confirms a second send
     within ``RECENT_MINUTES``; ``mail_class`` how letters go (0.71.0:
@@ -924,7 +971,7 @@ def send(
         raise StatementSendError("Choose how to mail it.")
     certified = mail_class != document_send.FIRST_CLASS
     receipt = mail_class == document_send.CERTIFIED_RECEIPT
-    p = plan(lot, channel=channel, period=period, actor=actor, account=given)
+    p = plan(lot, channel=channel, period=period, actor=actor, account=given, only=only)
     if p.nobody:
         raise StatementSendError(
             "Nobody on this account can be sent the statement this way: "

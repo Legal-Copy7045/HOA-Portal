@@ -4,6 +4,7 @@ from documents import (
     add_views,
     board_letter_views,
     esign_views,
+    mail_attachment_forms,
     public_verify_views,
     renewal_views,
     retention_views,
@@ -95,6 +96,11 @@ urlpatterns = [
     # Electronic signatures (D121)
     path("signatures/", esign_views.signatures, name="signatures"),
     path("signatures/new/", esign_views.signature_new, name="signature_new"),
+    path("signatures/file/", esign_views.signature_file, name="signature_file"),
+    # D-ONE-PATH: a signed PDF sent on as a board letter.
+    path(
+        "signatures/<int:pk>/letter/", board_letter_views.signature_letter, name="signature_letter"
+    ),
     # D-ESIGN-PLACE: click where each signature goes, before sending.
     path("signatures/place/<int:pk>/", esign_views.signature_place, name="signature_place"),
     path(
@@ -134,6 +140,9 @@ urlpatterns = [
     path("signatures/<int:pk>/signed/", esign_views.signature_signed, name="signature_signed"),
     path("signatures/<int:pk>/record/", esign_views.signature_record, name="signature_record"),
     # Board letters (D-LETTERS)
+    path(
+        "mail-attachments/<int:pk>/", mail_attachment_forms.mail_attachment, name="mail_attachment"
+    ),
     path("letters/", board_letter_views.board_letters, name="board_letters"),
     path("letters/new/", board_letter_views.board_letter_new, name="board_letter_new"),
     path("letters/<int:pk>/", board_letter_views.board_letter, name="board_letter"),

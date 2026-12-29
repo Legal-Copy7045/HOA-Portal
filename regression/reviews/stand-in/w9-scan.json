@@ -1,0 +1,64 @@
+{
+ "branch": "w9-scan",
+ "reviewed_commit": "99655010da6bc1de6505583977eb54505187cf5c",
+ "reviewed_at": "2026-12-25 11:06 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-4853",
+   "severity": "low",
+   "title": "A picture of a W-9 on a page that also has 200 letters of text is still sent",
+   "file": "operations/certificate_reader.py",
+   "line": 192,
+   "outcome": "catch-up",
+   "note": "Left as it is, with the reason in the decision record or the catch-up list."
+  },
+  {
+   "id": "SIR-4854",
+   "severity": "low",
+   "title": "A tax number not written with plain hyphens in the usual places is not noticed",
+   "file": "operations/certificate_reader.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "Dashes and spaces count now, with a test."
+  },
+  {
+   "id": "SIR-4855",
+   "severity": "low",
+   "title": "Files attached inside the PDF, and typed notes on it, are sent without being looked at",
+   "file": "operations/pdf_text.py",
+   "line": 86,
+   "outcome": "catch-up",
+   "note": "Left as it is, with the reason in the decision record or the catch-up list."
+  },
+  {
+   "id": "SIR-4856",
+   "severity": "low",
+   "title": "A line over 100 characters fails the lint check",
+   "file": "operations/standing_specs.py",
+   "line": 153,
+   "outcome": "fixed",
+   "note": "The line is wrapped."
+  },
+  {
+   "id": "SIR-4857",
+   "severity": "low",
+   "title": "A policy number shaped like 01-2345678 makes a good certificate wait as 'a W-9 or a tax number'",
+   "file": "operations/certificate_reader.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "It says \"may also hold\"."
+  },
+  {
+   "id": "SIR-4858",
+   "severity": "low",
+   "title": "A blank last page makes a certificate wait",
+   "file": "operations/certificate_reader.py",
+   "line": 192,
+   "outcome": "catch-up",
+   "note": "Left as it is, with the reason in the decision record or the catch-up list."
+  }
+ ]
+}

@@ -175,7 +175,7 @@ def this_week(
     only). ``limit=None`` lists them all. ``group_ballots`` draws every open
     vote, election and survey waiting for the person as one row ("Votes and
     surveys: N waiting for you", D-MENUS, b067); the totals still count each of them."""
-    from core import batch_decisions
+    from core import batch_decisions, my_items
 
     today = today or timezone.localdate()
     mine = [i for i in items if side is None or i.side == side]
@@ -185,11 +185,17 @@ def this_week(
         if len(ballots) > 1:
             listed = [i for i in mine if i.kind != BALLOT] + [ballot_group(ballots)]
             grouped = len(ballots)
-    # Overdue first (D-MENUS: "overdue first"), then money owed on one's own
+    # A decision due within a week first (issue 693: a consent closing in days was
+    # hidden under old renewals), then overdue (D-MENUS), then money owed on one's own
     # home (its Pay button is the list's solid one), then by urgency.
     ranked = sorted(
         listed,
-        key=lambda i: (not (i.due and i.due < today), i.kind != "owe", urgency(i, today)),
+        key=lambda i: (
+            not my_items.decide_now(i, today),
+            not (i.due and i.due < today),
+            i.kind != "owe",
+            urgency(i, today),
+        ),
     )
     # "Waiting" is the side's count from my_items.side_stats when the page has one
     # (the same number as the mode switch, the phone chip and My items, WD-003).
@@ -355,7 +361,7 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
             amendment__isnull=True,
         ):
             outcome = results(vote)["outcome"]
-            passed += bool(outcome and outcome["meets_threshold"])
+            passed += bool(outcome and outcome["meets_threshold"] and not outcome["voted_down"])
         if passed:
             add(f"{_plural(passed, 'vote', 'votes')} passed", "voting")
     imports = sum(
@@ -1120,6 +1126,16 @@ def _long_date(day: datetime.date, today: datetime.date) -> str:
     return f"{day:%B} {day.day}" + (f", {day.year}" if day.year != today.year else "")
 
 
+def _bank_payments(on_way) -> str:
+    """ "A bank payment of $40.00", "2 bank payments of $80.00 together"."""
+    from core.money import format_cents
+
+    total = format_cents(sum(b["amount_cents"] for b in on_way))
+    if len(on_way) == 1:
+        return f"A bank payment of {total}"
+    return f"{len(on_way)} bank payments of {total} together"
+
+
 def owner_balances(user, homes, items, *, today: datetime.date | None = None) -> list[dict]:
     """The homeowner's balance in plain words, first on the page, always as
     an amount (owner, 2026-12-02: never "paid up"): "$0.00: nothing due.",
@@ -1132,6 +1148,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     from core.money import format_cents
     from core.my_items import payer_lot_ids
     from ledger.services import amount_due
+    from payments import opening_hold
     from payments.autopay import shortfall as autopay_shortfall
     from payments.bank_status import covers_balance
     from payments.bank_status import processing as bank_processing
@@ -1175,13 +1192,20 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             if covers_balance(on_way, balance):
                 processing = True
                 started = min(b["started"] for b in on_way)
+                # What happens to the money leads, never "You owe" (#671).
+                headline = f"{format_cents(sum(b['amount_cents'] for b in on_way))} is on its way."
                 line = (
-                    f"A bank payment of {format_cents(sum(b['amount_cents'] for b in on_way))}"
-                    f" is processing (started {timezone.localtime(started):%b} "
+                    f"{_bank_payments(on_way)} {'is' if len(on_way) == 1 else 'are'} "
+                    f"processing (started {timezone.localtime(started):%b} "
                     f"{timezone.localtime(started).day}). It shows on your account once "
                     "your bank sends it."
                 )
                 tone, url, step = "info", "", False
+            elif on_way:  # part of it: said before they pay the whole again (go-live 12-27)
+                line += (" " if line else "") + (
+                    f"{_bank_payments(on_way)} {'is' if len(on_way) == 1 else 'are'} on "
+                    f"{'its' if len(on_way) == 1 else 'their'} way and not taken off yet."
+                )
             if not url and due is not None and not processing:
                 # Online payment not available (WD-HOME-001): say so plainly;
                 # how to pay is on the step below.
@@ -1201,6 +1225,11 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             # still offers paying ahead.
             tone, url = "success", ""
             step = False
+            if balance == 0 and opening_hold.balance_unknown(lot.pk):
+                # Never that nothing is owed before the older balances are in (D-BALANCE-UNKNOWN).
+                headline = f"{format_cents(0)} due through the portal."
+                line += (" " if line else "") + "Older balances aren't loaded yet."
+                tone = "info"
         if nxt is not None:
             line += (" " if line else "") + (
                 f"Your next payment is {format_cents(nxt.amount_cents)}"
@@ -1443,6 +1472,17 @@ def owner_tasks(user, *, request=None) -> list[dict]:
                 "sub": "Resolutions the board has passed and the policies in force",
                 "sub_short": "Resolutions and policies",
                 "url": reverse("resolutions"),
+                "icon": "file",
+            }
+        )
+    if policy.can(user, "document.view_owner") and on("documents"):
+        tasks.append(
+            {
+                "key": "documents",
+                "title": "Find a document",
+                "sub": "The Declaration, the rules, forms and meeting papers",
+                "sub_short": "Rules, forms and papers",
+                "url": reverse("documents"),
                 "icon": "file",
             }
         )

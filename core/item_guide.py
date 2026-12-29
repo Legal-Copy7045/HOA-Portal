@@ -56,7 +56,9 @@ AREAS: dict[str, Guide] = {
         15, "the law sets a deadline for answering an owner's request to see records."
     ),
     "Resale certificates": Guide(
-        20, "a home is being sold and the law sets a deadline for the buyer's certificate."
+        20,
+        "a home is being sold or refinanced and the law sets a deadline for its certificate or "
+        "payoff page.",
     ),
     "Inbox": Guide(3, "you asked to be reminded about an email on this date."),
     "Records retention": Guide(5, "records are due for their kept-or-destroyed decision."),
@@ -97,7 +99,9 @@ DECISIONS: dict[str, Guide] = {
     ),
     "invoice": Guide(2, "every bill needs board approval before the manager can pay it."),
     "key_change": Guide(3, "a change to a service key needs a second board member."),
-    "mfa_reset": Guide(3, "a sign-in reset needs two board members, and you are one of them."),
+    "live_minutes": Guide(5, "minutes are official once a majority of the board approves them."),
+    "owner_notice": Guide(3, "nothing goes to owners until the board approves it."),
+    "mfa_reset": Guide(3, "someone can't sign in until a board member decides their reset."),
     "payment_plan": Guide(2, "a payment plan needs the board's approval before it starts."),
     "presidents_letter": Guide(5, "a letter to owners waits for a board member to approve it."),
     "recovery_shorten": Guide(3, "a shorter wait for an account recovery needs a board member."),

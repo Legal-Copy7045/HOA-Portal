@@ -186,10 +186,13 @@ def waiting_count(user, *, items=None) -> int:
 def summary(decisions: list[Decision]) -> dict:
     approving = sum(1 for d in decisions if d.choice == APPROVE)
     objecting = sum(1 for d in decisions if d.choice == OBJECT)
+    parts = [f"approving {approving}"] if approving else []
+    if objecting:
+        parts.append(f"objecting to {objecting}")
     return {
         "approving": approving,
         "objecting": objecting,
-        "text": f"You are approving {approving} and objecting to {objecting}.",
+        "text": f"You are {' and '.join(parts) or 'deciding nothing'}.",
     }
 
 

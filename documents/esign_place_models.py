@@ -35,6 +35,15 @@ class SigningDraft(models.Model):
     # The signer lines as chosen ("office:treasurer", "person:12"): who they
     # are is read again when the page opens and when it is sent.
     lines = models.JSONField()
+    # D-ONE-PATH: started from an uploaded board letter's page. Any other signing of the
+    # same file is not the letter's.
+    letter_version = models.ForeignKey(
+        "documents.BoardLetterVersion",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
     )

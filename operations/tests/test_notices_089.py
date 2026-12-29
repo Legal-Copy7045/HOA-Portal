@@ -149,7 +149,9 @@ def test_a_claim_paid_by_transfer_still_says_paid_without_a_number(
     from types import SimpleNamespace
 
     claimant = make_member(email="transfer089@example.com")
-    claim = SimpleNamespace(pk=77, amount_cents=500, claimant_id=claimant.person.pk)
+    claim = SimpleNamespace(
+        pk=77, amount_cents=500, claimant_id=claimant.person.pk, request_id=None
+    )
     with django_capture_on_commit_callbacks(execute=True):
         rb.tell_claimant(claim, "paid")
     (message,) = mail.outbox

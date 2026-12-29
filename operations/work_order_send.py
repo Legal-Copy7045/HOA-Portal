@@ -192,6 +192,7 @@ def _other_files(wo: WorkOrder) -> list:
 
 
 def send_plan(wo: WorkOrder) -> Plan:
+    from comms import mailhold
     from operations import spending
 
     approved = spending.approved_estimate(wo)
@@ -201,9 +202,12 @@ def send_plan(wo: WorkOrder) -> Plan:
     if approved is None:
         return Plan(RFQ, pending=pending, files=files)
     first = approved.approvals.order_by("created_at", "id").first()
-    last_authorized = (
+    # One the vendor never got (held, then not sent) is not what this one replaces.
+    sends = list(
         WorkOrderSend.objects.filter(work_order=wo, mode=AUTHORIZED).order_by("-sent_at", "-pk")
-    ).first()
+    )
+    fates = mailhold.held_fate(s.held_message for s in sends if s.held_message)
+    last_authorized = next((s for s in sends if fates.get(s.held_message) != "lost"), None)
     replaces = (
         last_authorized
         if last_authorized is not None and last_authorized.estimate_id != approved.pk
@@ -698,6 +702,9 @@ def send_to_vendor(
             content,
             attachment.content_type,
         )
+    from comms import mailhold
+
+    last = mailhold.last_held()
     with mail_about(KIND, wo.pk):
         try:
             went = message.send()
@@ -712,6 +719,7 @@ def send_to_vendor(
     save_to_vendor = save_to_vendor and not refused
     from comms.bounces import address_hash
 
+    held_id, held_kept = (None, False) if went else mailhold.held_about(f"{KIND}:{wo.pk}", last)
     typed_hash = address_hash(typed) if typed else ""
     with transaction.atomic():
         sent = WorkOrderSend.objects.create(
@@ -726,6 +734,7 @@ def send_to_vendor(
             message_id=message_id[:200],
             mode=plan.mode,
             estimate=plan.estimate,
+            held_message=held_id,
         )
         record_event(
             "work_order.sent_to_vendor",
@@ -749,8 +758,10 @@ def send_to_vendor(
         )
     # Nothing handed over: the message hold before launch keeps it until a board member
     # lets it go. ``save_refused``: why the typed address was not saved on the vendor.
+    # ``held_lost``: the hold could not keep it (too large, #619), so it has to be sent again.
     sent.held, sent.save_refused = not went, refused
-    _thread_note(wo, vendor, plan, actor=actor, request=request, held=sent.held)
+    sent.held_lost = held_id is not None and not held_kept
+    _thread_note(wo, vendor, plan, actor=actor, request=request, sent=sent)
     return sent
 
 
@@ -773,11 +784,19 @@ def _save_address(vendor, typed: str, actor, request) -> str:
     return ""
 
 
-def _thread_note(wo, vendor, plan: Plan, *, actor, request=None, held=False) -> None:
+def _thread_note(wo, vendor, plan: Plan, *, actor, request=None, sent=None) -> None:
     """An internal note on the work order's thread; never fails the send."""
     import contextlib
 
     from comms import threads
+
+    what = "Authorized work order" if plan.authorized else "Request for quote"
+    if not sent.held:
+        note = f"{what} sent to vendor ({vendor.name})."
+    elif sent.held_lost:
+        note = f"{what} not sent to vendor ({vendor.name}): {HELD_LOST}"
+    else:
+        note = f"{what} for the vendor ({vendor.name}) waits in the message hold until launch."
 
     # The email went and the send is recorded; a note that cannot be posted
     # (thread access rules) never undoes that.
@@ -785,17 +804,25 @@ def _thread_note(wo, vendor, plan: Plan, *, actor, request=None, held=False) -> 
         threads.post(
             "work_order",
             wo,
-            body=(
-                f"Authorized work order sent to vendor ({vendor.name})."
-                if plan.authorized
-                else f"Request for quote sent to vendor ({vendor.name})."
-            )
-            + (" It waits in the portal's message hold until launch." if held else ""),
+            body=note,
             internal=True,
             actor=actor,
             request=request,
         )
 
 
+HELD_LOST = "the portal's message hold did not keep it. Send it again after launch."
+
+
 def history(wo: WorkOrder):
-    return list(WorkOrderSend.objects.filter(work_order=wo).select_related("vendor"))
+    """The sends, newest first; ``fate`` says what became of one the hold before launch
+    kept back ("waiting", "lost"), "" when it went out (#592)."""
+    from comms import mailhold
+
+    rows = list(WorkOrderSend.objects.filter(work_order=wo).select_related("vendor"))
+    held = {s.held_message for s in rows if s.held_message}
+    fates = mailhold.held_fate(held) if held else {}
+    for s in rows:
+        fate = fates.get(s.held_message, "")
+        s.fate = "" if fate == "sent" else fate
+    return rows

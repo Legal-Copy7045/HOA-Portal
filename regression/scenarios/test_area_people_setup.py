@@ -1685,8 +1685,14 @@ def test_a_batch_invites_owners_without_a_login_and_stops_at_the_daily_cap(world
     message = effects.emails[-1]
     person = _person(invitation.person_id)
     assert message.to == [person.email]
-    subject, _body, _version = welcome_letter.current(welcome_letter.OWNER)
-    assert message.subject == subject
+    # The wording for this owner: welcoming a new one, or the first letter for one already
+    # here (D-LAUNCH-LETTER).
+    from core.scoping import system_access
+
+    with system_access("persona people and setup"):
+        lot = person.ownerships.select_related("lot").first().lot
+    kind = welcome_letter.invitation_kind(person, lot)
+    assert message.subject == welcome_letter.rendered(person, lot, kind=kind)[0]
     assert welcome_letter.SIGNUP_LEAD in message.body
     assert "{signup}" not in message.body
     assert "/invite/" in message.body
@@ -1707,6 +1713,55 @@ def test_a_batch_never_invites_someone_already_signed_up(world, as_, effects):
         effects.flush()
     assert defer.call_count == 0
     assert _count(Invitation, person=world["sole_owner"].person) == 0
+
+
+@pytest.mark.scenario("rollout.invite")
+@pytest.mark.parametrize("who", BOARD)
+def test_an_owner_is_never_shown_as_invited_while_sign_ups_are_closed(
+    world, as_, effects, settings, who
+):
+    """D-GOLIVE-FIXES: on the live portal, before the board opens sign-ups, the
+    message hold would stop an owner's invitation, so none is made or called sent."""
+    from accounts.models import Invitation
+
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.ENVIRONMENT = "production"
+    settings.SEED_DEMO_ALLOWED = False
+    owner = world["sole_no_login"].person
+    client = as_(who)
+    effects.mark()
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'data-testid="signups-closed"' in page
+    said = client.post(
+        reverse("rollout_send"), {"person": [owner.pk], "confirm": "yes"}, follow=True
+    ).content.decode()
+    effects.flush()
+    assert "1 not sent." in said and "Open sign-ups first" in said and "on the way" not in said
+    assert _count(Invitation, person=owner) == 0 and _status(owner.pk) == "not_invited"
+    assert not effects.emailed("sole_no_login")
+
+
+@pytest.mark.scenario("rollout.invite")
+@pytest.mark.parametrize("who", ["president", "treasurer"])
+def test_the_board_hears_that_nobody_was_charged(world, as_, who):
+    """D-GOLIVE-FIXES: automatic posting off and the first charge month on no home
+    is in My items, and the button there offers that month."""
+    import time_machine
+
+    from community import services as community
+    from core import my_items
+    from core.policy import SYSTEM
+
+    for key, value in (("dues.auto_post", "false"), ("golive.first_charge_on", "2028-04-01")):
+        community.set_rule(key=key, value=value, citation="Board resolution (demo)", actor=SYSTEM)
+    noon = timezone.make_aware(datetime.datetime(2028, 4, 3, 12))
+    with time_machine.travel(noon, tick=True):
+        titles = [i.title for i in my_items.items_for(world.user(who))]
+        assert any("isn't posted yet" in t for t in titles), titles
+        for lot_owner in ("sole_owner", "tenant"):
+            assert not any(
+                "isn't posted yet" in i.title for i in my_items.items_for(world.user(lot_owner))
+            )
 
 
 @pytest.mark.scenario("rollout.invite", persona="president")
@@ -1761,6 +1816,36 @@ def test_a_printed_letter_is_refused_for_an_owner_who_has_an_email_or_a_login(wo
         assert response["Location"] == reverse("rollout"), key
         assert _messages(response), key
         assert _count(Invitation, person=world[key].person) == 0, key
+
+
+@pytest.mark.scenario("rollout.invite", persona="secretary")
+def test_a_letter_for_a_rented_home_waits_until_a_person_confirms_it(world, as_, effects):
+    """#676: the letter's code activates the owner's account, and the tenant opens the mail."""
+    from accounts.models import Invitation
+    from community import services as community
+    from community.models import Account
+    from core.policy import SYSTEM
+
+    lot = _new_lot(632, "632 Rented Persona Way (fictional)")
+    owner = _new_owner("Rowan Rented (persona)", "", lot)
+    tenant = community.record_person(display_name="Toby Tenant (persona)", email="", actor=SYSTEM)
+    community.add_account_contact(
+        account=_get(Account, lot=lot), person=tenant, kind="tenant", actor=SYSTEM
+    )
+    client = as_("secretary")
+    effects.mark()
+    response = client.post(reverse("rollout_letters"), {"person": [owner.pk]})
+    assert "Add the owner's mailing address first" in response.content.decode()
+    assert _count(Invitation, person=owner) == 0
+    assert effects.audit("invite.letters_printed") == []
+    response = client.post(
+        reverse("rollout_letters"),
+        {"person": [owner.pk], "seen": [owner.pk], "to_home": [owner.pk]},
+    )
+    assert response["Content-Type"] == "application/pdf"
+    (printed,) = effects.audit("invite.letters_printed")
+    assert printed.metadata["to_tenant_home"] == str(owner.pk)
+    assert _count(Invitation, person=owner) == 1
 
 
 def _invited_fifteen_days_ago(world, keys, actor):
@@ -1990,8 +2075,8 @@ def test_a_loosening_waits_on_its_row_and_only_at_high_another_member_may_agree(
     """(Name kept for its stable ID.) An approval amount raised on Community
     settings is a loosening of its approval rule (D181): it waits on the row
     "Loosen an approval rule"
-    (starting value, owner 2026-12-08: one board member and a 7-day notice
-    any board member may cancel, at every level), shown on the setting's row."""
+    (starting value, owner 2026-12-25: one board member and a 24-hour notice, 7 days
+    at High, any board member may cancel), shown on the setting's row."""
     from community.rules import rule
     from core import approval_rules, delayed
 
@@ -2005,7 +2090,7 @@ def test_a_loosening_waits_on_its_row_and_only_at_high_another_member_may_agree(
     assert response.status_code == 302 and response["Location"].endswith(f"#rule-{LIMIT}")
     assert rule(LIMIT) == before, "a loosening waits"
     (action,) = delayed.open_actions(approval_rules.LOOSEN_KIND)
-    assert action.delay_hours == 168 and action.approvals_needed == 0
+    assert action.delay_hours == (168 if level == "high" else 24) and action.approvals_needed == 0
     agree = reverse("delayed_action", args=[action.pk, "agree"])
     assert agree not in _row(
         as_("treasurer").get(reverse("community_settings")).content.decode(), LIMIT
@@ -2326,13 +2411,13 @@ def test_use_the_default_records_the_default_on_purpose(world, as_, effects):
     from community.rules import REGISTRY
 
     response = as_("secretary").post(
-        _step("late_fees"), {"action": "save", "late_fee-auto_apply__use_default": "on"}
+        _step("late_fees"), {"action": "save", "ledger-assessments_before_fees__use_default": "on"}
     )
     assert response.status_code == 302
-    row = GoverningRule.objects.get(key="late_fee.auto_apply")
-    assert row.value == REGISTRY["late_fee.auto_apply"].default
+    row = GoverningRule.objects.get(key="ledger.assessments_before_fees")
+    assert row.value == REGISTRY["ledger.assessments_before_fees"].default
     event = effects.audit("community.rule_changed")[-1]
-    assert event.metadata["key"] == "late_fee.auto_apply"
+    assert event.metadata["key"] == "ledger.assessments_before_fees"
     assert event.actor_id == world.user("secretary").pk
 
 
@@ -2730,10 +2815,13 @@ def test_nobody_off_the_board_records_an_offices_duties(world, as_, effects, who
 def test_holding_an_office_grants_no_extra_power(world):
     from core import policy
 
-    for action in policy.PERMISSIONS:
-        assert policy.can(world.user("treasurer"), action) == policy.can(
-            world.user("director"), action
-        ), action
+    differ = [
+        action
+        for action in policy.PERMISSIONS
+        if policy.can(world.user("treasurer"), action) != policy.can(world.user("director"), action)
+    ]
+    # Starts with the President and the Treasurer (owner 2026-12-24); the board's to change.
+    assert differ == ["automation.set_tolerances"]
 
 
 @pytest.mark.scenario("offices.read")

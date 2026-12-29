@@ -25,6 +25,7 @@ def fees_and_fines(request):
             "board": board,
             "can_change": policy.can(request.user, "community.manage_rules"),
             "charged": sum(1 for r in rows if r.charged),
+            "not_charged": [r for r in rows if not r.charged and not r.upcoming],
             "lien_note": fee_schedule.LIEN,
         },
     )

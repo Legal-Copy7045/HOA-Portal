@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import hashlib
 import imaplib
 import logging
 import re
@@ -293,6 +294,34 @@ def _spam(raw: bytes) -> bool:
     return b"\nx-spam-flag: yes" in b"\n" + head or b"\nx-spam-status: yes" in b"\n" + head
 
 
+def _place(cfg: Config, uidvalidity: str) -> str:
+    """Which folder of which mailbox ``last_uid`` counts in: two mailboxes can
+    have the same UIDVALIDITY (#688), so the server, account and folder are
+    part of it, as a short hash."""
+    if not uidvalidity:
+        return ""
+    where = "\n".join((cfg.host, cfg.user.strip().lower(), cfg.folder))
+    return f"{uidvalidity[:11]}.{hashlib.sha256(where.encode()).hexdigest()[:8]}"
+
+
+# What a read of the mailbox writes. The connection test's fields are written
+# only when its email arrives: a test sent during a read is not lost (#688).
+READ_FIELDS = (
+    "last_attempt_at",
+    "last_success_at",
+    "last_failure_at",
+    "last_failure",
+    "last_read",
+    "last_imported",
+    "last_skipped",
+    "uid_validity",
+    "last_uid",
+    "trash_through",
+)
+TEST_FIELDS = ("test_token", "test_sent_at", "test_arrived_at", "test_missing", "test_auth")
+TEST_FIELDS += ("test_auth_detail",)
+
+
 def poll(*, factory=None, now=None) -> dict:
     """One read of the mailbox (the periodic task). Returns counts only."""
     from comms.inbox_receive import StorageDown
@@ -309,18 +338,31 @@ def poll(*, factory=None, now=None) -> dict:
     )
     try:
         with Mailbox(cfg, factory) as box:
-            if box.uidvalidity and box.uidvalidity != state.uid_validity:
-                state.uid_validity, state.last_uid = box.uidvalidity, 0
+            place = _place(cfg, box.uidvalidity)
+            if place and state.uid_validity == box.uidvalidity:
+                state.uid_validity = place  # kept before the mailbox was part of it
+            elif place and state.uid_validity != place:
+                state.uid_validity, state.last_uid = place, 0
             topics = None
             to_move: list[int] = []
             stopped = ""
+            converted = inbox_receive.Converted()
             for uid in box.new_uids(state.last_uid):
                 counts["read"] += 1
                 size = box.size(uid)
                 large = size > MAX_MESSAGE_BYTES
                 raw = box.fetch(uid, headers_only=large)
                 try:
-                    outcome = _one(raw, uid, cfg, large=large, now=now, topics=topics, state=state)
+                    outcome = _one(
+                        raw,
+                        uid,
+                        cfg,
+                        large=large,
+                        now=now,
+                        topics=topics,
+                        state=state,
+                        converted=converted,
+                    )
                 except (StorageDown, OperationalError, InterfaceError) as exc:
                     # The portal's own storage or database, not the message:
                     # stop here, so the next read starts with this one.
@@ -335,6 +377,9 @@ def poll(*, factory=None, now=None) -> dict:
                     # the error's type is logged (no address, subject or text).
                     logger.warning("inbox.message_failed", extra={"exc_type": type(exc).__name__})
                     outcome = {"count": "failed"}
+                if outcome["count"] == "later":  # the next read starts with this one
+                    counts["read"] -= 1
+                    break
                 topics = outcome.get("topics", topics)
                 counts[outcome["count"]] += 1
                 counts["imported"] += 1 if outcome.get("imported") else 0
@@ -349,19 +394,19 @@ def poll(*, factory=None, now=None) -> dict:
     except MailboxError as exc:
         state.last_failure_at = now
         state.last_failure = exc.code[:20]
-        state.save()
+        state.save(update_fields=READ_FIELDS)
         logger.warning("inbox.poll_failed", extra={"code": exc.code})
         return {"state": "failed", "code": exc.code, **counts}
     if stopped:
         state.last_failure_at, state.last_failure = now, stopped
-        state.save()
+        state.save(update_fields=READ_FIELDS)
         return {"state": "failed", "code": stopped, **counts}
     state.last_success_at = now
     state.last_failure = ""
     state.last_read = counts["read"]
     state.last_imported = counts["imported"]
     state.last_skipped = counts["skipped"]
-    state.save()
+    state.save(update_fields=READ_FIELDS)
     inbox_receive.rescan_waiting()
     if counts["read"]:
         from audit.models import Channel
@@ -371,7 +416,9 @@ def poll(*, factory=None, now=None) -> dict:
     return {"state": "ok", **counts}
 
 
-def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) -> dict:
+def _one(
+    raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state, converted=None
+) -> dict:
     """What to do with one message: (count key, whether to move it)."""
     if not raw or _spam(raw):
         return {"count": "skipped"}
@@ -382,8 +429,12 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         provider_stamps=provider_stamps(state),
     )
     if parsed.test_token:
+        _latest_test(state)
         if state.test_token and secrets.compare_digest(parsed.test_token, state.test_token):
             _test_arrived(parsed, state, now)
+            type(state).objects.filter(pk=state.pk, test_token=state.test_token).update(
+                **{name: getattr(state, name) for name in TEST_FIELDS}
+            )
             return {"count": "skipped", "move": True}
         return {"count": "skipped"}
     with system_access("inbox topics"):
@@ -392,6 +443,8 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         route = inbox_match.classify(parsed, topics=topics)
     if route.skip:
         return {"count": "skipped", "topics": topics}
+    if converted is not None and converted.must_wait(parsed):
+        return {"count": "later"}
     match = inbox_match.match(parsed, route, now=now)
     if parsed.forwarded and match.hold in (InboxHold.TOPIC, InboxHold.OTHER):
         # D-EMAIL-DOC: new mail that sends another email on is kept whole, so
@@ -399,7 +452,13 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         # to a thread is still cut to its new words.
         parsed.text = parsed.forwarded
     email, new = inbox_receive.store(
-        parsed, raw, route, match, mailbox_uid=f"{state.uid_validity}:{uid}", now=now
+        parsed,
+        raw,
+        route,
+        match,
+        mailbox_uid=f"{state.uid_validity}:{uid}",
+        now=now,
+        converted=converted,
     )
     if not new:
         return {"count": "duplicates", "move": True, "topics": topics}
@@ -415,6 +474,14 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         key = "held"
         _paper_form(email)
     return {"count": key, "move": True, "topics": topics, "imported": True}
+
+
+def _latest_test(state) -> None:
+    """The connection test as it is now: one may have been sent since this
+    read began."""
+    now = type(state).objects.filter(pk=state.pk).values(*TEST_FIELDS).first() or {}
+    for name, value in now.items():
+        setattr(state, name, value)
 
 
 def _paper_form(email) -> None:

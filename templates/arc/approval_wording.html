@@ -7,7 +7,7 @@
   <section class="card">
     <form method="post" class="form-grid">{% csrf_token %}
       <p><label for="aw-text">Wording</label><textarea id="aw-text" name="text" rows="14" maxlength="{{ max_length }}" required aria-describedby="aw-help">{{ text }}</textarea></p>
-      <p class="help" id="aw-help">Leave a blank line between paragraphs. {association} is replaced with the association's name. Saving makes a new version: approvals from now on use it, and earlier approvals keep the wording they were sent with.</p>
+      <p class="help" id="aw-help">Leave a blank line between paragraphs. No need to ask for the acknowledgment here: the letter has its own box for it, right under the decision. {association} is replaced with the association's name. Saving makes a new version: approvals from now on use it, and earlier approvals keep the wording they were sent with.</p>
       <p><label>Citation <input type="text" name="citation" value="{{ citation }}" maxlength="200" required placeholder="Board resolution 2026-12 or Declaration §9.3"></label></p>
       <div class="form-actions"><button type="submit">Save a new version</button></div>
     </form>

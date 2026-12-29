@@ -37,6 +37,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from django.db import transaction
@@ -502,15 +503,26 @@ def run_tasks(monkeypatch):
     """Run every queued worker task at once, as the worker would after the
     commit (procrastinate's ``Task.defer`` calls the task itself). With
     ``effects`` the step's after-commit work runs on the next read, so a
-    scenario sees what the task sent."""
+    scenario sees what the task sent. A task given only its own queue lock
+    (``configure(queueing_lock=...)``) runs too; one scheduled for later waits."""
     from procrastinate.tasks import Task
 
     ran: list[str] = []
 
     def defer(self, **kwargs):
         ran.append(self.name)
-        self.func(**kwargs)
+        if self.pass_context:  # what the worker passes on a job's first try
+            job = SimpleNamespace(attempts=0)
+            self.func(SimpleNamespace(job=job), **kwargs)
+        else:
+            self.func(**kwargs)
         return 0
 
+    configure = Task.configure
+
+    def configured(self, **options):
+        return self if set(options) == {"queueing_lock"} else configure(self, **options)
+
     monkeypatch.setattr(Task, "defer", defer)
+    monkeypatch.setattr(Task, "configure", configured)
     return ran

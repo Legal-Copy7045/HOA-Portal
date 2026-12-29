@@ -73,13 +73,25 @@ _CHANGE_WORDS = re.compile(
     rf"|\baccount has (?:been )?{_CHANGED}\b"
     rf"|\b{_PAY}(?: {_THING})+ (?:is|are) now\b"
     rf"|\bupdate (?:our|your records with our) (?:\w+ )?{_PAY}\b"
-    r"|\bto our new (?:\w+ )?address\b|\bnew address (?:is|below)\b"
-    r"|\b(?:new|following) account (?:below|from now on)\b|\bwe (?:have|ve) moved\b"
+    r"|\bto our new (?:\w+ )?address\b|(?<!service at )\bnew address (?:is|below)\b"
+    r"|\b(?:new|following) account (?:below|from now on)\b"
+    # Not "we have moved the irrigation heads": something else was moved, and nothing about
+    # a place to pay comes soon after it.
+    r"|\bwe (?:have|ve) moved\b(?! (?:the|a|an|your|some|all|both|these|those|two|three|\d+)\b"
+    r"(?!(?: \w+){0,9} (?:offices?|business|company|headquarters|banks?|banking|accounts?"
+    r"|credit union|lenders?|trust|deposits?|receipts?|receivables?"
+    r"|payments?|pay|billing|bills?|invoices?|remittances?|remit|mail|mailing|checks?|ach|wires?"
+    r"|(?:direct )?debits?|standing orders?|auto ?pay"
+    r"|address(?:es)?|processors?|shops?|stores?|firm|warehouse|studio|practice|premises"
+    r"|location|lock ?box|p ?o box|suite)\b))"
 )
 # Bank or payment app details on the file itself, whatever the model answered.
 _BANK_WORDS = re.compile(
-    r"\b(?:routing (?:number|no|transit)|aba (?:number|no|routing)|iban|swift code|zelle|venmo"
-    r"|cash ?app|(?:routing|aba|rtn) \d{9}|swift (?=[a-z]*\d)[a-z0-9]{8,11}|by ach to"
+    r"\b(?:routing (?:number|no|transit|(?:and )?account)|aba (?:number|no|routing)|iban"
+    r"|swift (?:code|bic)|bic swift|zelle|venmo"
+    # A routing number can be printed in groups: 0210 0002 1.
+    r"|cash ?app|(?:routing|aba|rtn)(?: \d{1,5}){2,5}|(?:routing|aba|rtn) \d{9}"
+    r"|swift (?=[a-z]*\d)[a-z0-9]{8,11}|by ach to"
     r"|(?:wire|ach)(?: transfer| payment)? (?:instructions|details|information))\b"
 )
 # Words that go with a place to pay, when the model says none is printed.
@@ -312,11 +324,12 @@ def _squeeze(text: str) -> str:
 
 def _number_printed(value: str, text: str) -> bool:
     """Whether the bill's number stands in the text, never cut inside its
-    digits: "PL-20" is not "in" PL-207. Spaces and commas may differ. Only for
-    a value of a bill number's length: a long one would search for minutes."""
+    digits, nor at a letter or a dash: "PL-207" is not "in" PL-207-B. Spaces and
+    commas may differ. Only for a value of a bill number's length: a long one would
+    search for minutes."""
     marks = [re.escape(c) for c in _squeeze(value)]
-    before = r"(?<!\d)" if marks and marks[0].isdigit() else ""
-    after = r"(?!\d)" if marks and marks[-1].isdigit() else ""
+    before = r"(?<!\d)(?<![a-z0-9]-)" if marks and marks[0].isdigit() else ""
+    after = r"(?!\d)(?!-[a-z0-9])(?![a-z](?![a-z]))" if marks and marks[-1].isdigit() else ""
     return bool(marks) and bool(
         re.search(before + r"[\s,]*".join(marks) + after, (text or "").casefold())
     )
@@ -331,16 +344,19 @@ def _amounts(text: str) -> set[int]:
     return out
 
 
-def clean(raw, *, text: str = "", whole: bool = True, model_name: str = "") -> BillRead:
+def clean(
+    raw, *, text: str = "", whole: bool = True, model_name: str = "", table: bool = False
+) -> BillRead:
     """The values kept from the model's answer. ``text`` and ``whole``: what
     ``own_text`` gave. Text without one amount in it (a scanner app's footer)
-    is nothing to compare the values with, nor is text cut short."""
+    is nothing to compare the values with, nor is text cut short. ``table``: a CSV
+    file, whose text is always all of it, whole dollars too."""
     out: dict = {}
     unclear: list[str] = []
     if not isinstance(raw, dict):
         return BillRead(model_name=model_name, unclear=("pay_to_address", "payment_change"))
     words = _words_only(text)
-    if not whole or not re.search(r"\d\.\d{2}(?!\d)|\$\s?\d", text):
+    if not whole or not (table or re.search(r"\d\.\d{2}(?!\d)|\$\s?\d", text)):
         text = ""
     printed = _amounts(text)
     for key, limit in TEXT_LIMITS.items():
@@ -460,4 +476,10 @@ def read(data: bytes, name: str) -> BillRead:
     content_type = content_type_of(data, name)
     raw = ai.read_bill(data, content_type)
     text, whole = own_text(data, content_type)
-    return clean(raw, text=text, whole=whole, model_name=ai.current_model())
+    return clean(
+        raw,
+        text=text,
+        whole=whole,
+        model_name=ai.current_model(),
+        table=content_type == "text/csv",
+    )

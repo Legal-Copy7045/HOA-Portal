@@ -23,7 +23,7 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from comms import push, sms
+from comms import drafts, push, sms
 from comms.models import UrgentNotice
 from core import features, policy
 
@@ -34,7 +34,14 @@ ICONS = [
 ]
 # Static files the service worker keeps for fast, offline-tolerant loading.
 # Pages and downloads are never cached: they can hold personal data.
-PRECACHE = ["css/site.css", "js/app.js", "js/alerts.js", "img/icons.svg", "img/favicon.svg"]
+PRECACHE = [
+    "css/site.css",
+    "js/ask.js",
+    "js/app.js",
+    "js/alerts.js",
+    "img/icons.svg",
+    "img/favicon.svg",
+]
 
 
 def _theme_color() -> str:
@@ -296,14 +303,18 @@ class UrgentNoticeForm(forms.Form):
         help_text="Up to 300 characters. No names, addresses, amounts or anything "
         "about one home: put details on the portal.",
     )
-    link = forms.ChoiceField(label="Link to", help_text="Owners sign in to open it.")
+    link = forms.ChoiceField(label="Link to", help_text="People sign in to open it.")
+    again = forms.BooleanField(label="Send it again", required=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, asks_again: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
         from comms.models import Announcement, Audience
 
+        if not asks_again:  # only after the page said it was sent already (#687)
+            del self.fields["again"]
+
         choices = [(key, label) for key, (label, _) in sms.LINK_CHOICES.items()]
-        recent = Announcement.objects.filter(audience=Audience.MEMBERS)[:10]
+        recent = Announcement.objects.current().filter(audience=Audience.MEMBERS)[:10]
         choices += [(f"announcement:{a.pk}", f"Announcement: {a.title[:60]}") for a in recent]
         self.fields["link"].choices = choices
 
@@ -312,34 +323,69 @@ class UrgentNoticeForm(forms.Form):
 def urgent_notice(request):
     if not policy.can(request.user, "sms.send_urgent"):
         raise PermissionDenied
-    form = UrgentNoticeForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    draft = drafts.find(
+        request.user, drafts.URGENT_TEXT, (request.POST or request.GET).get("draft")
+    )
+    form = UrgentNoticeForm(
+        request.POST or None,
+        asks_again="again" in request.POST,
+        initial=draft.data if draft else None,
+    )
+    if request.method == "GET" and draft is not None:
+        from comms.views import _say_what_is_gone
+
+        _say_what_is_gone(request, form, draft)
+    if drafts.asked(request):
+        from comms.views import _save_draft
+
+        saved = _save_draft(request, drafts.URGENT_TEXT, "urgent_notice")
+        if saved is not None:
+            return saved
+    elif request.method == "POST" and form.is_valid():
         try:
             notice = sms.send_urgent_notice(
                 actor=request.user,
                 message=form.cleaned_data["message"],
                 link=form.cleaned_data["link"],
+                again=form.cleaned_data.get("again", False),
                 request=request,
+            )
+        except sms.SmsAlreadySent as exc:
+            messages.warning(request, str(exc))
+            # The page again, with the box to repeat it on purpose, unchecked.
+            form = UrgentNoticeForm(
+                initial={k: request.POST.get(k, "") for k in ("message", "link")}, asks_again=True
             )
         except sms.SmsError as exc:
             messages.error(request, str(exc))
         else:
+            drafts.done(request.user, drafts.URGENT_TEXT, named=request.POST.get("draft"))
             messages.success(
                 request,
-                f"Sending to {notice.recipients} owner{'s' if notice.recipients != 1 else ''}.",
+                f"Sending to {notice.recipients} "
+                f"{'people' if notice.recipients != 1 else 'person'}.",
             )
             return redirect("urgent_notice")
     from comms import texts
     from community.services import sms_recipients, text_choice_counts
 
+    notices = list(UrgentNotice.objects.select_related("sent_by")[:20])
+    for n in notices:  # nobody got it: say why (#785)
+        n.withdrawn = bool(n.finished_at and not n.sent_count + n.failed_count) and (
+            sms.link_withdrawn(n.link_path)
+        )
     return render(
         request,
         "comms/urgent_notice.html",
         {
             "form": form,
+            "draft": draft,
+            "unsaved": request.method == "POST",  # refused: the words are only on this page
+            "drafts": drafts.mine(request.user, drafts.URGENT_TEXT),
             "opted_in": len(sms_recipients()),
             "can_send": sms.can_send(),
-            "notices": UrgentNotice.objects.select_related("sent_by")[:20],
+            "text_need": sms.setup_need(),
+            "notices": notices,
             "stop_note": sms.STOP_NOTE,
             "chosen": text_choice_counts(),
             "sent": texts.sent_this_month(),

@@ -54,10 +54,11 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.conf import settings
 
+from comms import recipient_check
 from core.outbound import http_request
 
 logger = logging.getLogger("comms.postgrid")
@@ -126,6 +127,19 @@ FAILURE_WORDS = {
     "network": "PostGrid could not be reached (network or timeout); try again shortly",
     "protocol": "PostGrid answered in a way the portal did not expect",
     "mode": "PostGrid answered in the other mode than the key (live versus test)",
+    "wrong_page": (
+        "the finished letter does not show the name and address it would be mailed to, so it "
+        "was not sent: read the letter as it prints and check who it is to"
+    ),
+    "unread_recipient": (
+        "PostGrid took the letter, but the portal could not confirm that it recorded the right "
+        "recipient, so the letter was stopped: check how the street's name is spelled, then try "
+        "again later"
+    ),
+    "wrong_recipient": (
+        "PostGrid recorded another name or address than the one this letter is for, so it was "
+        "stopped: check the address, then send it again"
+    ),
     "canceled": ("PostGrid had already canceled this letter; send again and it gets a new one"),
     "bad_host": "the request was not for PostGrid's own API host",
     "not_cancellable": "PostGrid can cancel a letter only before it is printed",
@@ -346,6 +360,7 @@ class Address:
     company: bool = False
 
 
+MAX_NAME = 100  # a longer name is cut for the service
 _CITY_LINE = re.compile(
     r"^(?P<city>.+?),?\s+(?P<state>[A-Za-z]{2})\.?,?\s+(?P<zip>\d{5}(?:-\d{4})?)$"
 )
@@ -364,6 +379,12 @@ def is_city_line(value: str) -> bool:
     """Whether ``value`` reads as the last line of a US address ("City, ST
     12345" or "City, ST 12345-6789"), as ``parse_address`` reads it."""
     return bool(_CITY_LINE.match(_line(value)))
+
+
+def state_of(value: str) -> str:
+    """The two letters before the ZIP code of a "City, ST 12345" line, else ""."""
+    match = _CITY_LINE.match(_line(value))
+    return match["state"].upper() if match else ""
 
 
 def split_one_line(value: str) -> list[str] | None:
@@ -396,7 +417,7 @@ def parse_address(name: str, lines: list[str], *, company: bool = False) -> Addr
         return None
     street = lines[:-1]
     return Address(
-        name=_line(name, 100),
+        name=_line(name, MAX_NAME),
         line1=street[0],
         line2=" ".join(street[1:])[:200],
         city=match["city"].strip(" ,"),
@@ -418,7 +439,7 @@ def _contact_body(address: Address) -> dict:
         body["addressLine2"] = address.line2
     who, care_of = ("companyName", "firstName") if address.company else ("firstName", "companyName")
     body[who] = address.name
-    if _care_of(address) and _STREET.match(address.line2):
+    if care_of_line(address):
         # "C/O a name" is no street: PostGrid looks the street line up.
         body[care_of] = address.line1
         body["addressLine1"] = address.line2
@@ -430,6 +451,11 @@ def _care_of(address: Address) -> str:
     """Whoever a first line starting with "C/O" names, else ""."""
     match = _CARE_OF.match(address.line1)
     return address.line1[match.end() :] if match else ""
+
+
+def care_of_line(address: Address) -> str:
+    """The first line when it is "C/O a name" over the street, else ""."""
+    return address.line1 if _care_of(address) and _STREET.match(address.line2) else ""
 
 
 def bare_care_of(address: Address) -> bool:
@@ -482,6 +508,9 @@ class Order:
     imb_date: str
     tracking_number: str
     carrier_status: str
+    # Another recipient on PostGrid's record than the one asked for (D-RIGHT-HOME).
+    wrong_to: bool = False
+    unread_to: bool = False  # whom PostGrid recorded could not be read back
 
 
 def _order(answer: dict) -> Order:
@@ -514,14 +543,31 @@ def create_letter(
     description: str,
     metadata: dict[str, str],
     address_page: bool = True,
+    to_seen: bool = False,
 ) -> Order:
     """One letter from a PDF. ``idempotency_key`` is the piece's own key:
     sending again returns the first order, never a second one. ``address_page``:
     False for a letter whose first page leaves the address zone to PostGrid
     (``core.pdf.STAMPED``); the portal's own copy shows the addresses there, so
-    they are taken out first: it cancels a letter with anything there."""
+    they are taken out first: it cancels a letter with anything there.
+
+    The right home (D-RIGHT-HOME): the first page must name ``to``, or nothing is
+    asked of PostGrid (``to_seen``: a person compared a page that can't be read, a
+    scan); and the order says whether PostGrid recorded somebody else (``wrong_to``),
+    which the caller cancels."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
+    from comms import mailhold
+
+    # The pre-launch message hold (D173): no live letter leaves while it is on.
+    mailhold.refuse_paper(
+        live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
+    )
+    if not to_seen and not recipient_check.printed_for(pdf_bytes, to):
+        logger.warning("postgrid: the letter does not name its recipient")
+        refused = PostGridError("wrong_page")
+        refused.maybe_taken = False
+        raise refused
     if not address_page:
         from core import pdf_pages
 
@@ -534,12 +580,6 @@ def create_letter(
             raise refused from exc
     if len(pdf_bytes) > MAX_PDF:
         raise PostGridError("too_large")
-    from comms import mailhold
-
-    # The pre-launch message hold (D173): no live letter leaves while it is on.
-    mailhold.refuse_paper(
-        live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
-    )
     party = "address_to"
     try:
         to_id, to_failed = create_contact(to)
@@ -576,7 +616,30 @@ def create_letter(
             exc.code = "address_to" if to_failed else "address_from"
             exc.unconfirmed = True
         raise
-    return _order(answer)
+    order = _order(answer)
+    right = _recorded_right(answer, to, to_id)
+    return replace(order, wrong_to=right is False, unread_to=right is None)
+
+
+def _recorded_right(answer: dict, to: Address, to_id: str) -> bool | None:
+    """Whether the letter PostGrid took is for ``to``. An answer that only names the
+    contact names the one just made for ``to``, or the contact is read back (a letter
+    asked for again is answered with its first order, whose address may be older): None
+    when that can't be read, asked twice."""
+    recorded = answer.get("to")
+    if isinstance(recorded, str) and recorded != to_id and CONTACT_ID_RE.match(recorded):
+        for last in (False, True):
+            try:
+                recorded = request("GET", f"contacts/{recorded}", what="contact_check")
+                break
+            except PostGridError:
+                if last:
+                    return None
+    if isinstance(recorded, dict) and recorded.get("addressLine1"):
+        return recipient_check.recorded_for(recorded, to)
+    if isinstance(recorded, dict):
+        recorded = recorded.get("id")
+    return recorded == to_id if recorded else None  # it names nobody: nothing to compare
 
 
 def cancel_confirmed(order_id: str) -> bool:

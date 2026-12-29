@@ -19,6 +19,7 @@ from django.core import mail
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from arc.models import ArcRequest, ArcState, Decision
 from audit.models import AuditEvent
@@ -540,6 +541,8 @@ def test_a_home_sold_twice_in_one_day_sends_the_last_buyer_only_their_own_hours(
             )
         with time_machine.travel(NOW + datetime.timedelta(hours=hours + 1), tick=False):
             _arc(lot, buyer.person, title, today)
+            # After this sale and before the next one, not at the helper's fixed hour (#597).
+            ArcRequest.objects.unscoped("t").filter(title=title).update(created_at=timezone.now())
     with time_machine.travel(NOW + datetime.timedelta(hours=5), tick=False):
         with system_access("t"):
             account = Account.objects.get(lot=lot, closed_on__isnull=True)

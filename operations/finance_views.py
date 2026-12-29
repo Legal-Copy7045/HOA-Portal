@@ -3,20 +3,34 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
-from core import approval_rules, conflicts, phones, policy
-from core.money import MoneyField
+from core import approval_rules, conflicts, features, phones, policy
+from core.money import MoneyField, format_cents
 from core.workflow import WorkflowError
 from documents import add_document, add_places, attachments
 from documents.services import DocumentError
 from governance import record_sources
-from operations import bill_views, bills, services, spending, vendor_crypto
+from ledger.bankfeeds import settle
+from operations import (
+    authorize,
+    bill_views,
+    bills,
+    expense_lines,
+    routine_bills,
+    services,
+    spending,
+    use_charges,
+    vendor_chase,
+    vendor_crypto,
+)
 from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
@@ -148,7 +162,8 @@ class InvoiceForm(forms.Form):
     contract = forms.ModelChoiceField(
         queryset=Contract.objects.filter(state="active"),
         required=False,
-        help_text="Within the contract's cap and the first for its period: pre-approved.",
+        help_text="Within the contract's cap, the first for its period and with no warning "
+        "confirmed on its bill: pre-approved.",
     )
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
     fund = forms.ChoiceField(
@@ -229,7 +244,14 @@ class EstimateForm(forms.Form):
 
 class PaymentForm(forms.Form):
     paid_on = _date(initial=timezone.localdate)
-    method = forms.ChoiceField(choices=PaymentMethod.choices)
+    method = forms.ChoiceField(  # none picked: one press never marks a bill paid (#696)
+        choices=[("", "Choose how it was paid")]
+        + [
+            c
+            for c in PaymentMethod.choices
+            if c[0] not in (PaymentMethod.CREDIT, PaymentMethod.LESS)
+        ]
+    )
     amount_cents = MoneyField(label="Amount ($)")
     reference = forms.CharField(
         max_length=40,
@@ -334,6 +356,7 @@ def vendors(request):
             "soon": soon,
             "today": timezone.localdate(),
             "can_manage": policy.can(request.user, "vendor.manage"),
+            "chase": vendor_chase.panel() if _offers_onboarding(request) else {},
         },
     )
 
@@ -646,7 +669,12 @@ def work_order_send(request, pk):
         if sent.save_refused:
             note = f" The email was not saved on the vendor's record: {sent.save_refused}"
         what = "Authorized work order" if sent.mode == wos.AUTHORIZED else "Request for quote"
-        if sent.held:
+        if sent.held_lost:
+            messages.warning(
+                request,
+                f"{what} WO-{wo.pk} was not sent to {sent.vendor.name}: {wos.HELD_LOST}{note}",
+            )
+        elif sent.held:
             messages.warning(
                 request,
                 f"{what} WO-{wo.pk} is waiting: the portal holds messages until launch, so "
@@ -707,7 +735,6 @@ def invoices(request):
                 messages.warning(request, hint)
             return redirect("invoice_detail", pk=inv.pk)
     from core.lists import csv_response, filter_list, paginate, wants_csv
-    from core.money import format_cents
 
     state = request.GET.get("state", "")
     rows = Invoice.objects.select_related("vendor", "category")
@@ -748,6 +775,8 @@ def invoices(request):
             "can_enter": policy.can(request.user, "invoice.enter"),
             "has_categories": ExpenseCategory.objects.filter(active=True).exists(),
             "reserve_categories": _reserve_categories(),
+            # D-BILL-SETTLE: bank lines that may pay a bill, for a person to look at.
+            "bank_payments": settle.page(request.user),
             # D-BILL-READ: upload a bill; the bills not entered yet.
             **bill_views.list_context(request.user),
         },
@@ -760,17 +789,28 @@ def invoice_detail(request, pk):
     inv = get_object_or_404(Invoice.objects.select_related("vendor", "category"), pk=pk)
     user = request.user
     already = user.pk in services.approvers(inv)
+    # Whoever entered, sent in or submitted it never approves it.
+    starter_id = user.pk if user.pk in services.submitters(inv) else inv.entered_by_id
     from operations.reimbursements import claim_for_invoice
 
     claim = claim_for_invoice(inv)
+    first_bill = inv.state in ("draft", "pending_approval") and services.first_bill(inv)
     return render(
         request,
         "operations/invoice_detail.html",
         {
             "obj": inv,
+            "first_bill": first_bill and claim is None,
             "approvals": inv.approvals.select_related("approver"),
-            "payments": inv.payments.all(),
+            "payments": _payments(inv, user),
+            # D-ROUTINE-BILLS: approved under the board's list, or why it wasn't.
+            "routine": routine_bills.shown(inv),
+            "authorized": authorize.shown(inv),  # D-SEND-AUTHORIZES
+            "charged": use_charges.outcome(inv),  # D-USE-CHARGES
             "paid": services.paid_cents(inv),
+            "closed_less": sum(
+                p.amount_cents for p in inv.payments.all() if p.method == PaymentMethod.LESS
+            ),
             "needed": services.approvals_required(inv),
             "files": attachments.attachments_for(inv),
             "actions": [
@@ -786,7 +826,7 @@ def invoice_detail(request, pk):
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")
             and inv.state in ("draft", "pending_approval")
-            and not inv.approvals.exists(),  # BUG-002
+            and not services.approval_given(inv),  # BUG-002
             "books_form": BooksDetailsForm(
                 initial={
                     "fund": inv.fund,
@@ -799,26 +839,34 @@ def invoice_detail(request, pk):
             # 0.91.0 (D204): put it on the board agenda, where the board decides it.
             "put_agenda": record_sources.put_offer(user, "invoice", inv),
             # The one who entered it voids it instead, unless the rule lets one person decide.
-            "can_reject": inv.entered_by_id != user.pk
+            "can_reject": starter_id != user.pk
             or approval_rules.starter_may_approve(services.INVOICE_RULE, inv.amount_cents),
             "can_approve": (
                 inv.state == "pending_approval"
                 and policy.can(user, "invoice.approve")
-                and approval_rules.decide_offered(
-                    services.INVOICE_RULE,
-                    user,
-                    inv.entered_by_id,
-                    started_at=inv.created_at,
-                    amount_cents=inv.amount_cents,
-                )
+                and (starter_id != user.pk or services.may_approve_own(user, inv))
+                and not services.own_interest(user, inv)
                 and not already
             ),
+            # Who approves it instead, for one who entered or submitted it (D-OWN-BILL).
+            "own_bill": inv.state == "pending_approval" and starter_id == user.pk,
+            "others_can": services.who_can_approve(inv) if inv.state == "pending_approval" else [],
             "can_pay": (
                 inv.state == "approved"
                 and policy.can(user, "invoice.record_payment")
                 and claim is None  # an expense reimbursement is paid from its claim (BUG-001)
             ),
+            # D-BILL-LESS: what is left of a part-paid invoice the vendor won't be paid.
+            "rest": inv.amount_cents - services.paid_cents(inv)
+            if policy.can(user, "invoice.approve", second=False)
+            and not services.why_not_closed(inv, user)
+            else 0,
             "claim": claim,
+            # D-EXPENSE-LINE: the approver may put it on another line first.
+            "lines": expense_lines.choices()
+            if inv.state == "pending_approval" and not services.approval_given(inv)
+            else [],
+            "line_changes": expense_lines.changes(invoice=inv),
             "can_attach": policy.can(user, "invoice.enter") and inv.state not in ("paid", "void"),
             "payment_form": PaymentForm(
                 initial={
@@ -843,14 +891,42 @@ def invoice_action(request, pk, action):
                 # refused approval saves neither.
                 if "fund" in request.POST:
                     _save_books_if_changed(inv, request)
-                services.approve(inv, note=note, actor=request.user, request=request)
+                services.approve(
+                    inv,
+                    note=note,
+                    category_id=_int_or_none(request.POST.get("line_seen")),
+                    actor=request.user,
+                    request=request,
+                )
         elif action == "reject":
             services.reject(inv, note=note, actor=request.user, request=request)
         elif action == "pay":
             form = PaymentForm(request.POST)
             if not form.is_valid():
-                raise services.OperationsError("Check the payment details.")
+                raise services.OperationsError(
+                    "Nothing was recorded: check the payment's date, amount and how it was paid."
+                )
             services.record_payment(inv, actor=request.user, request=request, **form.cleaned_data)
+            paid = format_cents(form.cleaned_data["amount_cents"])
+            messages.success(request, f"Payment of {paid} recorded.")
+        elif action == "undo_payment":
+            policy.require(request.user, "invoice.record_payment")
+            payment = inv.payments.filter(pk=_int_or_none(request.POST.get("payment"))).first()
+            if payment is None:
+                raise Http404
+            services.undo_payment(payment, actor=request.user, request=request)
+            messages.success(request, "Undone. The invoice waits for its payment again.")
+        elif action == "close_rest":
+            closed = services.close_rest(
+                inv,
+                rest_cents=_int_or_none(request.POST.get("rest")),
+                note=note,
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request, f"Closed. {format_cents(closed.amount_cents)} is no longer owed."
+            )
         elif action == "attach":
             policy.require(request.user, "invoice.enter")
             attachments.attach(inv, request.FILES["file"], actor=request.user, request=request)
@@ -861,6 +937,13 @@ def invoice_action(request, pk, action):
             services.set_books_details(
                 inv, actor=request.user, request=request, **form.cleaned_data
             )
+        elif action == "line":
+            services.change_expense_line(
+                inv,
+                _int_or_none(request.POST.get("category")),
+                actor=request.user,
+                request=request,
+            )
         elif action == "void_approved":
             services.void_approved(inv, note=note, actor=request.user, request=request)
         elif action in ("submit", "void"):
@@ -870,6 +953,74 @@ def invoice_action(request, pk, action):
     except (services.OperationsError, WorkflowError, DocumentError, KeyError) as exc:
         messages.error(request, str(exc) or "Something was missing.")
     return redirect("invoice_detail", pk=inv.pk)
+
+
+@login_required
+@require_POST
+def charge_accept(request):
+    """A vendor's bank charge paid the chosen invoices, difference and all (D-USE-CHARGES)."""
+    if not policy.can(request.user, "invoice.approve", second=False):
+        raise PermissionDenied  # before the line is looked up; ``accept`` checks the matter
+    line = settle.line_for(_int_or_none(request.POST.get("line")))
+    ids = {_int_or_none(x) for x in request.POST.getlist("invoice")} - {None}
+    if line is None:
+        raise Http404
+    try:
+        charge = use_charges.accept(line, ids, actor=request.user, request=request)
+        off = charge.difference_cents
+        messages.success(
+            request,
+            "Payment recorded and matched to the bank line."
+            + (
+                f" The difference of {format_cents(abs(off))} is on the same expense line"
+                f"{'' if charge.bills.count() == 1 else 's'}."
+                if off
+                else ""
+            ),
+        )
+    except use_charges.ChargeError as exc:
+        messages.error(request, str(exc))
+    return redirect(f"{reverse('invoices')}#bank-payments")
+
+
+def _int_or_none(raw) -> int | None:
+    return int(raw) if raw and raw.isascii() and raw.isdigit() and len(raw) < 12 else None
+
+
+def _payments(inv, user) -> list[dict]:
+    """The invoice's payments, each with its Undo: one a bank line recorded goes back
+    with its match, one typed here by its reversal (D-PAYMENT-UNDO)."""
+    settled = settle.settled_payments(inv)
+    rows = list(inv.payments.select_related("taken_back"))
+    typed = policy.can(user, "invoice.record_payment") and not services.own_interest(user, inv)
+    may_owe = policy.can(user, "invoice.approve", second=False)
+    gone = settle.undone_payment_ids() if rows else set()
+    stays = {
+        p.pk: services.why_payment_stays(p, undone=gone)
+        for p in rows
+        if typed
+        and p.pk not in settled
+        and p.pk not in gone
+        and p.amount_cents > 0
+        and (may_owe or p.method != PaymentMethod.LESS)
+    }
+    may = (
+        bool(settled)
+        and features.enabled("bank_feeds")  # its address is part of that feature
+        and settle.may_settle(user)
+        and not conflicts.bars_decision(user, inv)
+    )
+    return [
+        {
+            "payment": p,
+            "from_bank": p.pk in settled,
+            "undo": settled.get(p.pk) if may else None,
+            "undo_typed": stays.get(p.pk) == "",
+            "stays": stays.get(p.pk, ""),
+            "undone": p.pk in gone,
+        }
+        for p in rows
+    ]
 
 
 def _save_books_if_changed(inv, request) -> None:

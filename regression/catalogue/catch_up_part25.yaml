@@ -20,7 +20,7 @@
   match: ["^unit:core/tests/test_sale_day_era_0109\\.py::(test_a_home_sold_twice_in_one_day|test_a_first_owner_who_sells_the_same_day|test_a_letter_between_two_sales|test_a_second_sale_recorded_the_next_day)", "^unit:ledger/tests/test_yearly_summary_091\\.py::test_a_home_sold_twice_in_one_day_sends"]
 - feature: "Board agenda: each person who sends a reworded motion is asked about new figures, words saved meanwhile are kept, and no line is added to a budget the board is deciding (#512, #522)"
   since: "0.177.1"
-  match: ["^unit:ledger/tests/test_budget_integration_048\\.py::(test_each_person_who_sends|test_new_figures_never_replace)"]
+  match: ["^unit:ledger/tests/test_budget_integration_048\\.py::(test_each_person_who_sends|test_new_figures_never_replace|test_the_draft_is_frozen_while_with_the_board_and_exactly_it_is_adopted)"]
 - feature: "Executive session minutes: the chair's notes are in them, and shared items stay hidden from a recused member however a heading is edited (#512)"
   since: "0.177.1"
   match: ["^unit:governance/tests/test_live_recusal_0118\\.py::(test_a_whole_executive_sessions_minutes|test_shared_items_stay_hidden|test_an_items_own_paragraph)"]

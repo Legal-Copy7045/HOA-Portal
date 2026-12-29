@@ -10,6 +10,7 @@ with no length) as soon as it passes the limit.
 from __future__ import annotations
 
 from django.conf import settings
+from django.core.exceptions import RequestDataTooBig
 from django.core.files.uploadhandler import FileUploadHandler, StopUpload
 from django.http import HttpResponse
 
@@ -31,17 +32,23 @@ class RequestSizeLimitMiddleware:
         except ValueError:
             return HttpResponse("Bad request.", status=400, content_type="text/plain")
         if length > max_request_bytes():
-            # A page people can act on, not a bare error (review R2-004).
-            # Rendered without the site's database-backed context: this check
-            # runs before anything else and must stay cheap.
-            from django.template.loader import render_to_string
+            return _too_large()
+        response = self.get_response(request)
+        # A file over the limit in a request that is not: the parser stopped it.
+        if response.status_code == 400 and getattr(request, "upload_over_site_limit", False):
+            return _too_large()
+        return response
 
-            body = render_to_string(
-                "upload_too_large.html",
-                {"limit_mb": settings.DOCUMENT_MAX_BYTES // (1024 * 1024)},
-            )
-            return HttpResponse(body, status=413)
-        return self.get_response(request)
+
+def _too_large() -> HttpResponse:
+    """A page people can act on, not a bare error (review R2-004). Rendered without the
+    site's database-backed context: it must stay cheap."""
+    from django.template.loader import render_to_string
+
+    body = render_to_string(
+        "upload_too_large.html", {"limit_mb": settings.DOCUMENT_MAX_BYTES // (1024 * 1024)}
+    )
+    return HttpResponse(body, status=413)
 
 
 class LimitedUploadHandler(FileUploadHandler):
@@ -54,7 +61,11 @@ class LimitedUploadHandler(FileUploadHandler):
     def receive_data_chunk(self, raw_data, start):
         self._received += len(raw_data)
         if self._received > settings.DOCUMENT_MAX_BYTES:
-            raise StopUpload(connection_reset=True)
+            # Refuses the whole request (the view never runs on half a form); the
+            # middleware above says why. A view with a smaller limit of its own says so
+            # itself (``upload_too_large``).
+            self.request.upload_over_site_limit = True
+            raise RequestDataTooBig("a file is over the size limit")
         return raw_data
 
     def file_complete(self, file_size):

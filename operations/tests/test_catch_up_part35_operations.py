@@ -123,6 +123,7 @@ def test_the_notice_of_a_resolved_request_carries_the_new_status(client, board, 
 
 
 def test_my_requests_names_a_pending_permit_as_the_other_pages_do():
+    from arc import shown
     from arc.models import ArcRequest, ArcState
 
     row = ArcRequest(state=ArcState.APPROVED_PENDING_PERMIT)
@@ -130,7 +131,9 @@ def test_my_requests_names_a_pending_permit_as_the_other_pages_do():
     from pathlib import Path
 
     text = (Path(__file__).resolve().parents[1] / "my_requests.py").read_text()
-    assert '"state_label": r.state_label' in text
+    # The owner's words for a step, which keep the pending permit's own label (#722).
+    assert '"state_label": shown.label(r)' in text
+    assert shown.label(row) == row.state_label
 
 
 # --- The declarations page -------------------------------------------------------------------

@@ -49,14 +49,14 @@ def test_an_address_with_a_login_looks_sent_but_makes_nothing(
     # Their own address is plainly refused (it tells them nothing new).
     with pytest.raises(home_signup.HomeSignupError) as refused:
         home_signup.invite_co_owner(user, casey.pk, email="morgan@example.com")
-    assert str(refused.value) == home_signup.NOT_THAT_ADDRESS
+    assert str(refused.value) == home_signup.OWN_ADDRESS
 
 
 def test_refused_tries_count_towards_the_daily_limit(couple):
     morgan, casey = couple
     user = _signed_up(morgan, "morgan@example.com")
     for _ in range(home_signup.COOWNER_TRIES_PER_DAY):
-        with pytest.raises(home_signup.HomeSignupError, match="that address"):
+        with pytest.raises(home_signup.HomeSignupError, match="your own email"):
             home_signup.invite_co_owner(user, casey.pk, email="morgan@example.com")
     with (
         mock.patch("accounts.tasks.send_invitation.defer"),

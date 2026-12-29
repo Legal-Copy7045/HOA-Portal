@@ -50,7 +50,7 @@ Kind = HostTask.Kind
 RULE = "monitoring.quarterly_dr_test"
 TARGET_SECONDS = 2 * 60 * 60
 QUARTER_MONTHS = (1, 4, 7, 10)
-START_HOUR = 5  # community time: after the 02:30 backup and the 04:00 update window
+START_HOUR = 5  # community time: after the backup and the restart window
 LAST_HOUR = 21  # no new scheduled start after 21:59
 RETRY_HOURS = 20  # after a scheduled attempt, wait this long before another
 STALE_DAYS = 100  # a quarter and a little: System status warns after this
@@ -399,6 +399,39 @@ def last() -> DrTest | None:
 
 def last_passed() -> DrTest | None:
     return DrTest.objects.filter(outcome=DrTest.Outcome.PASSED).first()
+
+
+def not_a_drill_yet() -> str:
+    """Why the quarterly test can't stand in for the restore drill yet, or ""
+    (the automation "restore_test", D-TEST-IS-DRILL)."""
+    from core import offsite
+
+    if not offsite.configured():
+        return "Off-site backups are not set up."
+    if not offsite.read_only_configured():
+        return "The off-site backups' read-only key is not saved."
+    if not enabled():
+        return "The quarterly recovery test is switched off."
+    if last_passed() is None:
+        return "No recovery test has passed yet."
+    return ""
+
+
+def as_drill() -> DrTest | None:
+    """The last recovery test that passed, once the board lets it count as the
+    restore drill."""
+    from operations import standing
+    from operations.standing_specs import RESTORE_TEST
+
+    return last_passed() if standing.in_force(RESTORE_TEST) is not None else None
+
+
+def recent() -> list[tuple]:
+    """For the page of automations; only a sysadmin opens the test's own page."""
+    return [
+        (dr.recorded_at, f"Recovery test: {dr.get_outcome_display().lower()}", "")
+        for dr in DrTest.objects.all()[:6]
+    ]
 
 
 def overview(now=None) -> dict:

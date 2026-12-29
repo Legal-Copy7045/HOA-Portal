@@ -236,6 +236,9 @@ def test_pay_from_saved_bank_confirm_then_debit(client, w, django_capture_on_com
     assert response.status_code == 200
     text = response.content.decode()
     assert 'data-testid="saved-bank-authorization"' in text and "debit $50.00 once" in text
+    pay = reverse("pay_saved_bank", args=[w["lot"].pk])
+    anchor = f'action="{pay}#{hub.anchor(w["lot"].pk)}"'
+    assert anchor in page and anchor in text  # a refusal opens at this home, not at the top
     assert not _intent_posts(w["fake"])
     # Confirmed but not ticked: still nothing.
     client.post(
@@ -260,7 +263,7 @@ def test_pay_from_saved_bank_confirm_then_debit(client, w, django_capture_on_com
     # No Stripe page: no new Checkout Session for this payment.
     assert len([c for c in w["fake"].posts() if c["path"] == "/v1/checkout/sessions"]) == 1
     page = client.get(response["Location"]).content.decode()
-    assert "bank payment is processing" in page
+    assert f"bank payment for {w['lot'].label} is processing" in page
     assert ledger.balance(w["lot"].pk) == 5_000
     pi = w["fake"].intents[checkout.payment_intent_id]
     w["fake"].settle_ach(pi["id"])
@@ -329,7 +332,7 @@ def test_a_debit_failing_while_processing_makes_it_unusable(client, w):
 def test_a_returned_payment_makes_it_unusable(client, w):
     checkout = _save(client, w)
     charge_id = w["fake"].intents[_refresh(checkout).payment_intent_id]["latest_charge"]
-    w["fake"].charges[charge_id]["status"] = "failed"
+    w["fake"].take_back(charge_id)
     sync.poll_recorded()
     assert [e.kind for e in _events()] == [SavedBankKind.SAVED, SavedBankKind.UNUSABLE]
     assert _events()[-1].code == "returned"

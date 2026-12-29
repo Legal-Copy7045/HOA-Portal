@@ -64,6 +64,7 @@ urlpatterns = [
         name="person_email_bounce_clear",
     ),
     path("paper-mail/settings/", papermail_views.paper_mail_settings, name="paper_mail_settings"),
+    path("paper-mail/service/prices/", papermail_views.mail_prices_set, name="mail_prices_set"),
     path("paper-mail/service/", papermail_views.print_mail_choice, name="print_mail_choice"),
     path("paper-mail/postgrid-bill/", papermail_views.postgrid_bill, name="postgrid_bill"),
     path("paper-mail/settings/test.pdf", papermail_views.paper_mail_test, name="paper_mail_test"),
@@ -213,8 +214,17 @@ urlpatterns = [
         name="person_communication",
     ),
     path("announcements/", views.announcements, name="announcements"),
+    path("drafts/<slug:kind>/<int:pk>/delete/", views.draft_delete, name="draft_delete"),
     path("announcements/<int:pk>/", views.announcement_detail, name="announcement_detail"),
     path("announcements/<int:pk>/pdf/", views.announcement_pdf, name="announcement_pdf"),
+    path(
+        "announcements/<int:pk>/correct/", views.announcement_correct, name="announcement_correct"
+    ),
+    path(
+        "announcements/<int:pk>/take-down/",
+        views.announcement_take_down,
+        name="announcement_take_down",
+    ),
     path(
         "announcements/<int:pk>/dashboard/",
         views.announcement_dashboard,

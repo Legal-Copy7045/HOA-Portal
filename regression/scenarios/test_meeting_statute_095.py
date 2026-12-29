@@ -9,6 +9,7 @@ pa-68-5309.txt, pa-15-5756.txt).
 - § 5306(a)(6)(ii): the board names the independent reviewer of a Bylaws
   amendment vote; the manager cannot.
 - § 5309(a)(2): the board records a meeting adjourned for lack of a quorum.
+- An election follows its canceled owners' meeting to the new date.
 
 The auditor, an owner and a visitor change nothing. Every scenario runs in
 the shared persona world's savepoint and asserts what changed, and that a
@@ -110,6 +111,24 @@ def test_a_candidate_asks_and_a_board_member_schedules_the_session(
         "election.session_scheduled",
         "meeting.created",
     }
+
+
+@pytest.mark.scenario(FUNCTION, persona="president")
+def test_a_canceled_meetings_election_moves_to_the_new_date(world, as_, effects, election):
+    """D-ELECTION-MOVES: the board cancels the meeting and moves its election."""
+    move = reverse("election_action", args=[election.pk, "move"])
+    as_("president").post(reverse("meeting_action", args=[election.meeting_id, "cancelled"]))
+    later = _meeting(world, days=37, title="Annual meeting, new date (persona)")
+    page = as_("president").get(reverse("election_detail", args=[election.pk])).content.decode()
+    assert "Move the election" in page and later.title in page
+    effects.mark()
+    assert as_("sole_owner").post(move, {"meeting": later.pk}).status_code == 403
+    assert effects.nothing_changed(), effects.changes()
+    as_("president").post(move, {"meeting": later.pk})
+    election.refresh_from_db()
+    assert election.meeting_id == later.pk
+    [event] = effects.audit("election.moved")
+    assert event.metadata["to_meeting_id"] == later.pk
 
 
 @pytest.mark.scenario(FUNCTION, persona="manager")

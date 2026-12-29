@@ -12,7 +12,7 @@ from core import conflicts, policy
 from core.dashboard import proxy_meetings
 from core.workflow import WorkflowError
 from documents.models import Document
-from governance import meeting_workspace, services
+from governance import elections, meeting_workspace, routine_answers, services
 from governance.election_views import meeting_extras
 from governance.models import (
     AttendMode,
@@ -371,6 +371,8 @@ def render_meeting(
     # The owner notice (owner 2026-12-07): drafted here, approved by a board
     # member on its own page, then email and paper together.
     notice = services.notice_status(meeting) if can_manage else None
+    from comms import notice_auto
+
     # The guided meeting (D-LIVE): the board's workspace links to the live
     # page; owners watching see "Now discussing" and the results.
     from governance import live_meeting
@@ -398,9 +400,14 @@ def render_meeting(
             "m": meeting,
             "can_manage": can_manage,
             "notice": notice,
+            "auto_notice": notice_auto.meeting_words(meeting) if can_manage else "",
             "can_draft_notice": can_manage
             and policy.can(user, "owner_comms.draft")
-            and (notice is None or notice["state"] == "cancelled"),
+            and (
+                notice is None
+                or notice["state"] == "cancelled"
+                or (notice["state"] == "sent" and services.may_notice_again(meeting))
+            ),
             "minutes_choices": minutes_choices,
             "minutes_form": minutes_form
             or (MinutesUploadForm() if can_upload and not meeting.minutes_document_id else None),
@@ -455,7 +462,7 @@ def _packets_for_view(request, user, meeting) -> dict:
 def _workspace_context(request, meeting, approval, step, packet) -> dict:
     """The board's steps: the strip, the next thing to do, the agenda and
     minutes (was the meeting agenda page) and the packet builder."""
-    from governance import agenda
+    from governance import agenda, meeting_prep
     from governance.agenda_views import meeting_agenda_context
     from governance.packet_views import packet_context
 
@@ -506,6 +513,7 @@ def _workspace_context(request, meeting, approval, step, packet) -> dict:
         "can_decide": policy.can(request.user, "agenda.decide"),
         "agenda_intro": _intro,
         "publication": publication,
+        "prep": meeting_prep.panel(meeting) if policy.can(user, "agenda.prepare") else None,
     }
 
 
@@ -560,8 +568,8 @@ def meeting_action(request, pk, action):
     meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
     if action == "notice":
         # Drafted for the board's approval (owner 2026-12-07): the manager
-        # or a board member drafts; a board member other than the drafter
-        # approves on the notice's page; then email and paper go together.
+        # or a board member drafts; a board member, who may be the drafter,
+        # sends it from the notice's page (D-ASK); then email and paper go together.
         deadline_id = _form_id(request.POST.get("deadline"))
         try:
             comm = services.draft_notice(
@@ -570,9 +578,11 @@ def meeting_action(request, pk, action):
         except (services.GovernanceError, PermissionDenied) as exc:
             messages.error(request, str(exc) or "You cannot draft this notice.")
             return redirect(workspace_url(meeting, "notice"))
+        from comms import owner_comms
+
         messages.success(
             request,
-            "The notice is drafted. A board member other than you approves it; then the emails "
+            f"The notice is drafted. {owner_comms.approvers_line()}; then the emails "
             "go out and the paper letters are queued.",
         )
         return redirect("owner_communication", pk=comm.pk)
@@ -586,6 +596,14 @@ def meeting_action(request, pk, action):
             if action == "cancelled" and meeting.calendar_event_id
             else "Updated.",
         )
+        if action == "cancelled" and any(
+            elections.called_off(e) for e in meeting.elections.select_related("meeting")
+        ):
+            messages.info(
+                request,
+                "The election set for this meeting goes on. Once the new owners' meeting is "
+                "scheduled, move the election to it from the election's page.",
+            )
     elif action == "minutes" and request.POST.get("how") == "upload":
         form = MinutesUploadForm(request.POST, request.FILES)
         if form.is_valid() and _saved(
@@ -658,8 +676,12 @@ class ResolutionForm(forms.Form):
         kwargs.setdefault("auto_id", "res_%s")
         super().__init__(*args, **kwargs)
         self.fields["supersedes"].queryset = services.in_force()
-        self.fields["meeting"].queryset = Meeting.objects.for_user(user).exclude(
-            status=MeetingStatus.CANCELLED
+        # A resolution is shown to every owner, so an executive session is no choice here:
+        # its decisions are recorded with its agenda items (#712).
+        self.fields["meeting"].queryset = (
+            Meeting.objects.for_user(user)
+            .exclude(status=MeetingStatus.CANCELLED)
+            .exclude(kind=MeetingKind.EXECUTIVE)
         )
         self.fields["meeting"].label_from_instance = lambda m: (
             f"{m.title} · {timezone.localtime(m.starts_at):%b %-d, %Y}"
@@ -880,6 +902,7 @@ def records_request_detail(request, pk):
             "history": services.RECORDS.history(obj),
             "action_url_name": "records_request_action",
             "shared": shared,
+            "offered": [d for d in routine_answers.offered(obj) if d not in shared],
             "shareable": services.shareable_documents(obj, request.user) if staff else [],
             "may_share": staff and obj.state in services.RECORDS_OPEN,
         },

@@ -1,0 +1,127 @@
+{
+ "branch": "claude/project-thread-pthy42-choices",
+ "reviewed_commit": "88cdd0d8ea52a79aeebae30fa21f445df8ea070a",
+ "reviewed_at": "2026-12-25 06:58 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-521",
+   "severity": "medium",
+   "title": "A small charge made during the go-live period starts the notice clock for the whole held opening balance, and the page gives a false reason",
+   "file": "ledger/collection_policy.py",
+   "line": 136,
+   "outcome": "fixed",
+   "note": "The notices start when the charges that began counting reach the policy's minimum; the reason is named only when true"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The raise allowance counts months the portal never charged",
+   "file": "ledger/prepaid_gap.py",
+   "line": 95,
+   "outcome": "fixed",
+   "note": "Counts from the first month the money paid"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "Someone who sold their home is sent a fresh invitation link by itself",
+   "file": "accounts/invite_last_days.py",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "Whoever left every home is skipped"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "The 'just opened' protection sees only the first opening of the link",
+   "file": "accounts/invite_last_days.py",
+   "line": 47,
+   "outcome": "catch-up",
+   "note": "Real but accepted: later openings of a link are not recorded; the new link is in the mailbox at once, and it happens at most once per invitation"
+  },
+  {
+   "id": "SIR-531",
+   "severity": "medium",
+   "title": "The automatic reminder ends working invitation links while the pre-launch hold drops the new ones",
+   "file": "accounts/invite_last_days.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "Nothing goes, and no link ends, while the hold would drop the email"
+  },
+  {
+   "id": "SIR-532",
+   "severity": "low",
+   "title": "A mail outage at the time of the automatic reminder leaves the owner with no working link and no later reminder",
+   "file": "accounts/invite_last_days.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "A reminder whose email failed is sent again the next day"
+  },
+  {
+   "id": "SIR-533",
+   "severity": "low",
+   "title": "The 'opened lately' check only sees the first time a link was opened",
+   "file": "accounts/invite_last_days.py",
+   "line": 47,
+   "outcome": "catch-up",
+   "note": "Real but accepted: later openings of a link are not recorded; the new link is in the mailbox at once, and it happens at most once per invitation"
+  },
+  {
+   "id": "SIR-534",
+   "severity": "low",
+   "title": "Former owners with an open invitation get the automatic reminder",
+   "file": "accounts/invite_last_days.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Whoever left every home is skipped"
+  },
+  {
+   "id": "SIR-535",
+   "severity": "low",
+   "title": "A raise of about 10% still brings a late fee to an owner who prepaid the year",
+   "file": "ledger/prepaid_gap.py",
+   "line": 87,
+   "outcome": "fixed",
+   "note": "Counts the months a payment covered at its old amount"
+  },
+  {
+   "id": "SIR-536",
+   "severity": "low",
+   "title": "Money paid ahead before the first scheduled amount is not recognised, so the late fee is charged",
+   "file": "ledger/prepaid_gap.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "Falls back to the amount of the first month it paid"
+  },
+  {
+   "id": "SIR-537",
+   "severity": "low",
+   "title": "The Collections page gives a wrong reason for the day the notices count from",
+   "file": "ledger/collection_policy.py",
+   "line": 377,
+   "outcome": "fixed",
+   "note": "As SIR-521"
+  },
+  {
+   "id": "SIR-538",
+   "severity": "low",
+   "title": "The approval email still promises reminders until somebody acknowledges",
+   "file": "arc/notify.py",
+   "line": 318,
+   "outcome": "fixed",
+   "note": "The approval email and the catalogue say 12 at most"
+  },
+  {
+   "id": "SIR-539",
+   "severity": "low",
+   "title": "With other settings the reminders end long before the board hears of it",
+   "file": "arc/approval_notice.py",
+   "line": 463,
+   "outcome": "fixed",
+   "note": "The board's item shows as soon as the reminders end"
+  }
+ ]
+}

@@ -17,6 +17,7 @@ Audit metadata carries ids, counts and kinds only, never a bank description.
 
 from __future__ import annotations
 
+import datetime
 import re
 from collections import Counter
 
@@ -26,6 +27,7 @@ from django.utils import timezone
 from audit.services import record_event
 from community.rules import rule
 from core.policy import SYSTEM, require
+from core.scoping import system_access
 from ledger.books import funds, periods
 from ledger.books.funds import BooksError
 from ledger.books.models import CategoryKind, CodingRule, GLCategory, GLEntry, LineSign
@@ -53,11 +55,38 @@ def matched_line_ids() -> set[int]:
     return set(active_matches().values_list("transaction_id", flat=True))
 
 
+def reconciled_check_lines() -> dict[tuple[str, int], int]:
+    """The line that cleared each check of the books which is ticked on a finished statement,
+    by the cash book's kind and id: the check has its money, and nothing is left to match it
+    to (#751). A check from before the books began isn't in them: its line needs a category."""
+    from ledger.models import DisbursementCheckEvent, ReconciledItem
+    from operations.models import VendorCheckEvent
+
+    ticked = ReconciledItem.objects.order_by().values("object_id")
+    start = funds.books_start() or datetime.date.min
+    with system_access("bank lines that cleared a check"):
+        owners = DisbursementCheckEvent.objects.filter(
+            bank_transaction__isnull=False,
+            check_record__issued_on__gt=start,
+            check_record_id__in=ticked.filter(kind="check"),
+        ).values_list("check_record_id", "bank_transaction_id")
+        vendors = VendorCheckEvent.objects.filter(
+            bank_transaction__isnull=False,
+            check_record__payment__paid_on__gt=start,
+            check_record__payment_id__in=ticked.filter(kind="payment"),
+        ).values_list("check_record__payment_id", "bank_transaction_id")
+        return {("check", pk): line for pk, line in owners} | {
+            ("payment", pk): line for pk, line in vendors
+        }
+
+
 def handled_line_ids() -> set[int]:
-    """Matched, coded, or linked to an investment entry (0.54.0)."""
+    """Matched, coded, linked to an investment entry (0.54.0), or the line of a check that
+    a statement already has."""
     from ledger.investments import linked_line_ids
 
-    return coded_line_ids() | matched_line_ids() | linked_line_ids()
+    checks = set(reconciled_check_lines().values())
+    return coded_line_ids() | matched_line_ids() | linked_line_ids() | checks
 
 
 def books_connection_ids() -> set[int]:
@@ -174,12 +203,19 @@ def code_line(
 
         # One lock for matching, coding and closing.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        from ledger import check_numbers
+        from ledger.bankfeeds import matching
         from ledger.bankfeeds import services as bank_services
 
         if bank_services.is_voided(line.pk):
             raise BooksError(bank_services.VOIDED_LINE)  # BUG-004: voided lines count nowhere
         if line.pk in handled_line_ids():
             raise BooksError("This bank line is already matched or coded.")
+        if check_numbers.bank_line_used(line) and any(
+            row["candidates"] for row in matching.suggestions([line])
+        ):
+            # The check has its money (#751); one written before the books begin has not.
+            raise BooksError(matching.CLEARED_LINE)
         posted_on = periods.open_date(line.posted_on)
         reference = "" if posted_on == line.posted_on else _correction_reference(line.posted_on)
         entry = GLEntry.objects.create(
@@ -286,15 +322,196 @@ def first_rule_for(line, rules=None) -> CodingRule | None:
     return None
 
 
+def _vendor_bill_open(lines) -> set[int]:
+    """Money out that names a vendor with a bill nobody has decided or paid yet: a
+    draft, one waiting for approval, an approved one of any amount, or an upload not
+    entered yet. The line may pay it, so a person books it: a rule would put the
+    cost in the books now, and the bill again when it is approved."""
+    from ledger.bankfeeds import settle
+    from operations import bills
+    from operations.models import Invoice
+
+    lines = [x for x in lines if x.amount_cents < 0]
+    if not lines:
+        return set()
+    waiting = Invoice.objects.filter(state__in=("draft", "pending_approval"))
+    vendors = set(waiting.values_list("vendor_id", flat=True))
+    vendors |= {b.invoice.vendor_id for b in settle.open_bills()}
+    uploads = [bills.bill_of(r).vendor_name for r in bills.open_bills()]
+    known = settle._Names()
+    names = [n for pk in vendors for n in known.names.get(pk, [])] + [n for n in uploads if n]
+    out = set()
+    for line in lines:
+        words = settle._words(line.description)
+        if (
+            any(settle._score(words, n) for n in names)
+            or known.learned.get(settle._signature(line), set()) & vendors
+        ):
+            out.add(line.pk)
+    return out
+
+
+def _named_item_waits(lines) -> set[int]:
+    """Lines that carry the number of a recorded check or the reference of a recorded
+    deposit, or that are a payout the portal expects (its amount and days): the match
+    takes them, so a rule never codes them (D-RULE-NOT-A-MATCH; full review 2026-12-28,
+    B8: a "CHECK" rule booked every recorded check's bank line as a second cost)."""
+    from ledger.bankfeeds import matching
+
+    out = set()
+    for row in matching.suggestions(lines, limit=None) if lines else []:
+        line = row["line"]
+        for c in row["candidates"]:
+            if c.kind == "payout" or (
+                matching.named_by_reference(c) and matching.carries_reference(line, c)
+            ):
+                out.add(line.pk)
+                break
+    return out
+
+
+def names_somebody(text: str) -> bool:
+    """Whether a rule's words say who was paid or who paid (a name), not only how
+    (CHECK, DEPOSIT, ACH DEBIT): only such words are offered as a rule."""
+    from ledger.books.learned_rules import _names_somebody
+
+    return _names_somebody(text)
+
+
+def bare_rules() -> list[CodingRule]:
+    """The rules in force whose words only say how money moved (CHECK, DEPOSIT, ACH
+    DEBIT and the like) and that book it as income or a cost: such a rule takes
+    every check or deposit, whoever it is for. Shown at the top of Bank categories
+    and rules with one button to end it."""
+    from ledger.bankfeeds.settle import _BANK_WORDS, _words
+
+    out = []
+    for r in active_rules():
+        words = [w for w in _words(r.contains) if not w.isdigit()]
+        if (
+            words
+            and r.category.kind != CategoryKind.TRANSFER
+            and all({w, w.removesuffix("s")} & _BANK_WORDS for w in words)
+        ):
+            out.append(r)
+    return out
+
+
+def _recorded_already(lines) -> set[int]:
+    """Money out that names someone the portal already recorded paying, for the amount of
+    those payments or of several together (one transfer for three bills), and money out of
+    an approved expense claim's amount that names its claimant. A rule would put the cost in
+    the books a second time (D-RULE-ONCE): the match takes the line, or a person books it."""
+    from ledger.bankfeeds import matching
+
+    lines = [x for x in lines if x.amount_cents < 0]
+    if not lines:
+        return set()
+    owed, payments = _paid_people()
+    before = datetime.timedelta(days=matching.PAYMENT_DAYS_BEFORE)
+    after = datetime.timedelta(days=matching.PAYMENT_DAYS_AFTER)
+    out = set()
+    for line in lines:
+        words, cents = set(_WORD.findall(_text(line.description))), -line.amount_cents
+        for name in owed.keys() | payments.keys():
+            if not _names_payee(name, words):
+                continue
+            near = [
+                amount
+                for day, amount in payments.get(name, [])
+                if line.posted_on - before <= day <= line.posted_on + after
+            ]
+            if _adds_up(cents, [*owed.get(name, []), *near]):
+                out.add(line.pk)
+                break
+    return out
+
+
+_WORD = re.compile(r"[A-Z0-9]+")
+
+
+def _names_payee(name: str, words: set[str]) -> bool:
+    from operations.service_topups import _named
+
+    return _named(name, words)
+
+
+def _paid_people() -> tuple[dict[str, list[int]], dict[str, list[tuple[datetime.date, int]]]]:
+    """(name -> what approved expense claims still owe, name -> the payments recorded that no
+    bank line is matched to, as (day, cents)): vendors, and the claimants of expense claims."""
+    from ledger.bankfeeds import matching
+    from operations import reimbursements
+    from operations.models import InvoicePayment, ReimbursementClaim, ReimbursementInvoice
+
+    items = [c for c in matching._open_items(timezone.localdate()) if c.kind == "payment"]
+    ids = [pk for c in items for pk in (c.object_id, *c.others)]
+    found = InvoicePayment.objects.filter(pk__in=ids).select_related("invoice__vendor")
+    owed: dict[str, list[int]] = {}
+    payments: dict[str, list[tuple[datetime.date, int]]] = {}
+    with system_access("bank rules: who was paid"):
+        found = list(found)
+        claimant = {
+            link.invoice_id: link.claim.claimant.display_name
+            for link in ReimbursementInvoice.objects.filter(
+                invoice_id__in=[p.invoice_id for p in found]
+            ).select_related("claim__claimant")
+        }
+        for p in found:
+            name = claimant.get(p.invoice_id) or p.invoice.vendor.name
+            payments.setdefault(name, []).append((p.paid_on, p.amount_cents))
+        approved = ReimbursementClaim.objects.filter(
+            pk__in=ReimbursementInvoice.objects.values("claim_id")
+        ).select_related("claimant")
+        states = reimbursements.states(approved)
+        for claim in approved:
+            left = claim.amount_cents - states[claim.pk]["paid_cents"]
+            if states[claim.pk]["status"] == "approved" and left > 0:
+                owed.setdefault(claim.claimant.display_name, []).append(left)
+    return owed, payments
+
+
+def _adds_up(cents: int, amounts: list[int]) -> bool:
+    """Whether one or more of ``amounts`` make ``cents`` exactly. With too many to try, yes:
+    a person books that line."""
+    sums = {0}
+    for amount in amounts:
+        sums |= {s + amount for s in sums if s + amount <= cents}
+        if cents in sums or len(sums) > _MOST_SUMS:
+            return True
+    return False
+
+
+_MOST_SUMS = 20_000  # about 14 different amounts; a day's lines never fill the worker's memory
+
+
 def apply_rules(lines=None) -> int:
-    """Code every unhandled line a rule matches (as SYSTEM, by that rule)."""
+    """Code every unhandled line a rule matches (as SYSTEM, by that rule).
+    Left alone: a prepaid service's top-ups, which have their own limits
+    (D-SERVICE-TOPUPS), and a line that names a vendor with an open bill, which
+    would be booked twice (``_vendor_bill_open``), or money the portal recorded
+    already (``_recorded_already``), or a line carrying a recorded check's number or
+    a deposit's reference (``_named_item_waits``). Lines that pay an approved bill
+    are recorded as its payment first (D-BILL-SETTLE)."""
+    from comms import mail_prices
+    from ledger.bankfeeds import settle
+    from operations import service_topups, use_charges
+
+    service_topups.book_waiting()
+    use_charges.settle_waiting()
+    mail_prices.learn()  # what PostGrid charged for its letters (D-MAIL-PRICES)
+    settle.settle_waiting()
     rules = active_rules()
     if not rules:
         return 0
     done = 0
-    for line in unhandled_lines() if lines is None else lines:
-        r = first_rule_for(line, rules)
-        if r is None:
+    lines = unhandled_lines() if lines is None else lines
+    held = settle.elsewhere(lines) | settle.held_for_person() | _vendor_bill_open(lines)
+    found = [(x, first_rule_for(x, rules)) for x in lines if x.pk not in held]
+    found = [(x, r) for x, r in found if r is not None]
+    held = _recorded_already([x for x, _r in found])
+    held |= _named_item_waits([x for x, _r in found])
+    for line, r in found:
+        if line.pk in held or service_topups.invoiced(line):
             continue
         try:
             code_line(line, r.category, actor=SYSTEM, rule_obj=r)
@@ -394,14 +611,16 @@ def rule_text(description: str) -> str:
 
 def rule_suggestions() -> list[dict]:
     """Words a person has coded to the same category, the same way (in or
-    out), at least ``books.rule_suggest_after`` times, with no rule yet."""
+    out), at least ``books.rule_suggest_after`` times, with no rule yet. Only
+    words that name somebody: never the way of paying alone."""
     least = int(rule("books.rule_suggest_after") or 3)
     rules = active_rules()
     counts: Counter = Counter()
-    for entry in coded_entries().filter(rule__isnull=True).select_related("transaction"):
+    by_hand = coded_entries().filter(rule__isnull=True, service_topup__isnull=True)
+    for entry in by_hand.select_related("transaction"):
         text = rule_text(entry.transaction.description)
-        if not text:
-            continue
+        if not text or not names_somebody(text):
+            continue  # CHECK, DEPOSIT, ACH DEBIT: how it was paid, not who (B8)
         sign = LineSign.IN if entry.amount_cents > 0 else LineSign.OUT
         if first_rule_for(entry.transaction, rules) is not None:
             continue
@@ -433,10 +652,16 @@ def auto_match() -> int:
     ``books.auto_match``."""
     if not rule("books.auto_match"):
         return 0
-    from ledger.bankfeeds import matching
+    from ledger.bankfeeds import matching, settle
     from ledger.bankfeeds.base import BankFeedError
 
-    lines = unhandled_lines()
+    # Not a line that names a vendor with an open bill: another vendor's payment of
+    # the same amount isn't it (D-BILL-SETTLE).
+    held = settle.held_for_person()
+    lines = [x for x in unhandled_lines() if x.pk not in held]
+    # Nor one a service's top-up rule deals with (#725).
+    held = settle.elsewhere(lines)
+    lines = [x for x in lines if x.pk not in held]
     if not lines:
         return 0
     # Every candidate, not the page's top three (BUG-002): a vendor payment
@@ -453,6 +678,10 @@ def auto_match() -> int:
     for row in found:
         for c in row["candidates"]:
             fits[(c.kind, c.object_id)] += 1
+    # A line naming a vendor whose bill nobody approved or paid yet: on the amount alone
+    # it takes only a payment to that vendor, never another's (#741).
+    owed = _vendor_bill_open([row["line"] for row in found if row["candidates"]])
+    theirs = settle.pays_named_vendor(found) if owed else None
     done = 0
     for row in found:
         named = [c for c in row["candidates"] if matching.named_by_reference(c)]
@@ -466,6 +695,8 @@ def auto_match() -> int:
         else:
             continue
         if fits[(pick.kind, pick.object_id)] != 1:
+            continue
+        if not named and row["line"].pk in owed and not theirs(row["line"], pick):
             continue
         try:
             matching.confirm(row["line"], kind=pick.kind, object_id=pick.object_id, actor=SYSTEM)

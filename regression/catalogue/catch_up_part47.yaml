@@ -1,0 +1,4 @@
+# Catch-up part 47 (D-SWEEP-PART-47): leftovers of PR 738 and PR 739.
+- feature: "The adopted budget's notice names the owners' right to reject it, and the board is reminded to tell owners about an approved capital project"
+  since: "0.195.0"
+  match: ["^unit:operations/tests/test_catch_up_part47\\.py::"]

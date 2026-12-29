@@ -188,7 +188,7 @@ def test_the_open_steps_show_the_notice_sent(amend_w, client):
     _noticed(amend_w["meeting"])
     client.force_login(amend_w["board"])
     html = client.get(reverse("amendment_ballot", args=[ballot.pk])).content.decode()
-    assert "Meeting notice sent" in html and 'data-testid="open-step-send-notice"' not in html
+    assert "Meeting notice given" in html and 'data-testid="open-step-send-notice"' not in html
 
 
 # --- Any meeting runs live -----------------------------------------------------------------------

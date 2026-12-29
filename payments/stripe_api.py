@@ -20,6 +20,7 @@ the network.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import json
 import logging
 import re
@@ -188,7 +189,7 @@ def _get(path: str, params: dict | None, what: str, headers: dict) -> dict:
     query = ("?" + urllib.parse.urlencode(_encode(params))) if params else ""
     try:
         status, body = transport("GET", f"{API_BASE}{path}{query}", None, headers)
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
         logger.warning("payments.stripe_error", extra={"what": what, "status": 0, "code": ""})
         _note_trouble(0, "network")
         raise StripeError(0, "network") from exc
@@ -223,7 +224,7 @@ def _post(path: str, params: dict, idempotency_key: str, what: str, *, key: str 
             status, body = transport(
                 "POST", f"{API_BASE}{path}", data, _headers(idempotency_key, key=key)
             )
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             last = exc
             continue
         if status >= 500 or status == 429:

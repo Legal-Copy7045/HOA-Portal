@@ -48,9 +48,19 @@ def test_the_board_and_the_sysadmin_see_costs_and_type_a_price(world, as_, effec
 @pytest.mark.parametrize("who", ["president", "sysadmin"])
 def test_only_the_board_has_a_services_bills_entered(world, as_, who):
     """D-SERVICE-INVOICES: the sysadmin sees the costs, never this choice."""
-    from operations.models import ExpenseCategory, ServiceInvoiceRule
+    from operations.models import ExpenseCategory, ServiceBilling, ServiceInvoiceRule
 
     line = ExpenseCategory.objects.create(code="6155", name="Software")
+    # D-SERVICE-TOPUPS: first the board says the service is billed afterward.
+    paid = {
+        "action": "paid-how",
+        "service": "twilio",
+        "how": "after",
+        "first_month": f"{timezone.localdate():%Y-%m}",
+    }
+    said = as_(who).post(reverse("service_costs"), paid)
+    assert said.status_code == (302 if who == "president" else 403)
+    assert ServiceBilling.objects.exists() is (who == "president")
     choice = {
         "action": "invoice-rule",
         "service": "twilio",

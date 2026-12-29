@@ -169,7 +169,7 @@ def test_no_starts_the_existing_account_recovery(client):
     response = client.get(reverse("signin_help_device"), {"have": "no"})
     assert response.status_code == 302 and response["Location"] == reverse("recovery_request")
     page = client.get(response["Location"]).content.decode()
-    assert "Recover your sign-in" in page and "two board members" in page
+    assert "Recover your sign-in" in page and "ask the board to reset your sign-in" in page
 
 
 def test_device_page_asks_again_on_an_unknown_answer(client):
@@ -180,9 +180,9 @@ def test_device_page_asks_again_on_an_unknown_answer(client):
 # --- Setup link expired or never finished ---------------------------------------------
 
 
-def test_setup_page_explains_and_offers_ask_the_board(client):
+def test_setup_page_explains_and_offers_the_link_by_email(client):
     page = client.get(reverse("signin_help_setup")).content.decode()
-    assert "new setup link" in page and "Ask the board" in page
+    assert "Email me a new setup link" in page and "the board sends yours" in page
     assert '<label for="id_email">Your email address</label>' in page
 
 
@@ -341,7 +341,7 @@ def test_no_email_page_is_board_assisted_only(client):
     page = response.content.decode()
     assert response.status_code == 200
     assert "can't be used to prove who you are" in page
-    assert "Two board members" in page and "never by email" in page
+    assert "A board member checks" in page and "never by email" in page
     assert "the board at board@oakcreek.test" in page
     # Nothing here changes anything: no form at all.
     assert "<form" not in page

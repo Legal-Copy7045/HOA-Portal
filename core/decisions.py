@@ -62,6 +62,8 @@ ORDER = (
     "board_consent",
     "resolution_consent",
     "agenda_reply",
+    "owner_notice",
+    "live_minutes",
     "seat_nomination",
     "sysadmin_nomination",
     "mfa_reset",
@@ -301,17 +303,28 @@ def recused(user) -> list[dict]:
 
             with system_access("decisions: own reimbursements"):
                 claims = list(ReimbursementClaim.objects.all()[:200])
+            seen = set()
             for claim in claims:
-                own = conflicts.own_matter(user, claim) or claim.submitted_by_id == user.pk
-                if own and reimbursements.state(claim)["status"] == "awaiting":
+                if claim.request_id in seen:
+                    continue  # one line for a request with several items
+                own = reimbursements.own_claim(user, claim)
+                if not own and not reimbursements.is_co_owner(user, claim):
+                    continue
+                if reimbursements.state(claim)["status"] == "awaiting" and (
+                    own or reimbursements.co_owner_waits(user, claim)
+                ):
                     out.append(
                         _recused(
                             "reimbursement",
                             claim.pk,
                             "Approve a reimbursement",
-                            "This is your own claim: another board member approves it.",
+                            reimbursements.own_claim_words(user)
+                            if own
+                            else reimbursements.CO_OWNER_WORDS,
                         )
                     )
+                    if claim.request_id:
+                        seen.add(claim.request_id)
     if can(user, "agenda.decide"):
         from django.utils import timezone
 
@@ -323,7 +336,7 @@ def recused(user) -> list[dict]:
             for d in BoardDecision.objects.filter(
                 path=DecisionPath.CONSENT, result__isnull=True, closes_at__gt=timezone.now()
             ).select_related("item"):
-                if me.pk not in d.eligible and agenda._is_own(me, d.item):
+                if me.pk not in agenda.asked(d) and agenda._is_own(me, d.item):
                     out.append(
                         _recused(
                             "board_consent",

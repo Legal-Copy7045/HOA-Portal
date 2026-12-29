@@ -167,7 +167,7 @@ def test_each_section_needs_the_permission_its_own_page_needs(officer):
     assert not any(s.look or s.expected or s.same for s in result.not_compared)
     # One the file lacks is said to be left out, never counted as the same.
     result = _compare(officer, _saved(board))
-    assert {"server", "backups"} == {s.section.key for s in result.not_compared}
+    assert {"server", "backups", "jobs"} == {s.section.key for s in result.not_compared}
 
 
 # --- Differences ----------------------------------------------------------------------------

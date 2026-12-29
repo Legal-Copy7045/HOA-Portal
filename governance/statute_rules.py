@@ -45,6 +45,7 @@ from audit.services import record_event
 from community.rules import rule
 from core.policy import can, require
 from core.scoping import system_access
+from governance import vote_types
 from governance.models import (
     OWNER_MEETING_KINDS,
     AmendmentReviewCertificate,
@@ -66,6 +67,12 @@ ACT = "68 Pa.C.S."
 SESSION_CITATION = f"{ACT} § 5308(d)"
 RECORDING_CITATION = f"{ACT} § 5308(e)"
 AMENDMENT_CITATION = f"{ACT} § 5306(a)(6)(ii)"
+NOTICE_CITATION = f"{ACT} § 5308(a)"
+NOTICE_MIN_DAYS = 10  # § 5308(a): "not less than ten nor more than 60 days in advance"
+NOTICE_MAX_DAYS = 60
+REMOVAL_CITATION = f"{ACT} §§ 5303(f), 5308(a)"
+REJECTION_CITATION = f"{ACT} § 5303(b)"
+REJECTION_DAYS = 30  # § 5303(b): owners may reject a budget within 30 days of approval
 SESSION_DAYS = 7  # § 5308(d): "at least seven days before the election"
 RECORDING_MONTHS = 6  # § 5308(e): "no less than six months after the date of the meeting"
 AMENDMENT_NOTICE_DAYS = 14  # § 5306(a)(6)(ii): "advertised 14 days in advance"
@@ -156,8 +163,9 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
 
     if candidate.election_id != election.pk:
         raise StatuteError("That candidate is not in this election.")
+    basis = {}
     if not elections._acts_for_nominee(actor, candidate):
-        elections.refuse_candidate(
+        basis = elections.refuse_candidate(
             actor,
             election,
             action="sessionask",
@@ -187,7 +195,7 @@ def request_session(election: Election, candidate: Candidate, *, actor, request=
         actor=actor,
         request=request,
         target=election,
-        metadata={"candidate_id": candidate.pk, "contested": contested(election)},
+        metadata={"candidate_id": candidate.pk, "contested": contested(election), **basis},
     )
     return row
 
@@ -203,7 +211,7 @@ def schedule_session(
 
     require(actor, "vote.manage")
     require(actor, "meeting.manage")
-    elections.refuse_candidate(actor, election, action="sessionset", request=request)
+    basis = elections.refuse_candidate(actor, election, action="sessionset", request=request)
     if election.state != ElectionState.NOMINATIONS:
         raise StatuteError("Voting has opened: the session had to come first.")
     if not requests(election):
@@ -239,7 +247,7 @@ def schedule_session(
         actor=actor,
         request=request,
         target=election,
-        metadata={"meeting_id": meeting.pk},
+        metadata={"meeting_id": meeting.pk, **basis},
     )
     return row
 
@@ -326,7 +334,10 @@ def add_recording(
         raise StatuteError("Enter the full link to the recording, starting with https://.") from exc
     if not url:
         raise StatuteError("Enter the link to the recording.")
-    day = timezone.localtime(meeting.starts_at).date()
+    from governance import live_meeting
+
+    # Six months from the day it was held, not the one planned (#681).
+    day = live_meeting.board_day(meeting)
     row = MeetingRecording.objects.create(
         meeting=meeting,
         url=url,
@@ -360,9 +371,33 @@ def on_amendment_ballot(vote: Vote) -> bool:
         return Amendment.objects.filter(vote_id=vote.pk).exists()
 
 
-def notice_deadline(meeting) -> datetime.datetime:
-    """The latest time the notice of a meeting that takes an amendment vote can go out."""
-    return meeting.starts_at - datetime.timedelta(days=AMENDMENT_NOTICE_DAYS)
+def takes_amendment(meeting) -> bool:
+    """The meeting votes on an amendment of the Declaration or the Bylaws."""
+    from governance.models_amendments import AmendmentBallot
+
+    if not meeting.pk:
+        return False
+    with system_access("amendments at a meeting"):
+        return (
+            AmendmentBallot.objects.filter(meeting=meeting).exists()
+            or Vote.objects.filter(meeting=meeting)
+            .filter(Q(amends_bylaws=True) | Q(vote_type__in=vote_types.AMENDMENTS))
+            .exists()
+        )
+
+
+def notice_deadline(meeting, days: int = AMENDMENT_NOTICE_DAYS) -> datetime.datetime:
+    """The latest time the notice of a meeting that takes an amendment (or, with its own
+    ``days``, a removal) vote can go out: the end of the day that many calendar days
+    before, the same day the notice step says to send it by."""
+    day = timezone.localtime(days_before(meeting.starts_at, days))
+    return day.replace(hour=23, minute=59, second=59, microsecond=0)
+
+
+def days_before(moment: datetime.datetime, days: int) -> datetime.datetime:
+    """The same local clock time ``days`` calendar days earlier, across a clock change."""
+    local = timezone.localtime(moment)
+    return timezone.make_aware(local.replace(tzinfo=None) - datetime.timedelta(days=days))
 
 
 def check_amendment_meeting(
@@ -371,33 +406,57 @@ def check_amendment_meeting(
     *,
     noun: str = "vote to amend the Bylaws",
     short: str = "Bylaws amendment vote",
+    days: int = AMENDMENT_NOTICE_DAYS,
+    citation: str = AMENDMENT_CITATION,
+    matters=(),
 ) -> None:
     """The meeting rules of § 5306(a)(6)(ii): a scheduled owners' meeting,
-    its notice out at least 14 days before it, and absentee ballots closing
-    no later than it starts."""
+    its notice given at least 14 days before it (``days``: a removal vote's
+    own notice) and naming what is voted on (``matters``, keys of
+    ``services.notice_matters``), and absentee ballots closing no later than
+    it starts."""
+    from governance.services import notice_given_at, notice_unnamed
+
     if meeting is None or meeting.kind not in OWNER_MEETING_KINDS:
         raise StatuteError(
             f"A {noun} may be taken only at a scheduled owners' meeting "
-            f"({AMENDMENT_CITATION}). Choose the meeting."
+            f"({citation}). Choose the meeting."
         )
     if meeting.status != MeetingStatus.SCHEDULED:
         raise StatuteError(f"The meeting for this {short} is not scheduled.")
-    latest_notice = notice_deadline(meeting)
-    if meeting.notice_sent_at is None and timezone.now() <= latest_notice:
+    latest_notice = notice_deadline(meeting, days)
+    if set(matters) & set(notice_unnamed(meeting)):
+        raise (NoticeNotSentYet if timezone.now() <= latest_notice else StatuteError)(
+            f"No notice given to the owners names this {short}: the meeting's notice doesn't name "
+            "it, or its letters were closed as not sent. "
+            "Send a second notice from the meeting's page: it has to go out by "
+            f"{_local_day(latest_notice)}, at least {days} days before the meeting ({citation})."
+        )
+    given = notice_given_at(meeting, matters)
+    if given is None and meeting.notice_sent_at is not None:
+        # Notice by mail counts from the day the letters are mailed (§ 5308(b)).
+        wait = (
+            "Letters with the meeting's notice are not recorded as mailed yet, and owners who "
+            "get it by mail have notice only from that day. Mail them and mark them mailed by "
+            f"{_local_day(latest_notice)}, at least {days} days before the "
+            f"meeting ({citation})."
+        )
+        raise (NoticeNotSentYet if timezone.now() <= latest_notice else StatuteError)(wait)
+    if given is None and timezone.now() <= latest_notice:
         raise NoticeNotSentYet(
             f"Send the meeting's notice first, then open voting. It has to go out by "
-            f"{_local_day(latest_notice)}, at least {AMENDMENT_NOTICE_DAYS} days before the "
-            f"meeting ({AMENDMENT_CITATION})."
+            f"{_local_day(latest_notice)}, at least {days} days before the "
+            f"meeting ({citation})."
         )
-    if meeting.notice_sent_at is None or meeting.notice_sent_at > latest_notice:
+    if given is None or given > latest_notice:
         raise StatuteError(
-            f"The meeting's notice must go out at least {AMENDMENT_NOTICE_DAYS} days before "
-            f"the meeting, by {_local_day(latest_notice)} ({AMENDMENT_CITATION})."
+            f"The meeting's notice must go out at least {days} days before "
+            f"the meeting, by {_local_day(latest_notice)} ({citation})."
         )
     if closes_at is not None and closes_at > meeting.starts_at:
         raise StatuteError(
             "Absentee ballots must be in by the start of the meeting "
-            f"({AMENDMENT_CITATION}). Close online voting by {_local_day(meeting.starts_at)}."
+            f"({citation}). Close online voting by {_local_day(meeting.starts_at)}."
         )
 
 
@@ -408,16 +467,50 @@ def check_amendment_vote(
     owners' meeting, that meeting's notice went out at least 14 days before
     it, and absentee (online) ballots close no later than the meeting
     starts. A question of an amendment ballot follows the same rules,
-    whichever document it changes."""
+    whichever document it changes. A plain vote to amend the Declaration or
+    to remove a director also belongs to a noticed owners' meeting; only the
+    independent reviewer is the Bylaws vote's own."""
     on_ballot = on_amendment_ballot(vote)
+    if on_ballot:
+        with system_access("amendment of a vote"):
+            matters = [f"amendment:{vote.amendment.pk}"]
+    else:
+        matters = [f"vote:{vote.pk}"]
     if not (vote.amends_bylaws or on_ballot):
+        if vote.vote_type == vote_types.DECLARATION:
+            # Declaration § 13.1: "at a meeting of all Lot Owners after written notice";
+            # the owner chose the Bylaws rules for these too (2026-12-18).
+            check_amendment_meeting(
+                vote.meeting,
+                closes_at,
+                noun="vote to amend the Declaration",
+                short="Declaration amendment vote",
+                matters=matters,
+            )
+        elif vote.vote_type == vote_types.REMOVAL:
+            from governance.services import required_notice
+
+            days = required_notice(vote.meeting)[0] if vote.meeting else None
+            check_amendment_meeting(
+                vote.meeting,
+                closes_at,
+                noun="vote to remove a director",
+                short="removal vote",
+                days=days or NOTICE_MIN_DAYS,
+                citation=REMOVAL_CITATION,
+                matters=matters,
+            )
         return
     if on_ballot:
         check_amendment_meeting(
-            vote.meeting, closes_at, noun="amendment ballot", short="amendment ballot"
+            vote.meeting,
+            closes_at,
+            noun="amendment ballot",
+            short="amendment ballot",
+            matters=matters,
         )
     else:
-        check_amendment_meeting(vote.meeting, closes_at)
+        check_amendment_meeting(vote.meeting, closes_at, matters=matters)
     named = reviewer(vote)
     if named is None:
         raise StatuteError(
@@ -434,14 +527,75 @@ def check_amendment_vote(
         )
 
 
+def held_at_meeting(vote: Vote) -> bool:
+    """A vote taken only at a noticed owners' meeting (its rules hold until it closes)."""
+    return (
+        vote.amends_bylaws or vote.vote_type in vote_types.AT_MEETING or on_amendment_ballot(vote)
+    )
+
+
+def rejection_deadline() -> datetime.date | None:
+    """The last day owners may reject the budget the board adopted last (§ 5303(b):
+    "within 30 days after approval"), or None without an adopted budget."""
+    from ledger.services import last_budget_adopted_on
+
+    adopted = last_budget_adopted_on()
+    return None if adopted is None else adopted + datetime.timedelta(days=REJECTION_DAYS)
+
+
+def check_rejection_window(vote: Vote, closes_at: datetime.datetime | None) -> None:
+    """A vote to reject the adopted budget closes within the owners' 30 days."""
+    if vote.vote_type != "budget_rejection" or closes_at is None:
+        return
+    last = rejection_deadline()
+    # Closing at midnight ends the day before.
+    if last is not None and timezone.localdate(closes_at - datetime.timedelta(seconds=1)) > last:
+        raise StatuteError(
+            "Owners can reject a budget only within 30 days after the board approves it "
+            f"({REJECTION_CITATION}): this vote has to close by {last:%B} {last.day}, {last.year}."
+        )
+
+
 def reviewer(vote: Vote) -> AmendmentReviewer | None:
+    """Who certifies this vote's count. The record names the one chosen before voting
+    opened and is never changed; on an amendment ballot whose teller was replaced since
+    (``amendments.name_teller``), ``person`` is the teller now."""
+    from governance.models_amendments import Amendment
+
     with system_access("amendment reviewer"):
-        return (
+        row = (
             AmendmentReviewer.objects.unscoped("reviewer: amendment reviewers")
             .filter(vote=vote)
             .select_related("person")
             .first()
         )
+        if row is None:
+            return None
+        on_ballot = Amendment.objects.filter(vote=vote).select_related("ballot__teller").first()
+    if on_ballot is not None and on_ballot.ballot.teller_id not in (None, row.person_id):
+        row.person = on_ballot.ballot.teller
+    return row
+
+
+def meeting_problem(meeting: Meeting | None) -> str:
+    """Why a vote taken only at this owners' meeting has no result to certify ("" when it
+    has): the count stands only if the meeting takes place (D-AMEND-MEETING-HELD)."""
+    from governance.models_live import LiveMeeting
+
+    if meeting is None or meeting.status == MeetingStatus.HELD:
+        return ""
+    if meeting.status == MeetingStatus.CANCELLED:
+        return (
+            "The owners' meeting for this vote was canceled, so the vote has no result. "
+            "Put it on the ballot of a new meeting."
+        )
+    with system_access("amendment vote: the meeting is running"):
+        if LiveMeeting.objects.filter(meeting=meeting, ended_at__isnull=True).exists():
+            return ""
+    return (
+        "The count is certified once the owners' meeting has started. Ask the board to start "
+        "it on its live page, or to mark it held if it has taken place."
+    )
 
 
 def certificate(vote: Vote) -> AmendmentReviewCertificate | None:
@@ -520,6 +674,8 @@ def certify_absentee(
             )
     if vote.closes_at is None or vote.closes_at > timezone.now():
         raise StatuteError("The absentee count is certified after online voting closes.")
+    if problem := meeting_problem(vote.meeting):
+        raise StatuteError(problem)
     if absentee_ballots < 0:
         raise StatuteError("Enter the number of absentee ballots.")
     try:
@@ -571,6 +727,8 @@ def amendment_context(vote: Vote, user) -> dict:
     me = elections._person(user)
     is_reviewer = row is not None and me is not None and me.pk == row.person_id
     closed = vote.closes_at is not None and vote.closes_at <= timezone.now()
+    waits = closed and cert is None and row is not None
+    problem = meeting_problem(vote.meeting) if waits else ""
     online = None
     if closed and cert is None and (is_reviewer or manage):
         with system_access("absentee count"):
@@ -583,7 +741,8 @@ def amendment_context(vote: Vote, user) -> dict:
             "choices": reviewer_choices()
             if manage and row is None and vote.status == VoteStatus.DRAFT
             else [],
-            "certify": closed and cert is None and row is not None and (is_reviewer or manage),
+            "certify": waits and not problem and (is_reviewer or manage),
+            "meeting_problem": problem,
             "is_reviewer": is_reviewer,
             "online_ballots": online,
         }
@@ -615,17 +774,23 @@ def _chain(meeting: Meeting) -> list[QuorumAdjournment]:
             current = row.from_meeting
 
 
+def _days_between(first: Meeting, later: Meeting) -> int:
+    """Calendar days between two meetings, whatever their hours and the clock changes."""
+    return (timezone.localdate(later.starts_at) - timezone.localdate(first.starts_at)).days
+
+
 def fallback(meeting: Meeting) -> dict:
     """What § 5309(a)(2) allows at this meeting: ``elect`` (§ 5756(b)(1):
     those who attend are a quorum for electing directors) and ``notice``
     (§ 5756(b)(2): those who attend are a quorum for the matters in the
     notice, when the adjournments add up to 15 days and the notice says so)."""
+    from governance.services import notice_given_at
+
     chain = _chain(meeting)
     applies = len(chain) >= FALLBACK_FAILURES and fallback_allowed()
     days = 0
     if chain:
-        first = chain[-1].from_meeting.starts_at
-        days = (meeting.starts_at - first).days
+        days = _days_between(chain[-1].from_meeting, meeting)
     return {
         "failures": len(chain),
         "applies": applies,
@@ -634,7 +799,7 @@ def fallback(meeting: Meeting) -> dict:
         "notice": applies
         and days >= FALLBACK_DAYS
         and chain[0].notice_states_fallback
-        and meeting.notice_sent_at is not None,
+        and notice_given_at(meeting) is not None,
         "days": days,
         "citation": QUORUM_CITATION,
     }
@@ -662,12 +827,16 @@ def check_cancel(meeting: Meeting, *, actor) -> None:
         )
         amendment = (
             Vote.objects.filter(meeting=meeting, status=VoteStatus.OPEN)
-            .filter(Q(amends_bylaws=True) | Q(amendment__isnull=False))
+            .filter(
+                Q(amends_bylaws=True)
+                | Q(amendment__isnull=False)
+                | Q(vote_type__in=vote_types.AT_MEETING)
+            )
             .exists()
         )
     if session is not None:
         election = session.election
-        if elections.is_candidate(actor, election):
+        if elections.must_stand_aside(actor, election):
             raise StatuteError(
                 "A candidate in the election does not cancel the meet-the-candidates session."
             )
@@ -678,8 +847,8 @@ def check_cancel(meeting: Meeting, *, actor) -> None:
             )
     if amendment:
         raise StatuteError(
-            "A Bylaws amendment vote is open for this meeting: close it before canceling "
-            "the meeting."
+            "A vote that can be taken only at this meeting (an amendment or a removal) is open: "
+            "close it before canceling the meeting."
         )
 
 
@@ -701,7 +870,7 @@ def record_no_quorum(
     says those who attend are a quorum (§ 5756(b)(2)), provided its notice
     has not gone out and the gap since the first failure is at least 15
     days."""
-    from governance.elections import quorum_status
+    from governance import elections
 
     require(actor, "meeting.manage")
     # The board records it (D-STATUTE-0.95): it can turn on the quorum
@@ -718,17 +887,33 @@ def record_no_quorum(
         raise StatuteError("Adjourn to a later meeting.")
     if to_meeting.status != MeetingStatus.SCHEDULED:
         raise StatuteError("The adjourned meeting must be scheduled.")
-    status = quorum_status(meeting)
+    if not elections.without_candidate_sessions(Meeting.objects.filter(pk=to_meeting.pk)).exists():
+        raise StatuteError(
+            "That is a meet-the-candidates session. Adjourn to an annual or special meeting."
+        )
+    status = elections.quorum_status(meeting)
     if status["met"]:
         raise StatuteError("This meeting has a quorum by the check-in count.")
+    # Its elections move with it, which a candidate leaves to another member (D87).
+    basis = {
+        e.pk: elections.refuse_candidate(
+            actor,
+            e,
+            action="move",
+            request=request,
+            error=StatuteError,
+            message=elections.ADJOURN_REFUSAL,
+        )
+        for e in elections.elections_adjourned(meeting)
+    }
     chain = _chain(meeting)
-    first = chain[-1].from_meeting.starts_at if chain else meeting.starts_at
+    first = chain[-1].from_meeting if chain else meeting
     states = (
         len(chain) + 1 >= FALLBACK_FAILURES
         and fallback_allowed()
         and to_meeting.notice_sent_at is None
         and not _notice_drafted(to_meeting)
-        and (to_meeting.starts_at - first).days >= FALLBACK_DAYS
+        and _days_between(first, to_meeting) >= FALLBACK_DAYS
     )
     try:
         with transaction.atomic():
@@ -742,6 +927,9 @@ def record_no_quorum(
             )
             if QuorumAdjournment.objects.filter(to_meeting=to_meeting).count() > 1:
                 raise StatuteError("Another meeting was already adjourned to that meeting.")
+            elections.follow_adjournment(
+                meeting, to_meeting, actor=actor, basis=basis, request=request
+            )
     except IntegrityError as exc:
         raise StatuteError("This meeting is already recorded as adjourned.") from exc
     record_event(
@@ -777,5 +965,5 @@ def board_may_schedule(user, election: Election) -> bool:
         election.state == ElectionState.NOMINATIONS
         and can(user, "vote.manage")
         and can(user, "meeting.manage")
-        and not elections.is_candidate(user, election)
+        and not elections.must_stand_aside(user, election)
     )

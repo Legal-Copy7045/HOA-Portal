@@ -1,3 +1,4 @@
+from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
 from core import schedule
@@ -40,11 +41,26 @@ def resolution_summary(timestamp: int) -> dict | int:
 @app.task(queue="maintenance", queueing_lock="withhold_vote_records")
 def withhold_vote_records(timestamp: int) -> int:
     """A private decision's PDF record leaves the library of a member whose own matter it
-    became since it was made (#576)."""
-    from governance import vote_record
+    became since it was made (#576), and a coming meeting's packet no longer names a paper
+    withheld from one of its readers since it was built (#615)."""
+    from governance import minutes_withheld, packets, vote_record
 
     vote_record.withhold_private()
+    minutes_withheld.withhold_filed()
+    packets.rebuild_coming()
     return 0
+
+
+@app.task(queue="maintenance", retry=RetryStrategy(max_attempts=6, exponential_wait=6))
+def rebuild_private_packet(meeting_id: int, since: str) -> bool:
+    """A packet that could not be built again when one of its items was made private (#615)."""
+    from django.utils.dateparse import parse_datetime
+
+    from governance import packets
+
+    return packets.rebuild_for_new_recusals(
+        int(meeting_id), made_private=True, since=parse_datetime(since)
+    )
 
 
 @app.periodic(cron="19 * * * *")  # hourly
@@ -82,15 +98,36 @@ def vote_deadline_reminders(timestamp: int) -> int:
     return window.send_reminders()
 
 
+@schedule.local("5 5 * * *")  # each morning (community time)
+@app.task(queue="maintenance", queueing_lock="prepare_meetings")
+def prepare_meetings(timestamp: int) -> int:
+    """Fill the next board meeting's agenda, draft its notice and build its packet, once
+    the board turned it on (D-MEETING-PREP). Sends nothing to owners. Then ask a director
+    whose seat starts today for their answer to an open written consent."""
+    from core.job_parts import Parts
+    from governance import agenda, meeting_prep
+
+    parts = Parts("prepare_meetings")  # a failed preparation never leaves a director unasked
+    done = parts.run("prepare", lambda: sum(meeting_prep.run().values()))
+    asked = parts.run("ask", agenda.ask_new_directors)
+    parts.finish()
+    return done + asked
+
+
 @app.periodic(cron="*/15 * * * *")  # every fifteen minutes
 @app.task(queue="maintenance", queueing_lock="board_agenda")
 def board_agenda(timestamp: int) -> int:
     """D124: close written consents past their deadline (a lapsed one moves
     to the next board meeting) and feed the agenda from its approval sources
     and the governance calendar."""
+    from core.job_parts import Parts
     from governance import agenda, packet_notice
 
-    closed = agenda.close_due()
-    reminded = agenda.send_reminders()
-    told = packet_notice.send_due()  # D197: the board packet is ready
-    return closed + reminded + told + agenda.sync_sources()
+    # Each part on its own, so one that raises never holds up the others.
+    parts = Parts("board_agenda")
+    closed = parts.run("close", agenda.close_due)
+    reminded = parts.run("remind", agenda.send_reminders)
+    told = parts.run("packet", packet_notice.send_due)  # D197: the board packet is ready
+    synced = parts.run("sync", agenda.sync_sources)
+    parts.finish()
+    return closed + reminded + told + synced

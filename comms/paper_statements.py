@@ -123,6 +123,15 @@ def period_for(on: datetime.date, freq: str) -> dict | None:
 OPENING = "opening"  # the go-live opening statements (D169)
 
 
+def start_of(key: str) -> datetime.date | None:
+    """The first day of a period from its key; None for the opening batch."""
+    if key == OPENING:
+        return None
+    year, rest = key.split("-")
+    month = 3 * (int(rest[1:]) - 1) + 1 if rest.startswith("Q") else int(rest)
+    return datetime.date(int(year), month, 1)
+
+
 def label_of(key: str) -> str:
     """ "2026-11" -> "November 2026"; "2026-Q4" -> "October to December 2026"."""
     if key == OPENING:
@@ -619,12 +628,13 @@ def _left_behind(mailing: Mailing, lot_id: int, sent: tuple | None) -> tuple[boo
         taken = set(
             ProviderPiece.objects.filter(provider_mailing=row).values_list("group", flat=True)
         )
-        marks = {
-            m.held.group: timezone.localdate(m.recorded_at)
-            for m in HeldStatementMark.objects.filter(
+        found = list(
+            HeldStatementMark.objects.filter(
                 held__provider_mailing=row, held__group__in=mine
             ).select_related("held")
-        }
+        )
+    # Looked at and not needed: nothing of it was mailed, by the service or by hand.
+    marks = {m.held.group: timezone.localdate(m.recorded_at) for m in found if not m.not_needed}
     left = mine - taken - set(marks)
     by_hand = max(marks.values()) if marks and not left else None
     return bool(left), by_hand, set(marks) == mine

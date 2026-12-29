@@ -25,13 +25,15 @@ def publish_announcement(
     request=None,
     communication=None,
     volunteer_activity=None,
+    attachment=None,
 ) -> Announcement:
     """Publish an announcement. ``expires_at`` (optional, a date or a
     datetime after now; a date means the end of that day) takes it off the
     dashboard then; it is set here only, as announcements are never edited.
     ``communication``: the approved owner communication it comes from (an
     announcement also mailed, 0.83.0): the layer emails the email homes the
-    full text, so the usual link email is not sent."""
+    full text, so the usual link email is not sent. ``attachment``: a PDF that goes
+    with it (``documents.mail_attachments``)."""
     require(actor, "announcement.publish")
     if not single_line(title) or not body.strip():
         raise CommsError("An announcement needs a title and a message.")
@@ -48,13 +50,19 @@ def publish_announcement(
             expires_at=expires_at,
             communication=communication,
             volunteer_activity=volunteer_activity,
+            attachment=attachment,
         )
         record_event(
             "announcement.published",
             actor=actor,
             request=request,
             target=announcement,
-            metadata={"audience": audience, "urgent": urgent, "expires": expires_at is not None},
+            metadata={
+                "audience": audience,
+                "urgent": urgent,
+                "expires": expires_at is not None,
+                **({"attachment_id": attachment.pk} if attachment is not None else {}),
+            },
         )
         if communication is None:
             from comms.tasks import email_announcement
@@ -62,6 +70,113 @@ def publish_announcement(
             announcement_id = announcement.pk
             transaction.on_commit(lambda: email_announcement.defer(announcement_id=announcement_id))
     return announcement
+
+
+def correct_announcement(
+    announcement: Announcement, *, title: str, body: str, actor, attachment=None, request=None
+) -> Announcement:
+    """Post a correction: a new announcement for the same people, which the old one links to.
+    ``attachment``: the PDF that goes with the correction (the form starts with the old one's).
+    The old one keeps its words, is marked corrected and leaves the dashboards."""
+    from comms.models import AnnouncementChange
+
+    require(actor, "announcement.publish")
+    if announcement.audience not in (Audience.MEMBERS, Audience.BOARD):
+        raise CommsError("Only announcements to all owners or to the board can be corrected here.")
+    if announcement.from_committee_id is not None:
+        # Its replies go to the committee, which a new one from the board would lose.
+        raise CommsError("The committee announces its own event again. You can take this one down.")
+    with transaction.atomic():
+        locked = Announcement.objects.select_for_update().get(pk=announcement.pk)
+        if not Announcement.objects.uncorrected().filter(pk=locked.pk).exists():
+            raise CommsError("This announcement already has a correction. Correct that one.")
+        correction = publish_announcement(
+            title=title,
+            body=body,
+            audience=locked.audience,
+            urgent=locked.urgent,
+            expires_at=locked.expires_at if not locked.expired() else None,
+            volunteer_activity=locked.volunteer_activity,
+            attachment=attachment,
+            actor=actor,
+            request=request,
+        )
+        AnnouncementChange.objects.create(announcement=locked, correction=correction, by=actor)
+        record_event(
+            "announcement.corrected",
+            actor=actor,
+            request=request,
+            target=locked,
+            metadata={"correction_id": correction.pk},
+        )
+    return correction
+
+
+def _other_correction(announcement: Announcement) -> Announcement | None:
+    """The correction owners read instead of this one: posted for the same announcement while
+    this one was taken down (#785). None when this one has a correction of its own."""
+    noted = Announcement.objects.all()._noted()
+    if noted.get(pk=announcement.pk).corrected_by is not None:
+        return None
+    for pk in _corrects(announcement.pk):
+        if (other := noted.standing_correction(noted.get(pk=pk).corrected_by)) is not None:
+            return other
+    return None
+
+
+def _corrects(pk: int) -> list[int]:
+    """The announcements this one corrects, nearest first: a correction can itself be one
+    of a correction."""
+    from comms.models import AnnouncementChange
+
+    found: list[int] = []
+    while pk := (
+        AnnouncementChange.objects.filter(correction_id=pk)
+        .values_list("announcement_id", flat=True)
+        .first()
+    ):
+        found.append(pk)
+    return found
+
+
+def set_taken_down(announcement: Announcement, *, down: bool, actor, request=None) -> bool:
+    """Take an announcement down, or put it back: owners stop or start seeing it, the board
+    always does. Returns False when it already is that way."""
+    from comms.models import AnnouncementChange
+
+    require(actor, "announcement.publish")
+    with transaction.atomic():
+        # The ones it corrects too: a new correction of those is posted under their lock.
+        chain = [announcement.pk, *_corrects(announcement.pk)]
+        rows = Announcement.objects.select_for_update().filter(pk__in=chain).order_by("pk")
+        locked = next(row for row in rows if row.pk == announcement.pk)
+        last = (
+            AnnouncementChange.objects.filter(announcement=locked, correction__isnull=True)
+            .order_by("-at", "-id")
+            .first()
+        )
+        if bool(last and last.taken_down) == down:
+            return False
+        if not down and (other := _other_correction(locked)) is not None:
+            raise CommsError(
+                f"Not put back: another correction, \u201c{other.title}\u201d, was posted in its "
+                "place. Take that one down first."
+            )
+        AnnouncementChange.objects.create(announcement=locked, taken_down=down, by=actor)
+        record_event(
+            "announcement.taken_down" if down else "announcement.put_back",
+            actor=actor,
+            request=request,
+            target=locked,
+            metadata={"audience": locked.audience},
+        )
+    return True
+
+
+def shown_again(announcement: Announcement) -> bool:
+    """Whether taking this correction down brought an earlier announcement back to owners'
+    dashboards: the one it corrected, or the first of a chain of corrections."""
+    return Announcement.objects.current().filter(pk__in=_corrects(announcement.pk)).exists()
 
 
 STATEMENT_KIND = "statement"  # comms CommunicationKind
@@ -205,6 +320,7 @@ def preview_mailed_announcement(
     audience: str = Audience.MEMBERS,
     expires_at=None,
     prelaunch: bool = False,
+    attachment=None,
     actor,
 ) -> bytes:
     """The PDF of the letters :func:`draft_mailed_announcement` would mail
@@ -218,7 +334,7 @@ def preview_mailed_announcement(
     _expiry(expires_at)  # refused here too, not first on Publish
     try:
         return owner_comms.preview_letters(
-            actor=actor, subject=subject, body=body, prelaunch=prelaunch
+            actor=actor, subject=subject, body=body, prelaunch=prelaunch, attachment=attachment
         )
     except owner_comms.CommunicationError as exc:
         raise CommsError(str(exc)) from exc
@@ -232,6 +348,7 @@ def draft_mailed_announcement(
     urgent: bool = False,
     expires_at=None,
     prelaunch: bool = False,
+    attachment=None,
     actor,
     request=None,
 ):
@@ -241,11 +358,12 @@ def draft_mailed_announcement(
     and each home gets the same title and text by its chosen method (owner
     2026-12-07): the full text by email, with a link to its page, or a
     paper letter (``comms.owner_comms``). Its page offers the letter as a
-    PDF; the email has no attachment.
+    PDF. ``attachment``: a PDF that goes with the email and behind the letter
+    (D-MAIL-ATTACH).
 
     ``prelaunch`` (D-PRELAUNCH, owner 2026-12-18): only while the pre-launch
-    message hold is on; two board members other than the writer approve it,
-    each with a fresh check, and it then goes past the hold by email to every
+    message hold is on; a board member, the writer too (D-ASK), sends it with
+    a fresh check, and it then goes past the hold by email to every
     owner with an address on file and on paper to the rest."""
     from comms import owner_comms
 
@@ -262,6 +380,7 @@ def draft_mailed_announcement(
                 "urgent": bool(urgent),
                 "expires_at": expires.isoformat() if expires else "",
                 **({"prelaunch": True} if prelaunch else {}),
+                **({"attachment": attachment.pk} if attachment is not None else {}),
             },
             actor=actor,
             request=request,
@@ -275,6 +394,8 @@ def _announcement_on_release(comm, release, actor, request) -> None:
     """Approved: publish it as written (the same title and text as the
     letters and the emails), linked to the communication."""
     import datetime as _dt
+
+    from comms import owner_comms
 
     options = comm.options or {}
     expires = options.get("expires_at") or None
@@ -291,6 +412,7 @@ def _announcement_on_release(comm, release, actor, request) -> None:
         actor=actor,
         request=request,
         communication=comm,
+        attachment=owner_comms.attachment_of(comm),
     )
 
 
@@ -306,6 +428,29 @@ def _announcement_link(comm) -> str:
     return settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[pk])
 
 
+def mail_attachment_shown(user, attachment_id: int) -> bool:
+    """Whether ``user`` reads something in this app that this PDF goes with (D-MAIL-ATTACH):
+    an announcement of theirs, or, for who prepares mailings, a notice or a mailing."""
+    from comms.models import Mailing, OwnerCommunication
+    from core import policy
+
+    if policy.can(user, "announcement.view") and (
+        Announcement.objects.for_user(user).filter(attachment_id=attachment_id).exists()
+    ):
+        return True
+    if (
+        policy.can(user, "owner_comms.view")
+        and OwnerCommunication.objects.for_user(user)
+        .filter(options__attachment=attachment_id)
+        .exists()
+    ):
+        return True
+    return (
+        policy.can(user, "mail.print")
+        and Mailing.objects.for_user(user).filter(shared_values__attachment=attachment_id).exists()
+    )
+
+
 def register_announcements() -> None:
     from comms import owner_comms
 
@@ -318,7 +463,7 @@ def register_announcements() -> None:
             url=lambda comm: reverse("announcements"),
             on_release=_announcement_on_release,
             # Owner 2026-12-07: the email homes get the full text by email
-            # (the letter's words) with a link to its page; no attachment.
+            # (the letter's words) with a link to its page.
             email_link=_announcement_link,
         ),
     )
@@ -371,8 +516,10 @@ def dashboard_news(user, *, limit: int = DASHBOARD_NEWS, members_only: bool = Fa
 
     from comms.models import Audience
 
-    news = Announcement.objects.for_user(user).filter(
-        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    news = (
+        Announcement.objects.for_user(user)
+        .current()
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
     )
     if members_only:
         news = news.filter(audience=Audience.MEMBERS)
@@ -426,8 +573,42 @@ def recipients_for(audience: str) -> list[str]:
     out = [u.email for u in users]
     if audience == Audience.MEMBERS:
         # Extra addresses people asked to get notices at (their own choice).
-        out += [e for e in notice_emails_for_users(users) if e not in out]
-    return out
+        out += notice_emails_for_users(users)
+    # One email per address, however many people share it (#689).
+    return list({e.strip().lower(): e for e in reversed(out)}.values())[::-1]
+
+
+def owners_by_email_without_sign_in() -> list[str]:
+    """Emails of current owners who chose email and have no working sign-in
+    (a login is optional, D-NOLOGIN), with the extra addresses they gave for
+    notices: an announcement's link would show them nothing."""
+    from community.models import ContactProfile, Ownership, Person
+    from community.services import email_on_file, notice_emails
+    from core.scoping import system_access
+    from payments.pay_codes import signed_up
+
+    with system_access("announcement: owners without a sign-in"):
+        people = list(
+            Person.objects.filter(
+                pk__in=Ownership.objects.active().values("person_id"),
+            )
+            .filter(
+                pk__in=ContactProfile.objects.filter(electronic_notice_consent=True).values(
+                    "person_id"
+                )
+            )
+            .select_related("user")
+            .order_by("pk")
+        )
+        signs_in = signed_up([p.user_id for p in people if p.user_id and p.user.is_active])
+        out: dict[str, str] = {}
+        for person in people:
+            address = email_on_file(person)  # none while their login is switched off
+            if not address or person.user_id in signs_in:
+                continue
+            for each in [address, *notice_emails(person)]:
+                out.setdefault(each.strip().lower(), each)
+    return list(out.values())
 
 
 def create_event(
@@ -523,7 +704,7 @@ def update_committee_event(event: Event, *, actor, request=None, **fields) -> Ev
             raise CommsError("This event was canceled.")
         if event.starts_at <= timezone.now():
             raise CommsError("This event has started; it can no longer be changed.")
-        clean = {}
+        clean, was = {}, (event.starts_at, event.location)
         for name, value in fields.items():
             if name == "title":
                 value = single_line(value)[:200]
@@ -555,16 +736,26 @@ def update_committee_event(event: Event, *, actor, request=None, **fields) -> Ev
                 target=event,
                 metadata={"fields": " ".join(sorted(changed)), "committee_id": event.committee_id},
             )
+            from comms.rsvp import tell_going_changed
+
+            tell_going_changed(event, changed, was)
     return event
 
 
 def cancel_event(event: Event, *, actor, request=None) -> Event:
     require(actor, "calendar.manage")
-    if event.cancelled:
-        raise CommsError("Already canceled.")
-    event.cancelled = True
-    event.save(update_fields=["cancelled"])
-    record_event("event.cancelled", actor=actor, request=request, target=event)
+    from comms.rsvp import tell_going_canceled
+
+    with transaction.atomic():
+        # On the locked row: a second press never emails everyone again.
+        locked = Event.objects.select_for_update()
+        if event.cancelled or locked.get(pk=event.pk).cancelled:
+            raise CommsError("Already canceled.")
+        event.refresh_from_db()  # the emails name the day it has now
+        event.cancelled = True
+        event.save(update_fields=["cancelled"])
+        record_event("event.cancelled", actor=actor, request=request, target=event)
+        tell_going_canceled(event)
     from operations.volunteer_shifts import event_canceled
 
     event_canceled(event)  # the runners of its volunteer shifts are told (D-VOLUNTEER-KINDS)
@@ -667,7 +858,14 @@ def paper_notice_status(meeting, user) -> dict:
     }
 
 
-def paper_copy_of_case_letter(letter, *, actor, request=None):
+def case_copy_state(letter) -> str:
+    """Whether this case letter has a paper copy already ("" when not)."""
+    from comms import papermail
+
+    return papermail.case_copy_state(letter)
+
+
+def paper_copy_of_case_letter(letter, *, actor, request=None, again: bool = True):
     """Collections hook (WT-006): prepare a one-home paper mailing from a
     collection case's letter; returns the mailing. Raises ValueError
     (PaperMailError) when it cannot be prepared."""
@@ -687,7 +885,7 @@ def paper_copy_of_case_letter(letter, *, actor, request=None):
         request=request,
         error=PaperMailError,
     )
-    return papermail.prepare_case_copy(letter, actor=actor, request=request)
+    return papermail.prepare_case_copy(letter, actor=actor, request=request, again=again)
 
 
 def paper_homes_count(user) -> int | None:
@@ -745,6 +943,14 @@ def owner_communication_status(kind: str, source_id: int | None = None, source_k
     from comms import owner_comms
 
     return owner_comms.source_status(kind, source_id, source_key)
+
+
+def owner_communication_given(kind: str, source_id: int | None = None, source_key: str = ""):
+    """Every released communication of a source and when everyone it goes to had
+    been given it, its letters mailed included (``comms.owner_comms.given``)."""
+    from comms import owner_comms
+
+    return owner_comms.given(kind, source_id, source_key)
 
 
 def owner_communication_error():
@@ -814,15 +1020,33 @@ def print_mail_outlook(letters: int, pages: int) -> dict:
         "problem": why if chosen and not ready else "",
         "test_mode": False,
         "cost_cents": 0,
+        # How it goes, for the question before it does (D-ASK).
+        "how": "On paper, waiting in Paper mail to print",
+        "prices": {},  # cents by mail class; empty when nothing is charged
     }
     if ready:
         out["test_mode"] = bool(print_mail.test_mode())
-        out["cost_cents"] = letters * print_mail.price(
+        out["cost_cents"] = print_mail.price_of(
+            letters,
             max(pages, 1),
             ProviderPiece.REGULAR,
             receipt=False,
             address_page=print_mail.adds_page(),
         )
+        if out["test_mode"]:
+            out["how"] = f"Through {out['name']} in test mode: nothing is mailed"
+            return out
+        out["how"] = f"By printed mail through {out['name']}"
+        for name in ("first_class", "certified", "certified_receipt"):
+            # A certified letter goes with a First-Class copy.
+            certified = name != "first_class" and print_mail.price_of(
+                letters,
+                max(pages, 1),
+                ProviderPiece.CERTIFIED,
+                receipt=name == "certified_receipt",
+                address_page=print_mail.adds_page(),
+            )
+            out["prices"][name] = out["cost_cents"] + (certified or 0)
     return out
 
 
@@ -938,7 +1162,7 @@ def send_if_service_ready(
             send, _created = service_send.queue(
                 mailing,
                 actor=actor,
-                category=print_mail.default_category(),
+                category=print_mail.default_category(print_mail.mail_type(mailing)),
                 receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
                 quoted_cents=quoted,
                 request=request,
@@ -948,7 +1172,7 @@ def send_if_service_ready(
         result = service_send.send_through(
             mailing,
             actor=actor,
-            category=print_mail.default_category(),
+            category=print_mail.default_category(print_mail.mail_type(mailing)),
             receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
             quoted_cents=quoted,
             request=request,

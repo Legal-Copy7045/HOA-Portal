@@ -312,7 +312,7 @@ def test_a_buyer_with_a_login_gets_the_welcome_letter_email(
     sent = [m for m in mail.outbox if m.to == [buyer.email]]
     assert len(sent) == 1 and sent[0].attachments[0][0] == "welcome-letter.pdf"
     event = AuditEvent.objects.get(action="welcome.letter_sent")
-    assert event.metadata == {"person_id": person.pk, "lot_id": w["lot"].pk, "how": "transfer"}
+    assert event.metadata == {"person_id": person.pk, "lot_id": w["lot"].pk, "how": "after_sale"}
     with system_access("test"):
         assert not Invitation.objects.filter(person=person).exists()
 
@@ -327,6 +327,96 @@ def test_with_welcome_after_sale_on_the_letter_is_sent_once(
     mail.outbox = []
     _walk(client, w, owners=[person], capture=django_capture_on_commit_callbacks)
     assert len([m for m in mail.outbox if m.to == [buyer.email]]) == 1
+
+
+@pytest.mark.parametrize("invite", [True, False])
+@pytest.mark.parametrize("stays", [True, False])
+def test_the_last_page_says_what_happened_to_the_welcome_letter(
+    client, w, django_capture_on_commit_callbacks, stays, invite
+):
+    """An owner who stays: recording it sends no letter, so Invite does. Everyone
+    else gets it with the sale, invited or not."""
+    _rule("welcome.after_sale", "true")
+    buyer = make_member()
+    with system_access("test"):
+        person = Person.objects.get(user=buyer)
+    owners = [person, w["seller_person"]] if stays else [person]
+    mail.outbox = []
+    _walk(client, w, owners=owners, invite=invite, capture=django_capture_on_commit_callbacks)
+    unsent = stays and not invite
+    assert len([m for m in mail.outbox if m.to == [buyer.email]]) == (0 if unsent else 1)
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert ("Not invited now" in done) is unsent
+
+
+def test_when_a_co_owner_leaves_the_last_page_opens_and_they_are_told(
+    client, w, django_capture_on_commit_callbacks
+):
+    """The one who stays is recorded again: nobody is welcomed, the rest still happens."""
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        old = Ownership.objects.get(lot=w["lot"], person=w["seller_person"])
+        stays = Person.objects.get(user=make_member())
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=stays,
+            account=old.account,
+            start_date=old.start_date,
+            ownership_type=old.ownership_type,
+        )
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(client, w, owners=[stays], capture=django_capture_on_commit_callbacks)
+    assert not [m for m in mail.outbox if m.to == [stays.user.email] and m.attachments]
+    assert [m for m in mail.outbox if m.to == [w["seller"].email]]
+    page = client.get(reverse("lot_transfer_done", args=[w["lot"].pk]))
+    assert page.status_code == 200 and w["seller_person"].display_name in page.content.decode()
+
+
+def test_an_owner_who_stays_gets_no_welcome_letter(client, w, django_capture_on_commit_callbacks):
+    """Also when someone else owned the home before them."""
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        old = Ownership.objects.get(lot=w["lot"], person=w["seller_person"])
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=make_member().person,
+            account=old.account,
+            start_date=old.start_date - datetime.timedelta(days=300),
+            end_date=old.start_date,
+            ownership_type=old.ownership_type,
+        )
+        spouse = Person.objects.get(user=make_member())
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[spouse, w["seller_person"]],
+        invite=False,
+        capture=django_capture_on_commit_callbacks,
+    )
+    assert not [m for m in mail.outbox if m.attachments]
+
+
+@pytest.mark.parametrize("fault", ["raises", "nothing"])
+def test_a_welcome_letter_that_didnt_go_is_said_on_the_last_page(
+    client, w, monkeypatch, django_capture_on_commit_callbacks, fault
+):
+    _rule("welcome.after_sale", "true")
+    with system_access("test"):
+        person = Person.objects.get(user=make_member())
+
+    def send(*args, **kwargs):
+        if fault == "raises":
+            raise OSError("pretend mail trouble")
+        return False
+
+    monkeypatch.setattr("community.welcome_letter.send_after_sale", send)
+    # As outside a test, where the sale has been committed by then.
+    monkeypatch.setattr("community.services.transaction.on_commit", lambda run, **kw: run())
+    _walk(client, w, owners=[person], invite=False, capture=django_capture_on_commit_callbacks)
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert "The welcome letter email could not be sent" in done
 
 
 def test_the_daily_cap_queues_the_rest_and_says_so(client, w, django_capture_on_commit_callbacks):
@@ -1324,7 +1414,7 @@ def test_with_a_live_service_the_letter_is_sent_and_recorded(
         (piece,) = ProviderPiece.objects.filter(provider_mailing=sent)
         assert MailingEvent.objects.get(mailing=mailing).kind == "mailed"
     assert sent.live and sent.invoice is not None and sent.invoice.category == service["category"]
-    assert sent.invoice.state == "draft"  # the normal approval
+    assert sent.invoice.state == "approved"  # a board member sent it (D-SEND-AUTHORIZES)
     assert piece.mailing_class == "first_class" and piece.copy == ProviderPiece.REGULAR
     (letter,) = service["fake"].letters()
     pages = _pages(_sent_pdf(letter))
@@ -1416,7 +1506,7 @@ def test_a_text_only_service_prepares_the_letter_to_print(
     monkeypatch.setattr(print_mail, "configured", lambda which=None: (True, ""))
     monkeypatch.setattr(print_mail, "test_mode", lambda which=None: True)
     ready, why = print_mail.service_ready(enclosure=True)
-    assert not ready and "cannot print the statement" in why
+    assert not ready and "cannot print what goes with each letter" in why
     assert print_mail.service_ready(enclosure=False)[0]
     _consent(w["seller_person"], yes=False)
     _walk(
@@ -1428,7 +1518,7 @@ def test_a_text_only_service_prepares_the_letter_to_print(
     )
     assert _told()["paper"] == str(w["seller_person"].pk)
     done = _done(client, w)
-    assert "service wasn" in done and "cannot print the statement" in done
+    assert "service wasn" in done and "cannot print what goes with each letter" in done
     with system_access("test"):
         mailing = Mailing.objects.get()
     with pytest.raises(print_mail.PrintMailError):
@@ -1845,3 +1935,55 @@ def test_the_confirm_is_kept_when_the_home_itself_asks_for_a_check(client, w, mo
     client.force_login(w["board"])
     assert client.post(reverse("lot_transfer_review", args=[w["lot"].pk])).content == b"refused"
     assert kept == [{"confirm_token"}]
+
+
+def test_the_finish_page_says_when_the_agents_copy_failed(
+    client, w, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"])
+    with mock.patch("community.transfer_flow._agent_copy", side_effect=OSError):
+        _walk(
+            client,
+            w,
+            owners=[BUYER_EMAIL],
+            sale={"agent_name": "Casey Closing", "agent_email": "closing@example.org"},
+            agent_copy=True,
+            capture=django_capture_on_commit_callbacks,
+        )
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert 'data-testid="done-agent-failed"' in done
+    assert "copy went to the closing agent" not in done and "to the closing agent at" not in done
+
+
+def test_queued_invitations_go_out_with_a_later_sale_on_record(w):
+    with system_access("test"):
+        buyer = Person.objects.create(display_name="Avery Buyer", email="avery@example.org")
+    community.transfer_lot(w["lot"], new_owners=[buyer], transfer_date=TODAY, actor=w["board"])
+    with system_access("test"):
+        Ownership.objects.filter(lot=w["lot"], person=buyer).update(
+            end_date=TODAY + datetime.timedelta(days=30)
+        )
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        assert transfer_flow.send_queued(w["lot"].pk, [buyer.pk], w["board"].pk) == 1
+
+
+def test_the_review_names_what_the_seller_still_holds(w):
+    from core.policy import SYSTEM
+
+    assert community.positions_held(w["seller_person"]) == []
+    community.record_board_seat(person=w["seller_person"], term_start=TODAY, actor=SYSTEM)
+    assert community.positions_held(w["seller_person"]) == ["a board seat"]
+
+
+def test_queued_invitations_wait_for_no_date(w):
+    """The finish page said they were queued, also for a sale from a date still to come."""
+    with system_access("test"):
+        buyer = Person.objects.create(display_name="Avery Buyer", email="avery@example.org")
+        Ownership.objects.create(
+            lot=w["lot"],
+            person=buyer,
+            ownership_type="sole",
+            start_date=TODAY + datetime.timedelta(days=9),
+        )
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        assert transfer_flow.send_queued(w["lot"].pk, [buyer.pk], w["board"].pk) == 1

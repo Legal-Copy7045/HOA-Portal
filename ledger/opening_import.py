@@ -152,10 +152,11 @@ def part_reversed_lot_ids(loaded: set[int]) -> set[int]:
         rows = list(
             LedgerEntry.objects.unscoped("opening balances")
             .filter(reference__startswith=REF_PREFIX, reverses__isnull=True, lot_id__in=loaded)
-            .values_list("lot_id", "reference", "reversed_by")
+            .values_list("lot_id", "reference", "reversed_by", "moved_to")
         )
-    undone = {(lot, ref) for lot, ref, reversal in rows if reversal is not None}
-    return {lot for lot, ref, reversal in rows if reversal is None and (lot, ref) in undone}
+    # One moved to another owner's account by a backdated sale is still loaded (#609).
+    undone = {(lot, ref) for lot, ref, reversal, moved in rows if reversal and not moved}
+    return {lot for lot, ref, reversal, _moved in rows if not reversal and (lot, ref) in undone}
 
 
 PART_REVERSED = (
@@ -176,7 +177,11 @@ def _amount(text: str) -> int:
 
 def check(data: bytes, *, as_of: datetime.date | None) -> Check:
     """Read and check the file; posts nothing."""
+    from payments.opening_hold import refuse_file
+
     out = Check()
+    if problem := refuse_file():
+        out.problems.append(problem)
     if as_of is None:
         out.problems.append("Enter the as-of day: the day the balances are true at the end of.")
     elif as_of > timezone.localdate():
@@ -376,6 +381,10 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
         rows = _clean_lines(lines)
         if pending() is not None:
             raise ImportError_("Opening balances are already waiting for a second board member.")
+        from payments.opening_hold import refuse_file
+
+        if problem := refuse_file():
+            raise ImportError_(problem)
         mine = own_lot_ids(actor, [r[0] for r in rows], as_of)
         rows = [r for r in rows if r[0] not in mine]
         if not rows:
@@ -425,6 +434,14 @@ def send(*, actor, request=None, lines, as_of: datetime.date, citation: str):
     return action
 
 
+def _the_two_are_the_board(sender, agreer) -> bool:
+    """The sender and the member who agreed are the board's only two members today."""
+    from core import capacity, sole_board
+
+    two = {getattr(capacity.person_of(u), "pk", None) for u in (sender, agreer)}
+    return None not in two and len(two) == 2 and sole_board._board_people() == two
+
+
 def _apply(action) -> str:
     """A different board member agreed: post every line as the system."""
     from community.models import Lot
@@ -440,7 +457,12 @@ def _apply(action) -> str:
     # Whoever agreed never posts their own home's balance (D65): it is left
     # out, for another board member to load.
     agreed_by = [e.by for e in action.events.all() if e.kind == "approved" and e.by is not None]
-    if agreed_by:
+    # With two board members nobody else could ever agree to the home of the
+    # one who agrees (the sender's own are left out already), and it would
+    # wait for good with its automatic payments (D-OPENING-TWO): the other
+    # member checked and sent that amount, so it is posted. Only while those
+    # two are the whole board: with a third member, that one agrees.
+    if agreed_by and not _the_two_are_the_board(action.proposed_by, agreed_by[-1]):
         mine = own_lot_ids(agreed_by[-1], [x[0] for x in lines], as_of)
         lines = [x for x in lines if x[0] not in mine]
         if not lines:
@@ -507,6 +529,12 @@ def _post_lines(lines, lots, *, as_of, words: str, ref: str) -> tuple[int, int]:
             )
             prepaid += prepaid_cents
     return owed, prepaid
+
+
+def agreed(entry) -> bool:
+    """A balance this import posted: two board members agreed it (or the fallback the
+    approval rule allows). The reference alone is not enough: people type those too."""
+    return entry.posted_by_id is None and entry.reference.startswith(REF_PREFIX)
 
 
 def _url(action) -> str:

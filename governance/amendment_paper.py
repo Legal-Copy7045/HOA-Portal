@@ -80,6 +80,8 @@ MAX_PHOTOS = 3
 MAX_CANDIDATES = 10
 MAX_SCAN_TEXT = 20000
 MAX_FILES = 5
+PAGE_WORDS = 200  # fewer letters on a page can be a scanner's stamp ("Scanned with ...")
+LATE_POST = datetime.timedelta(days=14)  # a signed ballot can still arrive this long after
 MAX_NAME = 200
 MAX_NOTE = 500
 SALT = "governance.amendment_paper.photo"
@@ -292,8 +294,9 @@ def ballot_paragraphs(ballot: AmendmentBallot, ref: AmendmentPaperCode, lot) -> 
         (
             "note",
             "The first ballot received for your home counts; a later one is kept but not "
-            "counted. Once your paper ballot is received, your home can't also vote online "
-            "unless the teller finds it not valid. Only the independent teller checks and "
+            "counted. If your home votes online before the teller checks its paper ballot, the "
+            "online ballot counts. Once your paper ballot is received, your home can't also vote "
+            "online unless the teller finds it not valid. Only the independent teller checks and "
             "counts paper ballots; in the portal the board sees how many came back, never how "
             "anyone voted. For the most privacy, send the photo through the QR code.",
         ),
@@ -353,40 +356,72 @@ class _Closed(Exception):
     """The ballot closed or was certified before the lock was taken."""
 
 
-def _printed(data: bytes, content_type: str) -> list[str]:
-    """A file's own words, in pieces short enough to be looked through whole."""
+def _printed(data: bytes, content_type: str) -> tuple[list[str], bool]:
+    """A file's own words, in pieces short enough to be looked through whole, and
+    whether they say all of it: every page has some, and none speaks of a ballot (a
+    scan, a photo or a scanned page among typed ones: never)."""
     from community.docread import extract_pages
     from operations.pdf_text import pdf_text
 
     if content_type == "application/pdf":
-        text, _whole = pdf_text(data)
+        text, whole = pdf_text(data)
+        pages = text.split("\f")[:-1]
     else:
-        text = "\n".join(extract_pages(data, content_type) or [])
+        pages, whole = extract_pages(data, content_type) or [], True
+        text = "\n".join(pages)
+    whole = whole and bool(pages) and all(len(p.strip()) >= PAGE_WORDS for p in pages)
+    whole = whole and "ballot" not in text.lower() and len(text) <= 200_000
     step = MAX_SCAN_TEXT - 500  # a reference on the seam is in the next piece
-    return [text[i : i + MAX_SCAN_TEXT] for i in range(0, min(len(text), 200_000), step)]
+    pieces = [text[i : i + MAX_SCAN_TEXT] for i in range(0, min(len(text), 200_000), step)]
+    return pieces, whole
+
+
+def paper_out(now=None) -> bool:
+    """Signed paper ballots may be on their way: some were printed for a ballot that is
+    open, or closed less than ``LATE_POST`` ago."""
+    from django.db.models import Q
+
+    now = now or timezone.now()
+    with system_access("amendment paper ballots out"):
+        return (
+            AmendmentPaperCode.objects.filter(ballot__status=AmendmentBallotStatus.OPEN)
+            .filter(Q(ballot__closes_at__isnull=True) | Q(ballot__closes_at__gt=now - LATE_POST))
+            .exists()
+        )
 
 
 def mentions_ballot(email, files) -> bool:
     """A ballot's reference or QR code, valid or not, is in the email's words
     or in one of ``files``, the ones that would be read."""
+    return look_for_ballot(email, files)[0]
+
+
+def look_for_ballot(email, files) -> tuple[bool, bool]:
+    """(``mentions_ballot``, whether every file was looked through to its end). A photo or
+    a scan without a code never was: the code may be too blurred to read (#616)."""
     from arc import paper_qr
 
+    whole = True
     if _references_in(email.subject, "subject") or _references_in(email.text, "text"):
-        return True
+        return True, whole
     for att in files:
         if att.size > paper_qr.MAX_BYTES:
+            whole = False
             continue
         try:
             with att.file.open("rb") as handle:
                 data = handle.read(paper_qr.MAX_BYTES + 1)
             texts, _whole = paper_qr.read_texts(data, att.content_type)
-            texts = [*texts, *_printed(data, att.content_type)]
+            words, printed = _printed(data, att.content_type)
+            texts = [*texts, *words]
+            whole = whole and printed
         except Exception as exc:  # one unreadable file: try the next
+            whole = False
             logger.info("amendment.paper_file_unreadable", extra={"exc_type": type(exc).__name__})
             continue
         if any(_references_in(text, "qr") for text in texts):
-            return True
-    return False
+            return True, whole
+    return False, whole
 
 
 def from_inbox(email) -> AmendmentPaperScan | None:
@@ -646,6 +681,7 @@ def add_mailed(
 
     with transaction.atomic():
         ballot = _hold_ballot(ballot.pk)
+        _require_teller(actor, ballot)
         if amendments.certified(ballot):
             raise PaperBallotError("The count is already certified.")
         lock(HOME_LOCK, ref.lot_id)
@@ -829,6 +865,36 @@ def _sent_it(actor, scan: AmendmentPaperScan) -> bool:
     return bool(person and sender and sender in inbox.known_addresses(person))
 
 
+def waits_for_another(ballot: AmendmentBallot, person) -> bool:
+    """Whether a paper ballot waits that this person can't check as the teller: their own
+    home's, one they emailed (``_checkable``), or any while they have no portal login."""
+    from comms import inbox
+    from community.models import Ownership
+
+    with system_access("amendment paper: the teller's own home"):
+        homes = set(
+            Ownership.objects.filter(person=person).active().values_list("lot_id", flat=True)
+        )
+        waiting = list(
+            AmendmentPaperScan.objects.filter(ballot=ballot)
+            .exclude(pk__in=AmendmentPaperCheck.objects.values("scan_id"))
+            .select_related("email")
+        )
+        if waiting and not (person.user is not None and person.user.is_active):
+            return True
+        return any(
+            scan.lot_id in homes
+            or person.pk in {p.pk for p in owners_at(scan)}
+            or (
+                scan.source == PaperSource.EMAIL
+                and scan.email is not None
+                and (sender := inbox.normalize_address(scan.email.sender_address))
+                and sender in inbox.known_addresses(person)
+            )
+            for scan in waiting
+        )
+
+
 def _checkable(scan: AmendmentPaperScan, actor, request=None) -> AmendmentBallot:
     from core.policy import roles_for
 
@@ -889,11 +955,14 @@ def _lock_unchecked(scan: AmendmentPaperScan) -> None:
         )
 
 
-def _still_open(scan: AmendmentPaperScan) -> None:
-    """Under the ballot's lock: refuse once the count is certified."""
+def _still_open(scan: AmendmentPaperScan, actor) -> None:
+    """Under the ballot's lock: refuse once the count is certified, or once the board has
+    named another teller."""
     from governance import amendments
 
-    if amendments.certified(_hold_ballot(scan.ballot_id)):
+    ballot = _hold_ballot(scan.ballot_id)
+    _require_teller(actor, ballot)
+    if amendments.certified(ballot):
         raise PaperBallotError("The count is already certified.")
 
 
@@ -938,7 +1007,7 @@ def check(
     from core.locks import lock
 
     with transaction.atomic():
-        _still_open(scan)
+        _still_open(scan, actor)
         lock(HOME_LOCK, scan.lot_id)
         _lock_unchecked(scan)
         if not late:
@@ -1017,7 +1086,7 @@ def reject(scan: AmendmentPaperScan, *, actor, note: str, request=None) -> Amend
     if not note:
         raise PaperBallotError("Say why the ballot is not valid.")
     with transaction.atomic():
-        _still_open(scan)
+        _still_open(scan, actor)
         _lock_unchecked(scan)
         with system_access("amendment paper check"):
             row = AmendmentPaperCheck.objects.create(
@@ -1047,6 +1116,7 @@ def return_to_inbox(
     if not note:
         raise PaperBallotError("Say why it goes back to the Inbox.")
     with transaction.atomic():
+        _still_open(scan, actor)
         _lock_unchecked(scan)
         with system_access("amendment paper check"):
             row = AmendmentPaperCheck.objects.create(

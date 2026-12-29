@@ -140,6 +140,9 @@ class Inspection(models.Model):
     # (opened by the rain watch), so it still follows the plan.
     checklist = models.JSONField(null=True, blank=True)
     places = models.JSONField(null=True, blank=True)
+    # The ids of those places, kept with the names: two can have had one name. Null on
+    # inspections begun before this was kept.
+    place_ids = models.JSONField(null=True, blank=True)
     # {item key: {"result": ok|problem|na, "note": str, "urgent": bool}}
     answers = models.JSONField(default=dict, blank=True)
     rating = models.CharField(max_length=6, choices=Rating.choices, blank=True)

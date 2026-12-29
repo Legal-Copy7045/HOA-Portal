@@ -8,7 +8,7 @@
 - feature: "Amazon SES delivery reports, pull only, from the SQS queue (SNS envelope or raw): Delivery, Bounce (Permanent / Transient), Complaint and Reject; each stored once (at-least-once delivery changes nothing), then deleted; a bad message never blocks the rest; only events for the portal's own SES message ids and their recipients; a reject recorded for the message, never as a bounce; the account's sandbox state and quota read hourly; health check, System status, set-up wizard; no bounce mailbox needed"
   since: "0.87.0"
   docs: docs/claude/comms.md
-  match: ["^unit:comms/tests/test_ses\\.py::test_(parse_reports|reports_are_stored|a_hard_bounce|a_complaint|a_reject|forged_reports|a_bad_message|a_failed_read|the_account_is|a_failing_account|bounce_mailbox|the_read_is_audited|system_status|setup_wizard)", "^scenarios:scenarios: email_ses_087::test_ses_delivery"]
+  match: ["^unit:comms/tests/test_ses\\.py::test_(parse_reports|reports_are_stored|a_hard_bounce|a_bounce_that_could|a_complaint|a_reject|forged_reports|a_bad_message|a_failed_read|the_account_is|a_failing_account|bounce_mailbox|the_read_is_audited|system_status|setup_wizard)", "^scenarios:scenarios: email_ses_087::test_ses_delivery"]
 - feature: "Switching between SMTP2Go and Amazon SES keeps the delivery reports: the previous provider's reports are read for 7 days after its last message while its keys are saved; a failing tail read does not fail the chosen provider's health"
   since: "0.87.0"
   match: ["^unit:comms/tests/test_ses\\.py::test_(after_a_switch|a_failing_tail)"]

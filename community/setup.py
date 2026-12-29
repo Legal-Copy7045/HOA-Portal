@@ -263,11 +263,11 @@ STEPS: list[Step] = [
         "with two-step sign-in, sysadmins and invitations. Changes are made on the linked "
         "pages. The roll-out settings say how many invitation emails go out a day, when a "
         "reminder is offered and when the board is told someone hasn't signed up; printed "
-        "invitation letters for owners with no email or a bouncing one are an optional "
-        "feature. So are sign-in codes by phone for people who find passkeys and apps "
-        "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
-        "cents a code, never for the board or staff (anyone else, a person with no home "
-        "yet included), and off until you switch them on. "
+        "invitation letters for owners with no email, a bouncing one or one that signs in to "
+        "another account are an optional feature. So are sign-in codes by phone for people who "
+        "find passkeys and apps hard: weaker than a passkey or an app (a phone number can be "
+        "taken over), a few cents a code, never for the board or staff (anyone else, a "
+        "person with no home yet included), and off until you switch them on. "
         "Encourage stronger sign-in nudges people who use phone codes to add a passkey or an "
         "app instead.",
         kind=PEOPLE,
@@ -283,17 +283,20 @@ STEPS: list[Step] = [
         "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
         "Every action that needs more than one person has its own rule on Approval rules: "
         "who must approve, any waiting period, the fallbacks and the fresh check. Each starts "
-        "at the owner's starting value (2026-12-08) or, where none was chosen, the level's "
+        "at the owner's starting value or, where none was chosen, the level's "
         "preset. The board can change any one rule there (stricter at once; looser after a "
-        "7-day notice), and record its own amounts. Nobody ever approves their own matter. "
+        "24-hour notice), and record its own amounts. Nobody ever approves their own matter. "
+        "Small journal entries, charge-backs and letters can need one board member instead of "
+        "two, and standard payment plans none (on from the start; Automations). "
         "Raising the level takes effect at once; lowering it follows its approval rule "
-        "(starting value: one board member and 7 days' notice). Initial setup mode, shown here, "
+        "(starting value: one board member and 24 hours' notice). Initial setup mode, shown here, "
         "ends when every step of this setup (all but the optional last one) is complete.",
         kind=SECURITY,
         groups=("Security",),
         links=(
             ("Security level", "security_level", "security.view"),
             ("Approval rules", "approval_rules", "approval_rules.view"),
+            ("One approver on small things", "automations", "community.manage_rules"),
         ),
     ),
     Step(
@@ -302,15 +305,15 @@ STEPS: list[Step] = [
         "Account recovery rules",
         "How long a self-service account recovery waits before the person can finish it, "
         "and how long votes, proxies, contact details and automatic payments stay locked "
-        "afterwards. Staff roles always use the two-board-member reset.",
+        "afterwards. Board members and staff ask the board for a reset instead.",
         groups=("Account recovery",),
     ),
     Step(
         "charge",
         "The monthly charge",
         "What your covenants call the regular monthly charge, how much it is, the day it is "
-        "due, and whether the portal posts it on the 1st by itself. Late fees are the next "
-        "step.",
+        "due, and whether the portal posts it on the 1st by itself. Late fees have "
+        "a step of their own.",
         # The rest of the "Dues" group: the late-fee, collection and 1099
         # rules in it are claimed by key on their own steps.
         groups=("Dues",),
@@ -319,9 +322,9 @@ STEPS: list[Step] = [
         "late_fees",
         "Late fees",
         "How many days after the due date a payment counts as late, the late fee for each "
-        "late month, whether late fees post by themselves after that grace period, and "
+        "late month, and "
         "whether an owner's payment goes to the monthly charge before late fees and other "
-        "charges. Reminders and notices are the next step, Collections.",
+        "charges. Reminders and notices are in the Collections step.",
         # "Dues" is named only for its Pennsylvania note; the rules come by key.
         groups=("Dues",),
         keys=("late_fee.grace_days", "late_fee.", "ledger.assessments_before_fees"),
@@ -334,8 +337,9 @@ STEPS: list[Step] = [
         "notice, the second notice, the final notice (intent to lien) and a referral to counsel "
         "come due, the smallest past-due amount the policy acts on, and the fee for a check the "
         "bank returns. The portal shows each home's next step and its date; a person clicks "
-        "every step, and nothing is charged without a rule you record here. Also the days a "
-        "delinquency notice gives to bring the account current, the day of the month for a "
+        "every step unless the board turns on the first two notices in Automations, and nothing is "
+        "charged without a rule you record here. Also the days a delinquency notice gives to "
+        "bring the account current, the day of the month for a "
         "courtesy email to owners with a past-due balance, and an optional go-live grace "
         "period: from its first to its last day, balances owed before the first day carry "
         "no late fees or interest and get no new collection notice.",
@@ -358,7 +362,17 @@ STEPS: list[Step] = [
         features=("online_payments", "autopay", "bank_feeds"),
         links=(
             (
-                "Outside services' monthly bills as invoices",
+                "Automations: bills entered, approved and matched",
+                "automations",
+                "community.manage_rules",
+            ),
+            (
+                "Set up the automations that spend or write to owners",
+                "automations_together",
+                "community.manage_rules",
+            ),
+            (
+                "Outside services' bills and top-ups",
                 "service_costs",
                 "invoice.from_service",
             ),
@@ -372,7 +386,8 @@ STEPS: list[Step] = [
         "weekly summary and text alerts. Also the print-and-mail service (PostGrid, "
         "DocuPost or Click2Mail, compared on the Print and mail service page) that can mail "
         "paper letters for you, what each piece costs, and PostGrid's monthly bill against "
-        "the estimates. Paper mail settings: printing on both sides (on by default).",
+        "the estimates, and whether the portal mails the paper statements by itself. "
+        "Paper mail settings: printing on both sides (on by default).",
         groups=("Notices", "Print and mail service"),
         features=("sms", "push", "print_mail_service"),
         links=(
@@ -385,6 +400,7 @@ STEPS: list[Step] = [
             ),
             ("Compare the print-and-mail services", "print_mail_choice", "mail.print"),
             ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
+            ("Mail the paper statements by themselves", "automations", "community.manage_rules"),
             # D173: nothing reaches owners until a board member opens mail.
             ("Pre-launch message hold (open mail to the community)", "mail_hold", "mail_hold.view"),
         ),
@@ -522,12 +538,14 @@ STEPS: list[Step] = [
         "Vendors",
         "How vendors are onboarded: the emailed form's link life, the insurance the "
         "board expects, how long W-9s are kept, which documents each type of vendor provides "
-        "and the association's vendor terms. Two board members approve every new vendor. "
+        "and the association's vendor terms. The board approves every new vendor, and a "
+        "vendor's first bill always needs a second person. "
         "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
         'a "Request W-9" item, and in January the 1099 list (card payments and corporations '
         "left out) is on the Tax worksheet. The 1099 threshold and the expense categories "
-        "reported on Form 1099-MISC (rents, other income) instead of 1099-NEC are set here.",
+        "reported on Form 1099-MISC (rents, other income) instead of 1099-NEC are set here. "
+        "The portal can also ask vendors for certificates and W-9s by itself.",
         groups=("Vendors",),
         keys=(
             "accounting.1099_threshold_cents",
@@ -538,6 +556,11 @@ STEPS: list[Step] = [
         links=(
             ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),
             ("W-9 retention", "vendor_w9_retention", "vendor.w9_dispose"),
+            (
+                "Ask for certificates and W-9s, and accept clear ones, by itself",
+                "automations",
+                "community.manage_rules",
+            ),
             ("Year-end 1099 list", "tax_worksheet", "tax.view"),
         ),
     ),
@@ -549,7 +572,8 @@ STEPS: list[Step] = [
         "always needed, sometimes needed as advice only, or needed above a size) are set per "
         "type of project. The approval wording owners acknowledge, and how often they are "
         "reminded. Each home's neighbors from the development plan: one home at a time, or "
-        "all at once from a spreadsheet (Import home neighbors, with a template).",
+        "all at once from a spreadsheet (Import home neighbors, with a template). Whether a "
+        "complete request goes straight to review.",
         groups=("Architectural review",),
         links=(
             ("ARC request types (required submittals)", "arc_project_types", "arc.configure"),
@@ -557,6 +581,11 @@ STEPS: list[Step] = [
             ("ARC approval wording (owners acknowledge)", "arc_approval_wording", "arc.configure"),
             ("Home neighbors", "arc_neighbors", "arc.configure"),
             ("Import home neighbors", "arc_neighbor_import", "arc.configure"),
+            (
+                "Check home change requests in by themselves",
+                "automations",
+                "community.manage_rules",
+            ),
         ),
     ),
     Step(
@@ -581,16 +610,21 @@ STEPS: list[Step] = [
         "requests",
         "Owner requests",
         "How quickly the board aims to answer each type of owner request, and how long new "
-        "owners, contacts and tenants see their getting-started checklist.",
+        "owners, contacts and tenants see their getting-started checklist. Whether the portal "
+        "acknowledges a request at once.",
         groups=("Owner requests",),
+        links=(("Answer routine requests at once", "automations", "community.manage_rules"),),
         features=("owner_help",),
     ),
     Step(
         "governance",
         "Meetings",
         "Meeting notice: how many days ahead owners are told of a meeting, and how the "
-        "notice reaches them.",
-        links=(("Board permissions", "board_permissions", "board_permissions.view"),),
+        "notice reaches them. Whether the portal prepares the agenda, notice and packet.",
+        links=(
+            ("Board permissions", "board_permissions", "board_permissions.view"),
+            ("Prepare board meetings by themselves", "automations", "community.manage_rules"),
+        ),
         groups=("Meetings",),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).
@@ -715,7 +749,7 @@ STEPS: list[Step] = [
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
         "and contract notice deadlines, any insurance minimums the documents set (optional, "
         "compared with the policies on file), and how long each type of document is kept "
-        "before two board members may dispose of it.",
+        "before the board may dispose of it.",
         groups=("Renewals", "Insurance requirements", "Document retention"),
         features=("renewals", "records_retention"),
         links=(
@@ -1287,9 +1321,29 @@ def data_states(run: int | None) -> dict[str, str]:
     homes and lots still being built are normal), whatever was
     clicked. Used for every count and badge; the records stay clicks only."""
     out = step_states(run)
-    if run is not None and homes_check()["ok"]:
+    if run is None:
+        return out
+    if homes_check()["ok"]:
         out["homes"] = "completed"
+    elif out.get("homes") == "completed":
+        # D-SETUP-HOMES-REAL: "Save and next" pressed on Homes and owners
+        # with no owned home loaded is a step passed over, not done, so the
+        # review never reads "Ready to open" and initial setup mode stays on.
+        out["homes"] = "skipped"
+    if out.get("server") == "completed" and not _email_set_up():
+        # D-SETUP-EMAIL-REAL (full review 1228 O4): "Save and next" pressed on
+        # Server and email while nothing can send email is a step passed over.
+        out["server"] = "skipped"
     return out
+
+
+def _email_set_up() -> bool:
+    from core import health
+
+    try:
+        return health.email_set_up()
+    except Exception:  # an unreadable key is shown on the step; the click stands
+        return True
 
 
 def steps_left(run: int | None) -> int:

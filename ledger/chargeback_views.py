@@ -5,6 +5,7 @@ proposes and a different board member decides (never on their own home)."""
 from __future__ import annotations
 
 import datetime
+import secrets
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -14,7 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from community.models import Lot
-from core import approval_rules, conflicts, policy, sole_board
+from core import approval_rules, conflicts, policy, setup_mode, sole_board
 from core.money import parse_cents
 from ledger import chargebacks
 from ledger.models_adjustments import ChargeBack, CitationKind, Outcome
@@ -75,6 +76,7 @@ def lot_chargeback(request, pk):
                 charge_on=_date(typed["charge_on"]),
                 invoice=invoice,
                 document=request.FILES.get("document"),
+                form_key=request.POST.get("form_key", ""),
                 actor=user,
                 request=request,
             )
@@ -88,8 +90,8 @@ def lot_chargeback(request, pk):
             if chargebacks.status(cb) == Outcome.APPROVED:
                 messages.success(
                     request,
-                    "Approved alone in setup mode: the charge is on the account and the owners "
-                    "were emailed.",
+                    f"Charge-back {setup_mode.alone_words(cb)}: the charge is on the account and "
+                    "the owners were emailed.",
                 )
             else:
                 messages.success(request, "Charge-back proposed: a second board member decides.")
@@ -105,6 +107,7 @@ def lot_chargeback(request, pk):
             "kinds": CitationKind.choices,
             "invoices": _invoices(),
             "typed": typed,
+            "form_key": request.POST.get("form_key") or secrets.token_hex(16),
             "today": timezone.localdate(),
             "chargebacks": chargebacks.for_lot(user, lot.pk),
         },
@@ -181,7 +184,11 @@ def chargeback_detail(request, pk):
             "can_approve": waiting
             and may_decide
             and approval_rules.decide_offered(
-                chargebacks.RULE, user, cb.proposed_by_id, started_at=cb.proposed_at
+                chargebacks.RULE,
+                user,
+                cb.proposed_by_id,
+                started_at=cb.proposed_at,
+                within_limit=chargebacks.small(cb),
             ),
             "can_refuse": waiting and may_decide and not is_proposer,
             "can_withdraw": waiting and is_proposer,

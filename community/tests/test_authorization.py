@@ -318,6 +318,7 @@ MEMBER_READS = {
                 "volunteer.take_part",  # D-VOLUNTEER: take a turn, swap, sign the terms
                 "budget.view_owner",
                 "sms.opt_in",
+                "sms.payment_texts",
                 "reservation.request",
                 "survey.respond",
                 "event.rsvp",
@@ -422,7 +423,9 @@ MEMBER_READS = {
             # D173: the pre-launch message hold's page (read only).
             | {"mail_hold.view"}
             # D-GUIDES: the ARC reviewers' guide.
-            | {"guide.arc"},
+            | {"guide.arc"}
+            # The reviewer's first-month list on Getting started (issue 697).
+            | {"help.checklist"},
         ),
         (
             "sysadmin",
@@ -455,6 +458,8 @@ MEMBER_READS = {
                 "system.view_tasks",
                 # The emergency sheet is in its envelope (D-EMERGENCY-SHEET), with the board
                 "system.confirm_emergency_sheet",
+                # Failed work, with the board (D-FAILED-WORK)
+                "failed_work.handle",
                 # Keys and connections (D93)
                 "system.manage_keys",
                 # Configuration export, with service keys only for the sysadmin (D-CONFIG)

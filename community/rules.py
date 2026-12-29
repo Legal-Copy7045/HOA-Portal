@@ -242,14 +242,24 @@ REGISTRY: dict[str, RuleSpec] = {
             "Dues",
             "Charged on the 1st of each month to every home's account.",
         ),
-        RuleSpec("dues.due_day", "Day of the month the {term} is due", DAYS, "1", "Dues"),
+        RuleSpec(
+            "dues.due_day",
+            "Day of the month the {term} is due",
+            DAYS,
+            "1",
+            "Dues",
+            "From 1 to 28, so it is the same day in every month.",
+            minimum=1,
+            maximum=28,
+        ),
         RuleSpec(
             "dues.auto_post",
             "Post the monthly {term} automatically on the 1st",
             BOOL,
             "false",
             "Dues",
-            "Board decision. Otherwise the board posts each month with a button.",
+            "Board decision. Recording the date of the portal's first charge turns it on. "
+            "Otherwise the board posts each month with a button.",
         ),
         RuleSpec(
             "dues.prorate_first_month",
@@ -267,15 +277,9 @@ REGISTRY: dict[str, RuleSpec] = {
             CENTS,
             None,
             "Dues",
-            "Posted by the board from the late list, or automatically if switched on below.",
-        ),
-        RuleSpec(
-            "late_fee.auto_apply",
-            "Post late fees automatically after the grace period",
-            BOOL,
-            "false",
-            "Dues",
-            "Off: the board reviews the late list and posts fees with a button.",
+            "The Declaration provides for interest, not for a late fee: nobody can charge one "
+            "until the board's resolution is recorded here as the citation. The board posts it "
+            "from the late list, or the portal does once turned on in Settings, Automations.",
         ),
         RuleSpec(
             "collections.notice_days",
@@ -295,13 +299,13 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "texts.dues_reminder_days",
-            "Days before a payment is due to text owners who chose {term} reminders",
+            "Days before a payment is due to text people who chose {term} reminders",
             INT,
             "3",
             "Notices",
-            "Only owners who turned on {Term} reminders on My profile, and only when automatic "
-            "payments or a credit won't cover it. Sent once a month, in the daytime. 0 means "
-            "no reminder texts.",
+            "Only owners and household members who turned on {Term} reminders on My profile, and "
+            "only when automatic payments or a credit won't cover it. Sent once a month, in the "
+            "daytime. 0 means no reminder texts.",
             maximum=28,
         ),
         RuleSpec(
@@ -462,14 +466,6 @@ REGISTRY: dict[str, RuleSpec] = {
             "a new one.",
         ),
         RuleSpec(
-            "arc.signoff_auto_confirm",
-            "Accept neighbor acknowledgments read from scanned forms without a person checking",
-            BOOL,
-            "false",
-            "Architectural review",
-            "Off: a board member or the manager confirms each signature read from a scanned form.",
-        ),
-        RuleSpec(
             "arc.signoff_respond_days",
             "Days neighbors are asked to respond within",
             DAYS,
@@ -488,7 +484,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "3",
             "Architectural review",
             "Until an owner of the home acknowledges the approval wording, the decision letter "
-            "is emailed again this often, with the link to the request. Reminders stop when "
+            "is emailed again this often, with the link to the request. Reminders stop after 12 "
+            "emails, when "
             "an owner acknowledges, when the request is withdrawn or closed, or when the home "
             "is sold.",
             minimum=1,
@@ -501,8 +498,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "30",
             "Architectural review",
             'The board then sees "Approval not acknowledged" on My items, with Stop '
-            "reminders. Reminders go on until someone stops them. A home whose owners have no "
-            "email is shown at once.",
+            "reminders. From then on the owners are reminded weekly, until 12 emails in all. A "
+            "home whose owners have no email is shown at once.",
             minimum=1,
             maximum=365,
         ),
@@ -1038,7 +1035,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "Voting thresholds",
             "Set by the Declaration. The default, two-thirds of all homes for an improvement "
             "costing more than 25% of the year's budget, is Oak Creek's (Declaration § 8.6); 67% "
-            "is the nearest whole percent (with 44 homes both need 30).",
+            "counts as exactly two-thirds (30 of 44 homes, 28 of 42).",
         ),
         RuleSpec(
             "vote.capital_improvement_basis",
@@ -1086,7 +1083,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "Voting thresholds",
             "Owners at a meeting with a quorum may remove a director by two-thirds of those "
             "present and entitled to vote (68 Pa.C.S. § 5303; Oak Creek's draft Bylaws § 3.6 add "
-            "10 days' notice to the director). Ballots cast counts the ballots of that meeting.",
+            "10 days' notice to the director). 67% counts as "
+            "exactly two-thirds. Ballots cast counts the ballots of that meeting.",
         ),
         RuleSpec(
             "vote.director_removal_basis",
@@ -1127,13 +1125,14 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "ledger.assessments_before_fees",
-            "Apply payments to {terms} before late fees and other charges",
+            "The Declaration has payments pay {terms} before late fees and other charges",
             BOOL,
             "false",
             "Dues",
-            "Off: each payment pays the oldest charge first. On: {terms} first (oldest first), "
-            "then "
-            "late fees and other charges. An owner may still direct a payment to chosen charges.",
+            "Off: the order the law sets: interest, late fees, collection costs, then the oldest "
+            "charge; an owner chooses among charges that aren't past due. On, only when the "
+            "Declaration says so: {terms} first (oldest first), then "
+            "late fees and other charges, and an owner may send a payment to any charge.",
         ),
         # Decision D32-payments (replaces the D21 card and bank fees, whose
         # recorded values stay in the rule history): credit cards only.
@@ -1281,7 +1280,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "Automatic: owners are told how to pay by check only while online payments are "
             "off. Yes: statements, letters, payment slips and My account always say how to "
             "pay by check. No: they never do. A check that arrives anyway can still be "
-            "recorded on the owner's account.",
+            "recorded on the owner's account, and a title company may always pay by check at a "
+            "closing (the payoff page says where to send it).",
             choices=(
                 ("auto", "Automatic: only while online payments are off"),
                 ("yes", "Yes, always"),
@@ -1449,8 +1449,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "6400 6900",
             "Books and close",
             "Account numbers (or their first digits), separated by spaces: e.g. income taxes "
-            "and penalties. Everything else spent, and money set aside in reserves, counts "
-            "towards the 90% test.",
+            "and penalties. Everything else spent counts towards the 90% test; money moved to "
+            "the reserve counts when it is spent.",
         ),
         RuleSpec(
             "tax.1099_misc_categories",
@@ -1606,21 +1606,21 @@ REGISTRY: dict[str, RuleSpec] = {
             "recovery.wait_hours",
             "Hours an account recovery waits before the person can finish it",
             INT,
-            "48",
+            "24",
             "Account recovery",
             "Owners and residents who lost their phone and recovery codes can recover their "
             "sign-in themselves after this wait; they, the board and every address on file "
-            "are told at once and anyone can cancel. At least 48, at most 336 (14 days). A "
+            "are told at once and anyone can cancel. At least 24, at most 336 (14 days). A "
             "change applies to recoveries started afterwards.",
             maximum=336,
-            minimum=48,
+            minimum=24,
         ),
         RuleSpec(
             "recovery.lock_hours",
             "Hours after a recovery before votes, proxies, contact details and automatic "
             "payments can be changed",
             INT,
-            "48",
+            "24",
             "Account recovery",
             "For this long after a self-service recovery the account cannot vote, give a "
             "proxy, change email, phone, mailing address, notice or text choices, set up, "
@@ -1633,13 +1633,14 @@ REGISTRY: dict[str, RuleSpec] = {
         # confirming who it is, it still waits this long after their approval.
         RuleSpec(
             "recovery.shortened_wait_hours",
-            "Hours a recovery still waits after two board members shorten it",
+            "Hours a recovery still waits after the board shortens it",
             INT,
             "2",
             "Account recovery",
             "After one board member confirms it is really the person (in person with photo "
-            "ID, a video call, or a call to the number on file) and a second approves, the "
-            "recovery can be finished this many hours later instead of after the full wait. "
+            "ID, a video call, or a call to the number on file), and a second approves where "
+            "Approval rules ask for one, the recovery can be finished this many hours later "
+            "instead of after the full wait. "
             "The person and every address on file are told and can still cancel until then. "
             "At least 1, at most 24.",
             maximum=24,
@@ -1827,7 +1828,7 @@ REGISTRY: dict[str, RuleSpec] = {
             INT,
             "4",
             "Vendors",
-            "After this, the W-9 is listed for two board members to dispose of. At least 3. "
+            "After this, the W-9 is listed for the board to dispose of. At least 3. "
             "Not changed by keeping everything forever under Document retention: a W-9 holds a "
             "tax ID number, so it is kept no longer than the tax rules need.",
             maximum=20,
@@ -2027,7 +2028,7 @@ REGISTRY: dict[str, RuleSpec] = {
                 default,
                 "Document retention",
                 "0 keeps them forever. Files past the period are listed for the board; nothing "
-                "is removed until two board members confirm it, and never under a legal hold.",
+                "is removed until the board disposes of it, and never under a legal hold.",
                 maximum=100,
             )
             for category, label, basis, default in RECORDS_SCHEDULE
@@ -2040,6 +2041,8 @@ REGISTRY: dict[str, RuleSpec] = {
 # claims" step (community/setup.py). Interest is simple interest only: the
 # portal never compounds it.
 INTEREST_GROUP = "Interest on overdue balances"
+# 68 Pa.C.S. § 5314(b): "not more than 15% per year" (docs/reference/pa-68-5314.txt).
+INTEREST_MAX_BP = 1500
 LEGAL_GROUP = "Collections legal"
 FORECAST_GROUP = "Cash-flow forecast"
 PROJECTS_GROUP = "Capital projects"
@@ -2056,8 +2059,8 @@ REGISTRY.update(
                 INTEREST_GROUP,
                 "Only if the Declaration allows interest. Simple interest, posted monthly at "
                 "one twelfth of this rate on what is past due; never compounded. Blank: no "
-                "interest is charged even with the feature on.",
-                maximum=2400,
+                "interest is charged even with the feature on. The law allows at most 15% a year.",
+                maximum=INTEREST_MAX_BP,
             ),
             RuleSpec(
                 "interest.max_annual_rate_bp",
@@ -2065,8 +2068,8 @@ REGISTRY.update(
                 BASIS_POINTS,
                 None,
                 INTEREST_GROUP,
-                "Interest is never posted at a rate above this. Blank: only the rate above.",
-                maximum=2400,
+                "Interest is never posted at a rate above this. Blank: the law's 15% a year.",
+                maximum=INTEREST_MAX_BP,
             ),
             RuleSpec(
                 "interest.grace_days",
@@ -2101,7 +2104,8 @@ REGISTRY.update(
                 DAYS,
                 "15",
                 INTEREST_GROUP,
-                maximum=28,
+                "It is posted the day after, so 27 is the latest that is still in the same month.",
+                maximum=27,
                 minimum=1,
             ),
             RuleSpec(
@@ -2143,13 +2147,13 @@ REGISTRY.update(
                 PROJECTS_GROUP,
             ),
             # D111: the fresh passkey or app check window, preset by the
-            # security level (High 5, Medium 15, Low 15); one clock for every
+            # security level (High 5, Medium 30, Low 30); one clock for every
             # fresh-checked action (D168, core.fresh_mfa).
             RuleSpec(
                 "security.confirm_window_minutes",
                 "Minutes a passkey or app check stays valid for approvals",
                 INT,
-                "15",
+                "30",
                 "Security",
                 "How long after confirming it's you a person may take the destructive and "
                 "security steps without being asked again (keys and connections, server "
@@ -2180,7 +2184,7 @@ REGISTRY.update(
                 "security.owner_device_days",
                 "Days an owner's device skips the second sign-in step",
                 INT,
-                "90",
+                "365",
                 "Security",
                 "After an owner signs in with an emailed code and their app or text code, that "
                 "browser is remembered, so next time the emailed code is enough. It is "
@@ -2217,7 +2221,7 @@ REGISTRY.update(
                 DAYS,
                 None,
                 COLLECTION_POLICY_GROUP,
-                "Blank: no reminder step. The reminder is an email to the owners with a login; "
+                "Blank: no reminder step. The reminder is an email to the owners who get email; "
                 "someone clicks Send (or the courtesy email day sends it).",
             ),
             RuleSpec(
@@ -2227,7 +2231,8 @@ REGISTRY.update(
                 None,
                 COLLECTION_POLICY_GROUP,
                 "Blank: no timeline. With a value, the Collections page shows each home's next "
-                "step and its date, and My items says when one is due.",
+                "step and its date, and My items says when one is due. For what the go-live grace "
+                "period held, the notices' days start when it ends.",
             ),
             RuleSpec(
                 "collections.second_notice_days",
@@ -2354,9 +2359,28 @@ REGISTRY.update(
                 "nothing is due yet, with the first month the portal collects; they pay earlier "
                 "months the way they do today. Owners can still "
                 "activate their accounts and save a payment method or set up automatic payments. "
-                "Blank: the portal takes payments as soon as a charge is posted.",
+                "Blank: the portal takes payments as soon as a charge is posted. Setting the day "
+                "also turns on automatic monthly posting, unless you already chose there.",
                 citation_required=True,
                 optional=True,
+            ),
+            # #652: automatic payments wait for the opening balances (payments/opening_hold.py).
+            RuleSpec(
+                "golive.no_opening_balances",
+                "Go-live: there are no opening balances to load",
+                BOOL,
+                "false",
+                GO_LIVE_GROUP,
+                "From the first portal charge on, automatic payments wait until the opening "
+                "balances are loaded and agreed, so an owner who paid ahead isn't charged for a "
+                "month already paid. Yes: no home has a balance from before the portal left to "
+                "load, so automatic payments start on the first charge day. Also the way on when a "
+                "loaded balance was reversed and that home has none.",
+                citation_required=True,
+                bool_labels=(
+                    "No home has a balance left to carry over",
+                    "Balances are loaded first",
+                ),
             ),
         ]
     }
@@ -2379,7 +2403,8 @@ REGISTRY.update(
                 CENTS,
                 "106",
                 PRINT_MAIL_GROUP,
-                "Printing, envelope and postage, from the service's price list.",
+                "Printing, envelope and postage, from the service's price list. With PostGrid, the "
+                "portal then follows its bank charges: see Paper mail, Print and mail service.",
             ),
             RuleSpec(
                 "print_mail.extra_page_cents",
@@ -2462,7 +2487,8 @@ _A = [
         "days",
         "14",
         "Invoices whose numbers match (ignoring spaces, punctuation and leading zeros, "
-        "or one character apart) are flagged at any distance.",
+        "or one character apart) are flagged at any distance; two numbers of the same length "
+        "one digit apart, like a vendor's next invoice, only when dated within these days.",
         0,
     ),
     (
@@ -2761,10 +2787,12 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("contract_renewals", "Contract renewals and notice deadlines", "60"),
     ("financial_review", "Annual financial review or audit", "60"),
     ("tax_return", "Federal tax return (Form 1120-H)", "45"),
+    ("iris_access", "IRS online filing (IRIS) access code for the 1099s", "30"),
     ("tax_1099", "Forms 1099 to vendors", "45"),
     ("pa_annual_report", "PA Department of State annual report", "45"),
     ("conflict_of_interest", "Board conflict-of-interest acknowledgments", "30"),
     ("records_retention", "Yearly records retention review", "30"),
+    ("county_sales", "Yearly check of the county's records for sales nobody reported", "45"),
     # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
     ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),
     # 0.54.0: a CD or Treasury maturing (also My items' reminder lead time).
@@ -3012,6 +3040,14 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
 # database (rules are never deleted, their history is kept) but nothing reads
 # it and the settings page does not list it.
 RETIRED: dict[str, str] = {
+    "late_fee.auto_apply": (
+        "D-LATE-FEE-AUTO (owner 2026-12-24): replaced by the automation Post the late fees, with "
+        "its limits and a second board member's approval."
+    ),
+    "arc.signoff_auto_confirm": (
+        "D-ARC-LOOK (owner 2026-12-25): a person looks at every document uploaded for an ARC "
+        "request, so a scanned acknowledgment form always waits for someone to confirm it."
+    ),
     "inspection.rain_station": (
         "D-INSPECT (owner 2026-12-19): the rain watch reads an open weather service at the "
         "community's location (weather.location), not an airport's station."
@@ -3070,6 +3106,11 @@ def _parse(spec: RuleSpec, raw: str | None):
 # duties and the tax lists were refused by the word check).
 TERM_RULES = frozenset({"charge.term", "charge.everyday_term"})
 TEXT_MAX = 200  # GoverningRule.value's length
+
+
+# Settings whose highest value was lowered (0.204.0). A later day already saved stays until it
+# is changed; a choice that no longer exists is refused as always.
+LOWERED_LIMITS = {"dues.due_day": 28, "interest.posting_day": 27}
 
 
 def validate_value(key: str, raw: str) -> str:
@@ -3553,10 +3594,11 @@ REGISTRY["welcome.after_sale"] = RuleSpec(
     "welcome.after_sale",
     "Email the welcome letter to a new owner who already has a login",
     BOOL,
-    "false",
+    "true",
     "Notices",
-    "When an ownership is recorded after a sale, a new owner who already has a portal login "
-    "gets the welcome letter by email (PDF attached). New owners without a login get it inside "
+    "On from the start (D-SIMPLER). When an ownership is recorded after a sale, a new owner "
+    "who already has a portal login gets the welcome letter by email (PDF attached). New "
+    "owners without a login get it inside "
     "their invitation anyway.",
 )
 
@@ -3691,13 +3733,11 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "statements.pay_code_days",
         # Dues: how the portal posts and reminds, not what is owed.
         "dues.auto_post",
-        "late_fee.auto_apply",
         "collections.courtesy_reminder_day",
         # Invoices: flags for a person to look at.
         "workorder.estimate_over_percent",
         "contract.missing_invoice_grace_days",
         # Architectural review: how neighbors are reminded and read.
-        "arc.signoff_auto_confirm",
         "arc.approval_reminder_days",
         "arc.approval_unacknowledged_days",
         "arc.signoff_first_reminder_days",

@@ -55,7 +55,7 @@ from comms import papermail, print_mail
 from comms.models import Mailing, ProviderPiece, ServiceSend
 from comms.models import ServiceSendStep as Step
 from core import locks
-from core.policy import require
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -114,12 +114,17 @@ def queue(
     quoted_cents: int | None = None,
     request=None,
     background: bool = True,
+    standing=None,
 ) -> tuple[ServiceSend, bool]:
     """(the send, whether this press made it). Refuses at once what
     ``print_mail.send`` would refuse before contacting the service; a mailing
     already being sent returns that send (``False``): never a second one.
     ``double_sided``: default the Paper mail setting (D180).
-    ``background=False``: the caller runs it itself (``send_now``)."""
+    ``background=False``: the caller runs it itself (``send_now``).
+    ``standing``: the board's standing approval that authorizes it when no
+    person does (``actor`` SYSTEM, D-STATEMENT-AUTO)."""
+    if (actor is SYSTEM) != (standing is not None):
+        raise ValueError("A send is authorized by a person or by a standing approval.")
     if double_sided is None:
         double_sided = print_mail.double_sided_default()
     the_plan = print_mail.check_send(
@@ -149,13 +154,15 @@ def queue(
             receipt=receipt,
             double_sided=double_sided,
             quoted_cents=quoted_cents,
+            shown_cents=the_plan.total_cents,
             letters_total=len({p.group for p in the_plan.pieces}),
             pieces_total=len(the_plan.pieces),
-            requested_by=actor,
+            requested_by=None if standing else actor,
+            standing=standing,
         )
         record_event(
             "mailing.service_queued",
-            actor=actor,
+            actor=None if standing else actor,
             request=request,
             target=mailing,
             metadata={
@@ -320,6 +327,11 @@ class Progress:
                 self._again.discard((s.group, s.copy))
         self._unknown -= self._again
 
+    @property
+    def standing(self):
+        """The board's standing approval this send runs under, or None."""
+        return self.send.standing
+
     def key(self, piece) -> str:
         """This send's own key for the letter, or, when an earlier send never
         learned whether the service took it, that send's key: the service then
@@ -388,6 +400,7 @@ class Progress:
                     mailing_class=classes[r.copy],
                     pages=r.pages or 1,
                     cost_cents=r.cost_cents,
+                    tenths=r.result.get("tenths", 0),
                 )
                 for r in rows
             )
@@ -400,7 +413,7 @@ class Progress:
         if row is not None:
             if row.pages:
                 piece.pages = row.pages
-            piece.cost_cents = row.cost_cents
+            piece.cost_cents, piece.tenths = row.cost_cents, row.result.get("tenths", 0)
             return piece, row.idempotency_key, row.order_id
         caught = (piece.group, piece.copy) in self._started
         if caught and self.send.provider == print_mail.CLICK2MAIL:
@@ -456,6 +469,7 @@ class Progress:
             order_id=order_id,
             pages=piece.pages or 0,
             cost_cents=piece.cost_cents or 0,
+            result={"tenths": piece.tenths} if piece.tenths else {},
         )
         if row is not None:
             self._accepted[(piece.group, piece.copy)] = row
@@ -726,6 +740,10 @@ def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
                 "cancelled": cancelled,
             },
         )
+        if send.standing_id:
+            from comms import auto_mail
+
+            auto_mail.failed(send)
     return {"state": Step.FAILED}
 
 
@@ -734,11 +752,26 @@ def _finish(send: ServiceSend, result: dict) -> dict:
     return {"state": Step.FINISHED, **result}
 
 
-def _result_from(row) -> dict:
+def _result_from(row, send: ServiceSend) -> dict:
     """The result of a send that stopped after it was recorded; the cost of a
-    collection notice is charged now if it was not yet."""
+    collection notice is charged, and that of the mailing authorized, now if it was
+    not yet."""
+    from operations import standing
+
+    if row.invoice_id and row.invoice.state == "draft":
+        print_mail._authorize(
+            row.invoice,
+            row,
+            standing=send.standing,
+            shown_cents=print_mail.shown_cents(row, send),
+        )
+        row.invoice.refresh_from_db()
     try:
-        charged, problem = print_mail.charge_notice(row, actor=row.sent_by)
+        charged, problem = print_mail.charge_notice(
+            row,
+            actor=row.sent_by or SYSTEM,
+            sender=standing.state(send.standing).proposed_by if send.standing else None,
+        )
     except Exception as exc:  # the letters went: the send is finished either way
         logger.warning("comms.service_send_charge", extra={"exc_type": type(exc).__name__})
         charged, problem = 0, "The mailing cost could not be charged to the owner's account."
@@ -748,6 +781,7 @@ def _result_from(row) -> dict:
         "pieces": row.pieces_count,
         "estimated_cents": row.estimated_cents,
         "invoice": bool(row.invoice_id),
+        "authorized": bool(row.invoice_id) and _approved(row.invoice),
         "charged_cents": charged,
         "charge_problem": problem,
         "charge_on_accept": row.charge_on_accept,
@@ -756,13 +790,28 @@ def _result_from(row) -> dict:
     }
 
 
+def _approved(invoice) -> bool:
+    return invoice.state in ("approved", "paid")
+
+
+def _still_approved(send: ServiceSend) -> bool:
+    from comms import auto_mail
+    from operations import standing
+
+    if not standing.still(send.standing_id):
+        return False
+    return not auto_mail.interested(standing.state(send.standing))
+
+
 def run(send_id: int, *, attempt: int = 0) -> dict:
     """Send the letters of one pressed Send (the worker's job). Safe to run
     again at any point: it carries on from the letters already accepted."""
+    from comms import auto_mail
+
     with system_access("service send"):
-        send = ServiceSend.objects.select_related("mailing", "requested_by", "category").get(
-            pk=send_id
-        )
+        send = ServiceSend.objects.select_related(
+            "mailing", "requested_by", "category", "standing"
+        ).get(pk=send_id)
     if not _try_lock(send.pk):
         return {"state": "busy"}  # another worker has it
     try:
@@ -770,7 +819,7 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
             return {"state": "done"}
         row = _recorded(send)
         if row is not None:
-            return _finish(send, _result_from(row))
+            return _finish(send, _result_from(row, send))
         if print_mail.provider() != send.provider:
             return _fail(
                 send,
@@ -788,13 +837,28 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 "sent.",
                 job,
             )
+        if send.standing_id and not _still_approved(send):
+            return _fail(
+                send,
+                f"The board turned off or changed the automatic {auto_mail.words(send)}, or "
+                "somebody who approved it has a conflict of interest with PostGrid now.",
+                job,
+            )
+        if send.standing_id and auto_mail.test_key():
+            return _fail(
+                send,
+                "PostGrid was given a test key, which mails nothing, before these letters went.",
+                job,
+            )
+        if held := print_mail.on_hold(send.mailing):
+            return _fail(send, held, job)
         if job.forgotten():
             name = print_mail.provider_name(send.provider)
             return _fail(send, f"The send stood still too long to go on through {name}.", job)
         try:
             result = print_mail.send(
                 send.mailing,
-                actor=send.requested_by,
+                actor=SYSTEM if send.standing_id else send.requested_by,
                 category=send.category,
                 receipt=send.receipt,
                 double_sided=send.double_sided,
@@ -815,7 +879,7 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
             logger.warning("comms.service_send_error", extra={"exc_type": type(exc).__name__})
             row = _recorded(send)
             if row is not None:  # the letters are recorded; a later step failed
-                return _finish(send, _result_from(row))
+                return _finish(send, _result_from(row, send))
             return _fail(send, "The send stopped on an unexpected error.", job)
         return _finish(
             send,
@@ -825,6 +889,7 @@ def run(send_id: int, *, attempt: int = 0) -> dict:
                 "pieces": result.pieces,
                 "estimated_cents": result.estimated_cents,
                 "invoice": result.invoice is not None,
+                "authorized": result.invoice is not None and _approved(result.invoice),
                 "charged_cents": result.charged_cents,
                 "charge_problem": result.charge_problem,
                 "charge_on_accept": bool(result.provider_mailing.charge_on_accept),
@@ -886,7 +951,7 @@ def result_words(result: dict) -> list[tuple[str, str]]:
                 else ""
             )
             + ". When DocuPost accepts them, the mailing is marked, the cost DocuPost charged is "
-            "entered as its invoice for approval"
+            "entered as its invoice"
             + (
                 " and the notice's cost goes on the owner's account"
                 if result.get("charge_on_accept")
@@ -900,7 +965,17 @@ def result_words(result: dict) -> list[tuple[str, str]]:
             (
                 "success",
                 f"Sent {pieces} piece(s) to {name} for printing and mailing; estimated cost "
-                f"{format_cents(cents)}, entered as {name}'s invoice for approval.",
+                f"{format_cents(cents)}"
+                + (
+                    (
+                        f", entered as {name}'s invoice. This send authorized it."
+                        if result.get("authorized")
+                        else f", entered as {name}'s invoice for the board's approval."
+                    )
+                    if result.get("invoice", True)
+                    else f". No invoice is entered: {name} is not billed to the association "
+                    "afterward (Outside service costs)."
+                ),
             )
         )
     elif which == print_mail.CLICK2MAIL:

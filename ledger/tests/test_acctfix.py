@@ -347,7 +347,12 @@ def test_statement_resale_certificate_and_letters_use_the_current_account(w):
     from core.tests.pdftext import pdf_text
 
     text = pdf_text(pdf)  # item 2 states the current owners' account only
-    assert "$15.00, per the attached account statement" in text and "60.00" not in text
+    certificate, page = text.split("PAYOFF STATEMENT", 1)
+    assert (
+        "$15.00, per the attached account statement" in certificate and "60.00" not in certificate
+    )
+    # The payoff page starts from the same balance (then adds what comes due).
+    assert "$15.00" in page.split("Assessment")[0].split("Balance today")[1]
 
 
 def test_board_forms_offer_the_account_only_after_a_sale(client, w):

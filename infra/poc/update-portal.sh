@@ -36,6 +36,7 @@
 #   14 service-down (new version up, a required service is not)
 #   15 release-gone (--release-commit names no release on main)
 #   17 half-restored (a restore did not finish; restore-portal.sh first)
+#   18 backup-failed (the backup taken before a release that changes the database)
 #   2 a bad option; anything else: a step failed (see the messages above it).
 set -euo pipefail
 trap 'echo "ERROR: update-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
@@ -103,7 +104,8 @@ fi
 
 # One update at a time, the agent's or one started by hand: a second would move the
 # checkout under the first, which then takes the other's release for its own.
-exec 7<"$APP_DIR/.git"
+update_lock="$(root_lock_file update "$APP_DIR/.git")" || exit 1
+exec 7<"$update_lock"
 flock -n 7 || stop 16 update-running "Another update of the portal is still running; nothing was changed."
 ! half_restored || stop 17 half-restored "Refusing: $(half_restored_words)"
 
@@ -259,6 +261,9 @@ if [ -z "${PREVIEW:-}" ] && [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev
   # deploy that stopped before its rebuild left web on an older version, and
   # this used to exit 0 without rebuilding (0.80.0); that deploy is finished now.
   if [ "$FORCE" -eq 0 ] && running_is_current HEAD && DOWN="$(portal_services_down)" && [ -z "$DOWN" ]; then
+    if BACK="$(release_taken_back "$(g rev-parse HEAD)" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}")"; then
+      stop 15 release-gone "The portal runs $BACK, a release that was taken back on GitHub. Nothing was installed: going back to $LABEL could leave a database it can't read. The next release goes on over it."
+    fi
     echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
     stop 4 newer-than-release "It moves on with the next release, or run again with --ref main."
   fi
@@ -273,6 +278,38 @@ fi
 if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && ! g merge-base --is-ancestor HEAD "$TARGET"; then
   echo "The server's copy has commits that $LABEL doesn't; not overwriting them." >&2
   stop 7 diverged "Ask for help before going further (git log $TARGET..HEAD shows them)."
+fi
+
+# A release that changes the database (it brings or changes a migration) gets a backup of the
+# portal as it is first, before the code moves (review 2026-12-25): the way back from a
+# migration that fails or converts something wrongly is then minutes old, not last night's.
+# Nothing for a person to do; a backup that fails stops the update with nothing changed,
+# unless the web site was down already (the update may be its repair); a stopped database skips it
+# (when only its off-site copy fails, the update warns and goes on).
+# (A preview is checked out further up and is only ever a test system's.)
+if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && [ "${HOA_UPDATE_BACKUP:-1}" != "0" ]; then
+  MIGRATIONS="$(g diff --name-only HEAD "$TARGET" -- '*/migrations/*.py')"
+  if [ -n "$MIGRATIONS" ] && ! backup_can_run; then
+    echo "This release changes the database, but the database is not running, so no backup can be taken first; going on (the nightly backup is the way back)."
+  elif [ -n "$MIGRATIONS" ]; then
+    echo "==> This release changes the database: taking a backup of the portal as it is first"
+    # Asked before the backup: a web site that stops answering during it is no reason to go on.
+    WEB_WAS_DOWN=0
+    if web_is_down; then WEB_WAS_DOWN=1; fi
+    PRE_OUT="$(bash "$APP_DIR/infra/poc/backup.sh" --before-update 2>&1)" || {
+      printf '%s\n' "$PRE_OUT" | tail -5 >&2
+      # With the web site down, the update may be its repair: it goes on.
+      [ "$WEB_WAS_DOWN" -eq 1 ] ||
+        stop 18 backup-failed "The backup before the update failed, so nothing was installed."
+      PRE_FAILED=1
+    }
+    if [ -n "${PRE_FAILED:-}" ]; then
+      echo "    The backup before the update failed while the web site is not running; going on (the nightly backup is the way back)."
+    else
+      PRE_STAMP="$(sed -n 's|^Backup done: .*/||p' <<<"$PRE_OUT" | tail -1)"
+      echo "    Backup before the update: ${PRE_STAMP:-taken} (Restore from a backup lists it)."
+    fi
+  fi
 fi
 
 [ -n "${PREVIEW:-}" ] || [ "$AHEAD" -eq 1 ] || g merge --ff-only --quiet "$TARGET"

@@ -339,14 +339,23 @@ def test_a_changed_address_is_skipped(production, people):
     assert list(_outcomes().values()) == [("skipped", "address_changed")]
 
 
-def test_an_official_notice_needs_consent_to_be_emailed(production, people):
+def test_an_official_notice_sent_whatever_the_choice_is_released_whatever_the_choice(
+    production, people
+):
+    """Review 2026-12-28 C7: an ARC decision goes to its applicant whatever
+    their delivery choice, so the release does not ask for it either. An owner
+    communication, emailed because of the choice, still needs it
+    (test_fr_messages_hold_release.py)."""
     _consent(people["owner"], electronic_notice_consent=False)
     _consent(people["other"], electronic_notice_consent=True)
     _send("owner.a@example.com", kind="notice")
     _send("owner.b@example.com", kind="notice")
     _decide_and_run(people["board"], "all")
-    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
-    assert sorted(_outcomes().values()) == [("released", ""), ("skipped", "no_consent")]
+    assert sorted(a for m in mail.outbox for a in m.recipients()) == [
+        "owner.a@example.com",
+        "owner.b@example.com",
+    ]
+    assert sorted(_outcomes().values()) == [("released", ""), ("released", "")]
 
 
 def test_a_text_is_released_only_with_consent_and_the_same_number(production, people):
@@ -927,3 +936,38 @@ def test_a_held_mailing_with_the_same_owners_is_released_as_it_is(people):
             groups=[mailing.groups[1]],
         )
     assert mailhold_release._for_owners_now(whole, actor=None) == whole
+
+
+def test_a_held_reminder_of_something_decided_is_not_sent(production, people, monkeypatch):
+    """D-STILL-NEEDED: "check whether the reminder is needed", also when the hold opens."""
+    from arc import signoffs
+
+    monkeypatch.setattr(signoffs, "reminder_needed", lambda args, user=None: args != ["7"])
+    _send("owner.a@example.com", about=("arc_signoff", 7), subject="Please review")
+    _send("owner.b@example.com", about=("arc_signoff", 8), subject="Please review")
+    _decide_and_run(people["board"], "all")
+    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
+    assert set(_outcomes().values()) == {("skipped", "not_needed"), ("released", "")}
+
+
+def test_a_held_reminder_is_asked_about_its_own_reader(production, people, monkeypatch):
+    """Whoever voted meanwhile is not told their vote is needed; the others are."""
+    from arc import review_emails
+
+    voted = people["owner"]
+    monkeypatch.setattr(review_emails, "reminder_needed", lambda args, user=None: user != voted)
+    _send("owner.a@example.com", about=("arc_review_due", "7.1.3"), subject="Your vote")
+    _send("owner.b@example.com", about=("arc_review_due", "7.1.3"), subject="Your vote")
+    _decide_and_run(people["board"], "all")
+    assert [a for m in mail.outbox for a in m.recipients()] == ["owner.b@example.com"]
+
+
+def test_a_held_push_reminder_of_something_done_is_skipped(production, people):
+    from core import reminders
+
+    gone = reminders.ref("event", 999999)
+    mailhold.hold_push([people["owner"].pk], path="/news/", title="Tomorrow", reminder=gone)
+    with mock.patch.object(push, "deliver") as delivered:
+        _decide_and_run(people["board"], "all")
+    delivered.assert_not_called()
+    assert list(_outcomes().values()) == [("skipped", "not_needed")]

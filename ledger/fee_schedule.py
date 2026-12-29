@@ -27,7 +27,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from community.rules import rule, rule_with_citation
+from community.rules import INTEREST_MAX_BP, rule, rule_with_citation
 from community.terms import term_text
 from core import features
 from core.money import format_cents
@@ -58,6 +58,7 @@ class Fee:
     authority: str
     who_pays: str = "The owners of the home"
     why_not: str = ""
+    upcoming: bool = False  # adopted, charged from a later day
     # Board only.
     account: str = ""
     fund: str = "operating"
@@ -121,10 +122,13 @@ def _late_fee(gl, include_fees: bool) -> Fee:
     cents, citation = _cited("late_fee.cents")
     grace = rule("late_fee.grace_days")
     special = bool(rule("special_assessment.late_fees"))
-    on = bool(cents) and settings.LEDGER_LATE_FEES_ENABLED
+    cited = bool((citation or "").strip())  # none without the resolution (D-LATE-FEE-AUTO)
+    on = bool(cents) and cited and settings.LEDGER_LATE_FEES_ENABLED
     why = ""
     if not cents:
         why = "The board has set no late fee."
+    elif not cited:
+        why = "The board resolution that sets it isn't recorded yet."
     elif not settings.LEDGER_LATE_FEES_ENABLED:
         why = "Late fees are switched off on this server."
     applies = term_text(
@@ -159,14 +163,17 @@ def _interest(gl, include_fees: bool, request=None) -> Fee:
     cap = rule("interest.max_annual_rate_bp")
     grace = rule("interest.grace_days")
     feature = features.enabled("overdue_interest", request)
-    if cap is not None and bp:
-        bp = min(int(bp), int(cap))
-    on = bool(bp) and feature
+    too_high = bool(bp) and int(bp) > min(
+        INTEREST_MAX_BP, INTEREST_MAX_BP if cap is None else int(cap)
+    )
+    on = bool(bp) and feature and not too_high
     why = ""
     if not feature:
         why = "Interest on overdue balances is switched off (Features)."
     elif not bp:
         why = "The board has set no interest rate."
+    elif too_high:  # as ``interest.Policy.problem``: nothing is posted at such a rate
+        why = "The rate on record is above the highest one allowed, so nothing is charged."
     what = "past-due balances, late fees and earlier interest" if include_fees else "{terms}"
     applies = term_text(
         f"Simple interest on past-due {what} "
@@ -380,6 +387,7 @@ def _paper_fee(gl) -> Fee:
         applies=applies,
         status=CHARGED if on else NOT_CHARGED,
         why_not=why,
+        upcoming=fee is not None and not every_home and not on,
         authority=_authority(fee.citation if fee is not None else citation),
         account=gl.get("paper_fee", ""),
         budget=_budget_words("paper_fee"),

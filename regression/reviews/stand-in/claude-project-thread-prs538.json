@@ -1,0 +1,127 @@
+{
+ "branch": "claude/project-thread-prs538",
+ "reviewed_commit": "563cacec0e1ac72a420b2e16b38143cf4b024dd8",
+ "reviewed_at": "2026-12-27 08:50 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "Autoschedule says every job has room while it names jobs without room",
+   "file": "templates/core/autoschedule.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "A backup or job that runs past midnight is not seen to overlap the jobs after midnight",
+   "file": "core/job_plan.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Autoschedule says every job has room while it lists jobs without room",
+   "file": "templates/core/autoschedule.html",
+   "line": 10,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Overlaps across midnight are not seen",
+   "file": "core/job_plan.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Applying a proposal does not notice that the backup's time changed meanwhile",
+   "file": "core/job_times.py",
+   "line": 371,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "'Nothing else runs at this time' leaves out jobs with several clock times and the recovery test",
+   "file": "core/job_plan.py",
+   "line": 429,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Undoing Autoschedule also discards times set by hand before it",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 854,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "A long job that overlaps is missing from 'What runs around'",
+   "file": "core/job_plan.py",
+   "line": 439,
+   "outcome": "fixed",
+   "note": "fixed, with a test where it is behavior"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Autoschedule with 10 minutes of space puts the ARC sweep after the meeting preparation that uses its result",
+   "file": "core/job_times.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "Autoschedule with 10 minutes of space moves the nightly records integrity check into the afternoon, and can raise a false alarm once",
+   "file": "core/job_times.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "info",
+   "title": "The two-hour view draws an overlap over midnight outside its track and misses near jobs across midnight",
+   "file": "core/job_plan.py",
+   "line": 487,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "info",
+   "title": "'today at the earlier time' can read as the wrong time",
+   "file": "templates/core/partials/jobs_day.html",
+   "line": 17,
+   "outcome": "fixed",
+   "note": "fixed in bac1306bf, with a test"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "info",
+   "title": "Autoschedule can name late fees as having no free time although the same proposal solves it",
+   "file": "core/job_plan.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "each stuck job is tried once more, with a test"
+  }
+ ]
+}

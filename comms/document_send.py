@@ -34,6 +34,7 @@ are in ``comms/sendable.py``.
 
 from __future__ import annotations
 
+import base64
 import logging
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -82,6 +83,9 @@ class Document:
     page_url: str
     source_url: str  # the download's URL name (its feature decides, core.features)
     render: Callable[..., bytes] = field(repr=False, default=None)  # (final=False) -> PDF
+    # False: a form or certificate that never says who it is mailed to. A print-and-mail
+    # service gets it behind a page with the name and address (D-RIGHT-HOME).
+    names_recipient: bool = True
     email_ok: bool = True
     classes: tuple = (FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT)
     default_class: str = FIRST_CLASS
@@ -99,6 +103,8 @@ class Document:
     # asked, and its deadline starts, only then; a held or unsent mailing
     # starts nothing).
     after_mailed: Callable[[set, object, object], None] | None = field(repr=False, default=None)
+    # When the mailing being recorded was prepared: what was added since is not in it.
+    prepared_at: object = field(repr=False, default=None)
     # Its own record says which person mailed it, through the service too (#499).
     names_sender: bool = False
     # Owner 2026-12-12: who may Send by paper mail. ``mail.print`` (board and
@@ -187,21 +193,34 @@ def _already_mailed(doc: Document) -> bool:
 def _mailed_before(doc: Document) -> str:
     """ "sent" once a mailing of this document went out, "sending" while the mail service
     has it or may have it, "waiting" while one waits in Paper mail, else ""."""
+    from comms.models import Mailing
+
+    with system_access("document send: mailed before"):
+        return mailings_state(
+            Mailing.objects.filter(
+                shared_values__document__kind=doc.kind, shared_values__document__key=str(doc.key)
+            )
+        )
+
+
+def mailings_state(mailings) -> str:
+    """``_mailed_before`` for these mailings of one letter."""
     from comms import combine, papermail, print_mail, service_send
-    from comms.models import Mailing, ProviderMailing
+    from comms.models import ProviderMailing
 
     found = ""
     with system_access("document send: mailed before"):
-        for mailing in Mailing.objects.filter(
-            shared_values__document__kind=doc.kind, shared_values__document__key=str(doc.key)
-        ):
+        for mailing in mailings:
             event = papermail.closing_event(mailing)
             if event is not None and event.kind == "discarded":
                 continue
+            # In a combined mailing, that one has the news (#583).
+            held = combine.holder(mailing) or mailing
+            if print_mail.all_canceled(held, mailing):  # nobody got it: to be sent again (#689)
+                continue
             if event is not None:
                 return "sent"
-            # In a combined mailing, that one has the news (#583).
-            mailing = combine.holder(mailing) or mailing
+            mailing = held
             event = papermail.closing_event(mailing)
             if event is not None and event.kind != "discarded":
                 return "sent"
@@ -223,7 +242,7 @@ def _mailed_before(doc: Document) -> str:
 def mailed_since(kind: str, key: str, since=None) -> bool:
     """A mailing of document ``kind``/``key`` (made at or after ``since``, when
     given) that was not closed as not sent."""
-    from comms import papermail
+    from comms import combine, papermail, print_mail
     from comms.models import Mailing
 
     with system_access("document send: mailed before"):
@@ -234,7 +253,9 @@ def mailed_since(kind: str, key: str, since=None) -> bool:
             rows = rows.filter(created_at__gte=since)
         for mailing in rows:
             event = papermail.closing_event(mailing)
-            if event is None or event.kind != "discarded":
+            if event is not None and event.kind == "discarded":
+                continue
+            if not print_mail.all_canceled(combine.holder(mailing) or mailing, mailing):
                 return True
     return False
 
@@ -322,6 +343,15 @@ def mail_groups(doc: Document) -> list[dict]:
     return list(groups.values())
 
 
+# Said in the question before a second copy goes (#490, D-ASK).
+MAILED_NOTES = {
+    "sent": "It was already sent by paper mail: this sends it again.",
+    "sending": "It is with the mail service, or may be: look at it in Paper mail first. "
+    "This sends another copy.",
+    "waiting": "It is already in Paper mail and not mailed yet: this makes another copy.",
+}
+
+
 def offer(user, doc: Document) -> dict | None:
     """What the page shows next to the download, or None when ``user`` may
     not send it."""
@@ -332,14 +362,17 @@ def offer(user, doc: Document) -> dict | None:
     groups = mail_groups(doc)
     can_mail = may_mail(user, doc) and bool(groups)
     before = _mailed_before(doc) if can_mail else ""
+    targets = email_targets(doc) if doc.email_ok else []
     again = before and not can(user, "mail.print")  # their second send is refused (_mail_direct)
     return {
         "doc": doc,
         "preference": preference_lines(doc),
-        "can_email": doc.email_ok and bool(email_targets(doc)),
+        "can_email": doc.email_ok and bool(targets),
+        "emails": len(targets),
         "can_mail": can_mail and not again,
         # Asked "send it again?" (#490); a second copy stays possible.
         "mailed_before": before,
+        "mail_note": MAILED_NOTES.get(before, MAILED_NOTES["waiting"]) if before else "",
         # Owner 2026-12-12: every letter can go by the mail service; someone
         # who may send it but not mail is told who does.
         "mail_by_others": (again or not may_mail(user, doc)) and bool(groups),
@@ -353,10 +386,11 @@ def offer(user, doc: Document) -> dict | None:
 # --- Sending ------------------------------------------------------------------------------
 
 
-def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
-    """(sent, failed): the PDF attached, one message per person."""
+def _email(doc: Document, targets: list[dict]) -> tuple[int, int, int]:
+    """(sent, failed, held back on purpose): the PDF attached, one message per person."""
     from django.conf import settings
 
+    from comms import mailhold
     from core import pdf
     from core.email import KIND_HEADER, NOTICE, mail_about
     from core.site_name import short_name
@@ -379,8 +413,8 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     try:
         connection = get_connection(fail_silently=False)
     except Exception:
-        return 0, len(targets)
-    sent = failed = 0
+        return 0, len(targets), 0
+    sent = failed = held = 0
     for t in targets:
         message = EmailMessage(
             subject, body, None, [t["email"]], connection=connection, headers={KIND_HEADER: NOTICE}
@@ -389,13 +423,51 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
         try:
             # Its matter, so the list of sent email checks recusal (D-SENT-LIST).
             with mail_about(f"{ABOUT_PREFIX}{doc.kind}", doc.key):
-                message.send()
-            sent += 1
+                taken = message.send()
+            if taken:
+                sent += 1
+            elif mailhold.held_on_purpose(t["email"]):
+                held += 1  # nobody received it: the pre-launch hold keeps it
+            else:
+                failed += 1
         except Exception:
             failed += 1
     if failed:
         logger.warning("comms.document_email_failed", extra={"failed": failed})
-    return sent, failed
+    return sent, failed, held
+
+
+class Outdated(Exception):
+    """A held document email whose notice has been replaced by a newer one since."""
+
+
+def release_held(content: dict, held_at) -> bool:
+    """Just before the email of a document that the pre-launch hold kept (``content``,
+    comms.mailhold_release) goes out: records the send, and the first letter of a violation
+    notice is drawn again, so that it names the days counted from today. Whether anything
+    was recorded; ``mailhold_release._send_document`` says when it counts."""
+    from core import pdf
+
+    area, _, key = (content.get("about") or "").partition(":")
+    if not area.startswith(ABOUT_PREFIX) or not key:
+        return False
+    try:
+        doc = load(area.removeprefix(ABOUT_PREFIX), key)
+    except Http404:
+        return False  # gone since: the letter goes as it was
+    if doc.after_send is None:
+        return False
+    if doc.kind == "violation_notice":
+        # The seller's letter: put back to Reported by the sale, or the buyer has their own.
+        if doc.matter.noticed_at > held_at or doc.matter.state == "open":
+            raise Outdated
+        with system_access("document send: a held email"), pdf.plain_layout():
+            data = base64.b64encode(doc.render(final=True)).decode()
+        for item in content.get("attachments") or []:
+            if item["name"] == doc.filename:
+                item["data"] = data
+    doc.after_send(EMAIL)
+    return True
 
 
 def _mail(
@@ -507,6 +579,7 @@ def send(
     request=None,
     prepared: bool = False,
     background: bool = False,
+    again: bool = True,
 ) -> dict:
     """Send the document now by ``channel``. The document is fetched through
     ``actor``'s scoped queryset (404 when out of scope); ``prepared``: the
@@ -514,7 +587,8 @@ def send(
     own checks), so it is fetched by id. The page's permission, recusal and
     own-matter rules apply either way. ``background``: a letter goes through
     the print-and-mail service from the background worker (the Send by paper mail
-    button, owner 2026-12-04); otherwise in this request."""
+    button, owner 2026-12-04); otherwise in this request. ``again``: a second
+    copy is meant (the page asked); False refuses one already mailed."""
     from core import conflicts
 
     doc = load(kind, key, None if prepared else actor)
@@ -534,7 +608,7 @@ def send(
         error=SendError,
         message="This is your own matter: another board member sends it.",
     )
-    emailed = failed = 0
+    emailed = failed = held = 0
     mailing, outcome, service = None, "", {}
     if channel == EMAIL:
         if not doc.email_ok:
@@ -542,15 +616,24 @@ def send(
         targets = email_targets(doc)
         if not targets:
             raise SendError("Nobody this is addressed to has an email on file.")
-        emailed, failed = _email(doc, targets)
+        emailed, failed, held = _email(doc, targets)
     elif channel == MAIL:
         if mail_class not in doc.classes:
             raise SendError("Choose how to mail it.")
         if doc.mail_permission == "mail.print" or can(actor, "mail.print"):
             require(actor, "mail.print")
-            mailing, outcome, service = _mail(
-                doc, mail_class, actor=actor, request=request, background=background
-            )
+            # In turn per document (#689): the page asked "send it again?" only
+            # when it was already mailed, so a second press, an old tab or a
+            # second board member is asked first.
+            with _document_lock(doc):
+                if not again and _mailed_before(doc):
+                    raise SendError(
+                        f"The {doc.title.lower()} was already sent or prepared for paper mail. "
+                        "This page now shows that: send it again only if a second copy is meant."
+                    )
+                mailing, outcome, service = _mail(
+                    doc, mail_class, actor=actor, request=request, background=background
+                )
         else:
             require(actor, doc.mail_permission)
             mailing, outcome, service = _mail_direct(doc, mail_class, actor=actor, request=request)
@@ -583,6 +666,7 @@ def send(
         "mail_class": mail_class,
         "emailed": emailed,
         "email_failed": failed,
+        "email_held": held,
         "letters": mailing.letters_count if mailing else 0,
         "mailing_id": mailing.pk if mailing else None,
         "post": outcome,
@@ -598,6 +682,8 @@ def result_message(result: dict) -> str:
         text = f"{title} emailed to {n} {'person' if n == 1 else 'people'}"
         if bad:
             text += f"; {bad} email(s) could not be sent"
+        if waiting := result["email_held"]:
+            text += f"; {waiting} email(s) held back, because the portal holds its messages for now"
         return text + "."
     letters = result["letters"]
     what = f"{letters} letter{'s' if letters != 1 else ''}"
@@ -622,6 +708,23 @@ def result_message(result: dict) -> str:
 
 
 # --- Printing a prepared mailing (comms/papermail.py) ----------------------------------------
+
+
+def cover_letter(spec: dict, letter: dict, day) -> bytes | None:
+    """The page with the name and address that goes over a document that prints none
+    (``Document.names_recipient``), else None."""
+    from core import pdf
+
+    try:
+        doc = load(str(spec["kind"]), str(spec["key"]), None)
+    except (Http404, KeyError, TypeError):
+        return None
+    if doc.names_recipient:
+        return None
+    lines = [letter["owner_names"], *[x for x in letter["address"].splitlines() if x.strip()]]
+    opening = pdf.letter_opening(recipient=lines, date=day, subject=doc.title)
+    words = ("normal", f"Enclosed: {doc.title}.")
+    return pdf.render([*opening, words], title=doc.title)
 
 
 def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
@@ -663,7 +766,12 @@ def mailing_mailed(mailing, when, by=None, sender=None) -> None:
         return
     if doc.after_mailed is None:
         return
+    doc.prepared_at = mailing.created_at
     lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
+    # A letter to several people, or to an owner of several homes, names one home: the
+    # homes these people are written to about count too, also once that one has answered.
+    people = {int(p) for g in (mailing.groups or []) for p in g.get("people") or ()}
+    lots |= {lot.pk for pid, lot in (doc.people_lots or {}).items() if pid in people and lot}
     doc.after_mailed(lots, when, by or (sender if doc.names_sender else None))
 
 

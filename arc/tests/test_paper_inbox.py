@@ -429,9 +429,16 @@ def test_a_reviewer_confirms_and_only_then_it_counts(w):
         check.save()
 
 
-def test_an_objection_written_on_the_form_is_flagged_not_counted_as_objection(w):
+def test_an_objection_written_on_the_form_is_flagged_not_counted_as_objection(w, monkeypatch):
     scan = received(w)
-    paper.confirm(scan, w["board"], _rows(w, objection=True))
+    told = []
+    monkeypatch.setattr("arc.notify.late_acknowledgement", lambda req, **kw: told.append(kw))
+    # Whatever the order of the rows, the request goes on after the last of them:
+    # the committee gets it with the objection, not an email about a new one.
+    clean = _rows(w, signoff_id=w["left"].pk, signer_name="Lee Left")
+    paper.confirm(scan, w["board"], clean + _rows(w, objection=True))
+    w["req"].refresh_from_db()
+    assert w["req"].state == "submitted" and told == []
     rows = {r.pk: r for r in signoffs.summary(w["req"])["rows"]}
     assert rows[w["right"].pk].objection_marked
     assert rows[w["right"].pk].state == SignoffState.ACKNOWLEDGED

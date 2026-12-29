@@ -1,0 +1,12 @@
+{% load portal %}{% if credit.asked %}<section class="card" data-testid="claim-credit-asked"><h2>{% if credit.may_change %}You asked for a credit{% else %}Credit the homeowner account{% endif %}</h2>
+    <p>{% if credit.may_change %}Another board member puts {{ owed_cents|cents }} on the homeowner account of {{ credit.asked.account.lot.label }}.{% else %}{{ claim.claimant.display_name }} asked for {{ owed_cents|cents }} as a credit on the homeowner account of {{ credit.asked.account.lot.label }}, to offset future {% term "terms" %}, instead of being paid.{% endif %}</p>
+    <p class="small muted">Agreed on {{ credit.asked.created_at|short_date }}: {{ credit.asked.agreed_words }}</p>
+    {% if credit.may_credit %}<form method="post" action="{{ to.credit }}" data-confirm="{% acting_confirm "Credit this claim to the homeowner account? No cash is paid." %}">{% csrf_token %}<input type="hidden" name="choice" value="{{ credit.asked.pk }}"><input type="hidden" name="cents" value="{{ owed_cents }}"><button type="submit" data-testid="claim-credit">{% for_board "Credit the account" %}</button></form>
+    {% elif credit.may_change %}<form method="post" action="{{ to.askpayout }}">{% csrf_token %}<button type="submit" class="secondary">Pay me back instead</button></form>
+    {% elif credit.why_not %}<p class="board-note">{{ credit.why_not }}</p>{% endif %}
+  </section>{% elif credit.printed %}<p class="board-note" data-testid="claim-credit-printed">{{ credit.printed }}</p>{% elif credit.homes %}<section class="card" data-testid="claim-credit-ask"><h2>How you are paid back</h2>
+    <p>You are paid by check or bank transfer. If you prefer, choose a credit on your homeowner account instead.</p>
+    {% for h in credit.homes %}<form method="post" action="{{ to.askcredit }}">{% csrf_token %}<input type="hidden" name="account" value="{{ h.home.account_id }}">
+      <div class="field"><label class="choice"><input type="checkbox" name="agree" value="{{ h.words }}" required><span>{{ h.words }}</span></label></div>
+      <div class="form-actions"><button type="submit" class="secondary">{{ credit.option }}{% if credit.homes|length > 1 %} ({{ h.home.label }}){% endif %}</button></div></form>{% endfor %}
+  </section>{% endif %}

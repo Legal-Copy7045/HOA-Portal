@@ -77,4 +77,87 @@ features:
   arc_paper_files_1224.yaml@0.182.0: ["Get the neighbors' answers on an ARC request"]
   email_documents_1224.yaml@0.181.0: ["Turn an emailed bill or ARC request into a filled-in form", "Have emailed documents read when they arrive"]
   heic_photos_1224.yaml@0.182.0: nothing_to_do
+  arc_approval_ack.yaml@0.183.0: nothing_to_do
+  arc_appeal_clear_1224.yaml@0.183.0: ["Appeal a denied ARC request"]
+  neighbor_objections_1224.yaml@0.183.0: guide_only
+  arc_paper_inbox_071.yaml@0.183.0: guide_only
+  alerts.yaml@0.183.0: ["Turn text messages on or off", "Send an urgent text message"]
+  payoff_page_1225.yaml@0.190.0: ["Ask for a payoff page to refinance or close", "Send a payoff page to a title company or lender", "Record the check from a closing"]
+  outside_changes_1225.yaml@0.190.0: ["Prepare the tax return figures", "Bring in a new board member after an election or a resignation"]
+  service_topups.yaml@0.184.0: ["Match a service's top-ups on the bank statement", "Enter PostGrid's monthly bill"]
+  emergency_lines_1224.yaml@0.184.0: ["Keep the emergency sheet right"]
+  simpler_auto_1225.yaml@0.200.0: ["Turn on the automations that spend money or write to owners", "Let one board member finish small things"]
+  automations_1224.yaml@0.185.0: ["Let the portal handle routine bills by itself", "Check a bank payment the portal couldn't match", "Approve an invoice"]
+  statement_autosend_1224.yaml@0.186.0: ["Have the paper statements mailed by themselves"]
+  vendor_chase_1224.yaml@0.186.0: ["Let the portal ask vendors for certificates and W-9s"]
+  routine_work_1224.yaml@0.187.0:
+    - "Have the portal prepare board meetings"
+    - "Let the portal book bank lines it has seen before"
+    - "Let complete home change requests go straight to review"
+    - "Acknowledge owners' requests at once"
+    - "Have next year's budget drafted"
+    - "Count the recovery test as the restore drill"
+    - "Let one board member finish small things"
+  claim_credit.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim"]
+  claim_requests.yaml@0.188.0: ["Get paid back for something you bought", "Pay back an expense claim", "Approve an expense claim"]
+  collections_auto_1224.yaml@0.189.0: ["Have the first two collection notices sent by themselves", "Hold collection for a home", "Have late fees posted by themselves", "Have budget and board meeting notices sent by themselves"]
+  bank_taken_back_1225.yaml@0.189.1: nothing_to_do
+  autopay_posted_late_1225.yaml@0.189.1: nothing_to_do
+  refund_hold_1225.yaml@0.189.1: nothing_to_do
+  safety_backup_offsite.yaml@0.183: nothing_to_do
+  first_day_1225.yaml@0.189.4: ["Print invitation letters with an activation code"]
+  golive_fixes_1225.yaml@0.189.5: guide_only
+  owner_ease_1225.yaml@0.189.5: nothing_to_do
+  practice_year_1225.yaml@0.189.7: nothing_to_do
+  catch_up_money.yaml@0.189.1: guide_only
+  rest_review_1225.yaml@0.189.2: nothing_to_do
+  rest_review_1225.yaml@0.189.3: nothing_to_do
+  paid_checks_figures.yaml@0.189.3: nothing_to_do
+  messages_reach_1225.yaml@0.189.3: nothing_to_do
+  leftovers_1226.yaml@0.204.0: ["Sign out a lost or sold phone or computer"]
+  leftovers_small_1226.yaml@0.206.0: nothing_to_do
+  final_fixes_1226.yaml@0.206.0: ["Report a violation and send the notice"]
+  leftovers_1227.yaml@0.208.0: nothing_to_do
+  practice_year_1227.yaml@0.211.0: nothing_to_do
+  catch_up_money_1228.yaml@0.219.0: nothing_to_do
+  catch_up_records_1228.yaml@0.219.0: nothing_to_do
+  catch_up_messages_1228.yaml@0.219.0: nothing_to_do
+  full_review_1228.yaml@0.220.0: nothing_to_do
+  full_review_1228_2.yaml@0.221.0: nothing_to_do
+  final_review_1228.yaml@0.223.0: nothing_to_do
+  job_freed.yaml@0.213.0: nothing_to_do
+  golive_rehearsal_1227.yaml@0.215.0: ["Print invitation letters with an activation code"]
+  board_page_speed.yaml@0.216.0: nothing_to_do
+  golive_rehearsal_1227.yaml@0.219.0: ["Print invitation letters with an activation code"]
+  recovery_728.yaml@0.189.3: nothing_to_do
+  first_day_1225.yaml@0.189.6: ["Print invitation letters with an activation code"]
+  leftovers_0188.yaml@0.189.8: nothing_to_do
+  law_order.yaml@0.190.0: nothing_to_do
+  governance_check_1225.yaml@0.191.0: ["Report a violation and send the notice", "Respond to a violation notice"]
+  failed_work_1225.yaml@0.192.0: ["Run something again that did not finish"]
+  statement_again_1225.yaml@0.192.0: nothing_to_do
+  catch_up_part40.yaml@0.193.0: nothing_to_do
+  catch_up_part41.yaml@0.194.0: nothing_to_do
+  catch_up_part42.yaml@0.195.0: nothing_to_do
+  catch_up_part47.yaml@0.195.0: nothing_to_do
+  catch_up_part43.yaml@0.196.0: nothing_to_do
+  catch_up_part46.yaml@0.196.0: ["Charge a month again after it was reversed"]
+  role_page_sweep.yaml@0.196.0: nothing_to_do
+  catch_up_part44.yaml@0.197.0: nothing_to_do
+  board_first_month_1225.yaml@0.198.0: ["Start in a new board office or as an ARC reviewer", "Correct or take down an announcement", "Change your ARC vote, or settle a disagreement", "Waive a late fee", "Decide what is waiting for you"]
+  simpler_1225.yaml@0.199.0: ["Post an announcement", "Approve a vendor", "Approve an invoice"]
+  ask_1225.yaml@0.202.0: ["Post an announcement", "Schedule an owners' or committee meeting"]
+  drafts_1225.yaml@0.203.0: ["Post an announcement"]
+  use_charges_1225.yaml@0.201.0: ["Send letters through PostGrid", "Let the portal settle a vendor that charges as you use it", "Check what PostGrid charges for letters"]
+  scheduled_jobs_1226.yaml@0.205.0: ["Change when a scheduled job runs", "Set the restart window", "Restart the portal"]
+  scheduled_jobs_1226.yaml@0.209.0: ["Change when a scheduled job runs", "Space the scheduled jobs out by themselves"]
+  board_phone_1226.yaml@0.207.0: nothing_to_do
+  manuals_match_1226.yaml@0.210.0: guide_only
+  reminders_needed_1227.yaml@0.212.0: nothing_to_do
+  launch_review_1227.yaml@0.218.0: ["Keep the emergency sheet right"]
+  help_assistant.yaml@0.220.0: nothing_to_do
+  letter_ways_1228.yaml@0.222.0: ["Write a Board letter to a person or company"]
+  mail_attachments_1228.yaml@0.224.0: ["Post an announcement", "Write a Board letter to a person or company", "Print and mail letters to owners"]
+  one_page_uploads_1228.yaml@0.225.0: ["Place signatures on a PDF"]
+  one_path_1229.yaml@0.226.0: ["Write a Board letter to a person or company", "Send a document for signature"]
   claude_connector.yaml@0.190: ["Connect Claude to the portal"]

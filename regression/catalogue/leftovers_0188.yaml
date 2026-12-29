@@ -1,0 +1,33 @@
+# Leftovers of 0.187.0 (#741) and 0.188.0 (#742), 2026-12-25.
+- feature: "Every board member can turn an automation off, also when the board left changing its rules to certain offices; nothing is saved under one turned off or changed while it was working"
+  since: "0.189.8"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_standing\\.py::", "^unit:arc/tests/test_check_in\\.py::test_turned_off_part_way", "^unit:operations/tests/test_one_approver\\.py::test_turned_off_while"]
+- feature: "The board's notice of something one person finished is saved together with it, so neither is lost without the other"
+  since: "0.189.8"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_one_approver\\.py::test_the_boards_notice_is_kept"]
+- feature: "A bank line that names a vendor with a bill still open is matched by itself only to a payment to that vendor"
+  since: "0.189.8"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_settle\\.py::test_a_bill_nobody_approved_yet", "^unit:ledger/tests/test_settle\\.py::test_a_payment_to_the_named_vendor"]
+- feature: "The portal builds a meeting's packet again once a file of a request on its agenda, or the draft minutes, passes the safety scan"
+  since: "0.189.8"
+  docs: docs/manual/board.md
+  match: ["^unit:governance/tests/test_meeting_prep\\.py::test_the_packet_is_built_again"]
+- feature: "A board member who owns a home together with the claimant leaves the expense claim to another board member who can decide or pay it; with nobody else, they take the step"
+  since: "0.189.8"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_co_owner_claims\\.py::test_a_co_owner", "^unit:operations/tests/test_co_owner_claims\\.py::test_with_nobody_else", "^unit:operations/tests/test_co_owner_claims\\.py::test_a_member_who_cant", "^unit:operations/tests/test_co_owner_claims\\.py::test_a_former_co_owner", "^unit:operations/tests/test_co_owner_claims\\.py::test_a_request_with_several", "^unit:operations/tests/test_co_owner_claims\\.py::test_the_pages_and_my_items", "^unit:operations/tests/test_co_owner_claims\\.py::test_a_check_only", "^unit:operations/tests/test_co_owner_claims\\.py::test_a_credit_only", "^unit:operations/tests/test_co_owner_claims\\.py::test_a_request_only", "^unit:operations/tests/test_co_owner_claims\\.py::test_declining_is_never"]
+- feature: "The claimant is told when the check for their expense claim is voided, and the claim offers no bank transfer while a printed check isn't recorded"
+  since: "0.189.8"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_co_owner_claims\\.py::test_the_claimant_hears", "^unit:operations/tests/test_co_owner_claims\\.py::test_no_transfer_form", "^unit:operations/tests/test_co_owner_claims\\.py::test_no_credit_is_asked"]
+- feature: "Whoever owns the account a claim's credit was moved to never signs that register"
+  since: "0.189.8"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_co_owner_claims\\.py::test_an_owner_of_the_account"]
+- feature: "Draft minutes sent for the next meeting again hold the edits made while they were out for approval"
+  since: "0.189.8"
+  docs: docs/manual/board.md
+  match: ["^unit:governance/tests/test_live_review_fixes_090\\.py::test_a_draft_sent_again"]

@@ -255,6 +255,26 @@ def test_a_link_held_before_launch_is_kept_and_not_sent_again(w, monkeypatch):
     assert len(asked) == first
 
 
+def test_a_send_begun_before_links_kept_their_send_emails_nobody_twice(w, monkeypatch):
+    """#597 review SIR-4734: the update came between two tries."""
+    from comms.models import AfterCommitSend
+    from governance import ballot_links
+    from governance.models import BallotLink
+
+    vote = _formal(w)
+    send = AfterCommitSend.objects.get(kind=AfterCommitSend.VOTE_LINKS)
+    asked = []
+    monkeypatch.setattr("django.core.mail.send_mail", lambda *a, **k: asked.append(a[3][0]) or 1)
+    ballot_links.deliver(send)
+    assert asked
+    with system_access("t"):
+        assert set(BallotLink.objects.values_list("send_id", flat=True)) == {send.pk}
+        BallotLink.objects.filter(vote=vote).update(send_id=None)
+    asked.clear()
+    ballot_links.deliver(send)
+    assert not asked
+
+
 def test_a_failed_link_gets_a_letter_though_a_co_owner_has_no_login(w, monkeypatch):
     """That owner's own email may have failed too: the home got nothing."""
     from comms import after_commit

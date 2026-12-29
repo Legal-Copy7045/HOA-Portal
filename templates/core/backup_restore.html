@@ -5,6 +5,10 @@
   <div class="crumbs"><a href="{% sysadmin_url %}">System administration</a> / Restore from a backup</div>
   <div class="page-head"><div><h1>Restore from a backup</h1>
     <p class="subtitle">Puts the whole portal back to one backup point: its database and its files. The portal only asks; the server's own agent checks the backup point against the backups it really has and does the restore.</p></div></div>
+  {% if restored %}<section class="card" id="after-restore"><h2>After the restore</h2>
+    <div class="alert warning" role="status">{% icon "alert" %}<span>This portal was restored from the backup of {{ restored.when }}. {% if restored.missing_told %}Owners made online payments after that backup that the restored records do not have; the board was emailed the list.{% else %}Payments made since then are being fetched.{% endif %}</span></div>
+    <p class="small">Until that is settled, these are on hold so nobody is charged twice or chased for something they paid: {{ restored.held }}. {% if restored.missing_told %}Once a board member has recorded each payment on its home's account, resume them here.{% else %}They resume by themselves, usually within 15 minutes, once the portal has every payment made since the backup; the board is told. If the payment service can't be reached, you can resume them yourself.{% endif %}</p>
+    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="resume_jobs"><button type="submit">Resume automatic jobs</button></form></section>{% endif %}
   {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="A restore asked for now waits until it is back." %}{% endif %}
   {% if current %}<section class="card" id="current-task"><h2>Now</h2>
     <p><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %} · asked by {% if current.task.requested_by %}{{ current.task.requested_by|audit_name }}{% else %}a login not in this data{% if current.task.requested_by_user_id %} (login #{{ current.task.requested_by_user_id }}){% endif %}{% endif %} {{ current.task.requested_at|timesince }} ago{% if current.task.started_at %}, started {{ current.task.started_at|timesince }} ago{% endif %}.</p>
@@ -31,14 +35,16 @@
       {% if inv.local %}<ul class="list backup-points">{% for p in inv.local %}<li>
         <label class="grow"><input type="radio" name="backup" value="{{ p.ident }}"{% if p.refusal %} disabled{% endif %}{% if selected == p.ident %} checked{% endif %}>
           <strong>{{ p.made_at|date:"M j, Y g:i A" }}</strong> · {{ p.size_text }} · {% if p.release_text %}made by release {{ p.release_text }}{% else %}release unknown{% endif %}{% if p.kept %} · safety backup{% endif %}{% if p.older %} · brought up to the installed release{% endif %}
-          {% if p.refusal %}<span class="small muted">{{ p.refusal }}</span>{% endif %}</label></li>{% endfor %}</ul>
+          {% if p.refusal %}<span class="small muted">{{ p.refusal }}</span>{% endif %}
+          {% if keys_changed_at and p.made_at and p.made_at < keys_changed_at %}<span class="small muted" data-keys-lost>{% icon "alert" %} {{ keys_lost_words }}</span>{% endif %}</label></li>{% endfor %}</ul>
       {% else %}<p class="muted">No backups listed on the server yet.</p>{% endif %}
       <h3>Off-site copies</h3>
       {% if inv.offsite_error %}<p class="small muted">The off-site list could not be refreshed ({{ inv.offsite_error }}); it shows the last good list.</p>{% endif %}
       {% if inv.offsite %}<ul class="list backup-points">{% for p in inv.offsite %}<li>
         <label class="grow"><input type="radio" name="backup" value="{{ p.ident }}"{% if p.refusal %} disabled{% endif %}{% if selected == p.ident %} checked{% endif %}>
           <strong>{{ p.made_at|date:"M j, Y g:i A" }}</strong> · {{ p.size_text }} · {% if p.release_text %}made by release {{ p.release_text }}{% else %}release unknown{% endif %}{% if p.older %} · brought up to the installed release{% endif %}
-          {% if p.refusal %}<span class="small muted">{{ p.refusal }}</span>{% endif %}</label></li>{% endfor %}</ul>
+          {% if p.refusal %}<span class="small muted">{{ p.refusal }}</span>{% endif %}
+          {% if keys_changed_at and p.made_at and p.made_at < keys_changed_at %}<span class="small muted" data-keys-lost>{% icon "alert" %} {{ keys_lost_words }}</span>{% endif %}</label></li>{% endfor %}</ul>
         {% if inv.offsite_at %}<p class="small muted">Listed {{ inv.offsite_at|timesince }} ago. An off-site copy is downloaded and checked first, so it takes a little longer.</p>{% endif %}
       {% else %}<p class="muted">No off-site copies listed{% if not inv.offsite_at %} (off-site backups are not set up, or not listed yet){% endif %}.</p>{% endif %}
       <div class="field"><label for="id_confirm">{{ form.confirm.label }}</label>{{ form.confirm }}{% if form.confirm.errors %}<p class="error">{{ form.confirm.errors|join:" " }}</p>{% endif %}

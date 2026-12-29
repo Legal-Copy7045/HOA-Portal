@@ -1,13 +1,14 @@
+import datetime
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, send_mail
 from django.urls import reverse
 from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 
-from comms.models import Announcement
-from comms.services import recipients_for
+from comms.models import Announcement, Audience
+from comms.services import owners_by_email_without_sign_in, recipients_for
 from core import schedule
 from core.email import EmailUnavailable
 from core.site_name import short_name
@@ -15,11 +16,38 @@ from core.text import single_line
 
 logger = logging.getLogger(__name__)
 
+# Sending in the worker: tried again after about 25 s, 2 min, 10 min and
+# 52 min when the relay could not be reached or refused for now.
+EMAIL_RETRY = RetryStrategy(max_attempts=5, exponential_wait=5, retry_exceptions={EmailUnavailable})
 
-@app.task(queue="email", retry=3)
+ANNOUNCEMENT_ABOUT = "announcement"  # core.email.mail_about
+
+
+@app.task(queue="email", retry=EMAIL_RETRY)
 def email_announcement(announcement_id: int) -> int:
+    """One email to each address. One the mail service refuses never stops the
+    others, and a retry goes only to the addresses it has not taken yet.
+    Owners who chose email and can't sign in get the announcement itself.
+    Returns how many addresses have it."""
+    from comms.bounces import address_hash
+    from comms.models import OutgoingEmail
+    from core.email import mail_about
+    from core.scoping import system_access
+
     announcement = Announcement.objects.get(pk=announcement_id)
+    if not Announcement.objects.current().filter(pk=announcement_id).exists():
+        return 0  # taken down or corrected before the email went out
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
+    attached, file = "", None
+    if announcement.attachment_id:
+        from documents import mail_attachments
+
+        attached = f"{mail_attachments.line(announcement.attachment)}\n\n"
+        try:
+            file = mail_attachments.email_file(announcement.attachment)
+        except mail_attachments.AttachmentError as exc:
+            # Nobody gets the email without it: tried again, as when the relay is away.
+            raise EmailUnavailable(str(exc)) from exc
     prefix = "URGENT: " if announcement.urgent else ""
     volunteer = ""
     if announcement.volunteer_activity_id:
@@ -30,20 +58,49 @@ def email_announcement(announcement_id: int) -> int:
         )
     body = (
         f"{settings.SITE_NAME} has a new announcement:\n\n"
-        f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n{volunteer}-- \n"
+        f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n"
+        f"{attached}{volunteer}-- \n"
         f"{settings.SITE_NAME}"
     )
-    sent = 0
-    for address in recipients_for(announcement.audience):
-        send_mail(
-            f"[{short_name()}] {prefix}{single_line(announcement.title)}",
-            body,
-            None,
-            [address],
+    with system_access("announcement email: who has it"):
+        have = set(
+            OutgoingEmail.objects.filter(
+                about=f"{ANNOUNCEMENT_ABOUT}:{announcement.pk}"
+            ).values_list("address_hash", flat=True)
         )
-        sent += 1
-    Announcement.objects.filter(pk=announcement.pk).update(emailed_count=sent)
-    return sent
+    full = (
+        f"{settings.SITE_NAME} has a new announcement:\n\n"
+        f"{announcement.title}\n\n{announcement.body}\n\n{attached}{volunteer}-- \n"
+        f"{settings.SITE_NAME}"
+    )
+    no_sign_in = (
+        {a.strip().lower(): a for a in owners_by_email_without_sign_in()}
+        if announcement.audience == Audience.MEMBERS
+        else {}
+    )
+    to = {a.strip().lower(): a for a in recipients_for(announcement.audience)} | no_sign_in
+    reached, failed = 0, None
+    for key, address in to.items():
+        if address_hash(address) in have:
+            reached += 1
+            continue
+        try:
+            with mail_about(ANNOUNCEMENT_ABOUT, announcement.pk):
+                subject = f"[{short_name()}] {prefix}{single_line(announcement.title)}"
+                text = full if key in no_sign_in else body
+                if file is None:
+                    send_mail(subject, text, None, [address])
+                else:
+                    EmailMessage(subject, text, None, [address], attachments=[file]).send()
+        except Exception as exc:  # one refused address never stops the others
+            if not isinstance(failed, EmailUnavailable):
+                failed = exc  # the one the worker tries again for wins
+            continue
+        reached += 1
+    Announcement.objects.filter(pk=announcement.pk).update(emailed_count=reached)
+    if failed is not None:
+        raise failed
+    return reached
 
 
 @app.task(queue="email", retry=3)
@@ -55,6 +112,8 @@ def email_committee_announcement(announcement_id: int) -> int:
 
     announcement = Announcement.objects.get(pk=announcement_id)
     if announcement.from_committee_id is None or announcement.emailed_count:
+        return 0
+    if not Announcement.objects.current().filter(pk=announcement_id).exists():
         return 0
     sent = social.email_announcement(announcement)
     Announcement.objects.filter(pk=announcement.pk).update(emailed_count=sent)
@@ -70,7 +129,7 @@ def weekly_digest(timestamp: int) -> int:
     if environment.paused("weekly_digest"):  # the test box (D132)
         return 0
 
-    return send_digests()
+    return send_digests(until=datetime.datetime.fromtimestamp(timestamp, datetime.UTC))
 
 
 @schedule.local("5 7 * * *")  # each morning (community time) (D133)
@@ -93,11 +152,12 @@ def board_digest_weekly(timestamp: int) -> int:
 # services never hold up email: the worker runs more than one job at once
 # (docker/entrypoint.sh) and push can take only one of those slots (R2-007).
 @app.task(queue="push", lock="push", retry=2)
-def send_push(user_ids: list[int], title: str, path: str) -> dict:
-    """Push a title and a portal path to these logins' devices."""
+def send_push(user_ids: list[int], title: str, path: str, reminder: str = "") -> dict:
+    """Push a title and a portal path to these logins' devices (a ``reminder`` of
+    ``core.reminders`` only while it is still needed)."""
     from comms.push import deliver
 
-    return deliver(user_ids, title=title, path=path)
+    return deliver(user_ids, title=title, path=path, reminder=reminder)
 
 
 @app.periodic(cron="37 * * * *")  # hourly: events starting within the next day
@@ -114,9 +174,24 @@ def event_reminders(timestamp: int) -> int:
     return send_reminders()
 
 
+# The first try is 5 minutes after the bounce was read; then 1, 2, 3 ... hours later, about a day.
+PAPER_RETRY = RetryStrategy(max_attempts=7, wait=3600, linear_wait=3600)
+
+
+@app.task(queue="email", retry=PAPER_RETRY)
+def bounced_notice_on_paper(person_id: int, about: str) -> list[int]:
+    """The paper copy of a notice whose email bounced, when making it at once
+    failed (comms.bounces). Made once, however often this runs, and not for a
+    home the board has sent its paper copy to meanwhile."""
+    from comms.bounces import homes_done
+    from comms.owner_comms import on_bounce
+
+    return on_bounce(person_id, about, skip=homes_done(person_id, about))
+
+
 @app.task(queue="email", retry=0)
 def send_urgent_sms(notice_id: int) -> dict:
-    """Text an urgent notice to the owners who opted in (once: no retries,
+    """Text an urgent notice to those who opted in (once: no retries,
     so nobody gets the same text twice)."""
     from comms.sms import deliver_urgent_notice
 
@@ -127,7 +202,10 @@ def send_urgent_sms(notice_id: int) -> dict:
 def send_texts() -> dict:
     """Dues reminders and payment texts just queued (D-TEXT-CHOICES)."""
     from comms.texts import send_queued
+    from core import restored
 
+    if restored.holding():  # after a restore: what the backup had waiting may be sent already
+        return {"held": True}
     return send_queued()
 
 
@@ -136,8 +214,12 @@ def send_texts() -> dict:
 def texts_sweep(timestamp: int) -> dict:
     from comms import sms
     from comms.texts import send_queued
+    from core import restored
 
-    return {**send_queued(), "codes_removed": sms.forget_old_codes()}
+    removed = sms.forget_old_codes()
+    if restored.holding():  # after a restore: until the payments since the backup are known
+        return {"held": True, "codes_removed": removed}
+    return {**send_queued(), "codes_removed": removed}
 
 
 @schedule.local("20 10 * * *")  # each morning (community time)
@@ -257,11 +339,6 @@ def poll_email_activity(timestamp: int) -> dict:
     return delivery.pull()
 
 
-# Sending in the worker: tried again after about 25 s, 2 min, 10 min and
-# 52 min when the relay could not be reached or refused for now.
-EMAIL_RETRY = RetryStrategy(max_attempts=5, exponential_wait=5, retry_exceptions={EmailUnavailable})
-
-
 @app.task(queue="email", retry=EMAIL_RETRY)
 def send_arc_decision_email(decision_id: int) -> int:
     """Tell the applicant an ARC decision is ready (once per address: a
@@ -269,6 +346,60 @@ def send_arc_decision_email(decision_id: int) -> int:
     from arc.notify import send_decision_email
 
     return send_decision_email(decision_id)
+
+
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def send_arc_appeal_email(context, request_id: int) -> int:
+    """Tell the board members who may decide it that an owner appealed (once
+    per address; what a digest already holds is not collected twice)."""
+    from arc.appeals import send_board_email
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)):
+        return send_board_email(request_id)
+
+
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def send_arc_review_email(context, request_id: int) -> int:
+    """Tell the reviewers that a request waits for their vote (once per person and round)."""
+    from arc.review_emails import send_started
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)):
+        return send_started(request_id)
+
+
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def send_arc_deemed_email(context, decision_id: int) -> int:
+    """Tell the reviewers and the board that a request was approved by the deadline."""
+    from arc.review_emails import send_deemed
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)):
+        return send_deemed(decision_id)
+
+
+@app.task(queue="email", retry=EMAIL_RETRY)
+def send_violation_email(violation_id: int, event: str, address: str, hearing: str = "") -> None:
+    """A hearing or decision email the mail service did not take when the step was made
+    (#765): one job for each owner (``address``: its keyed hash), while the step stands."""
+    from compliance.services import email_owner_again
+
+    if not email_owner_again(violation_id, event, address, hearing):
+        raise EmailUnavailable("the violation email was not taken")
+
+
+@app.task(queue="email", retry=EMAIL_RETRY, pass_context=True)
+def tell_event_changed(context, event_id: int, was: list) -> None:
+    """A changed event's new time and place, once for all the changes made in the
+    minutes before (#777). ``was``: its time and place before the first of them."""
+    from comms import rsvp
+    from core.email import mail_tried
+
+    with mail_tried(again=bool(context.job.attempts)) as counts:
+        rsvp.tell_changed_since(event_id, was)
+    if counts.lost:  # nobody has it
+        raise EmailUnavailable("the event's change could not be emailed")
 
 
 # Send pressed on a mailing (owner 2026-12-04): the letters go from here, one
@@ -306,9 +437,37 @@ def resume_held_mail(timestamp: int) -> int:
     """Re-queue an unfinished release, then discard held messages kept over
     60 days (``mailhold_release.expire_old``, review 0.85.0 L3)."""
     from comms import mailhold_release
+    from core import restored
 
-    queued = mailhold_release.resume_stalled()
+    # After a restore, what the backup still had as unfinished may have gone already.
+    queued = 0 if restored.holding() else mailhold_release.resume_stalled()
     return queued + mailhold_release.expire_old()
+
+
+@schedule.local("20 9-16 * * *")  # hourly in the daytime (community time)
+@app.task(queue="maintenance", queueing_lock="mail_statements")
+def mail_statements(timestamp: int) -> str | int:
+    """Mail the period's paper statements once its assessment is posted, if the
+    board turned that on (D-STATEMENT-AUTO)."""
+    from comms import statement_autosend
+    from core import environment
+
+    if environment.paused("mail_statements"):  # the test box (D132)
+        return 0
+    return statement_autosend.run()
+
+
+@schedule.local("41 9 * * 1-5")  # working days (community time)
+@app.task(queue="maintenance", queueing_lock="owner_notices")
+def owner_notices(timestamp: int) -> int:
+    """The standard budget and board meeting notices, only while the board's
+    standing approval is in force (D-NOTICE-AUTO)."""
+    from comms import notice_auto
+    from core import environment
+
+    if environment.paused("owner_notices"):  # the test box (D132)
+        return 0
+    return notice_auto.run()
 
 
 @app.periodic(cron="*/5 * * * *")  # every 5 minutes: a send a stopped worker left
@@ -316,7 +475,10 @@ def resume_held_mail(timestamp: int) -> int:
 def resume_print_mail_sends(timestamp: int) -> int:
     """Queue again the print-and-mail sends a stopped worker left unfinished."""
     from comms import service_send
+    from core import restored
 
+    if restored.holding():  # after a restore: a letter the backup had as unsent may be mailed
+        return 0
     return service_send.resume_stalled()
 
 
@@ -340,9 +502,10 @@ def owner_comm_reminders(timestamp: int) -> int:
 def reconcile_sends(timestamp: int) -> int:
     """Sends and deliveries (0.109.0, D-SENDS): count the last week's sends
     still unconfirmed by their service or refused, in the audit log."""
-    from comms import sends, sent_detail
+    from comms import drafts, sends, sent_detail
 
     sent_detail.purge()  # D-SENT-LIST: subjects are kept for a limited time
+    drafts.purge()  # D-DRAFTS: words nobody came back to
     counts = sends.reconcile()
     return counts["unconfirmed"] + counts["failed"]
 
@@ -355,5 +518,8 @@ def after_commit_sends(timestamp: int) -> int:
     recovery alerts among them, and the board notices that have not gone yet
     (comms/board_notice.py, catch-up #290)."""
     from comms import after_commit, board_notice
+    from core import restored
 
-    return after_commit.sweep() + board_notice.sweep()
+    # After a restore the owners' sends wait; the board's own notices still go.
+    owners = 0 if restored.holding() else after_commit.sweep()
+    return owners + board_notice.sweep()

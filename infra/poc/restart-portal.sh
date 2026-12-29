@@ -47,8 +47,10 @@ tunnel_connected() {
   return 1
 }
 
+drain_worker
 echo "==> Restarting the web server and the background worker"
 "${COMPOSE[@]}" restart web worker
+resume_worker || echo "WARNING: the background worker did not start; the server agent tries again within a minute." >&2
 
 WEB="$(web_id)"
 [ -n "$WEB" ] || { echo "The web container is not running." >&2; exit 1; }

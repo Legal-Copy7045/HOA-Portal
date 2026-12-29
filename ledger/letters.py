@@ -457,9 +457,31 @@ def statement_paragraphs(
         if c.due_on > as_of and c.open_cents < c.original_cents and not c.reversed
     ]
     coming = [c for c in open_rows if c.due_on > as_of and c not in paid_ahead]
-    overdue = [c.due_on for c in open_rows if c.due_on < as_of]
+    # A payment plan being kept is never asked for in full (#653). The resale certificate's
+    # copy goes to the buyer: it never speaks of the seller's plan or automatic payments.
+    from ledger import payment_plans, plan_money
+
+    later, plan_words, still = 0, "", None
+    if balance > 0 and not certificate:
+        later, plan_words = payment_plans.statement_words(lot.pk, account, as_of)
+        plan = payment_plans.kept_plan(lot.pk, account, as_of)
+        if plan is not None:
+            # Months whose money went to the plan's older charges were paid (D-PLAN-KEPT).
+            stands = plan_money.standing(plan, as_of)
+            due_days = {c.entry.pk: c.due_on for c in charges}
+            still = {pk: due_days.get(pk, stands.days[pk]) for pk in stands.others}
+    # What a raise left open may wait for the home's yearly automatic payment, which takes it
+    # (#674, #806): the portal asks for it nowhere else either.
+    takes = _yearly_takes(lot.pk, account) if balance > 0 and ours and not certificate else set()
+    raised = [c for c in due_rows if c.entry.pk in takes and (still is None or c.entry.pk in still)]
+    asked = {c.entry.pk: c.due_on for c in open_rows} if still is None else still
+    overdue = [day for pk, day in asked.items() if day < as_of and pk not in takes]
     past_due_since = min(overdue) if balance > 0 and overdue else None
-    pay_by = min((c.due_on for c in due_rows), default=as_of)
+    if still is None:
+        others = [c.due_on for c in due_rows if c.entry.pk not in takes]
+    else:
+        others = [day for pk, day in still.items() if day <= as_of and pk not in takes]
+    pay_by = min(others, default=as_of)
     from ledger.services import dues_current_amount
 
     dues_cents = dues_current_amount(as_of) or 0  # the amount in effect (D149)
@@ -503,10 +525,30 @@ def statement_paragraphs(
     paras += list(opening or [])
 
     # 1. The summary box.
+    from payments import opening_hold
+
+    unknown = opening_hold.balance_unknown(lot.pk)
+    nothing = opening_hold.nothing_to_pay(lot.pk)
     paras += [("gap", ""), ("box_start", "")]
     if balance > 0:
         paras.append(("big", f"Amount due: {format_cents(amount)}"))
-        if past_due_since:
+        if plan_words:
+            paras.append(("normal", f"**{pdf.plain(plan_words)}**"))
+        if raised:
+            paras.append(
+                (
+                    "normal",
+                    f"The {format_cents(sum(c.open_cents for c in raised))} the amount rose by "
+                    "can wait: your yearly automatic payment takes it.",
+                )
+            )
+        # What is left to ask for today when nothing else is open: an installment within its
+        # grace days. The last one's sentence asks for it itself.
+        rest = balance - later - sum(c.open_cents for c in raised)
+        said = rest <= 0 or payment_plans.PAY_NOW in plan_words
+        if later >= balance or ((plan_words or raised) and not others and said):
+            pass  # the sentence above says it all
+        elif past_due_since:
             paras.append(
                 (
                     "normal",
@@ -516,12 +558,19 @@ def statement_paragraphs(
         else:
             paras.append(("normal", f"Pay by: **{_long(pay_by)}**"))
     elif balance < 0:
-        paras.append(("big", f"You have a credit of {format_cents(-balance)}. Nothing to pay."))
+        paras.append(("big", f"You have a credit of {format_cents(-balance)}. {nothing}."))
         see = " (see Paid ahead below)" if dues_cents else ""
         if ours:  # the home's next charges are never a former owner's (SIR-652)
             paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
+            from ledger import prepaid_gap
+
+            short = "" if certificate else prepaid_gap.line_for_account(account, as_of)
+            if short:  # #674
+                paras.append(("note", f"**{pdf.plain(short)}**"))
     else:
-        paras.append(("big", "Nothing to pay. Thank you."))
+        paras.append(("big", f"{nothing}." + ("" if unknown else " Thank you.")))
+    if unknown:
+        paras.append(("note", f"**{pdf.plain(opening_hold.STATEMENT_NOTE)}**"))
     if dues_cents and ours:
         nxt = upcoming_charges(0, lot_id=lot.pk, months=1, on=as_of)
         text = term_text(
@@ -536,7 +585,8 @@ def statement_paragraphs(
             text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
     past_due_amount = _past_due(lot, as_of) if ours else 0
-    if past_due_amount > 0:
+    past_due_amount -= sum(c.open_cents for c in raised if c.due_on < as_of)
+    if past_due_amount > 0 and not (balance > 0 and plan_words):
         message = fill(template(LetterKind.STATEMENT).body, _values(lot, past_due_amount))
         paras.append(("note", pdf.plain(message)))
     if (paperless is not None or certified) and paper_fee:
@@ -830,7 +880,7 @@ def statement_paragraphs(
     # 6. The tear-off slip, at the foot of the last page: for mailing a
     # check, so none while checks are not accepted (owner, 2026-12-01), and
     # small, titled "Paying by check?" (owner 2026-12-04).
-    due_label = "Past due:" if amount and past_due_since else "Amount due:"
+    due_label = "Past due:" if amount and past_due_since and not plan_words else "Amount due:"
     slip = [
         ("bottom", ""),
         ("cut", ""),
@@ -912,6 +962,13 @@ def _statement_letterhead(profile) -> list[tuple[str, str]]:
     return pdf.letterhead()
 
 
+def _yearly_takes(lot_id: int, account) -> set[int]:
+    """The charges the home's yearly automatic payment takes (``autopay.yearly_collects``)."""
+    from payments.autopay import yearly_collects
+
+    return yearly_collects(lot_id, account)
+
+
 def _past_due(lot: Lot, on=None) -> int:
     """Past due on the current owners' account (their letters are about
     their own account only)."""
@@ -937,7 +994,7 @@ def _values(lot: Lot, past_due_cents: int) -> dict[str, str]:
         "date": timezone.localdate().strftime("%B %-d, %Y"),
         "account_number": account_number,
         "address": lot.legal_label,
-        "contact": profile.letter_contact or "the association's management office",
+        "contact": pdf.letter_contact(profile),
         "association": profile.legal_name,
     }
 
@@ -975,16 +1032,19 @@ def statement_pdf(lot: Lot, *, since=None, as_of=None, mailed: bool = False) -> 
     )
 
 
-def balance_questions(profile=None) -> dict:
+def balance_questions(profile=None, *, former: bool = True) -> dict:
     """Whom a former owner asks about their old balance, and where checks go
-    (Letters and certificates). Contact details only: no form (WT-010)."""
+    (Letters and certificates). Contact details only: no form (WT-010). A former owner
+    can't pay online, so they read the address unless the board said no checks; a present
+    one (``former=False``) while checks are accepted."""
+    from payments.services import former_owner_checks
+
     profile = profile or CommunityProfile.get()
     return {
         "contact": (profile.letter_contact or profile.signin_help_contact or "").strip(),
         "payable_to": profile.legal_name,
-        # No mailing address for checks while checks are not accepted.
         "remit_lines": [line for line in (profile.remit_to or "").splitlines() if line.strip()]
-        if _checks_accepted()
+        if (former_owner_checks() if former else _checks_accepted())
         else [],
     }
 
@@ -1002,6 +1062,7 @@ def former_statement_pdf(*, name: str, lot: Lot, account_number: str, start, end
         end=end,
         statement=statement,
         portal=True,
+        former=True,
     )
 
 
@@ -1009,9 +1070,10 @@ def period_totals(statement) -> list[tuple[str, int]]:
     """What a period statement adds up to (0.55, for taxes and escrow):
     the charges by kind, payments received, credits and adjustments, and
     reversals (corrections and returned payments), each a total in cents,
-    in a fixed order; kinds with nothing are left out."""
+    in a fixed order; kinds with nothing are left out. A returned payment or a corrected
+    charge comes off its own kind."""
     from community.terms import term_text
-    from ledger.models import EntryKind
+    from ledger.models import EntryKind, LedgerEntry
 
     order = [
         (EntryKind.ASSESSMENT, term_text("Monthly {term}s")),
@@ -1026,9 +1088,16 @@ def period_totals(statement) -> list[tuple[str, int]]:
         (EntryKind.CREDIT, "Credits and adjustments"),
         (EntryKind.REVERSAL, "Reversals (corrections and returned payments)"),
     ]
+    with system_access("period statement: what a reversal reverses"):
+        undone = dict(
+            LedgerEntry.objects.filter(
+                pk__in=[e.reverses_id for e in statement.entries if e.reverses_id]
+            ).values_list("pk", "kind")
+        )
     sums: dict[str, int] = {}
     for e in statement.entries:
-        sums[e.kind] = sums.get(e.kind, 0) + e.amount_cents
+        kind = undone.get(e.reverses_id, e.kind)
+        sums[kind] = sums.get(kind, 0) + e.amount_cents
     out = [(label, sums.pop(kind)) for kind, label in order if sums.get(kind)]
     rest = sum(sums.values())
     if rest:
@@ -1109,13 +1178,18 @@ def _mailed_box(mailed: Mailed, lot: Lot) -> list:
 
 def _mailed_summary(mailed: Mailed, lot: Lot) -> list:
     """The amount due and how to pay, on the first page."""
+    from payments import opening_hold
+
     due = mailed.due or 0
+    nothing = opening_hold.nothing_to_pay(lot.pk)
     if due > 0:
         words = f"Amount due: {format_cents(due)}"
     elif due < 0:
-        words = f"You have a credit of {format_cents(-due)}. Nothing to pay."
+        words = f"You have a credit of {format_cents(-due)}. {nothing}."
+    elif opening_hold.balance_unknown(lot.pk):  # the note above says what is missing
+        words = f"{nothing}."
     else:
-        words = "Nothing to pay. Thank you."
+        words = f"{nothing}. Thank you."
     return [
         ("gap", ""),
         ("box_start", ""),
@@ -1139,7 +1213,7 @@ def pay_lines(account_number: str, *, qr: bool = False) -> tuple:
     say = not qr and (online or not _checks_accepted())
     lines = [_no_check_how_to_pay(profile)] if say else []
     if _checks_accepted():
-        ask = balance_questions(profile)
+        ask = balance_questions(profile, former=False)
         where = ", ".join(line.strip() for line in ask["remit_lines"]) or profile.legal_name
         lines.append(
             f"{check_lead(online)}Make it payable to **{pdf.plain(ask['payable_to'])}**, write "
@@ -1178,6 +1252,7 @@ def period_statement_paragraphs(
     note: str = "",
     heading: str = "",
     portal: bool = False,
+    former: bool = False,
     mailed: Mailed | None = None,
 ) -> list:
     """An account statement for a period: the balance brought forward, the
@@ -1187,7 +1262,8 @@ def period_statement_paragraphs(
     0.55) a summary of the period comes first: charges by kind, payments,
     credits and reversals. ``statement`` is an ``OwnerStatement`` already
     limited to the reader's own account and period. ``mailed``: the copy that
-    goes in the mail by itself, addressed, with the amount due and how to pay."""
+    goes in the mail by itself, addressed, with the amount due and how to pay.
+    ``former``: of an account its owner has sold."""
     profile = CommunityProfile.get()
     title = heading or f"Account statement for {_short(start)} to {_short(end)}"
     if mailed is not None:
@@ -1206,6 +1282,10 @@ def period_statement_paragraphs(
         ]
     if note:
         paras.append(("note", pdf.plain(note)))
+    from payments import opening_hold
+
+    if opening_hold.balance_unknown(lot.pk):
+        paras.append(("note", f"**{pdf.plain(opening_hold.STATEMENT_NOTE)}**"))
     if mailed is not None:
         paras += _mailed_summary(mailed, lot)
     if totals:
@@ -1278,7 +1358,7 @@ def period_statement_paragraphs(
         return paras
     from payments.services import check_lead, online_payments_enabled
 
-    ask = balance_questions(profile)
+    ask = balance_questions(profile, former=former)
     if portal:
         # The copy downloaded from the portal: no phone number (owner
         # 2026-12-03); questions go to Ask the board.
@@ -1509,6 +1589,23 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
 # --- Payment plan agreement letter (D76) --------------------------------------------------
 
 
+def _plan_recipients(plan) -> tuple[str, str, str, str]:
+    """``_recipients`` for the account the plan is on: after a sale the sellers and
+    the address they gave, never the buyers (#394)."""
+    from community.services import former_owner_address
+    from ledger.accounts import current_account_id
+    from ledger.disbursements import payee_owners
+
+    lot, account = plan.lot, plan.account
+    if account is None or account.pk == current_account_id(lot.pk):
+        return _recipients(lot)
+    with system_access("payment plan letter: the plan's account"):
+        people = payee_owners(account)
+        address = next((a for p in people if (a := former_owner_address(p, lot))), "")
+    names = " & ".join(p.display_name for p in people) or "The former owner"
+    return names, people[0].display_name if people else "former owner", address, account.number
+
+
 def payment_plan_pdf(plan) -> bytes:
     """The agreement letter for a payment plan: the letterhead, the owners,
     the amount the plan covers, the schedule, what happens to late fees and
@@ -1518,7 +1615,7 @@ def payment_plan_pdf(plan) -> bytes:
 
     profile = CommunityProfile.get()
     lot = plan.lot
-    names, salutation, address, account = _recipients(lot)
+    names, salutation, address, account = _plan_recipients(plan)
     facts = payment_plans.agreement_values(plan)
     letter = pdf.letter_opening(
         recipient=[pdf.plain(names), *[pdf.plain(x) for x in address.splitlines() if x.strip()]],
@@ -1954,7 +2051,8 @@ def resale_certificate_blocks(f) -> list[list]:
         (
             "form_note",
             f"This certificate states amounts as of {_long(f.as_of)}, the date shown on the "
-            "attached account statement. It is not a payoff statement. Assessments, fees and "
+            "attached account statement. It is not a payoff statement. The payoff page after it "
+            "gives the amount to pay at closing. Assessments, fees and "
             "other charges that come due after that date remain payable by the owner of the Unit "
             "when they come due.",
         ),
@@ -2006,8 +2104,8 @@ def _other_notice_lines(f) -> list:
         ("gap", ""),
         (
             "form",
-            "Additional information: other open notices on the Unit (not alterations or "
-            f"improvements): {_rb(f.other_notices)}.",
+            "Additional information: other notices and reported matters on file for the Unit "
+            f"(not alterations or improvements): {_rb(f.other_notices)}.",
         ),
     ]
 
@@ -2131,6 +2229,122 @@ def _signature_block(f) -> list:
             ("form", f"For {pdf.plain(f.association)}" + " " * 30 + "Date"),
         ]
     return out
+
+
+PAYOFF_TITLE = "PAYOFF STATEMENT"
+
+
+def payoff_paragraphs(p, f, *, number: str, account: str, alone: bool = False) -> list:
+    """The payoff page (D-PAYOFF; ``ledger.payoff.Payoff``): what to pay, through
+    which day, and where. ``alone``: issued by itself, so it is signed here."""
+    from ledger.books.statements import _row
+
+    profile = CommunityProfile.get()
+    contact = pdf.plain((profile.letter_contact or profile.signin_help_contact or "").strip())
+    with_certificate = "" if alone else f", prepared with resale certificate {_rb(number)}"
+    out = [
+        *pdf.letterhead(),
+        ("formhead", PAYOFF_TITLE),
+        ("gap", ""),
+        (
+            "form",
+            f"For {_rb(f.home)}{f', account {_rb(account)}' if account else ''}, as of "
+            f"{_rb(_long(p.as_of))}{with_certificate}. This is the statement by "
+            f"{_rb(f.association)} of the unpaid assessments and surplus credits under "
+            "68 Pa.C.S. § 5315(h).",
+        ),
+        ("gap", ""),
+        ("row", _row("Balance today", _signed_cents(p.balance_cents))),
+    ]
+    out += [
+        ("row", _row(f"{title}, due {_short(due)}", format_cents(cents)))
+        for title, due, cents in p.coming
+    ]
+    out += [
+        ("row", _row(f"{title}, {_short(on)}, if unpaid", format_cents(cents)))
+        for title, on, cents in p.added
+    ]
+    if p.fee_cents:
+        out.append(("row", _row("Resale certificate fee", format_cents(p.fee_cents))))
+    if p.contribution_cents:
+        out.append(
+            ("row", _row("Capital contribution from the buyer", format_cents(p.contribution_cents)))
+        )
+    out += [
+        (
+            "rowhead",
+            _row("Total to pay at closing" if f.for_sale else "Total", format_cents(p.total_cents)),
+        ),
+        ("gap", ""),
+        (
+            "form",
+            f"{_rb(f'Good through {_long(p.good_through)}.')} If closing is later, ask for an "
+            "updated page.",
+        ),
+    ]
+    if p.coming:
+        out.append(
+            ("form", "Leave out an assessment that comes due after the day the account is paid.")
+        )
+    if p.surplus_cents:
+        out.append(
+            (
+                "form",
+                "Surplus fund credits (68 Pa.C.S. § 5313) already taken off the balance: "
+                f"{_rb(format_cents(p.surplus_cents))}.",
+            )
+        )
+    if p.credit_left_cents:
+        out.append(
+            (
+                "form",
+                f"A credit of {_rb(format_cents(p.credit_left_cents))} is left on the owner's "
+                "account. It belongs to the owner and is not taken off anything the buyer pays.",
+            )
+        )
+    if p.processing_cents:
+        out.append(
+            (
+                "form",
+                f"Bank payments of {_rb(format_cents(p.processing_cents))} are on their way and "
+                "are not taken off until they clear.",
+            )
+        )
+    remit = ", ".join(x.strip() for x in (profile.remit_to or "").splitlines() if x.strip())
+    ask = f"ask the Association at {contact}" if contact else "ask the Association"
+    out += [
+        ("gap", ""),
+        (
+            "form",
+            f"{_rb('Where to pay.')} Make the check payable to {_rb(f.association)}"
+            + (f" and send it to {_rb(remit)}." if remit else f"; {ask} where to send it.")
+            + f" Write {_rb(f.home)} on it. For a bank transfer, {ask} for the details, and "
+            "confirm them by phone before sending: the Association never emails a change to them.",
+        ),
+    ]
+    if f.for_sale:
+        out.append(
+            (
+                "form",
+                f"{_rb('After closing.')} Send the buyer's name, mailing address and the deed date "
+                f"to the Association{f' ({contact})' if contact else ''}, so the account moves to "
+                "the new owner.",
+            )
+        )
+    out.append(
+        (
+            "form_note",
+            "This statement is binding on the Association, its Executive Board and every unit "
+            "owner (68 Pa.C.S. § 5315(h)). A charge made after the date above for something not "
+            "known then, such as a returned payment or a late fee on a special assessment "
+            "installment, is not in it.",
+        )
+    )
+    return out + _signature_block(f) if alone else out
+
+
+def _signed_cents(cents: int) -> str:
+    return f"-{format_cents(-cents)}" if cents < 0 else format_cents(cents)
 
 
 def resale_attachment(paragraphs: list, letter: str, f) -> list:

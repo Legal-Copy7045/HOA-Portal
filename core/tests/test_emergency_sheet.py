@@ -193,6 +193,14 @@ def test_the_printed_install_commands_match_the_installer(admin):
         assert url.replace(f"/v{settings.APP_RELEASE}/", "/v<VERSION>/") in guide
         assert (ROOT / url.split(f"/v{settings.APP_RELEASE}/", 1)[1]).is_file()
         assert words[words.index("|") + 1 :][:2] == ["sudo", "bash"]
+    # The same file on GitHub, for a day the association's domain is down (D-UPDATES-ADDRESS).
+    front = " ".join(_text(data)[0].split())
+    first, second = emergency_sheet.INSTALLER_SWAP
+    hint = f"if {first} fails, type {second} instead"
+    assert hint in front
+    assert front.index(hint) < front.index("curl")  # it counts for the repair command too
+    assert "When asked, paste the token" in front
+    assert emergency_sheet.INSTALLER.replace(first, second).format(tag="v<VERSION>") in guide
     host = settings.PORTAL_BASE_URL.split("://", 1)[1]
     asked = fresh.split("bash -s -- ", 1)[1].split()
     assert asked == ["--hostname", host]  # else the installer's default is one Enter away
@@ -249,8 +257,9 @@ def test_the_printed_actor_is_one_the_console_accepts(admin, monkeypatch):
         emergency_sheet.print_sheet(admin)
 
 
-def test_every_page_and_button_a_step_names_is_there(admin, director):
+def test_every_page_and_button_a_step_names_is_there(admin, director, settings):
     """Steps A, C and D: the bold words are on the page the step means."""
+    settings.DEPLOYMENT_STAGE = "poc"  # as a new server is installed
     from accounts import mfa_reset
     from accounts.models import VerificationMethod
 

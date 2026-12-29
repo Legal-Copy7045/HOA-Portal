@@ -13,7 +13,7 @@ asks for nothing more than the signed-in session.
 Fresh means allauth recorded a second-factor use in this session within the
 last :func:`window_seconds`: one clock, the governing rule
 ``security.confirm_window_minutes`` (preset by the security level: 5 minutes
-at High, 15 at Medium and Low; the board may record 1-30). A passkey
+at High, 30 at Medium and Low; the board may record 1-30). A passkey
 (WebAuthn), or an authenticator-app code for a login that has no passkey yet.
 A password alone, an emailed code (allauth's "code" method) and a recovery
 code never count. The prompt is allauth's own MFA re-authentication page
@@ -44,7 +44,7 @@ _CACHE_ATTR = "_confirm_window_minutes"
 
 def _minutes(request=None) -> int:
     """The governing rule ``security.confirm_window_minutes`` (preset by the
-    security level: High 5, Medium 15, Low 15; the board may record its own),
+    security level: High 5, Medium 30, Low 30; the board may record its own),
     held between 1 and 30 whatever is stored, read once per request."""
     # Only a value this module stored (a test double's attributes never count).
     cached = getattr(request, "__dict__", {}).get(_CACHE_ATTR) if request is not None else None
@@ -102,10 +102,17 @@ def _waiting(user) -> frozenset:
 def has_passkey(user, exclude: frozenset = frozenset()) -> bool:
     from allauth.mfa.models import Authenticator
 
-    return (
-        Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN)
-        .exclude(pk__in=list(_waiting(user) | frozenset(exclude)))
-        .exists()
+    from core import request_cache
+
+    without = _waiting(user) | frozenset(exclude)
+    # Asked for each matter on a list (``sole_board``): read once while a page is only read.
+    return request_cache.remember(
+        f"fresh_mfa.passkey:{user.pk}:{','.join(map(str, sorted(without)))}",
+        lambda: (
+            Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN)
+            .exclude(pk__in=list(without))
+            .exists()
+        ),
     )
 
 
@@ -352,6 +359,12 @@ REGISTRY: dict[str, str] = {
     "core.browser_ops_views:_recovery_kit": "Make a recovery kit",
     "core.browser_ops_views:_recovery_kit_download": "Download a recovery kit",
     "core.browser_ops_views:_recovery_kit_restore": "Restore from a recovery kit",
+    # Owner 2026-12-24: the typed lines say where the keys to everything are kept.
+    "core.browser_ops_views:emergency_sheet_lines": "See where things are kept (the emergency "
+    "sheet's typed lines)",
+    "core.emergency_sheet:print_sheet": "Print the emergency sheet once lines are typed in",
+    "core.browser_ops_views:emergency_sheet_print": "Print the emergency sheet once lines are "
+    "typed in",
     "core.recovery_kit:take": "Download a recovery kit",
     "core.server_task_views:_backup_restore": "Restore the live portal from a backup",
     "core.host_tasks:check_restore": "Restore the live portal from a backup",
@@ -367,10 +380,12 @@ REGISTRY: dict[str, str] = {
     "messages are sent",
     "comms.mailhold_views:mail_hold_open": "Open mail to the community (the review of held "
     "messages)",
-    # D-PRELAUNCH (0.139.0): each of the two approvals of a pre-launch send past the hold.
+    # D-PRELAUNCH (0.139.0): each approval of a pre-launch send past the hold.
     "comms.owner_comms:approve": "Approve a pre-launch send past the message hold",
     "comms.owner_comms_views:owner_communication_approve": "Approve a pre-launch send past the "
     "message hold",
+    # Setup mode or the only board member: the page said it sends now (#788).
+    "comms.owner_comms_views:_needs_check_first": "Approve a notice to owners alone",
     # D-GOLIVE-SIGNUP (G6, owner 2026-12-21): one board member stops every
     # automatic payment at once (release 0.155 review SEC-001).
     "payments.autopay_pause:pause": "Pause every automatic payment",
@@ -451,8 +466,8 @@ REGISTRY: dict[str, str] = {
     "original emails (High)",
     # D-INBOX-ADDRESS (owner 2026-12-04): saving an emailed address for a
     # person, one board member or the manager alone.
-    "comms.inbox_ui:save_address": "Save an emailed address for a person from the Inbox",
-    "comms.inbox_views:inbox_link": "Save an emailed address for a person (Link to a person)",
+    "comms.inbox_views:inbox_link": "Save an emailed address for a person, while "
+    "its approval rule asks for the check (Link to a person)",
     # D-CONFIG (owner 2026-12-03): the configuration file can carry service keys.
     "community.config_transfer:export": "Export the community's configuration",
     "community.config_transfer:import_file": "Import a configuration into a new, empty portal",
@@ -485,7 +500,7 @@ REGISTRY: dict[str, str] = {
     "file's\" chosen for someone's email, phone or mailing address",
     # 0.83.0 review R-1: filling in missing emails from the register.
     "community.register_import:_require_fresh_for_emails": "Import the register when it "
-    "fills in a missing email for someone not yet signed up",
+    "fills in a missing email, or a phone or mailing address for someone already on record",
     "community.services:_refuse_staff_change_without_fresh": "Add or remove someone else's "
     "email or phone (the person is told), or set the email on record of someone not yet "
     "signed up",

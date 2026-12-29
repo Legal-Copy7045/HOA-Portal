@@ -458,7 +458,7 @@ def test_a_returned_bank_payment_pauses_autopay(client, aw):
     _post_dues(aw)
     autopay.run()
     (payment,) = _payments()
-    aw["fake"].charges[payment.charge_id]["status"] = "failed"  # returned later
+    aw["fake"].take_back(payment.charge_id)
     sync.poll_recorded()
     autopay.poll_attempts()
     (failure,) = _events(AutopayEventKind.FAILED)

@@ -1,0 +1,130 @@
+{
+ "branch": "claude/project-thread-9x2bgm",
+ "reviewed_commit": "99a56343718026deb41559f85004b3d932d54a71",
+ "reviewed_at": "2026-12-28 00:35 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The report says CI's weekly run has the missing results without knowing that it does",
+   "file": "regression/report.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The report says CI's weekly run \"has their results\" without checking that the run exists, passed or tested this commit",
+   "file": "regression/report.py",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The run summary now reports thousands of features \"without an automatic check\" because the unit and page results are missing",
+   "file": ".github/workflows/full-check.yml",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The logged full-check row can say no failures while CI's Sunday run is red, and the full check's documented steps never read that run",
+   "file": "docs/claude/development.md",
+   "line": 48,
+   "outcome": "fixed",
+   "history": [
+    "fixed: wording, summary line and written step in this branch"
+   ],
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "info",
+   "title": "Two descriptions of the weekly run no longer read correctly after the edit",
+   "file": "docs/claude/development.md",
+   "line": 48,
+   "outcome": "fixed",
+   "note": "wording, summary line and written step in this branch"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Three hours between runs is longer than the Stripe refund check's two-hour look-back, so the simulation can skip what the real job never would",
+   "file": "regression/simulation/engine.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The regression README and D102 still say the simulation runs a job up to 24 times a day",
+   "file": "regression/README.md",
+   "line": 310,
+   "outcome": "fixed",
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "info",
+   "title": "The reason given for thinning (nothing happens between the runs) is not true at three-hour gaps",
+   "file": "regression/simulation/clock.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "documented: the wording, the order of the steps and what 8 runs a day costs"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Letting status chips wrap in stacked tables swaps one failed walk check for another, against the rule that chips never wrap",
+   "file": "static/css/site.css",
+   "line": 1689,
+   "outcome": "fixed",
+   "note": "the chip is short again with a line beside it; the clock's docstring names the longer waits"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "The new 'up to three hours' in the simulation clock's docstring is four hours with --fast and twelve for the three thinned jobs",
+   "file": "regression/simulation/clock.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "the chip is short again with a line beside it; the clock's docstring names the longer waits"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "Approving the portal's draft emails every owner the board meeting notice twice",
+   "file": "regression/simulation/scenario/people.py",
+   "line": 223,
+   "outcome": "fixed",
+   "note": "only a waiting draft is approved, and the worker's job sends it once"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A notice that was already sent is reported as approved and emailed again instead of refused",
+   "file": "regression/simulation/scenario/people.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "only a waiting draft is approved, and the worker's job sends it once"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "Comment gives the wrong time for the portal's draft",
+   "file": "regression/simulation/scenario/people.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "only a waiting draft is approved, and the worker's job sends it once"
+  }
+ ]
+}

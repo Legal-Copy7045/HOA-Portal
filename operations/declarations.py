@@ -493,11 +493,12 @@ def _scan_clean(att) -> bool:
     return att is not None and current_scan(att) == ScanResult.CLEAN
 
 
-def upload(uploaded, *, actor, request=None, reader=None) -> DeclarationsReading:
+def upload(uploaded, *, actor, request=None, reader=None, made=None) -> DeclarationsReading:
     """Keep the page and, when its scan is clean and AI is on, read it.
     Raises ``documents.services.DocumentError`` when the file is refused
     (nothing is kept then). ``reader``: tests pass a fake in place of
-    ``core.ai.read_declarations``."""
+    ``core.ai.read_declarations``. ``made``: told of the reading in the
+    transaction that keeps it."""
     require(actor, "renewals.record")
     from core import ai
     from documents.attachments import attach
@@ -507,6 +508,8 @@ def upload(uploaded, *, actor, request=None, reader=None) -> DeclarationsReading
             state=DeclarationsState.NOT_SCANNED, created_by=actor
         )
         att = attach(reading, uploaded, actor=actor, label=LABEL, allowed=ALLOWED, request=request)
+        if made is not None:
+            made(reading)
     proposal: dict = {}
     model = ""
     if not _scan_clean(att):
@@ -558,6 +561,14 @@ def for_user(pk, user) -> DeclarationsReading | None:
     except (TypeError, ValueError):
         return None
     return DeclarationsReading.objects.filter(pk=pk, created_by=user).first()
+
+
+def form_url(reading: DeclarationsReading) -> str:
+    """Record a policy, filled in from this page."""
+    from django.urls import reverse
+
+    url = f"{reverse('renewal_policy_new')}?reading={reading.pk}"
+    return f"{url}&renews={reading.renews_id}" if reading.renews_id else url
 
 
 def file_for_policy(reading: DeclarationsReading):

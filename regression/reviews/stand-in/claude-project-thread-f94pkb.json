@@ -1,0 +1,244 @@
+{
+ "branch": "claude/project-thread-f94pkb",
+ "reviewed_commit": "ce739e4f8ebbd98023e3b691b4c7a8624bc879ac",
+ "reviewed_at": "2026-12-24 18:45 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "high",
+   "title": "Automatic late fees ignore a waiver the board recorded",
+   "file": "ledger/late_fee_auto.py",
+   "line": 126,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A late fee typed on a home's account is charged again by the automation",
+   "file": "ledger/late_fee_auto.py",
+   "line": 127,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "medium",
+   "title": "The second notice goes out by itself although the first was never mailed",
+   "file": "ledger/collection_auto.py",
+   "line": 186,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "medium",
+   "title": "A meeting notice due on a weekend is skipped, then too late to send",
+   "file": "comms/notice_auto.py",
+   "line": 112,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A stop or a hold recorded late last month hides the same one early this month",
+   "file": "ledger/collection_auto.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "The 'portal did not send' warning stays after people did the work",
+   "file": "ledger/collection_auto.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "Turning the notices automation off after an adoption leaves the budget notice with nobody",
+   "file": "governance/agenda_sources.py",
+   "line": 184,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The second notice goes by itself although the first one was never mailed",
+   "file": "ledger/collection_auto.py",
+   "line": 158,
+   "outcome": "fixed",
+   "note": "0c2a69b, and the test site after it"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "The automation charges a late fee the board waived",
+   "file": "ledger/late_fee_auto.py",
+   "line": 126,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "An adopted budget's notice is lost when the automation is turned off before it went",
+   "file": "governance/agenda_sources.py",
+   "line": 184,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "A meeting whose notice day falls on a weekend always misses the notice rule when days_ahead equals the minimum",
+   "file": "comms/notice_auto.py",
+   "line": 58,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "A stop or a held home is not reported again for 30 days, so a new month's late fees can stop unseen",
+   "file": "ledger/collection_auto.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "Hold: a notice can still be sent by hand from the case page or a queued mailing",
+   "file": "comms/sendable.py",
+   "line": 128,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "'The portal did not send the collection notices' stays for good once people sent them",
+   "file": "ledger/collection_auto.py",
+   "line": 369,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A held special assessment late fee never shows to anybody",
+   "file": "ledger/late_fee_auto.py",
+   "line": 216,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "A month's fee is dropped at month end, and never posts with a long grace period",
+   "file": "ledger/late_fee_auto.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A seller's payment on its way does not hold the seller's late fee",
+   "file": "ledger/collection_auto.py",
+   "line": 130,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The meeting page promises a notice the job will refuse",
+   "file": "comms/notice_auto.py",
+   "line": 354,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "'Send one through PostGrid first' accepts any print-and-mail service",
+   "file": "ledger/collection_auto.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Month close and the fee schedule still treat an uncited late fee as chargeable",
+   "file": "ledger/services.py",
+   "line": 3435,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Dues reminder texts still go to a home on hold",
+   "file": "comms/texts.py",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "0c2a69b"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "medium",
+   "title": "The second notice can go the day after a late-mailed first notice",
+   "file": "ledger/collection_auto.py",
+   "line": 161,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "medium",
+   "title": "A fee that falls late in the next month can't be seen, posted or waived by a person",
+   "file": "ledger/late_fee_auto.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A late fee typed for last month also stops this month's fee",
+   "file": "ledger/late_fee_auto.py",
+   "line": 102,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "The board is told to print and mail a notice the hold just stopped",
+   "file": "ledger/collection_auto.py",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A notice mailed with Send on the case page doesn't count as mailed",
+   "file": "ledger/collection_auto.py",
+   "line": 182,
+   "outcome": "fixed",
+   "note": "adcc86b"
+  }
+ ]
+}

@@ -90,13 +90,19 @@ def progress(user, *, create: bool = False):
 
 
 def finished_at(user):
-    """When this login's person finished the owner setup steps, or None (one query)."""
-    with system_access("owner setup: progress"):
-        return (
-            OwnerSetupProgress.objects.filter(person__user=user, finished_at__isnull=False)
-            .values_list("finished_at", flat=True)
-            .first()
-        )
+    """When this login's person finished the owner setup steps, or None (one
+    query a page)."""
+    from core import request_cache
+
+    def read():
+        with system_access("owner setup: progress"):
+            return (
+                OwnerSetupProgress.objects.filter(person__user=user, finished_at__isnull=False)
+                .values_list("finished_at", flat=True)
+                .first()
+            )
+
+    return request_cache.remember(f"owner_setup.finished_at:{user.pk}", read)
 
 
 def due(user) -> bool:
@@ -208,6 +214,7 @@ def household_autopay(user, lot) -> dict | None:
     kind of method only ("bank account", "card"), and who (their name), so
     the step says "you're covered" instead of offering a second set-up."""
     from payments import autopay as auto
+    from payments.models import AutopayType
 
     try:
         info = auto.for_payer(user, lot)
@@ -226,7 +233,7 @@ def household_autopay(user, lot) -> dict | None:
             who = payer.display_name
     kind = ""
     if st.method is not None:
-        kind = "bank account" if st.method.method_type == "bank" else "card"
+        kind = "bank account" if st.method.method_type == AutopayType.BANK else "card"
     return {"who": who, "kind": kind, "schedule": info.get("schedule_text", "")}
 
 
@@ -269,12 +276,25 @@ def board_rows() -> list[dict]:
     return out
 
 
+def reminder_needed(args, user=None) -> bool:
+    """Whether this owner still has setup steps left and was not reminded
+    (``core.reminders``)."""
+    with system_access("owner setup: reminder still needed"):
+        return OwnerSetupProgress.objects.filter(
+            pk=args[0], finished_at__isnull=True, reminded_at__isnull=True
+        ).exists()
+
+
 def remind_stalled(now=None) -> int:
     """One reminder email to each owner who stopped partway a week ago or
     more and was not reminded yet. Returns how many."""
     from django.conf import settings
     from django.core.mail import send_mail
     from django.urls import reverse
+
+    from comms import mailhold
+    from core import reminders
+    from core.email import signin_mail
 
     now = now or timezone.now()
     cutoff = now - datetime.timedelta(days=REMIND_AFTER_DAYS)
@@ -284,27 +304,34 @@ def remind_stalled(now=None) -> int:
                 finished_at__isnull=True, reminded_at__isnull=True, last_step_at__lte=cutoff
             ).select_related("person", "person__user")
         )
-    n = 0
+    n = failed = 0
     for row in rows:
         user = row.person.user
         # Only someone who may still use the wizard (still an owner on a deed).
         if user is None or not user.is_active or not user.email or not may_use(user):
             continue
+        # Finished, or reminded by another run, while the others' emails went.
+        if not reminders.still(reminders.ref("owner_setup", row.pk)):
+            continue
         link = settings.PORTAL_BASE_URL + reverse("owner_setup")
         try:
-            send_mail(
-                subject=f"Finish setting up your {settings.SITE_NAME} account",
-                message=(
-                    "You started setting up your account but didn't quite finish. It takes "
-                    "a couple of minutes: how we reach you, and paying automatically if you "
-                    f"like.\n\nPick up where you left off: {link}\n\n"
-                    "This is the only reminder we'll send."
-                ),
-                from_email=None,
-                recipient_list=[user.email],
-            )
+            # Account mail while sign-ups are open: the pre-launch message hold lets it
+            # through like the invitation that brought them (D-GOLIVE-SIGNUP).
+            with signin_mail(mailhold.active() and mailhold.signups_open()):
+                send_mail(
+                    subject=f"Finish setting up your {settings.SITE_NAME} account",
+                    message=(
+                        "You started setting up your account but didn't quite finish. It takes "
+                        "a couple of minutes: how we reach you, and paying automatically if you "
+                        f"like.\n\nPick up where you left off: {link}\n\n"
+                        "This is the only reminder we'll send."
+                    ),
+                    from_email=None,
+                    recipient_list=[user.email],
+                )
         except Exception as exc:
             logger.warning("owner_setup.remind_failed", extra={"exc_type": type(exc).__name__})
+            failed += 1
             continue
         with system_access("owner setup: reminded"):
             OwnerSetupProgress.objects.filter(pk=row.pk).update(reminded_at=now)
@@ -313,4 +340,6 @@ def remind_stalled(now=None) -> int:
         from audit.services import record_event
 
         record_event("owner_setup.reminded", metadata={"count": n})
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} setup reminder(s) failed")
     return n

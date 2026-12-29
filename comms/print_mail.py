@@ -45,7 +45,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from audit.services import record_event
-from comms import click2mail, docupost, papermail, postgrid
+from comms import click2mail, docupost, mail_prices, papermail, postgrid, recipient_check
 from comms.models import (
     CaseLetterCopy,
     HeldStatement,
@@ -136,8 +136,8 @@ def test_mode(which: str | None = None) -> bool | None:
 # PDF (``papermail.one_letter_pdf``), enclosure included.
 TEXT_ONLY = frozenset({DOCUPOST})
 ENCLOSURE_REFUSED = (
-    "{name} prints letters from their text only and cannot print the statement that goes "
-    "with each letter: print this mailing instead"
+    "{name} prints letters from their text only and cannot print what goes with each letter "
+    "(a statement or an attachment): print this mailing instead"
 )
 
 
@@ -254,16 +254,23 @@ def price(pages: int, copy: str, *, receipt: bool, address_page: bool = True) ->
     """Cents for one piece of ``pages`` pages (plus the service's address
     page, unless the addresses go on the letter itself), from the board's price
     rules."""
-    from community.rules import rule
+    return mail_prices.to_cents(_tenths(pages, copy, receipt, address_page))
 
-    letter = int(rule("print_mail.letter_cents") or 0)
-    extra = int(rule("print_mail.extra_page_cents") or 0)
-    # The first sheet is the service's address page, or the letter's own first page.
-    cents = letter + extra * (max(pages, 1) - (0 if address_page else 1))
-    if copy == ProviderPiece.CERTIFIED:
-        key = "print_mail.certified_receipt_cents" if receipt else "print_mail.certified_cents"
-        cents += int(rule(key) or 0)
-    return cents
+
+def _tenths(pages: int, copy: str, receipt: bool, address_page: bool, prices=None) -> int:
+    """The same in tenths of a cent, as the services price (``comms.mail_prices``)."""
+    counts = mail_prices.parts(pages, copy, receipt=receipt, address_page=address_page)
+    return mail_prices.cost(counts, prices or mail_prices.current())
+
+
+def price_of(letters: int, pages: int, copy: str, *, receipt: bool, address_page: bool = True):
+    """Cents for ``letters`` alike: tenths of a cent add up."""
+    return mail_prices.to_cents(letters * _tenths(pages, copy, receipt, address_page))
+
+
+def total_cents(pieces) -> int:
+    """What these planned pieces cost together."""
+    return mail_prices.to_cents(sum(p.tenths or p.cost_cents * 10 for p in pieces))
 
 
 # --- Plan ---------------------------------------------------------------------------------
@@ -278,6 +285,11 @@ class PlannedPiece:
     pages: int
     cost_cents: int
     address_page: bool = True  # the service adds a page for the addresses
+    tenths: int = 0  # the cost in tenths of a cent, where the prices are known so exactly
+
+    def set_price(self, receipt: bool, prices=None) -> None:
+        self.tenths = _tenths(self.pages, self.copy, receipt, self.address_page, prices)
+        self.cost_cents = mail_prices.to_cents(self.tenths)
 
 
 @dataclass
@@ -299,7 +311,7 @@ class Plan:
 
     @property
     def total_cents(self) -> int:
-        return sum(p.cost_cents for p in self.pieces)
+        return total_cents(self.pieces)
 
 
 def _copies(certified: bool, receipt: bool) -> list[tuple[str, str]]:
@@ -345,6 +357,13 @@ def _address_problem(letter: dict) -> str:
     from community.services import home_mailing_address
 
     lot = letter["lot"]
+    if letter.get("left_home"):
+        return (
+            f"The letter about {lot.label} is addressed to {letter['left_home']}, a home "
+            f"{letter['owner_names']} sold or left, so it is not mailed there: record where they "
+            "get mail now on their page and make a new mailing"
+            + ("." if letter.get("kept") else ", or send this one again.")
+        )
     address = " ".join(letter["address"].split())
     shown = ", ".join(x.strip() for x in letter["address"].splitlines() if x.strip())
     head = (
@@ -400,7 +419,10 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     certified = papermail.certified(mailing)
     out = Plan(certified=certified, partial_ok=partial_ok(mailing))
     letters = papermail.letters(mailing)
+    prices = mail_prices.current()
     out.letters = len(letters)
+    attachment = papermail.attachment_of(mailing)
+    estimated = 1 + (attachment.pages if attachment is not None else 0)
     if problem := return_problem():
         out.problems.append(problem)
     for letter in letters:
@@ -415,21 +437,37 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
             pages, address_page = made.pages, not made.own_page
         else:
             # A combined mailing knows each envelope's pages from when it was
-            # prepared (D-COMBINE); anything else is estimated at one page.
-            pages = int(((mailing.groups or [])[letter["index"]] or {}).get("pages") or 1)
+            # prepared (D-COMBINE); anything else is estimated at one page,
+            # plus what goes behind it (D-MAIL-ATTACH).
+            pages = int(((mailing.groups or [])[letter["index"]] or {}).get("pages") or estimated)
         for copy, mailing_class in _copies(certified, receipt):
-            out.pieces.append(
-                PlannedPiece(
-                    group=letter["index"],
-                    lot=letter["lot"],
-                    copy=copy,
-                    mailing_class=mailing_class,
-                    pages=pages,
-                    cost_cents=price(pages, copy, receipt=receipt, address_page=address_page),
-                    address_page=address_page,
-                )
+            piece = PlannedPiece(
+                group=letter["index"],
+                lot=letter["lot"],
+                copy=copy,
+                mailing_class=mailing_class,
+                pages=pages,
+                cost_cents=0,
+                address_page=address_page,
             )
+            piece.set_price(receipt, prices)
+            out.pieces.append(piece)
     return out
+
+
+def shown_cents(row: ProviderMailing, send) -> int:
+    """The estimate when Send was pressed, for a mailing already recorded."""
+    if row.provider == DOCUPOST:
+        return row.estimated_cents  # its quote
+    if send.shown_cents is not None:
+        return send.shown_cents
+    return plan(row.mailing, receipt=send.receipt).total_cents
+
+
+def _estimate_shown(the_plan: Plan, job) -> int:
+    """The estimate when Send was pressed: prices may have changed since."""
+    kept = job.send.shown_cents if job is not None else None
+    return the_plan.total_cents if kept is None else kept
 
 
 # --- The check of a finished statement (D-ONE-SHEET) --------------------------------------
@@ -438,8 +476,14 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
 # portal reads each finished PDF first. One that is not right is held back, the
 # others go, and it waits on My items until someone printed and mailed it.
 
-HELD_BACK = "{home}: this statement was held back because {why}. Print it, look at it and mail it."
+HELD_BACK = (
+    "{home}: this statement was held back because {why}. "
+    "Look at it, then print and mail it, or mark it not needed."
+)
 # ... in a mailing that goes to everyone or not at all.
+OVER_LIMIT = (
+    "Nothing was sent: the letters cost more than the limit the board approved for one mailing."
+)
 HELD_ALL = (
     "Nothing was sent: the statement for {home} is not right for the service, because {why}. "
     "Print this mailing, look at it and mail it by hand, or mark it not sent and send its "
@@ -536,12 +580,36 @@ def _hold_back(mailing: Mailing, the_plan: Plan, job=None) -> list[dict]:
         return []
     held = []
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
+    unusual = {}
+    # Nobody looked at an automatic batch of statements (D-STATEMENT-AUTO): what is out
+    # of the ordinary waits.
+    unseen = mailing.kind == MailingKind.STATEMENT and job is not None and job.standing is not None
+    if unseen:
+        from comms import statement_autosend
+        from operations import standing
+
+        approval = standing.state(job.standing)
+        unusual = statement_autosend.unusual(mailing, approval.limits["rise_cents"])
     for index in dict.fromkeys(piece.group for piece in the_plan.pieces):
         if job is not None and job.asked_for(index):
             continue
-        why = statement_problem(mailing, letters[index])
+        why = unusual.get(index) or statement_problem(mailing, letters[index])
         if why:
             held.append(_held_entry(mailing, letters[index], why))
+    if unseen:
+        # ... and an address that can't be read is somebody's to fix, not only the page's.
+        for x in the_plan.skipped:
+            if not x.get("why") and not job.asked_for(x["index"]):
+                held.append({**x, "why": "its mailing address can't be used"})
+        already = {x["index"] for x in held}
+        the_plan.skipped[:] = [x for x in the_plan.skipped if x["index"] not in already]
+
+        # Checking a batch takes a while: a stop or a new limit meanwhile still counts.
+        if not standing.same(approval):
+            raise PrintMailError(
+                "The board turned off or changed the automatic mailing of statements before the "
+                "letters went."
+            )
     out = {x["index"] for x in held}
     the_plan.pieces[:] = [p for p in the_plan.pieces if p.group not in out]
     the_plan.skipped += held
@@ -567,27 +635,41 @@ def held_to_print(mailing: Mailing, only) -> bool:
     )
 
 
-def mark_held_mailed(held: HeldStatement, *, actor, request=None) -> int:
-    """The held statement was printed, looked at and mailed by hand. Returns how
-    many paper fees it names could not be charged."""
+def mark_held_mailed(held: HeldStatement, *, actor, request=None, not_needed: bool = False) -> int:
+    """The held statement was printed, looked at and mailed by hand, or
+    (``not_needed``) looked at and none goes. Returns how many paper fees it
+    names could not be charged."""
     from comms import paper_fee
 
     require(actor, "mail.print")
     if not held.provider_mailing.live:
         # A test send mails nothing: no mark, and no paper fee on the account.
         raise PrintMailError("This was a test send: nothing of it is mailed.")
+    if not_needed:
+        from core import conflicts
+
+        # Whether a home gets its statement: never decided for one's own.
+        conflicts.refuse(
+            actor,
+            held.lot,
+            area="Paper mail",
+            action="held_not_needed",
+            request=request,
+            error=PrintMailError,
+        )
     with system_access("statements held back"), transaction.atomic():
         locks.lock(Mailing, held.provider_mailing.mailing_id)
         if HeldStatementMark.objects.filter(held=held).exists():
             raise PrintMailError("Already marked.")
-        HeldStatementMark.objects.create(held=held, recorded_by=actor)
-        # Its printed copy says what the paper fee added: charge it now.
+        HeldStatementMark.objects.create(held=held, recorded_by=actor, not_needed=not_needed)
         refused: list[int] = []
-        paper_fee.on_held_mailed(
-            held.provider_mailing.mailing, held.group, request=request, refused=refused
-        )
+        if not not_needed:
+            # Its printed copy says what the paper fee added: charge it now.
+            paper_fee.on_held_mailed(
+                held.provider_mailing.mailing, held.group, request=request, refused=refused
+            )
         record_event(
-            "mailing.held_statement_mailed",
+            "mailing.held_statement_closed" if not_needed else "mailing.held_statement_mailed",
             actor=actor,
             request=request,
             target=held.provider_mailing.mailing,
@@ -653,9 +735,9 @@ def skipped_letters(mailing: Mailing) -> list[dict]:
             ProviderPiece.objects.filter(provider_mailing=row).values_list("group", flat=True)
         )
         held = {h.group: h for h in HeldStatement.objects.filter(provider_mailing=row)}
-        marked = set(
+        marks = dict(
             HeldStatementMark.objects.filter(held__provider_mailing=row).values_list(
-                "held_id", flat=True
+                "held_id", "not_needed"
             )
         )
     out = []
@@ -673,7 +755,9 @@ def skipped_letters(mailing: Mailing) -> list[dict]:
                 "lot": letter["lot"],
                 "reason": reason,
                 "held": kept,
-                "mailed": kept is not None and kept.pk in marked,
+                "done": kept is not None and kept.pk in marks,
+                "mailed": kept is not None and marks.get(kept.pk) is False,
+                "not_needed": kept is not None and marks.get(kept.pk) is True,
             }
         )
     return out
@@ -691,10 +775,36 @@ def case_letter(mailing: Mailing):
     return row.letter if row else None
 
 
-def default_category():
-    """An active expense line named for postage, printing or mail, if any."""
+MAIL_TYPES = {
+    "statements": "Paper statements",
+    "collections": "Collection notices",
+    "notices": "Meeting, voting and budget notices",
+    "letters": "Letters and announcements",
+    "board_letters": "Board letters",
+}
+
+
+def mail_type(mailing: Mailing) -> str:
+    """Which of ``MAIL_TYPES`` a mailing is, for its usual expense line."""
+    if case_letter(mailing) is not None:  # these carry a statement too
+        return "collections"
+    if carries_statement(mailing):
+        return "statements"
+    if mailing.kind in (MailingKind.MEETING, MailingKind.VOTING, MailingKind.BUDGET):
+        return "notices"
+    return "letters"
+
+
+def default_category(kind: str = ""):
+    """The usual expense line of a type of mailing (Paper mail settings); else an active
+    one named for postage, printing or mail, if any."""
     from operations.models import ExpenseCategory
 
+    chosen = papermail.settings().expense_lines.get(kind)
+    if chosen:
+        found = ExpenseCategory.objects.filter(pk=chosen, active=True).first()
+        if found is not None:
+            return found
     for c in ExpenseCategory.objects.filter(active=True).order_by("code"):
         if re.search(r"postage|printing|mail", c.name, re.I):
             return c
@@ -750,6 +860,21 @@ def refuse_own(
             _refuse_own_one(part, actor, request, action, error)
         return
     _refuse_own_one(mailing, actor, request, action, error)
+
+
+def is_own(mailing: Mailing, user) -> bool:
+    """Whether a mailing of one home is ``user``'s own matter, asked without a refusal."""
+    from comms import document_send
+    from core import conflicts
+
+    spec = papermail.document_spec(mailing)
+    if spec is not None and conflicts.is_own(user, document_send.record_of(spec)):
+        return True
+    letter = case_letter(mailing)
+    if letter is None:
+        return False
+    with system_access("own matter: case of the letter"):
+        return conflicts.is_own(user, letter.case)
 
 
 def _refuse_own_one(mailing: Mailing, actor, request, action: str, error) -> None:
@@ -877,6 +1002,37 @@ def _send_by_provider(
     return result
 
 
+def on_hold(mailing: Mailing) -> str:
+    """Why a collection notice prepared before its home was put on hold doesn't go
+    (D-COLLECT-AUTO), or "". Asked when Send is pressed and again by the worker."""
+    from comms.models import CaseLetterCopy
+    from ledger import collection_holds
+    from ledger.accounts import case_account_id
+    from ledger.models import CollectionCase
+
+    doc = (mailing.shared_values or {}).get("document") or {}
+    with system_access("collection notice: hold"):
+        copy = CaseLetterCopy.objects.filter(mailing=mailing).select_related("letter__case").first()
+        case = copy.letter.case if copy is not None else None
+        if doc.get("kind") == "collection_notice":  # Send on the case page
+            case_id, _, which = str(doc.get("key", "")).partition("-")
+            if case_id.isdigit() and which != "statement":
+                case = CollectionCase.objects.filter(pk=case_id).first()
+        account = case_account_id(case) if case is not None else None
+    if case is None:
+        return ""
+    if account is not None and collection_holds.bankrupt(account):  # also after a sale
+        return collection_holds.HELD_WORDS  # one wording for every hold: never which kind
+    return collection_holds.refusal(case.lot_id)
+
+
+def _refuse_held(mailing: Mailing, sent: list) -> None:
+    """A hold placed while the letter was being made still stops it: asked again just
+    before the service gets the first one."""
+    if not sent and (held := on_hold(mailing)):
+        raise PrintMailError(held)
+
+
 def check_send(
     mailing: Mailing,
     *,
@@ -916,6 +1072,8 @@ def check_send(
         if papermail.has_enclosure(mailing):
             raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
     refuse_own(mailing, actor=actor, request=request)
+    if held := on_hold(mailing):
+        raise PrintMailError(held)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
     if provider_mailing(mailing) is not None:
@@ -965,6 +1123,7 @@ def _send_postgrid(
 
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
+    shown_cents = _estimate_shown(the_plan, job)
     held = _hold_back(mailing, the_plan, job)
     if job is not None:
         job.keep_accepted(the_plan, receipt=receipt)
@@ -984,8 +1143,11 @@ def _send_postgrid(
                     sent.append(prior)
                     continue
             key = job.key(piece) if job is not None else uuid.uuid4().hex
-            with rollout.code_for(key):  # the same code when this letter is asked for again
-                made = service_letter(mailing, letter, final=True)
+            try:
+                with rollout.code_for(key):  # the same code when this letter is asked for again
+                    made = service_letter(mailing, letter, final=True)
+            except papermail.PaperMailError as exc:  # the accepted ones are canceled below
+                raise _StatementNotRight(str(exc)) from exc
             if check and not (job is not None and job.asked_for(piece.group, piece.copy)):
                 # Each copy (certified, regular) is made for itself: the very copy that
                 # would be mailed (its pay code, its balance).
@@ -998,9 +1160,12 @@ def _send_postgrid(
                     the_plan.skipped.append(entry)
                     continue
             pdf_bytes, piece.pages, piece.address_page = made.pdf, made.pages, not made.own_page
-            piece.cost_cents = price(
-                made.pages, piece.copy, receipt=receipt, address_page=piece.address_page
-            )
+            piece.set_price(receipt)
+            if job is not None and job.standing is not None:
+                spent = total_cents([*(p for p, _k, _o in sent), piece])
+                if spent > job.standing.limits["batch_cents"]:
+                    raise _StatementNotRight(OVER_LIMIT)
+            _refuse_held(mailing, sent)
             if job is not None:
                 job.starting(piece, live=live)
             order = _create_with_retry(
@@ -1019,6 +1184,15 @@ def _send_postgrid(
                 wrong_mode = order
                 error = postgrid.PostGridError("mode")
                 error.number_known = True
+                raise error
+            if order.wrong_to or order.unread_to:  # D-RIGHT-HOME: PostGrid's record
+                if order.wrong_to:
+                    _audit_wrong_recipient(mailing, order, actor, request)
+                error = postgrid.PostGridError(
+                    "wrong_recipient" if order.wrong_to else "unread_recipient"
+                )
+                error.number_known = True
+                error.maybe_taken = False
                 raise error
             if order.status == "cancelled":  # asked for with its earlier key: never printed
                 error = postgrid.PostGridError("canceled")
@@ -1071,7 +1245,41 @@ def _send_postgrid(
         category=category,
         actor=actor,
         request=request,
+        sender=_set_up_by(job),
+        standing=job.standing if job is not None else None,
+        shown_cents=shown_cents,
     )
+
+
+def _audit_wrong_recipient(about, order, actor, request) -> None:
+    """The order's number and what it was about: never who it was to."""
+    record_event(
+        "mailing.wrong_recipient",
+        actor=None if actor is SYSTEM else actor,
+        request=request,
+        target=about,
+        metadata={"provider": POSTGRID, "order_id": order.id},
+    )
+
+
+def _set_up_by(job):
+    """Who set up the standing approval a send goes under: the invoice names them, so
+    they never approve it themselves. Not whoever only lowered its limits since."""
+    if job is None or job.standing is None:
+        return None
+    from operations import standing
+
+    return standing.state(job.standing).proposed_by
+
+
+def enters_invoice(which: str) -> bool:
+    """Whether a mailing enters the service's invoice. Not PostGrid's while it
+    is topped up in advance (the top-up is the expense) or not on the
+    association's account yet, today being before its first month included
+    (D-SERVICE-TOPUPS)."""
+    from operations import service_topups
+
+    return which != POSTGRID or service_topups.owed_on(which, timezone.localdate())
 
 
 def _record_estimated(
@@ -1088,13 +1296,19 @@ def _record_estimated(
     request,
     skipped: list[int] | None = None,
     held: list[dict] | None = None,
+    sender=None,
+    standing=None,
+    shown_cents: int = 0,
 ) -> Result:
     """PostGrid and Click2Mail, once every letter is accepted: record it all
     in one transaction (the mailing, its pieces, the mailing's closing record
     and, when live, the service's invoice for the estimate), then charge a
-    collection notice's cost where the board's rule allows."""
+    collection notice's cost where the board's rule allows. ``sender``: whose
+    name it carries when the portal sends (``actor`` SYSTEM), under ``standing``.
+    ``shown_cents``: the estimate the page showed, which the send authorizes
+    (D-SEND-AUTHORIZES)."""
     name = PROVIDER_NAMES[which]
-    estimated = sum(p.cost_cents for p, _k, _o in sent)
+    estimated = total_cents(p for p, _k, _o in sent)
     first_status = "ready" if which == POSTGRID else click2mail.SUBMITTED
     # 2. Record it all at once.
     with transaction.atomic():
@@ -1102,7 +1316,7 @@ def _record_estimated(
         if papermail.closing_event(mailing) is not None or provider_mailing(mailing):
             raise PrintMailError(f"This mailing was marked meanwhile; cancel on {name}.")
         invoice = None
-        if live and estimated > 0:
+        if live and estimated > 0 and enters_invoice(which):
             from operations import services as ops
 
             bill = (
@@ -1122,6 +1336,7 @@ def _record_estimated(
                 ),
                 actor=actor,
                 request=request,
+                sender=sender,
             )
         row = ProviderMailing.objects.create(
             mailing=mailing,
@@ -1133,7 +1348,11 @@ def _record_estimated(
             estimated_cents=estimated,
             category=category,
             invoice=invoice,
-            sent_by=actor,
+            priced=mail_prices.add(
+                mail_prices.parts(p.pages, p.copy, receipt=receipt, address_page=p.address_page)
+                for p, _k, _o in sent
+            ),
+            sent_by=None if actor is SYSTEM else actor,
         )
         for x in held or []:
             HeldStatement.objects.create(
@@ -1169,7 +1388,7 @@ def _record_estimated(
             )
         record_event(
             "mailing.service_sent",
-            actor=actor,
+            actor=None if actor is SYSTEM else actor,
             request=request,
             target=mailing,
             metadata={
@@ -1186,11 +1405,30 @@ def _record_estimated(
     result = Result(row, live, len(sent), estimated, invoice, provider=which)
 
     # 3. A collection notice's cost on the owner's account, where allowed.
-    result.charged_cents, result.charge_problem = charge_notice(row, actor=actor, request=request)
+    result.charged_cents, result.charge_problem = charge_notice(
+        row, actor=actor, request=request, sender=sender
+    )
+    if invoice is not None:
+        _authorize(invoice, row, standing=standing, shown_cents=shown_cents, request=request)
+        invoice.refresh_from_db()
     return result
 
 
-def charge_notice(row: ProviderMailing, *, actor, request=None) -> tuple[int, str]:
+def _authorize(invoice, row: ProviderMailing, *, standing=None, shown_cents: int, request=None):
+    """The send authorizes the mailing's cost, or the board is asked (D-SEND-AUTHORIZES)."""
+    from operations import authorize
+
+    authorize.after_send(
+        invoice,
+        actor=row.sent_by,
+        standing=standing,
+        shown_cents=shown_cents,
+        what=f"Paper mail {row.mailing_id}, {row.pieces_count} piece(s)",
+        request=request,
+    )
+
+
+def charge_notice(row: ProviderMailing, *, actor, request=None, sender=None) -> tuple[int, str]:
     """Charge what a live service mailing of a collection notice cost to the
     owner's account, where the board's rule allows, once: (cents, or why
     not). DocuPost's is charged when it accepts the letters (``settle``)."""
@@ -1212,6 +1450,7 @@ def charge_notice(row: ProviderMailing, *, actor, request=None) -> tuple[int, st
             mailing_id=row.mailing_id,
             actor=actor,
             request=request,
+            sender=sender,
         )
     except collection_costs.MailingCostError as exc:
         return 0, str(exc)
@@ -1240,6 +1479,18 @@ def _uncanceled(order_ids: list[str]) -> list[str]:
 
 
 # --- Click2Mail (0.60.0): PostGrid's flow, Click2Mail's API ------------------------------
+
+
+class _LetterNotMade(click2mail.Click2MailError):
+    """The portal itself stopped at a letter: Click2Mail was not asked for it."""
+
+    def __init__(self, sentence: str):
+        super().__init__("rejected")
+        self.sentence = sentence
+
+    @property
+    def words(self) -> str:
+        return self.sentence.rstrip(".")
 
 
 def _send_click2mail(
@@ -1273,6 +1524,7 @@ def _send_click2mail(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
+    shown_cents = _estimate_shown(the_plan, job)
     if job is not None:
         job.keep_accepted(the_plan, receipt=receipt)
     _refuse_plan(the_plan)
@@ -1289,10 +1541,16 @@ def _send_click2mail(
                 if prior is not None:
                     sent.append(prior)
                     continue
-            made = service_letter(mailing, letter, final=True)
+            try:
+                made = service_letter(mailing, letter, final=True)
+            except papermail.PaperMailError as exc:  # the submitted ones are canceled below
+                raise _LetterNotMade(str(exc)) from exc
+            if not recipient_check.printed_for(made.pdf, _recipient(letter)):  # D-RIGHT-HOME
+                raise _LetterNotMade(f"{postgrid.FAILURE_WORDS['wrong_page']}.")
             pdf_bytes, piece.pages = made.pdf, made.pages
-            piece.cost_cents = price(made.pages, piece.copy, receipt=receipt)
+            piece.set_price(receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
+            _refuse_held(mailing, sent)
             if job is not None:
                 job.starting(piece, live=live)
             order = click2mail.create_letter(
@@ -1339,6 +1597,7 @@ def _send_click2mail(
         category=category,
         actor=actor,
         request=request,
+        shown_cents=shown_cents,
     )
 
 
@@ -1352,11 +1611,41 @@ def _click2mail_uncanceled(job_ids: list[str]) -> list[str]:
     return left
 
 
+CANCELED = "canceled"  # an ERROR event: the service took the letter, then canceled it
+
+
+def _canceled_later(piece: ProviderPiece, status: str) -> bool:
+    """PostGrid or Click2Mail canceled a letter it had accepted: nobody gets
+    it, so it is a letter that was not sent, on My items until someone deals
+    with it (#689). The portal's own cancellations keep no piece."""
+    if status != click2mail.CANCELLED:
+        return False
+    return _record(piece, ProviderPieceEvent.ERROR, CANCELED)
+
+
+def _canceled_before() -> int:
+    """Letters whose cancellation was read before the portal pointed it out (0.197.0):
+    they are final, so no later read would."""
+    since = timezone.now() - datetime.timedelta(days=POLL_DAYS)
+    status = ProviderPieceEvent.objects.filter(
+        field=ProviderPieceEvent.STATUS, value=click2mail.CANCELLED
+    )
+    pointed_out = ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.ERROR)
+    pieces = (
+        ProviderPiece.objects.filter(created_at__gte=since, pk__in=status.values("piece_id"))
+        .exclude(pk__in=pointed_out.values("piece_id"))
+        .exclude(provider_mailing__provider=DOCUPOST)
+    )
+    return sum(_canceled_later(piece, click2mail.CANCELLED) for piece in pieces)
+
+
 def _read_click2mail(piece: ProviderPiece) -> int:
     """A Click2Mail job's status, then its newest USPS scan (a certified
     piece: its certified tracking, with the USPS tracking number)."""
     order = click2mail.get_job(piece.order_id)
-    new = _record(piece, ProviderPieceEvent.STATUS, order.status)
+    with transaction.atomic():
+        new = _record(piece, ProviderPieceEvent.STATUS, order.status)
+        new += _canceled_later(piece, order.status)
     if order.status not in (click2mail.CREATED, click2mail.SUBMITTED, click2mail.CANCELLED):
         certified = piece.copy == ProviderPiece.CERTIFIED
         scan, number = click2mail.tracking(piece.order_id, certified=certified)
@@ -1513,6 +1802,7 @@ def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool | None =
     except docupost.DocuPostError as exc:
         raise PrintMailError(f"DocuPost could not price this mailing: {exc.words}.") from exc
     for piece in the_plan.pieces:
+        piece.tenths = 0  # DocuPost quotes in cents
         piece.cost_cents = units[(piece.pages, _extra_service(piece.copy, piece.mailing_class))]
     return Quote(the_plan.pieces, units, total, delivery, balance, the_plan.skipped)
 
@@ -1608,6 +1898,8 @@ def _send_docupost(
                 if prior is not None:
                     sent.append(prior)
                     continue
+            _refuse_held(mailing, sent)
+            if job is not None:
                 job.starting(piece, live=True)  # Sandbox Mode shows only later
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             queued = _docupost_create_with_retry(
@@ -1788,6 +2080,7 @@ def poll() -> dict:
     failure = ""
     stopped: set[str] = set()
     with system_access("service status"):
+        new += _canceled_before()
         for piece in open_pieces():
             which = piece.provider_mailing.provider
             if which in stopped:
@@ -1799,7 +2092,9 @@ def poll() -> dict:
                     new += _read_click2mail(piece)
                 else:
                     order = postgrid.get_letter(piece.order_id)
-                    new += _record(piece, ProviderPieceEvent.STATUS, order.status)
+                    with transaction.atomic():
+                        new += _record(piece, ProviderPieceEvent.STATUS, order.status)
+                        new += _canceled_later(piece, order.status)
                     new += _record(piece, ProviderPieceEvent.IMB, order.imb_status)
                     new += _record(
                         piece,
@@ -1885,7 +2180,8 @@ def _settles_as(sender):
     once they may no longer send mail (the letters are with the service either
     way). The records name the sender in both cases, so they still can't
     approve the invoice they caused."""
-    if all(policy.can(sender, action) for action in ("mail.print", "invoice.enter")):
+    may = ("mail.print", "invoice.enter")
+    if sender is not None and all(policy.can(sender, action) for action in may):
         return sender
     return SYSTEM
 
@@ -1991,6 +2287,8 @@ def settle(row: ProviderMailing) -> ProviderSettlement | None:
         )
         # The letters that failed may all have been dealt with already.
         _complete_notice(row, actor=actor, request=None, sender=row.sent_by)
+        if invoice is not None:
+            _authorize(invoice, row, shown_cents=row.estimated_cents)
     record_event(
         "mailing.service_settled",
         actor=None if actor is SYSTEM else actor,
@@ -2062,13 +2360,16 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
             imb = imb or [e for e in own if e.field == ProviderPieceEvent.CARRIER]
         latest = (imb or status)[-1].value if (imb or status) else ""
         words = (click2mail if row.provider == CLICK2MAIL else postgrid).STATUS_WORDS
+        canceled = any(e.field == ProviderPieceEvent.ERROR for e in own)
+        if canceled:
+            words = {**words, latest: f"Not sent: {provider_name(row.provider)} canceled it"}
         out.append(
             {
                 "piece": p,
                 "lot": lots.get(p.lot_id),
                 "words": words.get(latest, latest or "Sent"),
                 "returned": any(e.value == postgrid.RETURNED for e in imb),
-                "failed": False,
+                "failed": canceled,
                 "checked": checked,
                 "tracking": tracking,
                 "cost_cents": None,
@@ -2078,7 +2379,9 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
 
 
 def failed_pieces() -> list[dict]:
-    """DocuPost letters that were not sent (failed), not yet marked checked."""
+    """Letters the service did not send (DocuPost failed; PostGrid or
+    Click2Mail canceled), not yet marked checked. ``charged_cents``: a mailing
+    cost still on the owner's account for that mailing."""
     with system_access("service pieces"):
         failed = set(
             ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.ERROR).values_list(
@@ -2102,7 +2405,18 @@ def failed_pieces() -> list[dict]:
 
     with system_access("homes of letters not sent"):
         lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
-    return [{"piece": p, "lot": lots.get(p.lot_id), "uncertain": p.pk in uncertain} for p in pieces]
+    from ledger import collection_costs
+
+    charged = collection_costs.charged_for({p.provider_mailing.mailing_id for p in pieces})
+    return [
+        {
+            "piece": p,
+            "lot": lots.get(p.lot_id),
+            "uncertain": p.pk in uncertain,
+            "charged_cents": charged.get(p.provider_mailing.mailing_id, 0),
+        }
+        for p in pieces
+    ]
 
 
 def balance_summary() -> dict | None:
@@ -2159,6 +2473,20 @@ def uncertain_letters(mailing: Mailing) -> bool:
             .exclude(piece_id__in=looked.values("piece_id"))
             .exists()
         )
+
+
+def all_canceled(mailing: Mailing, part: Mailing | None = None) -> bool:
+    """The service took this mailing's letters and then canceled every one (#689). ``part``:
+    only the letters to that mailing's homes, when ``mailing`` carried it with others."""
+    with system_access("service settlement"):
+        rows = ProviderPiece.objects.filter(provider_mailing__mailing=mailing)
+        if part is not None and part.pk != mailing.pk:
+            rows = rows.filter(lot_id__in=[int(g["lot"]) for g in part.groups or []])
+        pieces = set(rows.values_list("pk", flat=True))
+        canceled = ProviderPieceEvent.objects.filter(
+            piece__in=pieces, field=ProviderPieceEvent.ERROR, value=CANCELED
+        ).values_list("piece_id", flat=True)
+        return bool(pieces) and pieces == set(canceled)
 
 
 def none_sent(mailing: Mailing) -> bool:

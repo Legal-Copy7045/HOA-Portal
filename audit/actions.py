@@ -50,10 +50,34 @@ _SPECS = [
         "ended_count",
         "new_owner_count",
     ),
+    # D-SALE-MOVED: a recorded sale given another day, or called off (new_date null).
+    _spec(
+        "ownership.sale_changed",
+        "Recorded sale moved to another day or called off",
+        "lot_id",
+        "old_date",
+        "new_date",
+        "account_id",
+        "seller_account_id",
+    ),
+    _spec(
+        "ownership.sale_change_not_told",
+        "Email about a changed sale never sent: the board asked to tell them",
+        "lot_id",
+        "person_id",
+    ),
+    _spec(
+        "ownership.sale_change_told",
+        "Someone told about a changed sale after all",
+        "lot_id",
+        "person_id",
+    ),
     _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
     ),
-    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason", "kept_by"),
+    _spec(
+        "seat.ended", "Board seat ended", "person_id", "ended_on", "reason", "kept_by", "new_term"
+    ),
     _spec("office.recorded", "Office holding recorded", "person_id", "office", "start_date"),
     _spec("office.ended", "Office holding ended", "person_id", "office", "end_date"),
     _spec(
@@ -74,6 +98,7 @@ _SPECS = [
     ),
     _spec("phone_signin.code_failed", "Wrong sign-in code by phone", "purpose"),
     _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
+    _spec("auth.other_devices_signed_out", "Signed out every other device"),
     _spec("phone_signin.number_set", "Phone for sign-in codes set", "replaced", "wait_hours"),
     _spec("phone_signin.removed", "Sign-in codes by phone removed", "reason"),
     _spec("phone_signin.reconfirmed", "Confirmed it's them with a new phone code"),
@@ -83,6 +108,14 @@ _SPECS = [
         "what",
         "emails",
         "text",
+    ),
+    _spec("signin_email.code_sent", "Code emailed to a new sign-in address (never the address)"),
+    _spec("signin_email.changed", "Sign-in email changed by the person (never the address)"),
+    _spec(
+        "signin_email.changed_by_board",
+        "Sign-in email of an owner changed by a board member (never the address)",
+        "person_id",
+        "user_id",
     ),
     _spec("auth.logout", "Signed out"),
     _spec("auth.login_failed", "Failed sign-in", "country"),
@@ -106,11 +139,19 @@ _SPECS = [
         "person_id",
         "user_id",
     ),
+    # D59 as amended 2026-12-25: a login that never set up a way to sign in sent itself
+    # a new setup link, at the address it had confirmed (ids only).
+    _spec(
+        "auth.setup_link_self_sent",
+        "Sent themselves a new setup link",
+        "person_id",
+        "user_id",
+    ),
     _spec("mfa.authenticator_added", "Authenticator added", "type"),
     # BUG-001/002: a passkey or app added from a phone-code session.
     _spec(
         "mfa.new_method_held",
-        "New passkey or app waits 24 hours (added from a phone-code session)",
+        "New passkey or app added from a phone-code session or a remembered device",
         "type",
         "hold_id",
         "wait_hours",
@@ -125,6 +166,15 @@ _SPECS = [
         "hold_id",
     ),
     _spec("mfa.new_method_cancelled", "New passkey or app canceled", "type", "hold_id"),
+    # D-SIMPLER (owner 2026-12-25): the "This wasn't me" link in the email about it.
+    _spec(
+        "mfa.new_method_not_me",
+        'New passkey or app removed: "This wasn\'t me"',
+        "type",
+        "hold_id",
+        "removed",
+        "phone_undone",
+    ),
     _spec(
         "mfa.new_method_confirmed",
         "New passkey or app confirmed by a second board member",
@@ -228,6 +278,12 @@ _SPECS = [
     _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
     _spec("invite.revoked", "Invitation revoked", "person_id", "reason"),
+    _spec(
+        "invite.moved",
+        "Open invitation moved to the record kept by a merge",
+        "person_id",
+        "from_person_id",
+    ),
     # D-OWNER-SETUP (owner 2026-12-19): one letter per home, co-owner invitations,
     # "This wasn't me". Ids and flags only.
     _spec(
@@ -279,10 +335,18 @@ _SPECS = [
         "count",
         "skipped",
         "person_ids",
+        # Letters a board member sent to a home with a tenant (D-LETTER-TENANT, #676).
+        "to_tenant_home",
+    ),
+    _spec(
+        "invite.letters_to_tenant_home",
+        "Invitation letter for mailing to a home with a tenant, as the board member confirmed",
+        "person_ids",
     ),
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
     # The formal welcome letter (owner 2026-12-01, D157).
     _spec("welcome.letter_saved", "Welcome letter wording saved"),
+    _spec("welcome.launch_letter_saved", "First letter for owners already here saved"),
     _spec("welcome.household_letter_saved", "Household welcome letter wording saved"),
     _spec(
         "welcome.letter_sent", "Welcome letter emailed to a new owner", "person_id", "lot_id", "how"
@@ -331,6 +395,7 @@ _SPECS = [
         "login_off",
         "not_invited",
         "skipped",
+        "closed",
         "welcome_failed",
     ),
     _spec(
@@ -351,6 +416,9 @@ _SPECS = [
         "paper",
         "not_told",
         "email_failed",
+        # Review 2026-12-28 (S5): kept by the pre-launch message hold; then never emailed.
+        "email_held",
+        "email_lost",
         "no_address",
         "no_letter",
         # Owner 2026-12-02: the posted letter through the print-and-mail service.
@@ -478,6 +546,12 @@ _SPECS = [
     _spec("community.profile_changed", "Community profile changed"),
     # D125: the community's time zone (IANA names, never personal).
     _spec("community.short_name_changed", "Community short name changed", "from", "to"),
+    _spec(
+        "community.fiscal_year_start_changed",
+        "First month of the fiscal year changed",
+        "from",
+        "to",
+    ),
     _spec("community.time_zone_changed", "Community time zone changed", "from", "to"),
     # 0.64.1: the homes' shared town, state and ZIP line. Only whether one is
     # set (no addresses in the audit log); the value is in the profile history.
@@ -815,6 +889,8 @@ _SPECS = [
         # D54 addendum (owner 2026-12-07): missing emails filled in, conflicts
         # found, and conflicts where the board chose the file's value.
         "emails",
+        # Phones and mailing addresses added for people already on record.
+        "contacts",
         "conflicts",
         "changed",
     ),
@@ -959,7 +1035,12 @@ _SPECS = [
     _spec("arc.scan_reading_requested", "Signed form sent for reading"),
     _spec("arc.scan_reading_done", "Signed form read", "proposals", "automatic"),
     _spec("election.created", "Election created", "seats", "close_set"),
-    _spec("election.nominations_extended", "Nominations deadline moved later", "nominees_told"),
+    _spec(
+        "election.nominations_extended",
+        "Nominations deadline moved later",
+        "nominees_told",
+        "all_candidates",
+    ),
     _spec("election.nominated", "Candidate nominated", "person_id", "candidate_id", "emailed"),
     _spec("vote.links_queued", "Personal ballot links to be emailed", "count", "kind"),
     _spec("vote.links_sent", "Personal ballot links emailed", "count", "held", "not_sent", "kind"),
@@ -985,21 +1066,37 @@ _SPECS = [
     ),
     _spec("vote.co_owners_told", "Co-owners told their home has voted", "kind", "count"),
     _spec("vote.link_refused", "Ballot link opened by someone else", "reason"),
-    _spec("election.candidate_accepted", "Nomination accepted", "candidate_id"),
+    _spec("election.candidate_accepted", "Nomination accepted", "candidate_id", "all_candidates"),
     _spec("election.candidate_withdrawn", "Candidate withdrawn", "candidate_id"),
     _spec("election.candidate_declined", "Nomination declined", "candidate_id"),
-    _spec("election.nominee_reminded", "Nominee reminded to answer", "candidate_id"),
+    _spec(
+        "election.nominee_reminded", "Nominee reminded to answer", "candidate_id", "all_candidates"
+    ),
     _spec(
         "election.session_requested",
         "Candidate asked for a meet-the-candidates session",
         "candidate_id",
         "contested",
+        "all_candidates",
     ),
-    _spec("election.session_scheduled", "Meet-the-candidates session scheduled", "meeting_id"),
-    _spec("election.voting_opened", "Election voting opened", "open_days"),
-    _spec("election.voting_closed", "Election voting closed", "how"),
+    _spec(
+        "election.session_scheduled",
+        "Meet-the-candidates session scheduled",
+        "meeting_id",
+        "all_candidates",
+    ),
+    _spec(
+        "election.moved",
+        "Election moved to the new owners' meeting",
+        "from_meeting_id",
+        "to_meeting_id",
+        "proxies",
+        "all_candidates",
+    ),
+    _spec("election.voting_opened", "Election voting opened", "open_days", "all_candidates"),
+    _spec("election.voting_closed", "Election voting closed", "how", "all_candidates"),
     _spec("election.ballot_cast", "Election ballot cast", "lot_id", "by_proxy"),
-    _spec("election.certified", "Election certified", "ballots", "tie"),
+    _spec("election.certified", "Election certified", "ballots", "tie", "quorum", "all_candidates"),
     _spec("meeting.proxy_granted", "Proxy granted", "lot_id"),
     _spec("meeting.proxy_revoked", "Proxy revoked", "lot_id"),
     _spec("consent.proposed", "Written consent proposed", "signers"),
@@ -1427,6 +1524,27 @@ _SPECS = [
     _spec("system.auto_install_refused", "Automatic release installs refused", "stage"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite", "failed"),
+    # After a restore from a backup (core/restored.py): the jobs that charge or
+    # chase people wait until the payments made since the backup are known.
+    _spec("system.restore_marked", "Restored from a backup: automatic jobs held", "backup"),
+    _spec(
+        "system.restore_payments_missing",
+        "Payments made since the restored backup are not in the portal",
+        "backup",
+        "missing",
+    ),
+    _spec(
+        "system.restore_check_waiting",
+        "The payment service has not answered since a restore; the board was told",
+        "backup",
+    ),
+    _spec(
+        "system.restore_jobs_resumed",
+        "Automatic jobs resumed after a restore",
+        "backup",
+        "missing",
+        "by_person",
+    ),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),
     _spec(
         "feature.switch_proposed",
@@ -1551,7 +1669,11 @@ _SPECS = [
         "expires",
         "committee_id",
         "event_id",
+        "attachment_id",
     ),
+    _spec("announcement.corrected", "Correction posted to an announcement", "correction_id"),
+    _spec("announcement.taken_down", "Announcement taken down", "audience"),
+    _spec("announcement.put_back", "Announcement put back", "audience"),
     _spec(
         "event.created",
         "Calendar event created",
@@ -1641,6 +1763,7 @@ _SPECS = [
         "consent_version",
         # Owner 2026-12-02: each letter carries an enclosure (yes or no only).
         "enclosure",
+        "attachment_id",  # D-MAIL-ATTACH
         # 0.71.0: a document printed as the letter (its kind), certified or not.
         "document",
         "certified",
@@ -1699,6 +1822,15 @@ _SPECS = [
         "prelaunch",
     ),
     _spec(
+        "owner_comm.auto",
+        "Standard notice sent by the portal, or left to a person",
+        "kind",
+        "source_id",
+        "outcome",
+        "estimated_cents",
+        "standing_id",
+    ),
+    _spec(
         "owner_comm.paper_copy",
         "Paper copy of an owner notice queued after a bounced email",
         "communication_id",
@@ -1712,7 +1844,13 @@ _SPECS = [
         "number",
         "recipients",
     ),
-    _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
+    _spec(
+        "mailing.settings_changed",
+        "Paper mail settings changed",
+        "window",
+        "barcode",
+        "expense_lines",
+    ),
     # D155: sent through the print-and-mail service; counts only.
     _spec(
         "mailing.service_sent",
@@ -1730,6 +1868,12 @@ _SPECS = [
     _spec(
         "mailing.held_statement_mailed",
         "Statement held back: mailed by hand",
+        "held_id",
+        "fees_not_charged",
+    ),
+    _spec(
+        "mailing.held_statement_closed",
+        "Statement held back: looked at, none mailed",
         "held_id",
         "fees_not_charged",
     ),
@@ -1775,6 +1919,12 @@ _SPECS = [
         "cancelled",
     ),
     _spec(
+        "mailing.wrong_recipient",
+        "PostGrid recorded another recipient for a letter: stopped",
+        "provider",
+        "order_id",
+    ),
+    _spec(
         "mailing.service_send_checked",
         "Print-and-mail service's dashboard checked after a failed send",
         "provider",
@@ -1793,6 +1943,21 @@ _SPECS = [
         "actual_cents",
         "invoice_id",
         "charged_cents",
+    ),
+    _spec(
+        "mailing.price_learned",
+        "PostGrid price updated from a charge",
+        "key",
+        "tenths",
+        "charge_id",
+    ),
+    _spec(
+        "mailing.prices_set",
+        "PostGrid prices set",
+        "letter",
+        "extra_page",
+        "certified",
+        "certified_receipt",
     ),
     _spec("mailing.service_chosen", "Print-and-mail service chosen", "provider"),
     # PostGrid's monthly bill against the estimates (owner 2026-11-30).
@@ -2118,10 +2283,16 @@ _SPECS = [
     _spec("vote.reviewer_named", "Independent reviewer named for a Bylaws amendment vote"),
     _spec("vote.absentee_certified", "Absentee count certified", "ballots", "on_paper"),
     _spec("vote.closed", "Vote closed", "how"),
-    _spec("vote.deadline_extended", "Voting deadline extended", "kind", "hours_added"),
+    _spec(
+        "vote.deadline_extended",
+        "Voting deadline extended",
+        "kind",
+        "hours_added",
+        "all_candidates",
+    ),
     _spec("vote.reminders_sent", "Voting reminders emailed before the deadline", "kind", "count"),
     _spec("vote.turnout_exported", "List of homes that have voted exported (CSV)", "kind", "rows"),
-    _spec("vote.ballot_cast", "Ballot cast", "lot_id"),
+    _spec("vote.ballot_cast", "Ballot cast", "lot_id", "by_proxy"),
     # Amendment ballots (2026-12-18): ids and counts only, never the text or choices.
     _spec("amendment.ballot_created", "Amendment ballot drafted"),
     _spec("amendment.ballot_changed", "Amendment ballot's title, purpose or meeting changed"),
@@ -2144,6 +2315,12 @@ _SPECS = [
     ),
     _spec("amendment.removed", "Amendment taken off a ballot", "amendment_id"),
     _spec("amendment.teller_named", "Independent teller named for an amendment ballot"),
+    _spec(
+        "amendment.teller_replaced",
+        "Teller of an open amendment ballot replaced",
+        "old_person_id",
+        "person_id",
+    ),
     _spec("amendment.ballot_opened", "Amendment ballot opened", "amendments"),
     _spec("amendment.ballot_cast", "Amendment ballot cast for a home", "lot_id", "questions"),
     # Signed copies of online ballots (2026-12-19): ids and numbers, never a choice.
@@ -2244,6 +2421,12 @@ _SPECS = [
         "lot_id",
     ),
     _spec(
+        "arc.appeal_reminded",
+        "Reminder of the ARC appeal deadline emailed",
+        "decision_id",
+        "emailed",
+    ),
+    _spec(
         "arc.approval_reminded",
         "Reminder to acknowledge an ARC approval emailed",
         "decision_id",
@@ -2256,7 +2439,14 @@ _SPECS = [
         "decision_id",
     ),
     _spec("violation.reported", "Violation reported", "lot_id", "category"),
-    _spec("violation.letter_downloaded", "Violation notice downloaded"),
+    _spec("violation.letter_downloaded", "Violation letter downloaded", "letter"),
+    _spec(
+        "violation.notice_went_out",
+        "Violation notice's letter went out: its days started",
+        "lot_id",
+        "sent_on",
+        "cure_by",
+    ),
     _spec("vendor.saved", "Vendor saved", "payee_changed"),
     _spec("category.created", "Expense category created"),
     # D-INSPECT (owner 2026-12-18): inspections and upkeep; ids only.
@@ -2366,6 +2556,8 @@ _SPECS = [
     ),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
+    _spec("invoice.payment_reversed", "Invoice payment undone", "amount_cents", "payment_id"),
+    _spec("invoice.rest_closed", "Rest of an invoice closed", "amount_cents", "payment_id"),
     # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.
     _spec(
         "finance.register_signed",
@@ -2386,10 +2578,18 @@ _SPECS = [
         "without_owner",
         "prorated",
     ),
+    _spec(
+        "ledger.assessment_charged_again",
+        "Monthly charge added again after its reversal",
+        "lot_id",
+        "period",
+        "amount_cents",
+        "instead_of",
+    ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec(
         "ledger.check_fee_not_charged",
-        "Check payment fee not charged (a closing check on a former owner's account)",
+        "Check payment fee not charged (a check for a closing)",
         "lot_id",
         "reason",
     ),
@@ -2437,6 +2637,12 @@ _SPECS = [
         "ledger.yearly_summary_downloaded", "Yearly summary downloaded", "lot_id", "year", "board"
     ),
     # D42: one per account and month; counts only, never addresses.
+    _spec(
+        "ledger.statement_email_given_up",
+        "Monthly statement could not be emailed to a home",
+        "account_id",
+        "period",
+    ),
     _spec(
         "ledger.statement_emailed",
         "Monthly statement emailed",
@@ -2659,6 +2865,12 @@ _SPECS = [
     _spec("volunteer.turn_taken", "Volunteer took a turn", "activity_id", "turn_id"),
     _spec("volunteer.turn_backed_out", "Volunteer backed out of a turn", "activity_id", "turn_id"),
     _spec(
+        "volunteer.turn_opened_holder_left",
+        "Volunteer turn opened again: its holder no longer takes part",
+        "activity_id",
+        "turn_id",
+    ),
+    _spec(
         "volunteer.turn_assigned",
         "Committee assigned or cleared a volunteer turn",
         "activity_id",
@@ -2786,11 +2998,22 @@ _SPECS = [
         "methods_removed",
         "mode",
     ),
+    _spec(
+        "retention.staff_cells",
+        "Cell numbers of former managers or board members cleared",
+        "days",
+        "people",
+    ),
     # --- Homeowner ARC, requests and notices (UX review) ---
     _spec("arc.edited", "ARC draft edited by the owner", "fields"),
     # --- Regression fixes: operations, ledger, notifications (fix_ops) ---
     _spec("contract.approval_given", "Contract approval given", "have", "need"),
     # --- Meeting packets (M5) ---
+    _spec(
+        "meeting.packet_rebuilt",
+        "Meeting packet made again by the portal: a paper or item is withheld from a reader",
+        "in_the_name_of",
+    ),
     _spec(
         "meeting.packet_built",
         "Meeting packet built",
@@ -2979,6 +3202,22 @@ _SPECS = [
         "kind",
         "object_id",
     ),
+    # D-BILL-SETTLE: ids and amounts only, never the bank's description.
+    _spec(
+        "bank_feed.bill_paid",
+        "Bank line recorded as the payment of approved invoices",
+        "line_id",
+        "invoices",
+        "amount_cents",
+        "part",
+        "automatic",
+    ),
+    _spec(
+        "bank_feed.bill_payment_undone",
+        "Payment recorded from a bank line undone",
+        "line_id",
+        "invoices",
+    ),
     _spec("bank_feed.match_undone", "Bank line match undone", "kind", "object_id"),
     # 0.48.0: the year-end reserve process as three board resolutions.
     _spec(
@@ -3139,6 +3378,21 @@ _SPECS = [
         "payment_id",
         "lot_id",
         "amount_cents",
+    ),
+    _spec(
+        "payments.refund_request_on_its_way",
+        "Approved refund seen at Stripe, waiting for the bank",
+        "refund_request_id",
+        "payment_id",
+        "lot_id",
+        "amount_cents",
+    ),
+    _spec(
+        "payments.refund_request_not_sent",
+        "Approved refund that was on its way failed at Stripe",
+        "refund_request_id",
+        "payment_id",
+        "lot_id",
     ),
     _spec(
         "payments.refund_request_reminded",
@@ -3318,6 +3572,14 @@ _SPECS = [
         "amount_cents",
         "period",
     ),
+    _spec(
+        "payments.autopay_late_notice",
+        "Payers told that a month posted late will be charged automatically",
+        "lot_id",
+        "account_id",
+        "period",
+        "amount_cents",
+    ),
     _spec("payments.autopay_detach_failed", "Stripe could not detach a payment method", "code"),
     # D47: schedule (monthly / once a year) and board review above the limit.
     _spec(
@@ -3496,6 +3758,7 @@ _SPECS = [
         "dataset",
         "attach_requester",
         "backup",
+        "when",
         "waits_for_board",
         "reason_chars",  # 0.88.0: a typed reason's length only, never its text
     ),
@@ -3514,8 +3777,20 @@ _SPECS = [
     _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
     # D-EMERGENCY-SHEET: the printed sheet's number only, never what it says.
     _spec("system.emergency_sheet_printed", "Emergency access sheet printed", "sheet"),
+    _spec(
+        "system.emergency_sheet_lines_changed",
+        "Emergency access sheet: where things are kept changed",
+        "lines",
+    ),
+    _spec(
+        "system.emergency_sheet_lines_viewed",
+        "Emergency access sheet: where things are kept opened",
+    ),
     _spec("system.emergency_sheet_stored", "Emergency access sheet put in its envelope", "sheet"),
     _spec("system.emergency_sheet_checked", "Emergency access sheet checked, still right", "sheet"),
+    # D-FAILED-WORK: which work, by its name in core.failed_work_kinds; never its arguments.
+    _spec("system.failed_work_again", "Failed work run again", "source", "work"),
+    _spec("system.failed_work_closed", "Failed work dealt with another way", "source", "work"),
     # D137: the disaster recovery test's result (outcome, step, times; never a value).
     _spec(
         "system.dr_test_recorded",
@@ -3554,6 +3829,25 @@ _SPECS = [
         "offsite",
         "lowering_proposed",
     ),
+    # Scheduled jobs and restarts (D-JOB-TIMES): the job's name and times only.
+    _spec(
+        "system.job_time_saved",
+        "Time of a scheduled job changed",
+        "job",
+        "from",
+        "to",
+        "usual",
+        "auto",  # by Autoschedule, with others
+    ),
+    _spec(
+        "system.restart_window_saved",
+        "Restart window changed",
+        "start",
+        "end",
+        "software_day",
+        "when_needed",
+    ),
+    _spec("system.restart_automatic", "Restart asked for by the portal in its window", "kind"),
     # Keys and connections (D93): service and setting names, ids and states only, never a value.
     _spec(
         "system.credential_saved",
@@ -3761,6 +4055,99 @@ _SPECS = [
         "until",
     ),
     _spec("document.dated", "Document date set", "dated_on"),
+    # D-AUTOMATIONS: keys, ids and numbers only.
+    _spec(
+        "standing.proposed",
+        "Automation, or a new limit for one, proposed",
+        "kind",
+        "vendor_id",
+        "category_id",
+        "limits",
+    ),
+    _spec(
+        "standing.step",
+        "Automation approved, declined, turned off or its tolerance set",
+        "kind",
+        "step",
+        "how",
+        "values",
+    ),
+    _spec(
+        "collections.auto_step",
+        "Collection step taken by the portal, or left to a person",
+        "lot_id",
+        "step",
+        "outcome",
+        "standing_id",
+    ),
+    _spec("collections.hold", "Home held for a person, or the hold ended", "lot_id", "step"),
+    _spec(
+        "invoice.routine_approved",
+        "Invoice approved under the board's routine bills",
+        "approval_id",
+        "amount_cents",
+    ),
+    _spec(
+        "invoice.authorized",
+        "Invoice approved: its cost was authorized when it was spent",
+        "basis",
+        "approval_id",
+        "estimated_cents",
+        "amount_cents",
+    ),
+    _spec(
+        "vendor.charge_settled",
+        "Bank charge of a vendor settled its open invoices",
+        "line_id",
+        "invoices",
+        "expected_cents",
+        "charged_cents",
+        "automatic",
+    ),
+    # D-EXPENSE-LINE: an invoice or an expense claim, by its approver.
+    _spec("expense_line.changed", "Expense line changed by the approver", "from_id", "to_id"),
+    # D-SERVICE-TOPUPS: ids and amounts only, never the bank's description.
+    _spec("service.paid_how_set", "How an outside service is paid was set", "service", "how"),
+    _spec(
+        "service.topup_rule_proposed",
+        "Top-up rule for an outside service proposed",
+        "rule_id",
+        "service",
+        "category_id",
+        "limit_cents",
+        "month_limit_cents",
+    ),
+    _spec(
+        "service.topup_rule_step",
+        "Top-up rule approved, declined or ended",
+        "rule_id",
+        "service",
+        "step",
+        "how",
+    ),
+    _spec(
+        "service.topup_booked",
+        "An outside service's top-up or refund booked from the bank statement",
+        "rule_id",
+        "service",
+        "line_id",
+        "amount_cents",
+        "refund",
+        "automatic",
+    ),
+    # D-STATEMENT-AUTO, D-VENDOR-CHASE: what the portal did by itself.
+    _spec(
+        "mailing.statements_auto",
+        "Paper statements: what the portal did by itself",
+        "period",
+        "outcome",
+        "letters",
+        "held",
+        "estimated_cents",
+        "standing_id",
+    ),
+    _spec("vendor.onboarding_narrowed", "Vendor asked for fewer documents", "round_id", "dropped"),
+    _spec("vendor.certificate_read", "Vendor certificate read by AI", "submission_id", "unclear"),
     # Add a document (D-ADD-DOC): never the file's name or what it says.
     _spec("document.added", "Document added to be sorted", "type", "scan", "by_hand", "email_id"),
     _spec("document.added_read", "Added document read by AI", "kind", "fields", "model"),
@@ -3980,6 +4367,14 @@ _SPECS = [
         "pages",
         "sealed",
     ),
+    _spec(
+        "esign.short_copy_made",
+        "Signed copy made without the certificate page",
+        "envelope_id",
+        "document_id",
+        "pages",
+        "sealed",
+    ),
     _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
     # D-ESIGN-PLACE: choosing where the signatures go, before sending.
     _spec("esign.placing_started", "Placing signatures started", "draft_id", "document_id"),
@@ -3988,6 +4383,9 @@ _SPECS = [
     _spec("esign.signature_adopted", "Signature picture saved", "adopted_id", "style", "saved"),
     # D-LETTERS: board letters (ids and version numbers, never the recipient,
     # the address or the text).
+    # D-MAIL-ATTACH: a PDF uploaded to go with a mailing (never its name).
+    _spec("mail_attachment.added", "Mailing attachment uploaded", "attachment_id", "pages"),
+    _spec("mail_attachment.opened", "Mailing attachment opened", "attachment_id"),
     _spec("board_letter.created", "Board letter started", "letter_id", "version"),
     _spec("board_letter.revised", "Board letter wording changed", "letter_id", "version"),
     _spec("board_letter.commented", "Board letter commented on", "letter_id", "version"),
@@ -4002,11 +4400,24 @@ _SPECS = [
     ),
     _spec(
         "board_letter.closed",
-        "Board letter mailed or put aside",
+        "Board letter sent, filed or put aside",
         "letter_id",
         "how",
         "mail_class",
         "live",
+    ),
+    # D-ONE-PATH, D-RIGHT-HOME: ids and PostGrid's order number, never who it was to.
+    _spec(
+        "board_letter.from_signing",
+        "Signed PDF sent on as a board letter",
+        "letter_id",
+        "envelope_id",
+    ),
+    _spec(
+        "board_letter.wrong_recipient",
+        "PostGrid recorded another recipient for a board letter: stopped",
+        "letter_id",
+        "order_id",
     ),
     _spec(
         "board_letter.dashboard_checked",

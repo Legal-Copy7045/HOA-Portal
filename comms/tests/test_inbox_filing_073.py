@@ -552,3 +552,14 @@ def mock_side(side):
     from unittest import mock
 
     return mock.patch("core.my_items.view_side", lambda request: side)
+
+
+@pytest.mark.parametrize(
+    ("state", "closed"), [("closed", True), ("completed", True), ("scheduled", False)]
+)
+def test_a_closed_work_order_is_closed_in_the_inbox(state, closed):
+    from types import SimpleNamespace
+
+    from comms.inbox_filing import _closed
+
+    assert _closed("work_order", SimpleNamespace(state=state)) is closed

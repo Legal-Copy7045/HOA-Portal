@@ -74,13 +74,16 @@ chmod 700 "$WORK"
 SRC="$WORK/backup"
 mkdir -m 700 "$SRC"
 STOPPED=0
+MARKED=0  # this run writes the marker, and nothing is stopped yet
 SAFETY=""
-# An earlier restore that did not finish: web and worker are stopped, so what needs them runs
-# in a container of its own.
+# An earlier restore that did not finish, or a portal that is down: what needs web or the
+# worker runs in a container of its own.
 AGAIN=0
 IN_WORKER=("${COMPOSE[@]}" exec -T worker)
 if half_restored; then
   AGAIN=1
+fi
+if [ "$AGAIN" -eq 1 ] || [ -n "$(services_not_ready worker)" ]; then
   IN_WORKER=("${COMPOSE[@]}" run --rm -T --no-deps worker)
 fi
 
@@ -162,7 +165,9 @@ finish() {
     # A start that failed may have left either one running.
     "${COMPOSE[@]}" stop web worker >/dev/null 2>&1 || true
     # Never in the way of the way back itself.
-    [ -z "$SAFETY" ] || half_restored || mark_half_restored "$SAFETY" \
+    # The marker set aside once the backup was loaded goes back without any new disk space.
+    [ -z "$SAFETY" ] || half_restored || mv -f "$RESTORE_MARKER.loaded" "$RESTORE_MARKER" 2>/dev/null \
+      || mark_half_restored "$SAFETY" \
       || echo "The marker $RESTORE_MARKER could not be written."
     # Twice at most: the signal may have ended the first one's docker command.
     if [ -n "$SAFETY" ] && { load_backup "$BACKUP_ROOT/$SAFETY" || load_backup "$BACKUP_ROOT/$SAFETY"; }; then
@@ -179,7 +184,10 @@ finish() {
       # Sign-ins from the backup's time would work again, and its waiting email would go out.
       echo "The portal stays stopped until then: its database is only half restored."
     fi
+  elif [ "$MARKED" -eq 1 ]; then
+    rm -f "$RESTORE_MARKER"  # stopped before the portal was: the database is whole (#606)
   fi
+  rm -f "$RESTORE_MARKER.loaded"
   remove_work
 }
 trap finish EXIT
@@ -264,6 +272,7 @@ fi
 
 echo "==> Stopping the portal"
 if [ "$AGAIN" -eq 0 ]; then
+  MARKED=1
   mark_half_restored "$SAFETY" || {
     rm -f "$RESTORE_MARKER.new"
     echo "Refusing: $RESTORE_MARKER could not be written (is the disk full?): nothing was changed." >&2
@@ -274,8 +283,15 @@ STOPPED=1
 "${COMPOSE[@]}" stop web worker >/dev/null 2>&1
 
 load_backup "$SRC" || { echo "ERROR: loading the backup $STAMP failed." >&2; exit 1; }
+# Before the worker starts: automatic payments, reminders and late fees wait until the portal
+# has asked for the payments made since this backup (core/restored.py), so nobody is charged
+# twice or chased for something the restored records have forgotten.
+echo "==> Holding automatic payments and reminders until payments made since the backup are known"
+manage_owner mark_restored --backup "$STAMP" >/dev/null \
+  || { echo "ERROR: the restored portal could not be marked as restored." >&2; exit 1; }
 # Whole again, before anyone works in it: a later restore must take a safety backup first.
-rm -f "$RESTORE_MARKER"
+# Set aside, not removed: when the portal does not start, the way back needs it (#622).
+mv -f "$RESTORE_MARKER" "$RESTORE_MARKER.loaded" 2>/dev/null || rm -f "$RESTORE_MARKER"
 
 echo "==> Starting the portal"
 # STOPPED stays 1 until the portal answers: a restore that does not start is
@@ -283,4 +299,9 @@ echo "==> Starting the portal"
 start_portal || { echo "ERROR: the portal did not answer after the restore; see docker compose logs web." >&2; exit 1; }
 STOPPED=0
 "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind local >/dev/null 2>&1 || true
-echo "Restored the backup of $STAMP (release ${LABEL}, $([ "$WHERE" = local ] && echo "on the server" || echo "off-site copy")). Safety backup of the state before: ${SAFETY:-none} (kept). Everyone signs in again."
+# A new server is installed as a test system, and a restore brings back records, not settings.
+TEST_SYSTEM=""
+if [ "$WHERE" = offsite ] && [ "$(env_stage "$APP_DIR/.env")" = poc ]; then
+  TEST_SYSTEM=" This server is set up as a test system. If it is the community's portal now, finish with System administration, Make this the production site."
+fi
+echo "Restored the backup of $STAMP (release ${LABEL}, $([ "$WHERE" = local ] && echo "on the server" || echo "off-site copy")). Safety backup of the state before: ${SAFETY:-none} (kept). Everyone signs in again.$TEST_SYSTEM"

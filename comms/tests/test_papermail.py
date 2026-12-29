@@ -277,9 +277,8 @@ def test_envelopes_and_labels(w):
 
 
 def test_hostile_names_and_addresses_are_escaped(w):
-    # Non-Latin-1 text and a right-to-left override (written as chr() so the
-    # source itself holds no bidirectional control character).
-    evil = PersonFactory(display_name="Eve (x) Tj ) \\ ET 中文 " + chr(0x202E))
+    # A name the letter can't print is "The Owner" (test_catch_up_part44_letters).
+    evil = PersonFactory(display_name="Eve (x) Tj ) \\ ET")
     lot = LotFactory(street_address="1 Inject) Tj ET BT (Road\nTown, PA 19380")
     _own(evil, lot)
     mailing = _mailing(w, lot_id=lot.pk, body="Body with ) and ( and \\ and emoji \U0001f600.")
@@ -289,7 +288,7 @@ def test_hostile_names_and_addresses_are_escaped(w):
         papermail.labels_pdf(mailing)[0],
     ):
         raw = data.decode("latin-1")
-        assert "Eve \\(x\\) Tj \\) \\\\ ET ?? ?" in raw
+        assert "Eve \\(x\\) Tj \\) \\\\ ET" in raw
         assert "(Road" not in raw.replace("\\(Road", "")
         text = pdf_text(data)
         assert "1 Inject) Tj ET BT (Road" in text

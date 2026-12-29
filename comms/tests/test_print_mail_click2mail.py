@@ -428,7 +428,9 @@ def test_production_enters_click2mails_invoice_and_charges_the_owner_with_the_ru
     assert result.live and result.pieces == 1 and result.estimated_cents == 116 + 10  # 2 pages
     invoice = result.invoice
     assert invoice.vendor.name == "Click2Mail" and invoice.number == f"C2M-{mailing.pk}"
-    assert invoice.amount_cents == 126 and invoice.state == "draft"  # normal approval
+    assert (
+        invoice.amount_cents == 126 and invoice.state == "pending_approval"
+    )  # the manager sent it
     assert "Click2Mail's statement" in invoice.description
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
     assert cost.amount_cents == 126 and cost.how == "service" and cost.citation == CITE
@@ -569,7 +571,7 @@ def test_a_delivered_certified_letter_shows_its_tracking_number_and_is_no_longer
     job["tracking"] = [("9407111899223197428490", "Delivered")]
     print_mail.poll()
     tracking_calls = [x for x in c["c2m"].calls if x["path"].endswith("/tracking")]
-    assert {"trackingType": "Certified"} in [x["query"] for x in tracking_calls]
+    assert {"trackingType": "IMPB"} in [x["query"] for x in tracking_calls]
     rows = {r["piece"].pk: r for r in print_mail.piece_rows(result.provider_mailing)}
     assert rows[certified.pk]["tracking"] == "9407111899223197428490"
     assert rows[certified.pk]["words"] == "Delivered"

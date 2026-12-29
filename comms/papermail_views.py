@@ -22,15 +22,16 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from audit.services import record_event
-from comms import paper_statements, papermail
+from comms import mail_prices, paper_statements, papermail, statement_autosend
 from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
 from core.money import format_cents
 from documents.attachments import pdf_response
+from documents.mail_attachment_forms import AttachmentFormMixin, received
 
 
-class ComposeForm(forms.Form):
+class ComposeForm(AttachmentFormMixin):
     subject = forms.CharField(label='Subject (the "RE:" line)', max_length=200)
     body = forms.CharField(
         label="Letter",
@@ -93,6 +94,28 @@ class SettingsForm(forms.Form):
     mailer_id = forms.CharField(label="USPS Mailer ID", max_length=9, required=False)
     barcode_id = forms.CharField(label="Barcode ID", max_length=2)
     service_type = forms.ChoiceField(label="Service Type ID", choices=papermail.SERVICE_TYPES)
+
+    def __init__(self, *args, expense_lines=None, **kwargs):
+        from comms import print_mail
+        from operations.models import ExpenseCategory
+
+        super().__init__(*args, **kwargs)
+        lines = ExpenseCategory.objects.filter(active=True).order_by("code")
+        for kind, label in print_mail.MAIL_TYPES.items():
+            self.fields[f"line_{kind}"] = forms.ModelChoiceField(
+                lines, label=label, required=False, empty_label="The postage line, if there is one"
+            )
+            self.initial.setdefault(f"line_{kind}", (expense_lines or {}).get(kind))
+
+    def line_fields(self):
+        return [self[name] for name in self.fields if name.startswith("line_")]
+
+    def settings(self) -> dict:
+        """``cleaned_data`` for ``papermail.save_settings``."""
+        out = dict(self.cleaned_data)
+        lines = {k: out.pop(k) for k in list(out) if k.startswith("line_")}
+        out["expense_lines"] = {k.removeprefix("line_"): c.pk for k, c in lines.items() if c}
+        return out
 
 
 def _require(request):
@@ -207,6 +230,7 @@ def paper_mail(request):
         .filter(status="scheduled", starts_at__gte=timezone.now() - datetime.timedelta(days=1))
         .order_by("starts_at")
     )
+    statements = paper_statements.status()
     return render(
         request,
         "comms/paper_mail.html",
@@ -226,7 +250,11 @@ def paper_mail(request):
             "homes": _homes(request.user),
             "settings": papermail.settings(),
             "bounced": _bounced(),
-            "statements": paper_statements.status(),
+            "statements": statements,
+            "auto": statement_autosend.panel(
+                any(m.closing is None and m.kind == "statement" for m in mailings),
+                (statements or {}).get("batch"),
+            ),
         },
     )
 
@@ -270,8 +298,10 @@ def paper_mail_new(request):
     homes = _homes(request.user)
     lapse_notice = data.get("notice") == "insurance_lapse"
     preview = preview_at = None
+    takes = papermail.takes_attachment(defaults["kind"])
     if request.method == "POST":
-        form = ComposeForm(request.POST, homes=homes)
+        posted, problem = received(request) if takes else (request.POST, "")
+        form = ComposeForm(posted, homes=homes, user=request.user, problem=problem, takes=takes)
         if (
             form.is_valid()
             and lapse_notice
@@ -295,6 +325,7 @@ def paper_mail_new(request):
                 "body": form.cleaned_data["body"],
                 "everyone": everyone,
                 "lot_id": lot_id,
+                "attachment": form.cleaned_data.get("attachment"),
             }
             try:
                 if request.POST.get("step") == "create":
@@ -332,7 +363,7 @@ def paper_mail_new(request):
             initial["audience"] = "all"
         if _int(data.get("home")):
             initial["home"] = _int(data.get("home"))
-        form = ComposeForm(initial=initial, homes=homes)
+        form = ComposeForm(initial=initial, homes=homes, user=request.user, takes=takes)
     return render(
         request,
         "comms/paper_mail_new.html",
@@ -419,6 +450,7 @@ def paper_mail_detail(request, pk):
     from comms.models import MailPiece
 
     closing = papermail.closing_event(mailing)
+    attachment = papermail.attachment_of(mailing)
     letters = papermail._letters(mailing)
     statements = mailing.kind == MailingKind.STATEMENT
     combined = None
@@ -456,11 +488,18 @@ def paper_mail_detail(request, pk):
         {
             "communication": communication,
             "communication_title": owner_comms.title(communication) if communication else "",
+            "communication_over": owner_comms.over(communication)
+            if communication and closing is None
+            else "",
             # D-PAPERFEE: the board's paper fee on these letters (expected
             # before mailing, charged after).
             "paper_fee": _paper_fee_context(mailing, closing),
             "service": None if carried_by else _service_context(request, mailing, closing),
             "carried_by": carried_by,
+            # D-RIGHT-HOME: letters whose people sold or left the home they name.
+            "wrong_home": [_wrong_home(x) for x in letters if x["left_home"]]
+            if not closing
+            else [],
             "left_behind": _left_behind(mailing, closing),
             "combined": combined,
             "tracking": tracking,
@@ -477,7 +516,9 @@ def paper_mail_detail(request, pk):
             # Paper statements (0.55): the homes in the batch, not a letter.
             "statement_letters": letters if statements else None,
             # Owner 2026-12-02: each letter prints with an enclosure after it.
+            "attachment": attachment,
             "enclosure": papermail.carries_enclosure(mailing)
+            and attachment is None
             and not papermail.statement_alone(mailing)
             and not statements
             and combined is None,
@@ -499,9 +540,9 @@ def paper_mail_letters(request, pk):
         from comms import print_mail
 
         skipped = print_mail.skipped_letters(mailing)
-        only = {x["index"] for x in skipped if not x["mailed"]}
+        only = {x["index"] for x in skipped if not x["done"]}
         if skipped and not only:
-            messages.info(request, "Every letter the service did not take was mailed by hand.")
+            messages.info(request, "Every letter the service did not take is dealt with.")
             return redirect("paper_mail_detail", pk=mailing.pk)
         if not only:
             messages.info(request, "The service took every letter of this mailing.")
@@ -590,11 +631,19 @@ def paper_mail_held_mailed(request, pk):
             pk=_int(request.POST.get("held")) or 0,
         )
     try:
-        not_charged = print_mail.mark_held_mailed(held, actor=request.user, request=request)
+        not_needed = request.POST.get("not_needed") == "1"
+        not_charged = print_mail.mark_held_mailed(
+            held, actor=request.user, request=request, not_needed=not_needed
+        )
     except ValueError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Marked as mailed by hand. It leaves My items.")
+        messages.success(
+            request,
+            "Recorded: this statement isn't mailed. It leaves My items."
+            if not_needed
+            else "Marked as mailed by hand. It leaves My items.",
+        )
         if not_charged:
             messages.warning(
                 request,
@@ -636,14 +685,17 @@ def paper_mail_settings(request):
         form = SettingsForm(request.POST)
         if form.is_valid():
             try:
-                papermail.save_settings(actor=request.user, request=request, **form.cleaned_data)
+                papermail.save_settings(actor=request.user, request=request, **form.settings())
             except papermail.PaperMailError as exc:
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, "Paper mail settings saved.")
                 return redirect("paper_mail_settings")
     else:
-        form = SettingsForm(initial={f: getattr(current, f) for f in _SETTING_FIELDS})
+        form = SettingsForm(
+            initial={f: getattr(current, f) for f in _SETTING_FIELDS},
+            expense_lines=current.expense_lines,
+        )
     return render(
         request,
         "comms/paper_mail_settings.html",
@@ -683,6 +735,12 @@ def paper_mail_test(request):
 # --- The print-and-mail service (D155) ---------------------------------------------
 
 
+def _wrong_home(letter: dict) -> str:
+    from comms import print_mail
+
+    return print_mail._address_problem(letter)
+
+
 def _left_behind(mailing, closing) -> dict | None:
     """The failed send that may have left a letter with a service, for the
     page of a board that has since chosen to print, or another service."""
@@ -699,6 +757,7 @@ def _service_context(request, mailing, closing) -> dict | None:
     from comms import print_mail, service_send
     from comms.models import ProviderSettlement
     from core.scoping import system_access
+    from operations import use_charges
 
     if not print_mail.feature_on(request):
         return None
@@ -716,6 +775,7 @@ def _service_context(request, mailing, closing) -> dict | None:
     skipped = print_mail.skipped_letters(mailing) if sent else []
     out = {
         "sent": sent,
+        "charged": use_charges.outcome(sent.invoice) if sent else None,  # D-USE-CHARGES
         "none_sent": sent is not None and print_mail.none_sent(mailing),
         # Statements DocuPost refused beside ones looked up: the mailing stays open.
         "none_went": settlement is not None
@@ -729,7 +789,7 @@ def _service_context(request, mailing, closing) -> dict | None:
         "send": service_send.panel(mailing),
         # Letters the service did not take: printed by hand (owner 2026-12-04).
         "skipped": skipped,
-        "unmailed": sum(not x["mailed"] for x in skipped),
+        "unmailed": sum(not x["done"] for x in skipped),
         "all_or_nothing": print_mail.ALL_OR_NOTHING,
         "statements": print_mail.carries_statement(mailing),  # each is checked (D-ONE-SHEET)
         # D-COMBINE: the estimate counts each envelope's pages.
@@ -751,6 +811,7 @@ def _service_context(request, mailing, closing) -> dict | None:
         else print_mail.ENCLOSURE_REFUSED.format(name=print_mail.provider_name(which)),
     }
     if sent is None and closing is None and not out["refused"]:
+        from operations import authorize
         from operations.models import ExpenseCategory
 
         # The return receipt as the sender chose it when preparing (0.71.0).
@@ -760,13 +821,17 @@ def _service_context(request, mailing, closing) -> dict | None:
         both = "1" if print_mail.double_sided_default() else "0"
         double_sided = request.GET.get("double_sided", both) == "1"
         the_plan = print_mail.plan(mailing, receipt=receipt)
+        attachment = papermail.attachment_of(mailing)
         out.update(
             {
                 "plan": the_plan,
+                "attachment_pages": attachment.pages if attachment is not None else 0,
+                "enters_invoice": print_mail.enters_invoice(which),
+                "authorizes": authorize.would_authorize(request.user, the_plan.total_cents),
                 "receipt": receipt,
                 "double_sided": double_sided,
                 "categories": ExpenseCategory.objects.filter(active=True).order_by("code"),
-                "default_category": print_mail.default_category(),
+                "default_category": print_mail.default_category(print_mail.mail_type(mailing)),
             }
         )
         # DocuPost: the exact price, asked only when the person asks for it
@@ -928,8 +993,6 @@ def print_mail_choice(request):
             "service that sent them.",
         )
         return redirect("print_mail_choice")
-    from community.rules import rule
-
     current = print_mail.provider()
     can_keys = policy.can(user, "system.manage_keys")
     columns = []
@@ -956,10 +1019,11 @@ def print_mail_choice(request):
                 else "",
             }
         )
+    now = mail_prices.current()
     prices = {
-        "letter": int(rule("print_mail.letter_cents") or 0),
-        "certified": int(rule("print_mail.certified_cents") or 0),
-        "receipt": int(rule("print_mail.certified_receipt_cents") or 0),
+        "letter": mail_prices.to_cents(now[mail_prices.LETTER]),
+        "certified": mail_prices.to_cents(now[mail_prices.CERTIFIED]),
+        "receipt": mail_prices.to_cents(now[mail_prices.RECEIPT]),
     }
     rows = choices.matrix(prices)
     # The same cells by column, for the phone layout (one card per option).
@@ -977,8 +1041,24 @@ def print_mail_choice(request):
             "last_reviewed": choices.LAST_REVIEWED,
             "can_choose": can_choose,
             "feature_on": print_mail.feature_on(request),
+            "mail_prices": mail_prices.page(),
         },
     )
+
+
+@login_required
+@require_POST
+def mail_prices_set(request):
+    """The board says what PostGrid charges, from one of its invoices (D-MAIL-PRICES)."""
+    policy.require(request.user, "community.manage_rules")
+    try:
+        prices = {k: mail_prices.read(request.POST.get(k, "")) for k in mail_prices.KEYS}
+        mail_prices.approve(prices, actor=request.user, request=request)
+    except mail_prices.MailPriceError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "PostGrid's prices saved. Mailings from now on use them.")
+    return redirect(reverse("print_mail_choice") + "#prices")
 
 
 _STATE_CHIP = {"none": "Not set up", "test": "Test mode", "live": "Live", "set": "Set up"}
@@ -1006,21 +1086,19 @@ def _service_state(which: str) -> tuple[str, str]:
 
 @login_required
 def postgrid_bill(request):
-    """ "PostGrid's monthly bill": enter PostGrid's bill total for a month; the
-    portal shows that month's estimates and enters the difference as one more
-    PostGrid invoice for the normal approval (comms/postgrid_trueup.py). Board
+    """ "PostGrid's monthly bill": enter a bill of PostGrid's (its number, dates
+    and total) and the mailings on it; the difference from their estimates is
+    one more PostGrid invoice for the normal approval (D-POSTGRID-BILLS,
+    comms/postgrid_trueup.py). Board
     and manager; owners, the auditor and the sysadmin never see it."""
     from comms import postgrid_trueup as trueup
     from comms.models import PostGridTrueUp
     from core.money import parse_cents
     from core.scoping import system_access
-    from operations import bills
 
     user = request.user
     if not (policy.can(user, "mail.print") and policy.can(user, "invoice.enter")):
         raise Http404
-    today = timezone.localdate()
-    default_month = trueup.first_of(today.replace(day=1) - datetime.timedelta(days=1))
     if request.method == "POST":
         action = request.POST.get("action") or "record"
         try:
@@ -1030,27 +1108,32 @@ def postgrid_bill(request):
                 trueup.reverse(
                     row, reason=request.POST.get("reason", ""), actor=user, request=request
                 )
-                messages.success(request, f"{row.month:%B %Y} can be entered again.")
+                messages.success(request, f"The bill for {trueup.label(row)} can be entered again.")
             elif action == "read":
                 return _postgrid_read(request)
             elif action == "again":
                 _postgrid_again(request)
             else:
-                raw = (request.POST.get("month") or "").strip()
-                try:
-                    month = datetime.date.fromisoformat(raw + "-01")
-                except ValueError as exc:
-                    raise trueup.TrueUpError("Choose the month of PostGrid's bill.") from exc
+                dates = _postgrid_dates(request.POST)
+                if dates is None:
+                    raise trueup.TrueUpError(
+                        "Enter the first and the last day PostGrid's bill covers."
+                    )
                 try:
                     cents = parse_cents(request.POST.get("bill", ""))
                 except ValueError as exc:
                     raise trueup.TrueUpError("Enter PostGrid's bill total, e.g. 41.25.") from exc
-                row = _postgrid_record(request, month, cents)
+                row = _postgrid_record(request, dates, cents)
                 if row.invoice_id:
                     messages.success(
                         request,
                         f"The difference, {format_cents(row.difference_cents)}, is entered as "
-                        "PostGrid's invoice for approval.",
+                        "PostGrid's invoice"
+                        + (
+                            ", within the board's tolerance."
+                            if row.invoice.state == "approved"
+                            else " for approval."
+                        ),
                     )
                 elif row.difference_cents < 0 and row.journal_entry_id:
                     messages.success(
@@ -1069,36 +1152,85 @@ def postgrid_bill(request):
                     messages.success(request, "PostGrid's bill matches the estimates.")
         except trueup.TrueUpError as exc:
             messages.error(request, str(exc))
-        # A bill still open (the entry was refused) stays on the page.
+            if action == "record" and _postgrid_dates(request.POST):
+                # What was typed and checked stays, to be corrected.
+                return _postgrid_page(request, request.POST, status=400)
+        # A bill still open stays on the page.
         kept = _postgrid_reading(request.POST.get("reading"), user)
         if kept:
-            query = urlencode({"reading": kept.pk, "month": request.POST.get("month") or ""})
+            shown = {k: request.POST.get(k) or "" for k in ("starts_on", "ends_on")}
+            query = urlencode({"reading": kept.pk, **shown})
             return redirect(f"{reverse('postgrid_bill')}?{query}")
         return redirect("postgrid_bill")
+    return _postgrid_page(request, request.GET)
+
+
+def _postgrid_page(request, data, *, status=200):
+    """The page for the dates and the uploaded bill in ``data`` (the address);
+    a refused form shows its mailings, number and total as they were."""
+    from comms import postgrid_trueup as trueup
+    from operations import bills
+
+    user, today = request.user, timezone.localdate()
+    default_month = trueup.first_of(today.replace(day=1) - datetime.timedelta(days=1))
     # A PDF bill the portal read (D-SERVICE-INVOICES): its month and total to check.
-    reading, bill = _postgrid_reading(request.GET.get("reading"), user), None
+    reading, bill = _postgrid_reading(data.get("reading"), user), None
     if reading:
         bill = bills.bill_of(reading)
-        default_month = bill.month or default_month
-    month_raw = request.GET.get("month") or f"{default_month:%Y-%m}"
-    try:
-        shown = datetime.date.fromisoformat(month_raw + "-01")
-    except ValueError:
-        shown = default_month
+    dates = _postgrid_dates(data)
+    if dates is None and bill and bill.period_start and bill.period_end:
+        dates = (bill.period_start, bill.period_end)
+    starts_on, ends_on = dates or trueup.month_dates(default_month)
+    pieces = [
+        {
+            "piece": p,
+            "on": p.key in data.getlist("piece")
+            if data.get("listed")
+            else trueup.on_bill(p, starts_on, ends_on),
+        }
+        for p in trueup.open_pieces()
+    ]
+    total = f"{bill.total_cents / 100:.2f}" if bill and bill.total_cents else ""
     return render(
         request,
         "comms/postgrid_bill.html",
         {
-            "month": shown,
-            "estimate_cents": trueup.estimated_cents(shown),
+            "starts_on": starts_on,
+            "ends_on": ends_on,
+            "dates": trueup.span(starts_on, ends_on),
+            "bill_dates": trueup.span(bill.period_start, bill.period_end)
+            if bill and bill.period_start and bill.period_end
+            else "",
+            "pieces": pieces,
+            "estimate_cents": sum(p["piece"].cents for p in pieces if p["on"]),
+            "not_billed": trueup.not_billed(),
             "rows": trueup.history(),
-            "this_month": f"{today:%Y-%m}",
+            "today": today,
             "reading": reading,
             "bill": bill,
-            "total_text": f"{bill.total_cents / 100:.2f}" if bill and bill.total_cents else "",
-            **_postgrid_context(reading, bill),
+            "total_text": data.get("bill", total),
+            "number": data.get("number", bill.invoice_number if bill else ""),
+            **_postgrid_context(reading, bill, user),
         },
+        status=status,
     )
+
+
+def _postgrid_dates(data):
+    """The bill's first and last day from a form or an address, or a whole
+    ``month``; None when they are missing or not dates."""
+    from comms import postgrid_trueup as trueup
+
+    first, last, month = (data.get(k) or "" for k in ("starts_on", "ends_on", "month"))
+    try:
+        if first or last:
+            dates = datetime.date.fromisoformat(first), datetime.date.fromisoformat(last)
+        else:
+            dates = trueup.month_dates(datetime.date.fromisoformat(f"{month}-01"))
+    except (ValueError, OverflowError):
+        return None
+    # A mistyped year: nothing near the ends of the calendar, where days can't be counted.
+    return dates if all(2000 <= d.year < 2200 for d in dates) else None
 
 
 def _postgrid_reading(raw, user):
@@ -1111,8 +1243,8 @@ def _postgrid_reading(raw, user):
 
 
 def _postgrid_read(request):
-    """Upload PostGrid's PDF bill and have the shared reader fill in the month
-    and the total (nothing is entered until the person does)."""
+    """Upload PostGrid's PDF bill and have the shared reader fill in its dates,
+    number and total (nothing is entered until the person does)."""
     from comms import postgrid_trueup as trueup
     from documents.services import DocumentError
     from operations import bills
@@ -1171,7 +1303,7 @@ def _postgrid_warnings(reading) -> list[str]:
     return found
 
 
-def _postgrid_open() -> list[dict]:
+def _postgrid_open(user) -> list[dict]:
     """PostGrid's uploaded bills not entered yet, to go on with, and those
     nobody's name was read on: they may be PostGrid's."""
     from comms.print_mail import POSTGRID, PROVIDER_NAMES
@@ -1179,19 +1311,19 @@ def _postgrid_open() -> list[dict]:
 
     return [
         {"reading": reading, "bill": bill}
-        for reading in bills.open_bills()[:50]
+        for reading in bills.open_for(user)[:50]
         if not (bill := bills.bill_of(reading)).vendor_name
         or bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID])
     ]
 
 
-def _postgrid_context(reading, bill) -> dict:
+def _postgrid_context(reading, bill, user=None) -> dict:
     """What the page shows about an uploaded bill."""
     from operations import bills
 
     ready = bills.ai_ready()
     if reading is None:
-        return {"ai_ready": ready, "open_bills": _postgrid_open()}
+        return {"ai_ready": ready, "open_bills": _postgrid_open(user)}
     cautions, found = bills.notes(reading), _postgrid_warnings(reading)
     for key in ("pay_to_unclear", "pay_to_name", "payment_change"):
         if key in found:
@@ -1207,8 +1339,21 @@ def _postgrid_context(reading, bill) -> dict:
     }
 
 
-def _postgrid_record(request, month, cents):
-    """Enter the month. A bill uploaded to be read is filed on it and leaves
+def _postgrids_own(bill) -> None:
+    """Never another vendor's bill, which would leave the bills to enter (#617). One
+    nobody's name was read on is the person's to judge."""
+    from comms import postgrid_trueup as trueup
+    from comms.print_mail import POSTGRID, PROVIDER_NAMES
+    from operations import bills
+
+    if bill.vendor_name and not bills.similar_name(bill.vendor_name, PROVIDER_NAMES[POSTGRID]):
+        raise trueup.TrueUpError(
+            f"This bill is from {bill.vendor_name}, not PostGrid. Enter it on Invoices."
+        )
+
+
+def _postgrid_record(request, dates, cents):
+    """Enter the bill. A bill uploaded to be read is filed on it and leaves
     the bills still to enter, in the same transaction."""
     from comms import postgrid_trueup as trueup
     from operations import bills
@@ -1222,9 +1367,14 @@ def _postgrid_record(request, month, cents):
             if reading:
                 bill_file = bills.file_copy(reading)
                 # As it is now: read again meanwhile, it can have new warnings.
+                _postgrids_own(bills.bill_of(reading))
                 reading = bills.set_aside(reading, actor=user, request=request, filed=True)
             return trueup.record(
-                month=month,
+                starts_on=dates[0],
+                ends_on=dates[1],
+                bill_number=request.POST.get("number", ""),
+                # Only a page that listed the mailings says which are on the bill.
+                pieces=request.POST.getlist("piece") if request.POST.get("listed") else None,
                 bill_cents=cents,
                 bill_file=bill_file,
                 warnings=_postgrid_warnings(reading) if reading else (),

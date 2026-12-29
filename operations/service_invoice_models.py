@@ -33,6 +33,7 @@ class ServiceInvoiceState(models.TextChoices):
     ENTERED = "entered", "Entered for approval"
     HELD = "held", "Looks already entered"
     SAME = "same", "Already entered by hand"
+    NOTHING = "nothing", "Nothing left to pay"
 
 
 class ServiceInvoice(models.Model):

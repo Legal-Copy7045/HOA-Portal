@@ -209,7 +209,7 @@ def test_a_document_mailed_before_is_asked_about(client, letter_w, closed_as):
     w = letter_w
     client.force_login(w["board"])
     page = client.get(w["page"]).content.decode()
-    assert "by paper mail now?" in page and "already sent by paper mail" not in page
+    assert "data-send-check" in page and "already sent by paper mail" not in page
     document_send.send(
         "violation_notice",
         str(w["v"].pk),
@@ -218,16 +218,16 @@ def test_a_document_mailed_before_is_asked_about(client, letter_w, closed_as):
         actor=w["board"],
     )
     page = client.get(w["page"]).content.decode()
-    assert "is already in Paper mail and is not mailed yet. Make another copy?" in page
+    assert "already in Paper mail and not mailed yet: this makes another copy." in page
     mailing = sending._mailing()
     if closed_as == "mailed":
         papermail.record_mailed(mailing, actor=w["board"], mailed_on=timezone.localdate())
         page = client.get(w["page"]).content.decode()
-        assert "was already sent by paper mail. Send it again?" in page
+        assert "already sent by paper mail: this sends it again." in page
     else:  # not sent: nothing was mailed, so nothing to ask about
         papermail.record_mailed(mailing, actor=w["board"], discard=True)
         page = client.get(w["page"]).content.decode()
-        assert "Send it again?" not in page and "Make another copy?" not in page
+        assert "sends it again" not in page and "makes another copy" not in page
 
 
 def test_someone_who_may_mail_only_once_is_not_asked_to_send_again(letter_w, monkeypatch):
@@ -265,7 +265,7 @@ def test_a_delivery_check_cut_off_is_no_error(settings):
     [
         ({"pending": True}, "is with the mail service, or may be"),
         ({"to_check": {"left": ["x"]}}, "is with the mail service, or may be"),
-        ({"none_sent": True}, "is not mailed yet. Make another copy?"),
+        ({"none_sent": True}, "not mailed yet: this makes another copy."),
     ],
 )
 def test_a_letter_the_mail_service_has_is_not_called_waiting(

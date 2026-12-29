@@ -81,6 +81,7 @@ def test_interest_card_shows_a_percent_a_month(monkeypatch):
 
     class P:
         rate_bp = 1000
+        problem = ""
 
     monkeypatch.setattr(interest, "current_policy", lambda: P())
     text = finance_overview._interest(None)

@@ -53,7 +53,10 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "core/browser_ops_views.py": (1, "who asked for a server task"),
     "core/bulk_views.py": (1, "only the one who started a bulk run follows it"),
     "core/keys_views.py": (1, "the one who asked cancels a key change"),
-    "documents/board_letter_views.py": (2, "the writer agrees alone when the rule allows it"),
+    "documents/board_letter_views.py": (
+        3,
+        "the writer agrees alone, or is told what waits on them",
+    ),
     "governance/letter_views.py": (1, "or the sender when they could finish it alone"),
     "ledger/books/views.py": (3, "words for the one who asked; the templates offer the button"),
     "ledger/books/views_journal.py": (2, "the one who entered it withdraws, others refuse"),
@@ -66,14 +69,14 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "ledger/views_finextras.py": (1, "the one who asked withdraws a loan"),
     "ledger/writeoff_views.py": (2, "beside proposer_alone, which offers the button"),
     "operations/finance_views.py": (
-        2,
-        "who entered a contract may finish it alone; who entered an invoice gets no Reject",
+        1,
+        "who entered a contract may finish it alone",
     ),
     "operations/onboarding_views.py": (1, "words beside the Approve button"),
-    "operations/payout_views.py": (1, "the one who claimed withdraws"),
     "operations/request_views.py": (2, "an owner's own request"),
     "templates/accounts/board/recovery.html": (2, "words; the refusal decides the button"),
     "templates/accounts/suspended_logins.html": (1, "Withdraw instead of Decline"),
+    "templates/arc/_appeal.html": (1, "words: a co-owner reads that an owner of the home sent it"),
     "templates/community/my_lot.html": (1, "the one who asked withdraws"),
     "templates/community/person_detail.html": (
         2,
@@ -85,7 +88,7 @@ REVIEWED: dict[str, tuple[int, str]] = {
     "templates/governance/agenda/topics.html": (1, "an owner withdraws their own topic"),
     "templates/governance/consent_detail.html": (1, "the one who opened a consent withdraws it"),
     "templates/ledger/books/accounts.html": (2, "or own_ok, which offers the button"),
-    "templates/ledger/books/close.html": (2, "or own_ok, which offers the button"),
+    "templates/ledger/books/close.html": (3, "or own_ok, which offers the button; who asked"),
     "templates/operations/capital_project_detail.html": (2, "the proposer gets no Decline"),
 }
 
@@ -119,6 +122,9 @@ DECIDED_ON = {
     "records.dispose": "records_retention",
     "vendor.w9_dispose": "vendor_w9_disposal",
     "invoice.approve": "invoice_detail",
+    "service.topup": "service_costs",
+    "automation.turn_on": "automations",
+    "automation.one_approver": "automations",
     "contract.approve": "contract_detail",
     "workorder.estimate": "work_order_detail",
     "disbursement.approve": "disbursement_detail",
@@ -149,6 +155,7 @@ DECIDED_ON = {
     "ledger.capital_contribution": "capital_contribution_detail",
     "ledger.petty_cash_count": "petty_cash",
     "owner_comms.approve": "owner_communication",
+    "owner_comms.announcement": "owner_communication",
     "owner_comms.prelaunch": "owner_communication",
     "mail_hold.signups_open": "mail_hold",
     "inbox.purge": "inbox",
@@ -448,7 +455,7 @@ def _contribution(get):
 
 
 CASES = [
-    _chargeback, _journal, _difference, _invoice, _loan, _plan, _reversal,
+    _chargeback, _journal, _difference, _loan, _plan, _reversal,
     _suspended, _removal, _merge, _seat, _signups, _project, _change_order, _contribution,
 ]  # fmt: skip
 
@@ -534,8 +541,13 @@ def test_setup_mode_does_not_wait_for_a_notice(request):
 @pytest.mark.django_db
 def test_after_the_rules_waiting_days_the_check_is_asked(request, two_people):
     """ "The starter may finish it after N days": the same (stand-in review)."""
+    from operations import services
     from operations.models import Invoice
+    from operations.tests.test_invoices import invoice
 
+    # Not the vendor's first bill, which the days never finish (D-SIMPLER).
+    world = request.getfixturevalue("invoice_world")
+    services.approve(invoice(world, 5000, by="b2", number="0999"), actor=world["b1"])
     starter, page, words, done = _invoice(request.getfixturevalue)
     approval_rules._record("invoice.approve", approval_rules.ESCALATE, 3, actor=None, how="test")
     client = Client()

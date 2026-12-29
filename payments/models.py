@@ -621,6 +621,9 @@ class RefundStepKind(models.TextChoices):
     REMINDED = "reminded", "Board reminded"
     MISMATCH = "mismatch", "A refund of another amount was seen"
     RECORDED = "recorded", "Refund made and recorded"
+    # Stripe has the refund, the bank has not confirmed it yet (#744).
+    ON_ITS_WAY = "sent", "Refund made, on its way"
+    NOT_SENT = "not_sent", "The refund did not go through"
 
 
 # Steps that end a request.
@@ -647,7 +650,7 @@ class RefundStep(ScopedAppendOnlyModel):
     kind = models.CharField(max_length=10, choices=RefundStepKind.choices)
     note = models.CharField(max_length=500, blank=True)
     alone = models.BooleanField(default=False)
-    # The Stripe refund (re_...) seen, for "mismatch" and "recorded".
+    # The Stripe refund (re_...) seen, for "mismatch", "recorded", "sent" and "not_sent".
     stripe_id = models.CharField(max_length=255, blank=True)
     amount_cents = models.BigIntegerField(null=True, blank=True)
     entry = models.ForeignKey(
@@ -853,6 +856,9 @@ class AutopayEventKind(models.TextChoices):
     # Owner 2026-12-10: the payer chose whether monthly automatic payments
     # also pay special assessment installments (``installments`` on the row).
     SPECIAL = "special", "Special assessments setting changed"
+    # D-AUTOPAY-LATE: the payers were told that a month posted late (``code``, "YYYY-MM")
+    # is charged from ``charge_on``, at most ``amount_cents``.
+    LATE = "late", "Told of a month posted late"
 
 
 class AutopayEvent(ScopedAppendOnlyModel):
@@ -896,6 +902,9 @@ class AutopayEvent(ScopedAppendOnlyModel):
     installments = models.BooleanField(null=True, blank=True)
     # Why: a Stripe decline or error code, or "owner", "ownership_ended"...
     code = models.CharField(max_length=60, blank=True)
+    # Kind "late" only (D-AUTOPAY-LATE).
+    charge_on = models.DateField(null=True, blank=True)
+    amount_cents = models.BigIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
