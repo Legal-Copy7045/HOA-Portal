@@ -287,7 +287,7 @@ def vendors(user, arguments: dict) -> dict:
 
 def _insurance(expires, asked: bool, today) -> str:
     if expires is None:
-        return "None on file" if asked else "Not asked for this kind of work"
+        return "None on file" if asked else "Not asked for this type of work"
     if expires < today:
         return "Expired"
     return "Expires within 30 days" if (expires - today).days <= 30 else "Current"

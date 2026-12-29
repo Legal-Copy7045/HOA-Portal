@@ -48,7 +48,7 @@ EVERYDAY = _words_of("""
     deal dec december deck del demo der di do dollar door draft drew drive east elm eve fair
     faith fall farm feb february fee fence fern field fields fine fish flag flower flowers
     forest fountain free fri friday frost garden gardener gate gates gay glass gold good grace
-    grant grass gray green grey grounds grove guard guest hall hand harvest hawk hazel head
+    grant grass gray green grounds grove guard guest hall hand harvest hawk hazel head
     heath heather hedge high hill hills holiday holly home homes hook hope house hunt hunter in
     iris is it ivy jade jan january jasmine jewel jul july jun june just key kitchen lake land
     lane large last laurel law lawn lawyer leaf light lily little long lord lot love low luck
@@ -64,7 +64,7 @@ EVERYDAY = _words_of("""
     to tower town track trash tree trust tue tues tuesday turf unit us vale van vendor view
     violet von walk walks wall walls war ward warden warm water waters way wed wednesday weeks
     welcome well wells west white will winter winters wise wood woods worth yard young
-    """)
+    """) | {"grey"}  # us-english: keep
 # Two letters are a last name too ("Li", "Ng"), unless they are a word or a state.
 _TWO = _words_of("""
     ad ah al am as at be by co ct dc dr ed el et ex go ha he hi hm id if la lo ma md me my nj ny
