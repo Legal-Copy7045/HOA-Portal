@@ -180,7 +180,7 @@ def test_a_combined_envelope_never_takes_another_homes_letter(w, monkeypatch):  
         ({"postalOrZip": "19380-1234"}, True),
         ({"postalOrZip": "19382"}, True),  # a ZIP code USPS corrected, the same town
         ({"city": "Westtown"}, True),  # the town's postal name, the same ZIP code
-        ({"addressLine1": "1 Alhpa Way"}, True),
+        ({"addressLine1": "1 Alhpa Way"}, None),
         ({"addressLine1": "11 Alpha Way"}, False),
         ({"addressLine1": "1 Beta Way"}, False),
         ({"addressLine2": "Apt 2"}, False),
@@ -266,7 +266,12 @@ def test_a_page_names_the_whole_address_and_no_other(page, names):
         ("Rural Route 2 Box 5", "RR 2 BOX 5", True),
         ("12 Twenty-First Street", "12 21ST ST", True),
         ("12\u00bd Main St", "12 1/2 MAIN ST", True),
+        ("12 Oak Ln Bldg 2 Apt 3", "12 OAK LN APT 3 BLDG 2", True),
+        ("12 Main St", "12 MAINE ST", None),  # a letter off: not confirmed
+        ("12 Orchrad Way", "12 ORCHARD WAY", None),
         # Another home.
+        ("12 Oak Ln Bldg 2 Apt 3", "12 OAK LN BLDG 3 APT 2", False),
+        ("12 Route 5 Apt 8", "12 US HIGHWAY 8 APT 5", False),
         ("12 County Road 5", "5 COUNTY ROAD 12", False),
         ("PO Box A", "PO BOX B", False),
         ("5 Independence Boulevard, Upper", "5 INDEPENDENCE BLVD LOWR", False),
@@ -292,6 +297,20 @@ def test_a_care_of_name_with_a_number_is_no_street(name):
     contact = postgrid._contact_body(to)
     assert recipient_check.recorded_for(contact, to)
     assert not recipient_check.recorded_for({**contact, "companyName": "C/O Another"}, to)
+
+
+def test_a_basement_on_the_page_is_another_address():
+    to = postgrid.Address("Pat Example", "12 Oak Ln", "", "Anytown", "PA", "19380")
+    page = "Pat Example\n12 Oak Ln\n{}Anytown, PA 19380"
+    assert recipient_check.text_names(page.format(""), to)
+    assert not recipient_check.text_names(page.format("Basement\n"), to)
+
+
+@pytest.mark.parametrize("said", [{}, {"to": None}, {"to": {}}, {"to": {"city": "Anytown"}}])
+def test_an_answer_that_names_nobody_is_not_another_recipient(said):
+    to = postgrid.Address("Pat Example", "12 Oak Ln", "", "Anytown", "PA", "19380")
+    assert postgrid._recorded_right(said, to, "contact_1") is None
+    assert postgrid._recorded_right({"to": {"id": "contact_1"}}, to, "contact_1") is True
 
 
 def test_a_long_name_and_a_half_number_are_found_on_their_own_page():
@@ -348,7 +367,7 @@ def test_an_unreadable_record_is_no_other_recipient(homes, monkeypatch):
     """PostGrid does not say who it recorded: canceled, but nobody is told of a mix-up."""
     mailing = everyone(homes)
     monkeypatch.setattr(postgrid, "_recorded_right", lambda *a: None)
-    with pytest.raises(print_mail.PrintMailError, match="would not say who it recorded"):
+    with pytest.raises(print_mail.PrintMailError, match="could not confirm that it recorded"):
         print_mail.send(mailing, actor=homes["board"], category=homes["postage"])
     assert [c for c in homes["fake"].calls if c["method"] == "DELETE"]
     assert not AuditEvent.objects.filter(action="mailing.wrong_recipient").exists()

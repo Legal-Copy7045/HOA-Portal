@@ -4,23 +4,50 @@ house"). Internal: whoever sends the letter checks its own permission."""
 
 from __future__ import annotations
 
+from comms import recipient_check
 from core.scoping import system_access
 
 
-def _streets(text: str) -> list[str]:
-    """Each line of an address as a street to compare, without the town when the whole
-    address was typed on one line ("1 Alpha Way, Anytown, PA 19380")."""
-    from comms.postgrid import split_one_line
-    from community.transfer_flow import _street_key
+def _read(text: str) -> tuple[list[str], tuple[str, str]]:
+    """An address as its lines without the town, and the town's name and ZIP code ("" when
+    it gives none); also when it was all typed on one line."""
+    from comms import postgrid
 
-    lines = [line for line in (text or "").splitlines() if line.strip()]
-    keys = (_street_key((split_one_line(line) or [line])[0]) for line in lines)
-    return [key for key in keys if key]
+    lines, town = [], ("", "")
+    for line in (text or "").splitlines():
+        if not line.strip():
+            continue
+        whole = postgrid.split_one_line(line)
+        if whole:
+            lines.append(whole[0])
+        elif not postgrid.is_city_line(line):
+            lines.append(line)
+            continue
+        read = postgrid.parse_address("x", ["1 A St", whole[1] if whole else line])
+        town = (recipient_check.squeezed(read.city), read.zip[:5]) if read else town
+    return lines, town
+
+
+def _said(lines: list[str]) -> set:
+    """Every street the lines may give: each with all that belongs to it, so an apartment
+    on a line of its own is never left out."""
+    out = set()
+    for a in range(len(lines)):
+        for b in range(a + 1, len(lines) + 1):
+            rest = recipient_check.street(*lines[b:])
+            if not rest.numbers:
+                out.add(recipient_check.street(*lines[a:b]))
+    return {street for street in out if street.house}
 
 
 def at_home(address: str, street: str) -> bool:
-    """Whether the postal ``address`` is that of the home at ``street``."""
-    return bool(home := _streets(street)[:1]) and home[0] in _streets(address)
+    """Whether the postal ``address`` is that of the home at ``street``: the same street
+    and apartment, and the same town when both give one."""
+    home, town = _read(street)
+    lines, other = _read(address)
+    if not home or recipient_check.street(*home) not in _said(lines):
+        return False
+    return not (all(town) and all(other)) or town[0] == other[0] or town[1] == other[1]
 
 
 def left_home_at(address: str, person_ids, *, rows=None) -> str:
@@ -95,19 +122,15 @@ def same_address(one: str, other: str) -> bool:
     """The same street and town however they are typed: on one line or several, with
     "Street" or "St", with or without the last four digits of the ZIP."""
     from comms.postgrid import parse_address
-    from community.transfer_flow import _street_key
 
     a, b = (parse_address("x", (text or "").splitlines()) for text in (one, other))
     if a is None or b is None:
-        return _street_key(" ".join((one or "").split())) == _street_key(
-            " ".join((other or "").split())
-        )
-    return all(
-        _street_key(x) == _street_key(y)
-        for x, y in (
-            (f"{a.line1} {a.line2}", f"{b.line1} {b.line2}"),
-            (a.city, b.city),
-            (a.state, b.state),
-            (a.zip[:5], b.zip[:5]),
-        )
+        plain = [" ".join((text or "").casefold().split()) for text in (one, other)]
+        return plain[0] == plain[1]
+    return recipient_check.street(a.line1, a.line2) == recipient_check.street(
+        b.line1, b.line2
+    ) and (recipient_check.squeezed(a.city), a.state, a.zip[:5]) == (
+        recipient_check.squeezed(b.city),
+        b.state,
+        b.zip[:5],
     )

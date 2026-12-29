@@ -119,6 +119,11 @@ def start(
     version = document.current_version
     if version is None:
         raise EsignError("That document has no file yet.")
+    if letter_version is not None and version.pk != letter_version.uploaded_id:
+        raise EsignError(
+            "The library has a newer version of this letter's PDF than the one the board agreed: "
+            "upload the changed PDF on the letter, so the board agrees it."
+        )
     if not pages:
         # A new upload may still wait for its malware scan: its pages are drawn
         # once it passed, and ``send`` refuses it until then.

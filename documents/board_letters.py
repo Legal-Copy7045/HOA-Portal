@@ -646,7 +646,15 @@ def _with_upload(fields: dict, file, kept, *, actor, request, written: list) -> 
 
 
 def _file_bytes(version) -> bytes:
-    """A library file, as its fingerprint says it was (D-RIGHT-HOME)."""
+    """A library file, as its fingerprint says it was (D-RIGHT-HOME), and only while the
+    malware scan lets the library give it out."""
+    from documents import services
+
+    if not services.downloadable(version):
+        raise LetterError(
+            "The letter's file can't be opened now: the malware scan holds it back. Its page in "
+            "the library says why."
+        )
     with version.file.open("rb") as f:
         data = f.read()
     if hashlib.sha256(data).hexdigest() != version.sha256:
@@ -1205,6 +1213,9 @@ def placed(version: BoardLetterVersion, envelope, *, own: str, actor, request=No
             f"Letter {letter.ref} changed, or was sent for signing, since you opened this page: "
             "go back to the letter."
         )
+    doubt = address_doubt(version)
+    if doubt is not None and doubt.left_home:
+        raise LetterError(f"Not sent for signing. {doubt.words}")
     _out_for_signing(letter, version, envelope, actor=actor, request=request)
     _alone(own, letter, actor=actor, action="send", request=request)
 

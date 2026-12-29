@@ -15,6 +15,7 @@ Nothing here logs a name or an address.
 from __future__ import annotations
 
 import difflib
+import functools
 import io
 import re
 import unicodedata
@@ -63,9 +64,14 @@ _SUFFIXES = {
     for word in (short, *words.split())
 }  # fmt: skip
 _SUFFIXES |= {word: word for word in ("loop", "path", "pass", "pike", "row", "run", "walk")}
+# What a number is the number of. "Apt 4", "Unit 4" and "# 4" are one thing to the post
+# office; building 2, apartment 3 is not building 3, apartment 2.
 _UNITS = {
-    *("apt", "apartment", "unit", "ste", "suite", "bldg", "building", "rm", "room", "lot"),
-    *("fl", "floor", "spc", "space", "trlr", "trailer", "pmb"),
+    **dict.fromkeys(("apt", "apartment", "unit", "ste", "suite", "rm", "room"), "unit"),
+    **dict.fromkeys(("bldg", "building"), "bldg"),
+    **dict.fromkeys(("fl", "floor"), "fl"),
+    **dict.fromkeys(("lot", "spc", "space", "trlr", "trailer"), "lot"),
+    "pmb": "pmb",
 }
 # Apartments without a number, at the end of the line.
 _PLACES = {
@@ -73,7 +79,10 @@ _PLACES = {
     **{"upper": "uppr", "uppr": "uppr", "lower": "lowr", "lowr": "lowr", "side": "side"},
     **{"penthouse": "ph", "ph": "ph"},
 }
-_UNIT_ON_PAGE = re.compile(rf"(?:\b(?:{'|'.join(sorted(_UNITS))})\b\.?|#)\s*#?\s*(\w+)")
+_UNIT_ON_PAGE = re.compile(
+    rf"(?:\b(?:{'|'.join(sorted(_UNITS))})\b\.?|#)\s*#?\s*\w+"
+    rf"|\b(?:{'|'.join(sorted(_PLACES))})\b"
+)
 _RURAL = re.compile(r"\b(?:rural\s+(?:route|rte|rt)|r\s?r|r\s?d)\s+(?=\d)")
 _ROUTE = re.compile(
     r"\b(?:(?:(?:u\s?s|state|pa|county)\s+)?(?:route|rte|rt|highway|hwy|road|rd)"
@@ -194,7 +203,7 @@ class Street:
     """A street line taken apart, each word in one form."""
 
     house: str  # the first number: "12", or a box ("box12")
-    numbers: tuple[str, ...]  # every number and apartment
+    numbers: tuple[tuple[str, tuple[str, ...]], ...]  # by what each is the number of
     directions: frozenset[str]
     suffix: str
     name: str
@@ -229,7 +238,8 @@ def _street_words(lines) -> list[str]:
     return [_NUMBER_WORDS.get(w, w) for w in out]
 
 
-def street(*lines) -> Street:
+@functools.lru_cache(maxsize=4096)
+def street(*lines: str) -> Street:
     words = _street_words(lines)
     house, numbers, directions, names, typed = "", [], set(), [], []
     n = 0
@@ -237,20 +247,33 @@ def street(*lines) -> Street:
         word = words[n]
         if word == "pobox" and n + 1 < len(words):
             n += 1
-            numbers.append(f"box{words[n]}")
-            house = house or numbers[-1]
+            numbers.append(("box", words[n]))
+            house = house or f"box{words[n]}"
         elif word in _UNITS:
+            kind = _UNITS[word]
             while n + 1 < len(words) and words[n + 1] in _UNITS:  # "Apt #4"
                 n += 1
-            if n + 1 < len(words):
+            ordinal = numbers and re.fullmatch(r"(\d+)(?:st|nd|rd|th)", numbers[-1][1])
+            if kind == "fl" and ordinal and words[n - 1] == numbers[-1][1]:  # "2nd Floor"
+                numbers[-1] = ("fl", ordinal[1])
+            elif n + 1 < len(words):
                 n += 1
-                numbers.append(words[n])
-            elif numbers and re.fullmatch(r"\d+(?:st|nd|rd|th)", numbers[-1]):  # "2nd Floor"
-                numbers.append(numbers.pop()[:-2])
+                numbers.append((kind, words[n]))
         elif n and n == len(words) - 1 and word in _PLACES:
-            numbers.append(_PLACES[word])
+            numbers.append(("unit", _PLACES[word]))
+        elif word in ("hwy", "rural") and n + 1 < len(words) and words[n + 1][0].isdigit():
+            n += 1
+            numbers.append((word, words[n]))
+            typed.append(word)
+            names.append(word)
         elif any(c.isdigit() for c in word):
-            numbers.append(word)
+            if not house:
+                kind = "house"
+            elif re.fullmatch(r"\d+(?:st|nd|rd|th)", word):
+                kind = "street"
+            else:
+                kind = "unit"
+            numbers.append((kind, word))
             house = house or word
         elif (way := _DIRECTIONS.get(word, word)) in _DIRECTIONS.values():
             directions.add(way)
@@ -258,6 +281,7 @@ def street(*lines) -> Street:
             names.append(_SUFFIXES.get(word, word))
             typed.append(word)
         n += 1
+    kinds = {kind for kind, _value in numbers}
     ends, bare = [w for w in names if w in _SUFFIXES], typed
     suffix = ends[-1] if ends else ""
     if suffix:
@@ -266,7 +290,7 @@ def street(*lines) -> Street:
         bare = typed[:at] + typed[at + 1 :]
     return Street(
         house,
-        tuple(sorted(numbers)),
+        tuple(sorted((kind, tuple(v for k, v in numbers if k == kind)) for kind in kinds)),
         frozenset(directions),
         suffix,
         "".join(names),
@@ -275,16 +299,19 @@ def street(*lines) -> Street:
     )
 
 
-def same_street(one: Street, other: Street) -> bool:
-    """The same numbers and apartment, and the same name but for a corrected spelling. A
-    direction or "Street" may be missing on one side, never differ."""
+def same_street(one: Street, other: Street, *, alike: bool = False) -> bool:
+    """The same numbers and apartment, and the same name however the post office writes it.
+    A direction or "Street" may be missing on one side, never differ. ``alike``: also a name
+    that differs by a letter or two ("Main" and "Maine"), for a person to compare."""
     if (one.house, one.numbers) != (other.house, other.numbers):
         return False
     if one.directions and other.directions and one.directions != other.directions:
         return False
     if one.typed == other.typed:  # "Lakeview" and "Lake View"
         return True
-    if _alike(one.name, other.name) or _alike(one.bare, other.bare):
+    if one.name == other.name or (
+        alike and (_alike(one.name, other.name) or _alike(one.bare, other.bare))
+    ):
         return not (one.suffix and other.suffix) or one.suffix == other.suffix
     # "Fox Hill" and "Fox Hill Rd": what ends the one is part of the other's name.
     return one.name + one.suffix == other.name or one.name == other.name + other.suffix
@@ -294,10 +321,11 @@ def _alike(one: str, other: str) -> bool:
     return one == other or difflib.SequenceMatcher(None, one, other).ratio() >= 0.8
 
 
-def recorded_for(contact: dict, to) -> bool:
+def recorded_for(contact: dict, to) -> bool | None:
     """Whether the recipient a service recorded (``contact``, as PostGrid's answers write
     one) is ``to``: the same names, the same street but for USPS's spelling, and the same
-    town or ZIP code."""
+    town or ZIP code. None when only the street's name is a letter or two off: a typing
+    mistake put right, or another street."""
     from comms import postgrid
 
     def said(of: dict, key: str) -> str:
@@ -311,10 +339,12 @@ def recorded_for(contact: dict, to) -> bool:
         if name and not re.search(rf"(?<![^\W_]){_spaced(name)}(?![^\W_])", who):
             return False
     lines = [street(*(said(of, f"addressLine{n}") for n in (1, 2))) for of in (contact, asked)]
-    if not same_street(*lines):
+    if not same_street(*lines, alike=True):
         return False
     same_zip = said(contact, "postalOrZip")[:5] == to.zip[:5]
     same_town = _alike(squeezed(said(contact, "city")), squeezed(to.city)) and (
         squeezed(said(contact, "provinceOrState")) in (squeezed(to.state), "")
     )
-    return same_zip or same_town
+    if not (same_zip or same_town):
+        return False
+    return True if same_street(*lines) else None

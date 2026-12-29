@@ -132,8 +132,9 @@ FAILURE_WORDS = {
         "was not sent: read the letter as it prints and check who it is to"
     ),
     "unread_recipient": (
-        "PostGrid took the letter, but would not say who it recorded as the recipient, so the "
-        "letter was canceled; try again later"
+        "PostGrid took the letter, but the portal could not confirm that it recorded the right "
+        "recipient, so the letter was stopped: check how the street's name is spelled, then try "
+        "again later"
     ),
     "wrong_recipient": (
         "PostGrid recorded another name or address than the one this letter is for, so it was "
@@ -638,7 +639,7 @@ def _recorded_right(answer: dict, to: Address, to_id: str) -> bool | None:
         return recipient_check.recorded_for(recorded, to)
     if isinstance(recorded, dict):
         recorded = recorded.get("id")
-    return recorded == to_id
+    return recorded == to_id if recorded else None  # it names nobody: nothing to compare
 
 
 def cancel_confirmed(order_id: str) -> bool:

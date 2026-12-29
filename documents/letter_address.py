@@ -90,6 +90,9 @@ def _blocks(text: str) -> list[_Block]:
         if not postgrid.is_city_line(line) or postgrid.state_of(line) not in US_STATES:
             continue
         above = lines[max(0, n - ABOVE) : n]
+        for up, before in enumerate(above):  # what stands over it ends at another address
+            if postgrid.is_city_line(before):
+                above = lines[n - len(above) + up + 1 : n]
         whole = postgrid.split_one_line(line)
         if whole and _STREET.search(whole[0]):  # "Pat Example, 1 Alpha Way, Anytown, PA 19380"
             *names, road = (x.strip() for x in whole[0].split(","))
@@ -138,7 +141,7 @@ def _compared(block: _Block, to: postgrid.Address) -> str:
         above = [recipient_check.squeezed(x) for x in block.above]
         return UNREAD if care_of and recipient_check.squeezed(care_of) not in above else SAME
     near = town[2] == theirs[2] or town[:2] == theirs[:2]
-    if near and any(recipient_check.same_street(road, asked) for road in roads):
+    if near and any(recipient_check.same_street(road, asked, alike=True) for road in roads):
         return UNREAD
     return OTHER
 
@@ -159,10 +162,8 @@ def read(data: bytes, to: postgrid.Address) -> Found:
         return any((road, town) in own for road in _roads(block))
 
     blocks = _blocks(text)
-    if any(_compared(b, to) == SAME for b in ours):  # they get their mail where we do
-        named = any(_compared(b, to) == SAME and _names(b, to) for b in blocks)
-        return Found(SAME if named else UNREAD)
-    blocks = [b for b in blocks if not is_ours(b)]
+    shared = any(_compared(b, to) == SAME for b in ours)  # they get their mail where we do
+    blocks = [b for b in blocks if not is_ours(b) or (shared and _names(b, to))]
     if not blocks:
         return Found(UNREAD)
     first = blocks[0]
@@ -227,9 +228,18 @@ def _removed(before: bytes, after: bytes, to: postgrid.Address) -> tuple[str, ..
         for n, word in words[start:end]:
             gone.setdefault(n, []).append(word)
     lines = tuple(" ".join(found) for _n, found in sorted(gone.items()))
-    theirs = f"{to.name}{to.line1}{to.line2}{to.city}{to.state}{to.zip}"
-    known = [recipient_check.squeezed(x) for x in (theirs, "".join(_ours()))]
+    theirs = _runs([to.name, to.line1, to.line2, to.city, f"{to.state} {to.zip}"])
+    theirs |= _runs([to.name, to.line1, to.line2, to.city, f"{to.state} {to.zip[:5]}"])
+    known = theirs | _runs(_ours())
     said = [recipient_check.squeezed(line) for line in lines]
-    if not lines or any(line and not any(line in k for k in known) for line in said):
+    if not lines or any(line and line not in known for line in said):
         return None
     return lines
+
+
+def _runs(lines: list[str]) -> set[str]:
+    """Every way whole parts of an address can stand on one line, never a piece of one:
+    "$20" is no part of "20 Example Road"."""
+    parts = [recipient_check.squeezed(x) for line in lines for x in re.split(r"[,|\u00b7]", line)]
+    parts = [part for part in parts if part]
+    return {"".join(parts[a:b]) for a in range(len(parts)) for b in range(a + 1, len(parts) + 1)}

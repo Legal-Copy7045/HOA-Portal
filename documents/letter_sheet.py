@@ -83,6 +83,7 @@ def signs_on_pages(envelope, st) -> bool:
         and not written_here(envelope)
         and not _executive(envelope)
         and all(_name_fits(s) for s in st.slots)
+        and not _names_overlap(st)
     )
 
 
@@ -100,6 +101,21 @@ def _name_fits(s) -> bool:
     printed = pdf.safe_text(event.typed_name)
     width = pdf.text_width(f"/s/ {printed}", 6)
     return printed.count("?") == event.typed_name.count("?") and width <= s.slot.spot[3]
+
+
+def _names_overlap(st) -> bool:
+    """Whether a typed name runs into the signature next to it on the page."""
+    for s in st.slots:
+        event = getattr(s, "signature", None)
+        if event is None or event.adopted_id is not None:
+            continue
+        page, x, y, w, _h = s.slot.spot
+        end = x + min(pdf.text_width(f"/s/ {pdf.safe_text(event.typed_name)}", 11), w)
+        for other in st.slots:
+            p, left, low, *_size = other.slot.spot
+            if other is not s and p == page and x <= left < end and abs(low - y) < 14:
+                return True
+    return False
 
 
 def page_foot(ref: str, page: int, pages: int) -> list[tuple[str, bool]]:

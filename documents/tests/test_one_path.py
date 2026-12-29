@@ -539,6 +539,76 @@ def test_an_address_the_portal_cannot_read_first_is_told(w, monkeypatch, first):
     assert kind(*ours, *first, "Dear Casey,", "cc:", *jamie) != letter_address.SAME
 
 
+def test_the_name_over_another_address_is_not_the_recipients(w, monkeypatch):  # noqa: F811
+    from comms.postgrid import parse_address
+    from core import pdf
+
+    ours = ["Example Association", "9 Office Park", "Anytown, PA 19380"]
+    monkeypatch.setattr(letter_address, "_ours", lambda: ours)
+
+    def kind(to, *lines):
+        data = pdf.render([("normal", x) for x in lines], title="Letter")
+        return letter_address.read(data, parse_address(to[0], to[1:])).kind
+
+    pat = ["Pat Example", *ours[1:]]  # gets their mail where the association does
+    casey = ["Casey Sample", "20 Example Road", "Anytown, PA 19380"]
+    # Pat is the sender; the letter is to Casey.
+    assert kind(["Pat Example", *casey[1:]], *pat, *casey, "Dear Casey,") == "unread"
+    assert kind(pat, *ours, *casey, "Dear Casey,", "cc:", *pat) != "same"
+    assert kind(pat, *ours, *pat, "Dear Pat,") == "same"
+
+
+def test_only_whole_parts_of_an_address_are_left_out():
+    runs = letter_address._runs(["Pat Example", "20 Example Road", "", "Anytown", "PA 19380"])
+    for whole in ("patexample", "20exampleroad", "anytownpa19380"):
+        assert whole in runs
+    for piece in ("20", "19380", "example", "road"):  # "$20", "20%"
+        assert piece not in runs
+
+
+def test_a_file_the_malware_scan_holds_back_is_not_shown(board, board2, monkeypatch):  # noqa: F811
+    from documents import services
+
+    letter = bl.create(actor=board, file=upload(letter_pdf()), **fields(board2))
+    assert bl.preview_pdf(letter, board).startswith(b"%PDF")
+    monkeypatch.setattr(services, "downloadable", lambda version: False)
+    with pytest.raises(bl.LetterError, match="malware scan"):
+        bl.preview_pdf(letter, board)
+
+
+def test_places_are_clicked_on_the_file_the_board_agreed(board, board2):  # noqa: F811
+    letter = bl.create(actor=board, file=upload(letter_pdf()), **fields(board2))
+    version = bl.state(letter).version
+    document = version.uploaded.document
+    version.uploaded_id += 1  # the library's file is another one by now
+    with pytest.raises(esign.EsignError, match="newer version"):
+        esign_place.start(
+            actor=board,
+            title="Letter",
+            kind="general",
+            lines=[f"person:{person_of(board).pk}"],
+            document=document,
+            letter_version=version,
+        )
+    assert not SigningDraft.objects.exists()
+
+
+def test_a_home_sold_while_places_are_clicked_is_not_signed_for(w, board, board2):  # noqa: F811
+    from documents.tests.test_right_recipient import sell
+
+    person = person_of(w["owner_a"]).display_name
+    to = (person, "1 Alpha Way", "Anytown, PA 19380")
+    letter = bl.create(actor=board, file=upload(letter_pdf(to)), **fields(board2, to))
+    bl.agree(letter, actor=board2, version_number=1)
+    draft = bl.send_for_signing(letter, actor=board, spot_preset=esign_place.PLACE)
+    sell(w["owner_a"], w["lot_a"])
+    __signers, _warnings, seen = esign_place.signers_now(draft)
+    places = json.dumps([{"person": person_of(board2).pk, "page": 1, "x": 0.1, "y": 0.8}])
+    with pytest.raises(esign.EsignError, match="sold or left"):
+        esign_place.send(draft, actor=board, places=places, seen=seen)
+    assert bl.state(letter).status == bl.AGREED
+
+
 def test_another_signing_of_the_same_pdf_is_not_the_letters(client, w, board, board2):  # noqa: F811
     """The board agreed who signs: a signing started from Signatures never takes its place,
     and a letter that ended doesn't stop the file from being signed again."""
@@ -658,3 +728,20 @@ def test_a_letter_whose_file_is_gone_is_told(client, w, board, board2):  # noqa:
         answer = client.get(reverse(name, args=[letter.pk]), follow=True)
         assert answer.status_code == 200
         assert "read now" in answer.content.decode(), name
+
+
+@pytest.mark.parametrize(
+    ("left", "drawn", "overlap"), [(164, False, True), (250, False, False), (164, True, False)]
+)
+def test_a_typed_name_that_runs_into_the_next_signature(left, drawn, overlap):
+    """Then the certificate page stays, so each name can be read."""
+    from types import SimpleNamespace as Made
+
+    from documents import letter_sheet
+
+    def signer(name, x, adopted=None):
+        signature = Made(typed_name=name, adopted_id=adopted)
+        return Made(slot=Made(spot=(1, x, 100, 150, 30)), signature=signature)
+
+    first = signer("Alexandria Montgomery", 54, adopted=1 if drawn else None)
+    assert letter_sheet._names_overlap(Made(slots=[first, signer("Pat Ray", left)])) is overlap
