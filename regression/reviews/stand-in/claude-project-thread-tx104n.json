@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-tx104n",
- "reviewed_commit": "bc8b4d6754f39f1ca641a6477cb3df5789d61355",
- "reviewed_at": "2026-12-29 12:27 UTC",
+ "reviewed_commit": "7080a7ddfec9c93700ce96433bb5d4be4f183d76",
+ "reviewed_at": "2026-12-29 15:03 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -188,6 +188,42 @@
    "line": 61,
    "outcome": "fixed",
    "note": "The reference names the number's own row."
+  },
+  {
+   "id": "SIR-521",
+   "severity": "medium",
+   "title": "Merge conflict markers are left in RUNS.md, so no run or security review is found any more",
+   "file": "regression/RUNS.md",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "The merge's conflict markers are removed; no line of either side is lost."
+  },
+  {
+   "id": "SIR-522",
+   "severity": "medium",
+   "title": "Merge conflict markers are left in unit.yaml, so the file is no longer valid YAML",
+   "file": "regression/ids/unit.yaml",
+   "line": 30512,
+   "outcome": "fixed",
+   "note": "The merge's conflict markers are removed; no line of either side is lost."
+  },
+  {
+   "id": "SIR-530",
+   "severity": "medium",
+   "title": "The join left git conflict markers in RUNS.md, so the run log reads as empty",
+   "file": "regression/RUNS.md",
+   "line": 11,
+   "outcome": "fixed",
+   "note": "The merge's conflict markers are removed; no line of either side is lost."
+  },
+  {
+   "id": "SIR-531",
+   "severity": "medium",
+   "title": "The join left git conflict markers in the unit check IDs, so the file is not valid YAML and its guard test fails",
+   "file": "regression/ids/unit.yaml",
+   "line": 30512,
+   "outcome": "fixed",
+   "note": "The merge's conflict markers are removed; no line of either side is lost."
   }
  ]
 }
