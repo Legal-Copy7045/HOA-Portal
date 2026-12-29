@@ -68,7 +68,7 @@ Every feature, where it is, its optional-feature switch (Settings → Features, 
 | Help assistant (AI) | off | Gemini key (Keys and connections); a second board member to switch on |
 | The helper's holiday and season looks | on | |
 | The helper's night cap | on | |
-| Claude connector (AI, board only) | off | A second board member to switch on; each board member connects from their own Claude connector page |
+| Claude connector (AI, board only) | off | One board member switches it on; each board member connects from their own Claude connector page |
 
 A switched-off feature leaves the menu and its pages answer "not found"; its records are kept.
 

@@ -956,8 +956,8 @@ FEATURES.append(
     )
 )
 # The Claude connector (D-CONNECTOR, owner 2026-12-21): board members connect Claude to
-# the portal, read only. Off by default; switching it on needs a second board member;
-# switching it off ends every connection at once (accounts.connector.end_all).
+# the portal, read only. Off by default; one board member switches it on (owner
+# 2026-12-29) or off; off ends every connection at once (accounts.connector.end_all).
 FEATURES.append(
     _f(
         "claude_connector",
@@ -967,8 +967,8 @@ FEATURES.append(
         " owner requests, inspections, meetings, elections, homes past due and unpaid vendor "
         "bills, from any Claude chat. Claude reads only what that board member's pages show and "
         "can't change anything. Each member connects with a fresh passkey or authenticator check;"
-        " connections last 7 days. Turning it on needs a second board member; switching it off "
-        "ends every connection.",
+        " connections last 30 days and can be renewed. One board member turns it on or off; "
+        "switching it off ends every connection.",
         {
             "connector_page",
             "connector_admin",
@@ -1242,11 +1242,11 @@ def _tell_board_security_switch(key: str, on: bool, count: int) -> None:
 # key; D-ASSISTANT, owner 2026-12-17). Off is always one board member's.
 SECOND_PERSON_ON = {
     "help_assistant": "assistant.turn_on",
-    # D-CONNECTOR (owner 2026-12-21): the Claude connector, like the help assistant.
-    "claude_connector": "connector.turn_on",
 }
 TURN_ON_KIND = "feature_turn_on"
 # Each feature's proposals have their own notice kind (one approval rule per kind).
+# One board member switches the Claude connector on (owner 2026-12-29); its kind stays
+# so a request made in 0.227.0 to 0.229.0 can still be agreed to or canceled.
 TURN_ON_KINDS = {"help_assistant": TURN_ON_KIND, "claude_connector": "connector_turn_on"}
 
 
@@ -1297,7 +1297,7 @@ def _apply_turn_on(action) -> str:
 
     payload = action.payload or {}
     key = payload.get("feature")
-    if key not in SECOND_PERSON_ON or TURN_ON_KINDS.get(key) != action.kind:
+    if key not in TURN_ON_KINDS or TURN_ON_KINDS[key] != action.kind:
         return "Unknown feature."
     proposer = get_user_model().objects.filter(pk=payload.get("proposed_by")).first()
     if proposer is None:
@@ -1340,11 +1340,23 @@ def _cancel_turn_on(key: str, actor, request=None) -> None:
                 continue
 
 
+def _settle_turn_on(key: str, actor, request=None) -> None:
+    """Switched on by one board member: a request still waiting for a second one
+    has what it asked for and leaves My items."""
+    from core import delayed
+
+    for action in delayed.open_actions(TURN_ON_KINDS[key]):
+        if (action.payload or {}).get("feature") == key:
+            delayed.settle(
+                action, actor=actor, request=request, note="A board member switched it on."
+            )
+
+
 def _turn_on_url(action) -> str:
     from django.urls import reverse
 
     key = (action.payload or {}).get("feature")
-    return reverse("setup_step", args=[key if key in SECOND_PERSON_ON else "help_assistant"])
+    return reverse("setup_step", args=[key if key in TURN_ON_KINDS else "help_assistant"])
 
 
 def register_delayed() -> None:
@@ -1357,7 +1369,7 @@ def register_delayed() -> None:
                 apply=_apply_turn_on,
                 url=_turn_on_url,
                 area="Keys, server and data",
-                rule_key=SECOND_PERSON_ON[key],
+                rule_key=SECOND_PERSON_ON.get(key, ""),
             ),
         )
 
@@ -1418,8 +1430,10 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool 
             "updated_at": timezone.now(),
         },
     )
-    if key in SECOND_PERSON_ON and not enabled_:
+    if key in TURN_ON_KINDS and not enabled_:
         _cancel_turn_on(key, actor, request)
+    elif key in TURN_ON_KINDS and not _agreed:
+        _settle_turn_on(key, actor, request)
     if key == "claude_connector" and not enabled_:
         # D-CONNECTOR: switched off, every Claude connection ends at once.
         from accounts import connector

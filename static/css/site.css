@@ -1553,6 +1553,8 @@ tr.below-zero th, tr.below-zero td { background: var(--danger-bg); }
 .photo-picker { position: relative; }
 .photo-picker > summary { list-style: none; cursor: pointer; }
 .photo-picker > summary::-webkit-details-marker { display: none; }
+/* No fold arrow in the circle: it took room beside the photo and pushed it off center in its ring (owner 2026-12-29). */
+details.photo-picker > summary::before { content: none; }
 .photo-picker > summary:focus-visible { outline: 3px solid var(--focus, #1f6b45); outline-offset: 3px; }
 .avatar-badge { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--accent-text, var(--green-700)); color: var(--bg); border: 2px solid var(--bg); }
 .avatar-badge .icon { width: 14px; height: 14px; }

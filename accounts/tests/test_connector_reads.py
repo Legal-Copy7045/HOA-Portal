@@ -286,7 +286,7 @@ def test_a_connection_that_already_stopped_is_not_ended_by_the_sysadmin(
     _tokens(client, board)
     grant = ConnectorGrant.objects.unscoped("t").get(user=board)
     ConnectorGrant.objects.unscoped("t").update(
-        last_used_at=timezone.now() - datetime.timedelta(hours=connector.IDLE_HOURS + 1)
+        last_used_at=timezone.now() - datetime.timedelta(days=connector.IDLE_DAYS, hours=1)
     )
     sysadmin = make_member(roles=[Role.SYSADMIN])
     mailoutbox.clear()
@@ -534,3 +534,38 @@ def test_every_address_in_a_text_is_hidden():
     assert connector_reads._clean(text) == "Ask [email], or [email]."
     assert "@" not in connector_reads._clean("a@b.example+c@d.example")
     assert connector_reads._clean("Meet @ 7 at lot 12") == "Meet @ 7 at lot 12"
+
+
+def test_inspections_show_each_active_plan_with_its_next_and_last_round(board):
+    """The tool failed for everyone in 0.227.0 (a wrong import): nothing had called it."""
+    from operations.inspection_models import (
+        Inspection,
+        InspectionPlan,
+        InspectionState,
+        Reason,
+        Schedule,
+    )
+
+    today = timezone.localdate()
+    plan = InspectionPlan.objects.create(
+        title="Basin walk, call 555-867-5309",
+        schedule=Schedule.MONTHS,
+        every_months=1,
+        starts_on=today,
+        created_by=board,
+    )
+    InspectionPlan.objects.create(
+        title="Retired",
+        schedule=Schedule.ON_DEMAND,
+        active=False,
+        starts_on=today,
+        created_by=board,
+    )
+    Inspection.objects.create(plan=plan, state=InspectionState.FILED, filed_at=timezone.now())
+    Inspection.objects.create(plan=plan, reason=Reason.STORM, round_due=today)
+    out = connector_reads.inspections(board, {})
+    (row,) = out["items"]
+    assert "555-867-5309" not in row["plan"]
+    assert row["next_due"] == today.isoformat()
+    assert row["after_storm_due"] == [today.isoformat()]
+    assert row["last_filed"] is not None

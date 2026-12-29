@@ -131,6 +131,7 @@ JOBS: dict[str, Job] = {
     "owner_comm_reminders": _daytime(),
     "owner_setup_reminders": _daytime(),
     "invitation_last_days": _daytime(),
+    "connector_reminders": _daytime(),
     "rollout_board_nudge": _daytime(),
     "renewal_reminders": _daytime(),
     "esign_daily": _daytime(),

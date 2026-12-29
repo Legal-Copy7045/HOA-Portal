@@ -2,7 +2,7 @@
 
 * ``connector_page`` (/account/claude/): the signed-in board member's own
   page: their client ID (made with a fresh check), how to add the connector
-  in Claude, and their connections with Disconnect.
+  in Claude, and their connections with Renew and Disconnect.
 * ``oauth_authorize``: the consent page Claude sends the person to (signed
   in, fresh passkey or authenticator check, the person approves).
 * ``oauth_token``, ``oauth_revoke``, ``mcp_endpoint`` and the two metadata
@@ -26,7 +26,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
-from accounts import connector, connector_mcp
+from accounts import connector, connector_mcp, connector_renew
 
 
 def _json(data, status: int = 200, headers: dict | None = None) -> JsonResponse:
@@ -98,6 +98,25 @@ def connector_page(request):
                 return redirect("connector_page")
             messages.success(request, "Your client ID is ready. Any earlier one no longer works.")
             return redirect("connector_page")
+        if action == "renew":
+            if not fresh_mfa.is_fresh(request):
+                return fresh_mfa.ask(request)
+            try:
+                grant_id = int(request.POST.get("grant", ""))
+            except ValueError:
+                grant_id = 0
+            try:
+                renewed = connector_renew.renew(grant_id, actor=user, request=request)
+            except connector.OAuthError as exc:
+                messages.error(request, exc.description)
+                return redirect("connector_page")
+            if renewed:
+                messages.success(
+                    request, f"Renewed for {connector.CONNECTION_DAYS} days. Claude keeps working."
+                )
+            else:
+                messages.info(request, "That connection already ended. Connect again in Claude.")
+            return redirect("connector_page")
         if action == "disconnect":
             try:
                 grant_id = int(request.POST.get("grant", ""))
@@ -116,7 +135,8 @@ def connector_page(request):
             "server_url": connector.resource_url(),
             "connections": connector.connections_of(user),
             "connection_days": connector.CONNECTION_DAYS,
-            "idle_hours": connector.IDLE_HOURS,
+            "idle_days": connector.IDLE_DAYS,
+            "renew_days": connector_renew.RENEW_DAYS,
             "refusal": connector.refusal(user),
         },
     )
@@ -274,16 +294,18 @@ def oauth_resource_metadata(request):
     return _json(connector.metadata_resource())
 
 
-def _unauthorized(error: str = "") -> HttpResponse:
+def _unauthorized(error: str = "", words: str = "") -> HttpResponse:
     challenge = (
         f'Bearer resource_metadata="{connector.resource_metadata_url()}", '
         f'scope="{connector.SCOPE_READ}"'
     )
     if error:
         challenge += f', error="{error}"'
-    return _json(
-        {"error": error or "unauthorized"}, status=401, headers={"WWW-Authenticate": challenge}
-    )
+    body = {"error": error or "unauthorized"}
+    if words:
+        challenge += f', error_description="{words}"'
+        body["error_description"] = words
+    return _json(body, status=401, headers={"WWW-Authenticate": challenge})
 
 
 def _origin_ok(request) -> bool:
@@ -302,7 +324,9 @@ def mcp_endpoint(request):
     header = request.headers.get("Authorization", "")
     grant = connector.authenticate(header, request=request)
     if grant is None:
-        return _unauthorized("invalid_token" if header else "")
+        if not header:
+            return _unauthorized()
+        return _unauthorized("invalid_token", connector_renew.ended_words(header))
     if request.method != "POST":
         response = HttpResponseNotAllowed(["POST"])
         response["Cache-Control"] = "no-store"

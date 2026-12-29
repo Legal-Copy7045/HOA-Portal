@@ -170,6 +170,12 @@ REMINDERS: tuple[Reminder, ...] = (
         inside="accounts.services.send_invitation_email reads the invitation under its lock",
     ),
     Reminder(
+        "claude_connection",
+        "A board member whose Claude connection ends soon",
+        ("accounts.connector_renew:send_reminders", "accounts.connector_renew:_remind"),
+        inside="accounts.connector_renew._remind reads the connection again under its lock",
+    ),
+    Reminder(
         "invitation_board",
         "The board, about invited owners who have not signed up",
         ("accounts.rollout:weekly_board_nudge",),

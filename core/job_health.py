@@ -146,6 +146,7 @@ WORDS = {
     "overdue_interest": "Interest on past-due balances",
     "owner_notices": "Standard notices to owners",
     "invitation_last_days": "Reminders before an invitation ends",
+    "connector_reminders": "Reminders to renew a Claude connection",
     "owner_setup_reminders": "Reminders to finish setting up",
     "payment_plans": "The daily check of payment plans",
     "poll_email_activity": "Reading which emails arrived",
