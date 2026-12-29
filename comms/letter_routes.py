@@ -87,6 +87,8 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "comms/papermail.py:labels_pdf": (MAILER, ""),
     "comms/papermail.py:test_pdf": (MAILER, ""),
     "comms/document_send.py:render_letter": (MAILER, ""),
+    # The page with the name and address over a document that prints none (D-RIGHT-HOME).
+    "comms/document_send.py:cover_letter": (MAILER, ""),
     "comms/combine.py:letters_pdf": (MAILER, ""),
     # Not letters to owners.
     "community/welcome_letter.py:_owner_pdf": (
