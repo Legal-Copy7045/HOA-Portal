@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-mq40ed",
- "reviewed_commit": "73cd9ef202aa323552bffdcc881ed3650433b207",
- "reviewed_at": "2026-12-29 01:26 UTC",
+ "reviewed_commit": "2c91bcf28c5ea3f97ee15c8796e85c3fd8664fc6",
+ "reviewed_at": "2026-12-29 02:02 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -243,6 +243,33 @@
    "title": "The board manual and the send pages promise no certificate page in cases where the code now adds one",
    "file": "templates/documents/esign/place.html",
    "line": 18,
+   "outcome": "catch-up",
+   "issue": "#838"
+  },
+  {
+   "id": "SIR-525",
+   "severity": "info",
+   "title": "Signature places saved before this release can sit about 2 points into the raised footer line",
+   "file": "documents/esign_place.py",
+   "line": 50,
+   "outcome": "catch-up",
+   "issue": "#838"
+  },
+  {
+   "id": "SIR-526",
+   "severity": "low",
+   "title": "A signature placed at the page's foot before this change is printed over by the raised footer line",
+   "file": "documents/esign_pdf.py",
+   "line": 29,
+   "outcome": "catch-up",
+   "issue": "#838"
+  },
+  {
+   "id": "SIR-527",
+   "severity": "info",
+   "title": "The refusal to make a copy still gives a wrong reason when a file was disposed of or the document belongs to an executive session",
+   "file": "documents/esign.py",
+   "line": 1636,
    "outcome": "catch-up",
    "issue": "#838"
   }

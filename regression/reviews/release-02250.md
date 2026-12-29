@@ -24,6 +24,10 @@ Two fresh readers checked the fixes: critical 0, high 0, medium 0, low 7 (some f
 
 CodeRabbit found six points, all fixed: making the copy now waits for a disposal under way (its medium one), a comparison no longer fails when the stored file was disposed of, the page says which file people really get, and wording. Two fresh readers then checked these fixes: low 7 (4 different points). Two are fixed (what a comparison says once the file is gone; the reason given when the certificate page stays); the rest is in #838.
 
+## The line at the foot of signed pages
+
+A print-and-mail service cut the line off, so it stands a little higher (21 pt). Two fresh readers checked that change: low 1, info 2, all cosmetic or wording, in #838.
+
 ## Checked
 
 Making the copy needs the same permission as sending for signature and access to that signing; others get 404. The copy is made from the same original and the same signatures, is sealed when a seal certificate is set, and is refused when the first was sealed and no certificate is set now. The first signed file, its record and its events are never changed. Verify answers genuine for both files and still says what differs in a changed one. Audit events carry ids and page counts only.

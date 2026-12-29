@@ -22,6 +22,7 @@ A PDF you upload and have signed no longer gets an extra page when every signatu
 ### Changed
 
 - When every signer has a place on the document, the signed PDF has only the document's own pages. The foot of each page gives the Verify address and the code; who signed and when is online there.
+- The line at the foot of a signed PDF's pages is a little higher, so a print-and-mail service no longer cuts it off.
 - Someone who signs with their typed name only now has it printed at their place on the document.
 - A certificate page is still added when a signer has no place on the pages, when a typed name is too long for its place, when the document was already signed here before, when a page is too narrow for the line at its foot, and for a document of an executive session.
 
