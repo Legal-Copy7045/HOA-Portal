@@ -20,6 +20,13 @@ Two fresh readers checked the fixes and the joined code: critical 0, high 0, med
 - **Turning on:** the check whether an old request is still open reads it again under its lock, so two people at once get no error page.
 - **Words:** the ended-connection message, My items and the list of fresh checks say what the page does.
 
+## Last look
+
+A fresh reader checked those fixes and migration 0029: critical 0, high 0, medium 0, low 2. Both are fixed with tests.
+
+- Renewing a connection that had ended showed a technical text instead of the message.
+- Canceling an old request at the same moment as somebody turns the connector on no longer gives an error page.
+
 ## Checked
 
 Renewing changes no token, never brings an ended connection back, is refused during the lock after an account recovery and works only on the member's own connection. The connection still ends at once with the seat, a new password, a lost second factor, signing out everywhere or the feature switched off. The audit log has ids and dates only.

@@ -30567,6 +30567,7 @@ UNIT-36086: "accounts/tests/test_connector_renew.py::test_claude_sends_the_perso
 UNIT-36087: "accounts/tests/test_connector_reads.py::test_inspections_show_each_active_plan_with_its_next_and_last_round"
 UNIT-36088: "core/tests/test_long_pages_054.py::test_features_step_counts_every_switch_not_only_its_own_group"
 UNIT-36089: "community/tests/test_profile_photo_ring_browser.py::test_the_profile_photo_and_initials_sit_centered_in_the_ring"
+UNIT-36090: "accounts/tests/test_connector.py::test_a_request_canceled_at_the_same_moment_is_no_error"
 UNIT-36100: "accounts/tests/test_connector_reads.py::test_every_release_b_tool_names_a_real_page_and_a_board_permission"
 UNIT-36101: "accounts/tests/test_connector_reads.py::test_violations_show_open_ones_with_a_link_and_no_contact_details"
 UNIT-36102: "accounts/tests/test_connector_reads.py::test_owner_requests_list_open_ones_soonest_first"

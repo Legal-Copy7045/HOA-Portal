@@ -217,6 +217,16 @@ def test_a_request_left_from_before_ends_when_somebody_turns_it_on(board):
     assert delayed.settle(read_before, actor=board, note="Again") is False  # reads it afresh
 
 
+def test_a_request_canceled_at_the_same_moment_is_no_error(board, monkeypatch):
+    from core import delayed
+
+    action = _left_waiting(board)
+    seen_open = delayed.state(action)
+    delayed.cancel(action, actor=board)
+    monkeypatch.setattr(delayed, "state", lambda *args: seen_open)  # read just before
+    assert delayed.settle(action, actor=board, note="Turned on") is False
+
+
 # --- Metadata --------------------------------------------------------------------------
 
 

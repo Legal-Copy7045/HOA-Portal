@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "57fd846444bc1e8b870fd8dcb3bc9a85c83d865d",
- "reviewed_at": "2026-12-29 18:32 UTC",
+ "reviewed_commit": "b8c16f1f770eb27dab937f4fbc990d24eb8229c4",
+ "reviewed_at": "2026-12-29 21:53 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -119,6 +119,24 @@
    "line": 735,
    "outcome": "fixed",
    "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "Renewing an ended connection shows a technical text instead of the message",
+   "file": "accounts/connector_views.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Fixed with a test before CI"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Turning the connector on while someone cancels the old request can still fail with a server error",
+   "file": "core/delayed.py",
+   "line": 572,
+   "outcome": "fixed",
+   "note": "Fixed with a test before CI"
   }
  ]
 }

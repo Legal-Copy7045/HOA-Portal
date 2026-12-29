@@ -2,7 +2,7 @@
 - feature: "Claude connector off by default: every connector address answers 404 while it is off; one board member turns it on (a request left from before 0.230.0 can still be agreed to or canceled, or ends when somebody turns it on); switching it off ends every connection"
   since: "0.227.0"
   docs: docs/claude/security.md
-  match: ["^unit:accounts/tests/test_connector\\.py::test_(every_connector_address|one_board_member_turns|a_request_left|only_the_board_turns|switching_it_off)", "^unit:core/tests/test_features\\.py::test_defaults"]
+  match: ["^unit:accounts/tests/test_connector\\.py::test_(every_connector_address|one_board_member_turns|a_request_left|a_request_canceled|only_the_board_turns|switching_it_off)", "^unit:core/tests/test_features\\.py::test_defaults"]
 - feature: "Claude connector sign-in: pre-registered public client per board member made with a fresh check; consent page signed in with a fresh check; PKCE S256; only Claude's own callbacks (never redirected to another); resource bound to this portal's /mcp; no dynamic registration; owners and sysadmins without a seat refused"
   since: "0.227.0"
   docs: docs/claude/security.md

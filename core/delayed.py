@@ -566,13 +566,16 @@ def settle(action, *, actor, request=None, note: str) -> bool:
     running it. False when it had already ended."""
     from core.models import DelayedAction, DelayedActionEvent
 
-    with transaction.atomic():
-        lock(DelayedAction, action.pk)
-        # Read again under the lock: a caller's action may hold the events of before it.
-        if not state(action, list(DelayedActionEvent.objects.filter(action=action))).is_open:
-            return False
-        _event(action, "applied", actor, note=note)
-        _audit("delayed.applied", actor, request, kind=action.kind, delayed_id=action.pk)
+    try:
+        with transaction.atomic():
+            lock(DelayedAction, action.pk)
+            # Read again under the lock: a caller's action may hold the events of before it.
+            if not state(action, list(DelayedActionEvent.objects.filter(action=action))).is_open:
+                return False
+            _event(action, "applied", actor, note=note)
+            _audit("delayed.applied", actor, request, kind=action.kind, delayed_id=action.pk)
+    except IntegrityError:  # canceled at the same moment (one ending each, by constraint)
+        return False
     return True
 
 

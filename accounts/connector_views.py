@@ -119,7 +119,6 @@ def connector_page(request):
             else:
                 messages.info(
                     request,
-                    request,
                     "That connection already ended. To connect again, use the steps below.",
                 )
             return redirect("connector_page")

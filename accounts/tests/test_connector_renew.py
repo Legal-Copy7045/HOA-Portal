@@ -111,7 +111,8 @@ def test_an_ended_connection_is_never_brought_back(client, board, ended):
     _client, tokens = _tokens(client, board)
     grant = _grant(**{name: _in(days=days) for name, days in ended.items()})
     _fresh(client, board)
-    assert b"already ended" in _renew(client, grant.pk).content
+    said = [str(m) for m in _renew(client, grant.pk).context["messages"]]
+    assert said == ["That connection already ended. To connect again, use the steps below."]
     assert _grant().expires_at == grant.expires_at
     assert _grant().ended_at is not None
     client.logout()
