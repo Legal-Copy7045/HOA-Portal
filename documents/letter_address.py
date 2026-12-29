@@ -238,8 +238,9 @@ def _removed(before: bytes, after: bytes, to: postgrid.Address) -> tuple[str, ..
         for line in lines
         for c in line
     )
-    said = [recipient_check.squeezed(line) for line in lines]
-    if not lines or marks or any(line and line not in known for line in said):
+    # A line of punctuation alone is empty here, so it keeps the page too.
+    said = [recipient_check.squeezed(line) for line in lines if line.strip()]
+    if not said or marks or any(line not in known for line in said):
         return None
     return lines
 
