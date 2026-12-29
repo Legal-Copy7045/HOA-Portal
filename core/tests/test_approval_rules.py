@@ -371,6 +371,11 @@ def test_every_row_is_on_the_page_with_its_risk(client, b1):
 
 def test_every_notice_kind_names_its_rule():
     for kind, handler in delayed._handlers().items():
+        if kind == "connector_turn_on":
+            # One board member switches it on (owner 2026-12-29); kept only so that a
+            # request made before 0.230.0 can still be agreed to.
+            assert handler.rule_key == ""
+            continue
         assert handler.rule_key in ar.REGISTRY, kind
 
 

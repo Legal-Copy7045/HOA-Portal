@@ -19,6 +19,7 @@ from audit.models import AuditEvent
 from community.tests.factories import make_member
 from core import features, my_items
 from core.policy import SYSTEM
+from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
@@ -210,9 +211,40 @@ def test_connections_open_at_the_update_get_the_30_days(client, board):
     _tokens(client, board)
     made = _in(days=-3)
     _grant(created_at=made, expires_at=_in(days=4))
-    longer = import_module("accounts.migrations.0028_connector_renewal").longer
-    longer(apps, None)
+    module = import_module("accounts.migrations.0028_connector_renewal")
+
+    def longer():
+        with system_access("the migration's own model is not scoped"):
+            module.longer(apps, None)
+
+    longer()
     assert _grant().expires_at == made + datetime.timedelta(days=30)
     _grant(expires_at=_in(days=-1))  # one that had ended stays ended
-    longer(apps, None)
+    longer()
     assert _grant().expires_at < timezone.now()
+    _grant(expires_at=_in(days=4), last_used_at=_in(hours=-25))  # so does a quiet one
+    longer()
+    assert _grant().expires_at < _in(days=5)
+
+
+def test_no_reminder_for_a_connection_that_was_made_again(client, board):
+    _tokens(client, board)
+    old = _grant(expires_at=_in(days=3))
+    new = _grant()
+    new.pk = None
+    new.access_hash, new.refresh_hash, new.family_hash = "a" * 64, "b" * 64, "c" * 64
+    new.created_at, new.expires_at = _in(minutes=1), _in(days=30)
+    new.save()
+    mail.outbox.clear()
+    assert connector_renew.ending_soon(board) == []
+    assert connector_renew._remind(old.pk, timezone.now()) is False
+    assert mail.outbox == []
+
+
+def test_claude_sends_the_person_to_their_page_when_connect_alone_would_fail(client, board):
+    """A new client ID was made, or the seat ended."""
+    _client, tokens = _tokens(client, board)
+    _fresh(client, board)
+    client.post(reverse("connector_page"), {"action": "client"})
+    client.logout()
+    assert _ping(client, tokens).json()["error_description"] == connector.ENDED_WORDS_PAGE

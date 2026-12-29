@@ -62,10 +62,20 @@ def ending_soon(user) -> list:
     if not connector.enabled() or not policy.can(user, "connector.use"):
         return []
     until = timezone.now() + timedelta(days=RENEW_DAYS)
-    found = [g for g in connector.connections_of(user) if g.expires_at <= until]
+    working = connector.connections_of(user)
+    found = [
+        g
+        for g in working
+        if g.expires_at <= until and not any(_replaces(other, g) for other in working)
+    ]
     if not found or not connector.may_connect(user):
         return []
     return sorted(found, key=lambda g: g.expires_at)
+
+
+def _replaces(newer, grant) -> bool:
+    """The person connected the same client ID again since, so this one may simply end."""
+    return newer.client_id == grant.client_id and newer.created_at > grant.created_at
 
 
 def _due(now) -> list[int]:
@@ -121,6 +131,7 @@ def _remind(pk: int, now) -> bool:
             grant is None
             or grant.expires_at > now + timedelta(days=RENEW_DAYS)
             or connector._still_good(grant)
+            or any(_replaces(other, grant) for other in connector.connections_of(grant.user))
             or not grant.user.email
         ):
             return False
@@ -130,7 +141,8 @@ def _remind(pk: int, now) -> bool:
             f"Your Claude connection to the portal ends on {ends:%B} {ends.day} at "
             f"{ends:%-I:%M %p}. To keep it for another {connector.CONNECTION_DAYS} days, open "
             "your Claude connector page and choose Renew, then confirm it's you with your "
-            "passkey or authenticator app. Nothing changes in Claude.\n\n"
+            "passkey or authenticator app. Nothing changes in Claude. A connection also ends after "
+            f"{connector.IDLE_DAYS} days without a question.\n\n"
             f"{connector.base_url()}{reverse('connector_page')}\n\n"
             "If you let it end, you can connect again from Claude's own settings at any time. "
             "If you no longer use it, you need not do anything.",
@@ -158,4 +170,4 @@ def ended_words(header: str) -> str:
     )
     if grant is None or not connector._still_good(grant):
         return ""
-    return connector.ENDED_WORDS
+    return connector.ended_words(grant)

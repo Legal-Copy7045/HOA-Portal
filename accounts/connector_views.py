@@ -112,7 +112,9 @@ def connector_page(request):
                 return redirect("connector_page")
             if renewed:
                 messages.success(
-                    request, f"Renewed for {connector.CONNECTION_DAYS} days. Claude keeps working."
+                    request,
+                    f"Renewed for {connector.CONNECTION_DAYS} days. It ends sooner after "
+                    f"{connector.IDLE_DAYS} days without a question.",
                 )
             else:
                 messages.info(request, "That connection already ended. Connect again in Claude.")

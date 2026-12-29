@@ -9,12 +9,13 @@ from django.utils import timezone
 
 def longer(apps, schema_editor):
     """Connections open now get the 30 days too (owner 2026-12-29), counted from when they
-    were made. Everything else that ends one is still checked at each question."""
+    were made. Everything else that ends one is still checked at each question, and one
+    that had run out under the old 24 quiet hours stays ended."""
     grants = apps.get_model("accounts", "ConnectorGrant").objects
     now = timezone.now()
-    grants.filter(ended_at__isnull=True, expires_at__gt=now).update(
-        expires_at=F("created_at") + timedelta(days=30)
-    )
+    grants.filter(
+        ended_at__isnull=True, expires_at__gt=now, last_used_at__gt=now - timedelta(hours=24)
+    ).update(expires_at=F("created_at") + timedelta(days=30))
 
 
 class Migration(migrations.Migration):

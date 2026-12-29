@@ -440,7 +440,9 @@ REGISTRY: dict[str, str] = {
     # consent page that lets Claude read the portal as them.
     "accounts.connector:make_client": "Make a Claude connector client ID",
     "accounts.connector:issue_code": "Allow Claude to read the portal as oneself",
-    "accounts.connector_views:connector_page": "Make a Claude connector client ID",
+    "accounts.connector_renew:renew": "Renew one's own Claude connection",
+    "accounts.connector_views:connector_page": "Make a Claude connector client ID or renew a "
+    "connection",
     "accounts.connector_views:oauth_authorize": "Allow Claude to read the portal as oneself",
     "comms.testphone:save": "Set a test system's test phone (sign-in codes go to it)",
     # D184 follow-up (0.86.0): who sees a household's private requests.

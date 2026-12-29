@@ -1377,6 +1377,7 @@ def register_delayed() -> None:
 def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool = False):
     """Switch a feature. Returns a ``core.delayed`` proposal instead when
     switching it on waits for a second board member (``SECOND_PERSON_ON``)."""
+    from django.db import transaction
     from django.utils import timezone
 
     from audit.services import record_event
@@ -1422,18 +1423,21 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None, _agreed: bool 
         )
         raise FreshCheckNeeded()
     was = enabled(key)
-    row, _created = FeatureSetting.objects.update_or_create(
-        key=key,
-        defaults={
-            "enabled": bool(enabled_),
-            "updated_by": None if actor is SYSTEM else actor,
-            "updated_at": timezone.now(),
-        },
-    )
-    if key in TURN_ON_KINDS and not enabled_:
-        _cancel_turn_on(key, actor, request)
-    elif key in TURN_ON_KINDS and not _agreed:
-        _settle_turn_on(key, actor, request)
+    with transaction.atomic():
+        # A waiting request first, then the switch: the order in which agreeing to one
+        # takes them, so the two never wait for each other.
+        if key in TURN_ON_KINDS and not enabled_:
+            _cancel_turn_on(key, actor, request)
+        elif key in TURN_ON_KINDS and not _agreed:
+            _settle_turn_on(key, actor, request)
+        row, _created = FeatureSetting.objects.update_or_create(
+            key=key,
+            defaults={
+                "enabled": bool(enabled_),
+                "updated_by": None if actor is SYSTEM else actor,
+                "updated_at": timezone.now(),
+            },
+        )
     if key == "claude_connector" and not enabled_:
         # D-CONNECTOR: switched off, every Claude connection ends at once.
         from accounts import connector

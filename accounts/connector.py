@@ -58,6 +58,21 @@ ENDED_WORDS = (
     "Claude, then Connectors, choose Connect next to the HOA portal, and allow it with your "
     "passkey or authenticator app."
 )
+# When Connect alone would be refused: a new client ID was made, or the person may not
+# connect now (their seat, their second factor, the switch).
+ENDED_WORDS_PAGE = (
+    "This Claude connection to the HOA portal has ended. The Claude connector page in your "
+    "portal profile shows whether you can connect again, and how."
+)
+
+
+def ended_words(grant) -> str:
+    """How the person of an ended connection gets Claude back."""
+    if grant.client.revoked_at is not None or refusal(grant.user):
+        return ENDED_WORDS_PAGE
+    return ENDED_WORDS
+
+
 # Rate limits (core.rate_limit): per connection, per client ID, per person.
 CALLS_PER_10_MINUTES = 60
 CALLS_PER_DAY = 600
@@ -518,7 +533,7 @@ def refresh_tokens(params, *, request=None) -> dict:
         problem = _still_good(grant)
         if problem:
             _end(grant, problem, request=request)
-            return OAuthError("invalid_grant", ENDED_WORDS)
+            return OAuthError("invalid_grant", ended_words(grant))
         access = secrets.token_urlsafe(32)
         refresh = _refresh_token(token.partition(".")[0])
         now = timezone.now()
