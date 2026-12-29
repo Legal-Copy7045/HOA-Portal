@@ -776,7 +776,7 @@ def test_a_sealed_document_validates_with_pyhanko(
     texts = page_texts(data)
     for n, text in enumerate(texts, start=1):
         assert esign_pdf.footer_text(envelope.ref, n, len(texts), envelope.original_sha256) in text
-    assert "sealed with the association's document seal certificate" in " ".join(texts)
+    assert "sealed with the association's document seal certificate" in _flat(" ".join(texts))
     page = _check(client, board, data)
     assert 'data-testid="verify-genuine"' in page and "digital seal is intact" in page
     # A change appended after the seal: the seal no longer covers the file.
@@ -1061,8 +1061,8 @@ def test_the_signing_as_line_is_shown_recorded_and_on_the_certificate(
     assert (first.signing_kind, first.signing_as) == ("office", f"Treasurer, {assoc}")
     assert (second.signing_kind, second.signing_as) == ("director", f"Director, {assoc}")
     certificate = _flat(" ".join(page_texts(signed_bytes(envelope))[2:]))
-    assert f"Signing as: Treasurer, {assoc}" in certificate
-    assert f"Signing as: Director, {assoc}" in certificate
+    assert "Treasurer" in certificate and "Board member, signing as Director" in certificate
+    assert f"Each signed for {assoc}." in certificate
     # Leaving office later changes nothing recorded.
     with system_access("test"):
         holding = person_of(signer1).offices.get()
@@ -1116,7 +1116,7 @@ def test_a_signature_without_a_stored_capacity_shows_not_recorded(
     event = SignatureEvent.objects.get(envelope=envelope, kind=EventKind.SIGNED)
     assert event.signing_as == "" and event.signing_as_display == "(capacity not recorded)"
     certificate = _flat(" ".join(page_texts(signed_bytes(envelope))[2:]))
-    assert "Signing as: (capacity not recorded)" in certificate
+    assert "signing as (capacity not recorded)" in certificate
 
 
 def test_someone_elses_signing_link_says_so_and_lists_your_own(client, board, signer1, library_doc):

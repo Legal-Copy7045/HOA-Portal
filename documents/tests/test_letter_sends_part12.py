@@ -534,7 +534,7 @@ def test_a_place_on_a_cropped_page_is_on_what_is_seen():
     logo = signature_art.logo_block(art.png)
     built = esign_pdf.build(
         data,
-        [("normal", "Certificate")],
+        pdf.render([("normal", "Certificate")]),
         ref="S-ABCDEFGH23",
         fingerprint="0" * 64,
         title="t",

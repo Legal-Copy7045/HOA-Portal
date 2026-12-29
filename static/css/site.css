@@ -3946,3 +3946,68 @@ table.facts-table tr.section-row h3 { margin: 0; }
 /* Set up an authenticator app (#669): a phone has the app on it, so it gets the button; a computer gets the code to scan. */
 .on-touch { display: none; }
 @media (pointer: coarse) { .on-touch { display: block; } .on-pointer { display: none; } }
+
+/* The public Verify page (D-VERIFY-REDESIGN, owner 2026-12-29 "too long and thin"): a wide,
+   short card, so the answer and the next step show together without scrolling. */
+.auth-card.vfy { max-width: 920px; padding: 1.6rem 2rem 1.35rem; display: flex; flex-direction: column; gap: 1.2rem; min-width: 0; }
+.vfy h1, .vfy h2, .vfy p, .vfy form { margin: 0; }
+.vfy-file .upload-status:empty { min-height: 0; }
+.vfy h2 { font-size: 1.06rem; line-height: 1.3; }
+.vfy-head { display: flex; align-items: center; gap: .75rem; }
+.vfy-head a { flex: none; line-height: 0; }
+.vfy-head h1 { font-size: 1.5rem; line-height: 1.25; }
+.vfy-org { display: block; color: var(--muted); font-size: .94rem; line-height: 1.3; }
+.vfy-band { display: flex; align-items: center; gap: .9rem; padding: .85rem 1.1rem; border: 1px solid currentColor; border-radius: 10px; }
+.vfy-band.ok { background: var(--success-bg); color: var(--success); }
+.vfy-band.info { background: var(--info-bg); color: var(--info); }
+.vfy-band.warn { background: var(--warning-bg); color: var(--warning); }
+.vfy-band.bad { background: var(--danger-bg); color: var(--danger); }
+.vfy-band strong { display: block; font-size: 1.19rem; line-height: 1.3; }
+.vfy-band div > span { color: var(--ink); line-height: 1.45; }
+.vfy-mark { display: flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: currentColor; }
+.vfy-mark .icon { width: 22px; height: 22px; color: var(--surface); }
+.vfy-doc { display: flex; justify-content: space-between; align-items: flex-start; gap: .9rem 1.5rem; }
+.vfy-doc > div { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.vfy-doc h2 { font-size: 1.38rem; overflow-wrap: anywhere; }
+.vfy-get { display: flex; flex-direction: column; gap: .25rem; flex: none; text-align: center; font-size: .88rem; }
+.auth-card.vfy button[type=submit] { width: auto; margin: 0; min-height: 46px; white-space: nowrap; }
+.vfy-people { display: flex; flex-direction: column; gap: .6rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.vfy-people ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem 1rem; }
+.vfy-people li { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.vfy-people li strong { font-size: 1.06rem; font-weight: 600; line-height: 1.35; }
+.vfy-people li span { color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.vfy-people li .vfy-vote { color: var(--ink); font-weight: 600; }
+.vfy-step { display: flex; flex-direction: column; gap: .6rem; background: var(--green-50); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; }
+.vfy-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.vfy-way { display: flex; flex-direction: column; gap: .7rem; border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; min-width: 0; }
+.vfy-way h2 label { font: inherit; margin: 0; }
+.vfy-way > p { color: var(--ink-2); line-height: 1.45; }
+.vfy-way > .vfy-hint { font-size: .88rem; color: var(--muted); }
+.vfy-lead { font-size: 1.06rem; }
+.vfy-code { display: flex; gap: .6rem; }
+.vfy-code input[type=text] { flex: 1 1 auto; min-width: 0; min-height: 46px; font: 600 1.06rem ui-monospace, Consolas, monospace; letter-spacing: .03em; }
+/* The file input covers the whole box, so a click or a drop anywhere on it works without a script. */
+.vfy-drop { position: relative; display: flex; align-items: center; gap: .6rem; border: 2px dashed var(--control-line); border-radius: 10px; background: var(--surface-2); padding: .7rem .8rem .7rem 1.1rem; }
+.vfy-drop input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; cursor: pointer; }
+.vfy-drop:focus-within { outline: 3px solid var(--green-700); outline-offset: 2px; }
+.vfy-drop > .icon { color: var(--accent-text); flex: none; }
+.vfy-drop-words { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.vfy-drop .btn { flex: none; }
+.vfy-narrow { display: none; }
+.vfy-file .form-actions[hidden] { display: none; }
+.vfy-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; border-top: 1px solid var(--line); padding-top: .85rem; font-size: .88rem; color: var(--muted); }
+.vfy-foot a { font-size: 1rem; font-weight: 600; }
+@media (max-width: 700px) {
+  .auth-card.vfy { max-width: none; padding: 1.2rem 1rem; gap: 1.1rem; }
+  .vfy-head h1 { font-size: 1.3rem; }
+  .vfy-doc h2 { font-size: 1.25rem; }
+  .vfy-band { align-items: flex-start; padding: .85rem; }
+  .vfy-doc, .vfy-code { flex-direction: column; align-items: stretch; }
+  .vfy-ways { grid-template-columns: minmax(0, 1fr); }
+  .auth-card.vfy button[type=submit] { width: 100%; }
+  .vfy-people ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vfy-drop { padding: 0; border: 0; background: none; flex-wrap: wrap; }
+  .vfy-drop > .icon, .vfy-drop-words { display: none; }
+  .vfy-drop .btn { width: 100%; min-height: 48px; background: var(--green-700); color: #fff; border-color: var(--green-700); }
+  .vfy-wide { display: none; } .vfy-narrow { display: inline; }
+}

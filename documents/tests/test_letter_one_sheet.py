@@ -268,11 +268,16 @@ def test_a_certificate_with_many_long_names_stays_readable():
     from django.utils import timezone
 
     now = timezone.now()
-    signers = [(f"Alexandria Montgomery-Hillcrest {n}", "President", now) for n in range(19)]
-    data = verify_certificate.make(title="A long title " * 30, ref="S-2222222222", signers=signers)
+    signers = [
+        (f"Alexandria Montgomery-Hillcrest {n}", "President", now, True, True) for n in range(19)
+    ]
+    data = verify_certificate.make(
+        title="A long title " * 30, ref="S-2222222222", signers=signers, completed=now, pages=2
+    )
     pages = _text(data)
-    assert len(pages) == 3
-    assert all(f"Hillcrest {n}" in " ".join(pages) for n in range(19))
+    assert len(pages) == 6  # three certificate pages, then their signing details
+    for half in (pages[:3], pages[3:]):
+        assert all(f"Hillcrest {n}" in " ".join(half) for n in range(19))
 
 
 def test_the_sent_copy_is_the_signed_letter_with_the_addresses_covered(

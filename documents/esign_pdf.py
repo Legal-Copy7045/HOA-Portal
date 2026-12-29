@@ -218,7 +218,7 @@ def _stamp_overlay(stamps: list, width: float, height: float):
 
 def build(
     original: bytes,
-    certificate: list,
+    sheet: bytes,
     *,
     ref: str,
     fingerprint: str,
@@ -228,13 +228,13 @@ def build(
     check: list | None = None,
     foot=None,
 ) -> bytes:
-    """The original's pages, then the certificate pages (``core.pdf.render``
-    paragraphs), each page stamped with its footer. ``stamps``: signature
+    """The original's pages, then the Signing Details sheet's (a PDF,
+    ``signing_sheet``), each page stamped with its footer. ``stamps``: signature
     pictures ``(page, x, y, w, h, LogoBlock)`` drawn on the original's pages
     (D-ESIGN-ART), over the page's own content and under the footer.
     A board letter (D-ONE-SHEET) has ``notes`` (small lines on its pages), its
     own footer line ``check`` in place of the signing footer, and usually no
-    certificate (an empty list). ``foot``: (page, pages) -> the pieces of each
+    sheet (empty). ``foot``: (page, pages) -> the pieces of each
     page's footer line in place of the signing footer (D-ONE-SHEET-UPLOADS)."""
     from pypdf import PdfWriter
 
@@ -242,9 +242,8 @@ def build(
     writer = PdfWriter()
     for page in source.pages:
         writer.add_page(page)
-    if certificate:
-        cert = _reader(portal_pdf.render(certificate, title="Signing Details"))
-        for page in cert.pages:
+    if sheet:
+        for page in _reader(sheet).pages:
             writer.add_page(page)
     n = len(writer.pages)
     originals = len(source.pages)

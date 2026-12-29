@@ -6292,3 +6292,15 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 **The sheet still comes by itself** in the cases of D-ONE-SHEET-UPLOADS, and the signing's page says which one it is. It also stays when somebody filed a newer version on the signed document (that one stays current), when the signing's letter was already sent (its page keeps the file that went out), and while a sealed signing has no seal certificate to seal the copy with.
 
 **Trade-off**: the sheet is a file of its own, not a page added to the signed PDF on request. A second signed file with the sheet would have to be stored and known to Verify, for a page nobody needs in order to check the document.
+
+## D-VERIFY-REDESIGN. The Verify page, the certificate and the Signing Details sheet laid out anew (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): the sheet is "a bit of a mess", the Verify page "too long and thin", the names under a "Signed by" heading across the full width, and the certificate gets "a second page, which is the details - laid out nicely". He approved the mockup ("looks great, send it") and then asked: "can we also log how many times a document has been verified?"
+
+**Verify page**: a wide, short card. A code alone is answered in blue, "We found this document": it proves that the document exists, not that the copy is unchanged, so green is kept for a file that matches. The file added next is sent with the code (a hidden field in the form, never an address), so a copy that does not match still shows the document of its code. That shows nothing the code alone would not. The code of an executive session's document adds nothing to a wrong file. The Sign in button is gone: the page is for people without an account.
+
+**Certificate**: two pages in one download (more with over eight signers). The public page now also says how many pages the document has; the second page of the certificate says when each person signed, that they were shown this document and that they agreed to sign electronically. Still left out: signature pictures, email and network addresses, how a signer signed in, who sent it for signing, and fingerprints.
+
+**Signing Details sheet**: for the board and the signers, with everything it had before. Drawn by `documents/signing_sheet.py`; files already signed keep the sheet they have.
+
+**How often it was checked**: read from the audit log's `esign.verified` events, which were always written, so earlier checks count. The signing's page shows the board the number, the last time, copies that did not match and certificates downloaded. Nothing new is stored, and nothing says who checked without signing in. A code and then its file are two checks. A changed copy checked without a code belongs to no signing and is not in its count.

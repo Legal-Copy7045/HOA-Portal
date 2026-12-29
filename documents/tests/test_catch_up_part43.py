@@ -151,7 +151,7 @@ def test_the_certificate_names_who_signed_as_they_signed(
         Person.objects.filter(user=signer1).update(display_name="Quinn Newname")
     sign_via_page(client, signer2, envelope)
     text = " ".join(" ".join(page_texts(signed_bytes(envelope))[2:]).split())
-    assert f"1. {old}" in text
+    assert old in text and "Quinn Newname" not in text
 
 
 def test_the_request_email_describes_the_check_that_is_asked(

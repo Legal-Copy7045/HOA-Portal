@@ -55,7 +55,7 @@ def public_certificate(request):
     if _limited(request):
         return render(request, PAGE, {"limited": True}, status=429)
     if not limit_uploads(request, 0):  # a code only, never a file
-        return _page(request, error="Type the code from its footer.")
+        return _page(request, error="Type the code from the foot of the page.")
     return _certificate(request)
 
 
@@ -84,11 +84,12 @@ def _post(request, ok: bool):
         upload = request.FILES.get("copy")
         code = pv.normalize(request.POST.get("code", ""))[:20]
         if upload is not None:
-            answer = pv.check_file(upload.read(esign.VERIFY_MAX_BYTES + 1), request=request)
+            data = upload.read(esign.VERIFY_MAX_BYTES + 1)
+            answer = pv.check_file(data, code=code, request=request)
         elif code:
             answer = pv.check_code(code, request=request)
         else:
-            error = "Choose the PDF, or type the code from its footer."
+            error = "Type the code from the foot of the page, or choose the PDF."
     return _page(request, answer=answer, error=error, code=code)
 
 
