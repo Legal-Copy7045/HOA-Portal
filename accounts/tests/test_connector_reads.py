@@ -371,3 +371,84 @@ def test_the_board_is_told_everything_claude_can_read():
     said = next(f for f in features.FEATURES if f.key == connector.FEATURE).description
     for word in ("architectural", "violations", "owner requests", "past due", "vendor bills"):
         assert word in said, word
+
+
+# --- The pages as they are since 0.183 (review 2026-12-29) ------------------------------------
+
+
+def test_arc_dates_and_words_are_the_pages_own(board):
+    """A request sent back has no running deadline; a denied appeal says so."""
+    from arc.models import ArcRequest
+
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    due = timezone.localdate() + datetime.timedelta(days=9)
+    made = {
+        state: ArcRequest.objects.create(
+            lot=lot, applicant=owner.person, title=state, state=state, review_due_on=due
+        )
+        for state in ("in_review", "changes_requested")
+    }
+    rows = {r["project"]: r for r in connector_reads.arc_queue(board, {})["items"]}
+    assert rows["in_review"]["decision_due"] == due.isoformat()
+    assert rows["changes_requested"]["decision_due"] is None
+    one = connector_reads.arc_request(board, {"number": made["changes_requested"].pk})
+    assert one["decision_due"] is None
+
+
+@pytest.mark.parametrize(
+    ("own", "words"),
+    [(True, "Former owner: paused"), (False, "bankruptcy")],
+    ids=["own", "others"],
+)
+def test_a_bankruptcy_is_never_shown_to_its_own_person(board, monkeypatch, own, words):
+    from types import SimpleNamespace
+
+    from ledger import former_owners
+
+    row = SimpleNamespace(
+        lot=SimpleNamespace(label="12 Lakeview Drive"),
+        account=SimpleNamespace(number="012-01"),
+        balance_cents=12345,
+        past_due_cents=12000,
+        days_past_due=45,
+        bankrupt=True,
+        status="Former owner: on hold since the sale (bankruptcy)",
+    )
+    monkeypatch.setattr(former_owners, "standings", lambda: [row])
+    monkeypatch.setattr(former_owners, "is_own", lambda user, account: own)
+    (shown,) = connector_reads.delinquency(board, {})["former_owners_still_owing"]
+    assert words in shown["status"]
+    assert ("bankruptcy" in shown["status"]) is not own
+
+
+def test_an_election_whose_voting_has_not_opened_says_so(board):
+    from governance.models import Election
+
+    now = timezone.now()
+    for title, opens in (("Later", now + datetime.timedelta(days=2)), ("Now", now)):
+        Election.objects.create(
+            title=title,
+            seats=1,
+            state="voting",
+            created_by=board,
+            voting_opens_at=opens,
+            voting_closes_at=now + datetime.timedelta(days=9),
+        )
+    rows = {e["title"]: e["status"] for e in connector_reads.elections(board, {})["items"]}
+    assert rows == {"Later": "Voting not open yet", "Now": "Voting open"}
+
+
+def test_ending_a_connection_that_ended_meanwhile_says_so(client, board, on, mailoutbox):
+    from community.models import Role
+
+    _tokens(client, board)
+    grant = ConnectorGrant.objects.unscoped("t").get(user=board)
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    assert "no question yet" in client.get(reverse("connector_admin")).content.decode()
+    connector.disconnect(grant.pk, actor=board)
+    page = client.post(reverse("connector_admin"), {"grant": grant.pk}, follow=True)
+    assert "had already stopped" in page.content.decode()
+    grant.refresh_from_db()
+    assert grant.ended_reason == ConnectorGrant.Ended.REVOKED
+    assert client.post(reverse("connector_admin"), {"grant": 0}).status_code == 404

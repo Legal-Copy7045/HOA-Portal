@@ -136,15 +136,22 @@ def _user_saved(sender, instance, update_fields=None, **kwargs):
     connector.end_for_user(instance, "signed_out", stale_only=True)
 
 
+def _method_removed(sender, request, user, authenticator, **kwargs):
+    """Removing a passkey or an app (a lost phone) also ends the Claude connections it may
+    have allowed (D-CONNECTOR, #422)."""
+    from accounts import connector
+
+    connector.end_for_user(user, "signed_out", request=request)
+
+
 def connect_optional_signals() -> None:
+    """Receivers for allauth and axes signals (imported lazily)."""
     from django.contrib.auth import get_user_model
     from django.db.models.signals import post_save
 
     post_save.connect(
         _user_saved, sender=get_user_model(), weak=False, dispatch_uid="connector_signed_out"
     )
-
-    """Receivers for allauth and axes signals (imported lazily)."""
     from allauth.account.signals import password_changed, password_reset, password_set
     from allauth.mfa.signals import authenticator_added, authenticator_removed, authenticator_reset
     from axes.signals import user_locked_out
@@ -179,6 +186,9 @@ def connect_optional_signals() -> None:
     authenticator_removed.connect(tell_removed, weak=False, dispatch_uid="removed_method_told")
     authenticator_removed.connect(
         _mfa("mfa.authenticator_removed"), weak=False, dispatch_uid="audit_mfa_removed"
+    )
+    authenticator_removed.connect(
+        _method_removed, weak=False, dispatch_uid="connector_method_removed"
     )
     authenticator_reset.connect(
         _mfa("mfa.recovery_codes_regenerated"), weak=False, dispatch_uid="audit_mfa_reset"

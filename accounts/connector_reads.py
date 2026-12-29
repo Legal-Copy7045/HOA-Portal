@@ -153,7 +153,7 @@ def search(user, arguments: dict) -> dict:
 def arc_queue(user, arguments: dict) -> dict:
     """The review queue as Architectural review opens it: what needs action,
     soonest decision first."""
-    from arc import services
+    from arc import services, shown
     from arc.models import ArcRequest
 
     ct = _ct()
@@ -170,8 +170,8 @@ def arc_queue(user, arguments: dict) -> dict:
         item = {
             "number": f"ARC-{r.pk}",
             "home": r.lot.label,
-            "status": r.get_state_display(),
-            "decision_due": ct._when(r.review_due_on),
+            "status": shown.label(r),
+            "decision_due": ct._when(shown.decision_due(r)),
             "you_are_recused": recused,
             "link": ct._link(reverse("arc_detail", args=[r.pk])),
         }
@@ -183,7 +183,7 @@ def arc_queue(user, arguments: dict) -> dict:
 
 def arc_request(user, arguments: dict) -> dict:
     """One request's summary, as its page shows it to this reviewer."""
-    from arc import services
+    from arc import services, shown
     from arc.models import ArcRequest
 
     ct = _ct()
@@ -199,7 +199,7 @@ def arc_request(user, arguments: dict) -> dict:
     out = {
         "number": f"ARC-{r.pk}",
         "home": r.lot.label,
-        "status": r.get_state_display(),
+        "status": shown.label(r),
         "link": ct._link(reverse("arc_detail", args=[r.pk])),
         "shown": 1,
         "note": ct.UNTRUSTED_NOTE,
@@ -219,7 +219,7 @@ def arc_request(user, arguments: dict) -> dict:
             "planned_start": ct._when(r.planned_start),
             "planned_completion": ct._when(r.planned_completion),
             "submitted": ct._when(r.submitted_at),
-            "decision_due": ct._when(r.review_due_on),
+            "decision_due": ct._when(shown.decision_due(r)),
             "decided": ct._when(r.decided_at),
             "review_round": r.review_round,
         }
@@ -363,15 +363,18 @@ def meetings(user, arguments: dict) -> dict:
 
 def elections(user, arguments: dict) -> dict:
     """Elections not yet certified, then the last certified ones."""
-    from governance.models import Election
+    from governance.models import Election, ElectionState
 
     ct = _ct()
+    now = timezone.now()
     rows = Election.objects.order_by(F("certified_at").desc(nulls_first=True), "-created_at")
     total = rows.count()
     items = [
         {
             "title": _clean(e.title),
-            "status": e.get_state_display(),
+            "status": "Voting not open yet"
+            if e.state == ElectionState.VOTING and e.voting_opens_at and e.voting_opens_at > now
+            else e.get_state_display(),
             "seats": e.seats,
             "nominations_close": ct._when(e.nominations_close_at),
             "voting_opens": ct._when(e.voting_opens_at),
@@ -419,7 +422,7 @@ def delinquency(user, arguments: dict) -> dict:
             "balance": _dollars(row.balance_cents),
             "past_due": _dollars(row.past_due_cents),
             "days_past_due": row.days_past_due,
-            "status": _clean(row.status),
+            "status": _clean(former_owners.status_for(user, row)),
         }
         for row in former_owners.standings()
     ]

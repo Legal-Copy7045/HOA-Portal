@@ -789,3 +789,55 @@ def test_only_board_seat_holders_hold_the_connector_permission():
     from core import policy
 
     assert policy.PERMISSIONS["connector.use"] == frozenset({policy.BOARD})
+
+
+# --- Signing out since 0.183 (review 2026-12-29) ----------------------------------------------
+
+
+def _ended(user) -> str:
+    return ConnectorGrant.objects.unscoped("t").get(user=user).ended_reason
+
+
+def test_signing_out_the_other_devices_ends_claude_too(client, board, on):
+    tokens = _tokens(client, board)[1]
+    client.force_login(board)
+    client.post(reverse("sign_out_others"))
+    assert _ended(board) == ConnectorGrant.Ended.SIGNED_OUT
+    assert _mcp(client, tokens["access_token"], "tools/list").status_code == 401
+
+
+def test_removing_a_passkey_or_app_ends_its_connections(client, board, on, rf):
+    """A lost phone: its key is removed, and what it allowed ends with it."""
+    from allauth.mfa.models import Authenticator
+    from allauth.mfa.signals import authenticator_removed
+
+    other = make_member(board=True)
+    _tokens(client, board)
+    _tokens(client, other)
+    key = Authenticator(user=board, type=Authenticator.Type.TOTP, data={})
+    authenticator_removed.send(
+        sender=Authenticator, request=rf.post("/"), user=board, authenticator=key
+    )
+    assert _ended(board) == ConnectorGrant.Ended.SIGNED_OUT
+    assert not _ended(other)
+
+
+def test_one_that_had_run_out_keeps_that_reason_when_signed_out(client, board, on):
+    _tokens(client, board)
+    ConnectorGrant.objects.unscoped("t").update(expires_at=timezone.now() - timedelta(days=1))
+    connector.end_for_user(board, "signed_out")
+    assert _ended(board) == ConnectorGrant.Ended.EXPIRED
+
+
+def test_allow_after_the_check_ran_out_asks_again_with_everything_kept(client, board, on):
+    client_id = _client_id(client, board)
+    params = _authorize_params(client_id)
+    session = client.session
+    session[fresh_mfa.SESSION_KEY] = []
+    session.save()
+    response = client.post(reverse("oauth_authorize"), {**params, "decision": "allow"})
+    assert response.status_code == 302
+    back = urlparse(response["Location"])
+    assert back.path == reverse("oauth_authorize") and not back.netloc
+    assert {k: v[0] for k, v in parse_qs(back.query).items()} == params
+    assert not ConnectorCode.objects.unscoped("t").exists()

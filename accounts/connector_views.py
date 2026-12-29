@@ -22,6 +22,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
@@ -64,7 +65,7 @@ def connector_admin(request):
             "pk": g.pk,
             "who": display_name(g.user),
             "since": g.created_at,
-            "last_used": g.last_used_at,
+            "last_used": g.last_used_at if g.last_used_at > g.created_at else None,
             "calls": g.calls,
             "ends": g.expires_at,
         }
@@ -170,6 +171,10 @@ def oauth_authorize(request):
             status=403,
         )
     if not fresh_mfa.is_fresh(request):
+        if request.method == "POST":
+            # The check ran out before Allow: back to the page's own address, which asks
+            # again and keeps what Claude sent (#422).
+            return redirect(f"{reverse('oauth_authorize')}?{urlencode(params)}")
         return fresh_mfa.ask(request)
     if request.method == "POST":
         if rate_limit.over(f"connector:consent:{request.user.pk}", connector.CONSENTS_PER_HOUR):

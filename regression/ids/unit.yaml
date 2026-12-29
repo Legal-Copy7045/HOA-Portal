@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66250
+# highest issued: UNIT-66708
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30484,3 +30484,12 @@ UNIT-36127: "accounts/tests/test_connector_reads.py::test_a_common_word_shows_ev
 UNIT-36128: "accounts/tests/test_connector_reads.py::test_past_due_names_the_former_owners_still_owing"
 UNIT-36129: "accounts/tests/test_connector_reads.py::test_an_answered_request_comes_after_the_waiting_ones"
 UNIT-36130: "accounts/tests/test_connector_reads.py::test_the_board_is_told_everything_claude_can_read"
+UNIT-66700: "accounts/tests/test_connector_reads.py::test_arc_dates_and_words_are_the_pages_own"
+UNIT-66701: "accounts/tests/test_connector_reads.py::test_a_bankruptcy_is_never_shown_to_its_own_person[own]"
+UNIT-66702: "accounts/tests/test_connector_reads.py::test_a_bankruptcy_is_never_shown_to_its_own_person[others]"
+UNIT-66703: "accounts/tests/test_connector_reads.py::test_an_election_whose_voting_has_not_opened_says_so"
+UNIT-66704: "accounts/tests/test_connector_reads.py::test_ending_a_connection_that_ended_meanwhile_says_so"
+UNIT-66705: "accounts/tests/test_connector.py::test_signing_out_the_other_devices_ends_claude_too"
+UNIT-66706: "accounts/tests/test_connector.py::test_removing_a_passkey_or_app_ends_its_connections"
+UNIT-66707: "accounts/tests/test_connector.py::test_one_that_had_run_out_keeps_that_reason_when_signed_out"
+UNIT-66708: "accounts/tests/test_connector.py::test_allow_after_the_check_ran_out_asks_again_with_everything_kept"

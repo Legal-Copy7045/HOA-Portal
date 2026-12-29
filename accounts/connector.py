@@ -399,7 +399,7 @@ def exchange_code(params, *, request=None) -> dict:
             return OAuthError("invalid_grant", "The code is not valid.")
         row.used_at = timezone.now()
         row.save(update_fields=["used_at"])
-        user = row.user
+        user = row.user  # locked with the code, so a recovery or reset can't slip in between
         if refusal(user) or row.session_generation != user.session_generation:
             record_event(
                 "connector.refused",
@@ -643,13 +643,15 @@ def end_by_sysadmin(grant_id: int, *, actor, request=None) -> bool:
             ConnectorGrant.objects.unscoped("Claude connector: a sysadmin ends one connection")
             .select_for_update()
             .select_related("user")
-            .filter(pk=grant_id, ended_at__isnull=True)
+            .filter(pk=grant_id)
             .first()
         )
         if grant is None:
             from django.http import Http404
 
             raise Http404
+        if grant.ended_at is not None:
+            return False  # ended while the page was open (#422)
         problem = _still_good(grant)
         if problem:
             # It had already stopped (quiet, signed out, off the board): ended
@@ -762,8 +764,13 @@ def end_for_user(user, reason: str, *, stale_only: bool = False, request=None) -
                 user_id=user.pk, used_at__isnull=True
             ).update(used_at=timezone.now())
         ended = 0
+        now = timezone.now()
         for grant in grants:
-            _end(grant, reason, request=request)
+            over = grant.expires_at <= now or grant.last_used_at <= now - timedelta(
+                hours=IDLE_HOURS
+            )
+            # One that had run out already keeps that as its reason (#422).
+            _end(grant, ConnectorGrant.Ended.EXPIRED if over else reason, request=request)
             ended += 1
     return ended
 
