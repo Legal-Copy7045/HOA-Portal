@@ -1,5 +1,5 @@
 """Where a mailed board letter is (D-LETTER-TRACK, owner 2026-12-29): PostGrid is asked for
-every piece of a letter mailed live; the letter's page, the list, My items and System status
+every piece of a letter mailed live; the letter's page, the list and My items
 show it; a piece that came back waits until a board member dealt with it. PostGrid is a
 fake: nothing reaches the network. Fictional data only."""
 
