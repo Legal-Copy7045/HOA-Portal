@@ -12,7 +12,8 @@
    "title": "Making the short copy turns the first signed PDF into a superseded version that retention can dispose of",
    "file": "documents/esign.py",
    "line": 1693,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-002",
@@ -20,7 +21,8 @@
    "title": "A long typed name is cut with '...' on a signed PDF that has no certificate page",
    "file": "documents/letter_sheet.py",
    "line": 84,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-003",
@@ -28,7 +30,8 @@
    "title": "A re-saved copy of a signed PDF that was signed again is matched to the earlier signing",
    "file": "documents/esign_pdf.py",
    "line": 323,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-501",
@@ -36,7 +39,8 @@
    "title": "A signed copy sent for signing again prints its new code on top of the old one, unreadable, and there is no certificate page to fall back on",
    "file": "documents/esign_pdf.py",
    "line": 244,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-502",
@@ -44,7 +48,8 @@
    "title": "Make a copy without it can take the signed PDF away from everyone while the new copy waits for its malware scan",
    "file": "documents/esign_views.py",
    "line": 458,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-503",
@@ -52,7 +57,8 @@
    "title": "The first signed PDF becomes a replaced version, which the retention schedule can list for disposal, although every text says it is kept",
    "file": "documents/esign.py",
    "line": 1693,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-504",
@@ -60,7 +66,8 @@
    "title": "The new catalogue file is not registered, so two guard tests fail in CI",
    "file": "regression/catalogue/one_page_uploads_1228.yaml",
    "line": 2,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-505",
@@ -68,7 +75,8 @@
    "title": "A printed or saved-again copy of a document signed twice is reported as the older signing",
    "file": "documents/esign_pdf.py",
    "line": 323,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-506",
@@ -76,7 +84,8 @@
    "title": "The signing page says a typed-name signature goes on the certificate page when there will be none, or when it is on the page",
    "file": "templates/documents/esign/detail.html",
    "line": 28,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-507",
@@ -84,7 +93,8 @@
    "title": "When the original cannot be read, the person is told the certificate page has to stay",
    "file": "documents/esign.py",
    "line": 1658,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-508",
@@ -92,7 +102,8 @@
    "title": "A failure while making the copy is an error page",
    "file": "documents/esign_views.py",
    "line": 357,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-509",
@@ -100,7 +111,8 @@
    "title": "A copy that is rolled back leaves its file in the store",
    "file": "documents/esign.py",
    "line": 1640,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-510",
@@ -108,7 +120,8 @@
    "title": "The Signatures page still says every signed PDF gets a certificate page",
    "file": "templates/documents/esign/list.html",
    "line": 6,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-511",
@@ -116,7 +129,8 @@
    "title": "Person-only checks MAN-1441 and MAN-1442 now ask for something the portal no longer does",
    "file": "regression/manual.yaml",
    "line": 2543,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   },
   {
    "id": "SIR-512",
@@ -124,7 +138,8 @@
    "title": "governance.md says the copy is sealed when the first was; the code seals it whenever a certificate is set now",
    "file": "docs/claude/governance.md",
    "line": 60,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "a6ac776c"
   }
  ]
 }

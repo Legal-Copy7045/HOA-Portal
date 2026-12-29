@@ -4,13 +4,16 @@ made from a signing completed before that (D-ONE-SHEET-UPLOADS, owner 2026-12-28
 
 from __future__ import annotations
 
+import datetime
 import io
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.db.models import Value
 from django.urls import reverse
+from django.utils import timezone
 from pypdf import PdfReader, PdfWriter
 
 from audit.models import AuditEvent
@@ -373,16 +376,21 @@ def test_a_fault_while_making_it_is_said_and_leaves_nothing(client, board, signe
         assert not SignedCopy.objects.exists()
 
 
-def test_the_first_signed_file_is_never_due_as_an_old_version(client, board, signer1):
+def test_the_first_signed_file_is_never_due_as_an_old_version(client, board, signer1, monkeypatch):
     envelope = finished(client, board, [signer1], before=True)
     copy = esign.make_short_copy(envelope, actor=board)
     first = copy.signed.version
     document = copy.signed.document
     document.refresh_from_db()
-    versions = [first, copy.version]
-    plain = dict(retention._starts(document, versions, "superseded", None, set()))
-    kept = dict(retention._starts(document, versions, "superseded", None, set(), {first.pk}))
-    assert plain[first] is not None and kept[first] is None
+    # Filed under a kind of record whose replaced versions are thrown away in time.
+    category = next(c for c, _l, basis, _d in retention.RECORDS_SCHEDULE if basis == "superseded")
+    monkeypatch.setattr(retention, "keep_years", lambda c: 7 if c == category else 0)
+    type(document).objects.unscoped("test").filter(pk=document.pk).update(category=category)
+    later = timezone.localdate() + datetime.timedelta(days=366 * 8)
+    assert first.pk not in [d.version.pk for d in retention.due(later)]
+    # An ordinary replaced version of the same document is due.
+    monkeypatch.setattr(retention, "Exists", lambda _q: Value(False))
+    assert first.pk in [d.version.pk for d in retention.due(later)]
 
 
 def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, signer2):
