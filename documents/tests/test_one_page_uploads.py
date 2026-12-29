@@ -22,7 +22,7 @@ from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from documents import esign, esign_pdf, esign_seal, letter_sheet, public_verify, retention
 from documents import services as documents
-from documents.models import SignedCopy, SignedDocument, SignerSlot
+from documents.models import LegalHold, SignedCopy, SignedDocument, SignerSlot
 from documents.tests.test_esign import (  # noqa: F401
     _at_high_security_level,
     _rules_before_0870,
@@ -391,6 +391,33 @@ def test_a_copy_a_later_scan_refuses_gives_way_to_the_first_file(
     client.force_login(signer1)
     answer = client.get(reverse("signature_signed", args=[envelope.pk]))
     assert b"".join(answer.streaming_content) == signed_bytes(envelope)
+    # The page says so too: the file people get has its certificate page.
+    assert esign.on_certificate(envelope, esign.state(envelope), copy.signed)
+
+
+def test_making_the_copy_waits_for_a_disposal_under_way(client, board, signer1, monkeypatch):
+    """A disposal that already chose its files finishes first (documents.retention)."""
+    envelope = finished(client, board, [signer1], before=True)
+    order = []
+    lock, keeps = esign.lock, esign._keeps_certificate
+    monkeypatch.setattr(esign, "lock", lambda *a: (order.append(a), lock(*a))[1])
+    monkeypatch.setattr(
+        esign, "_keeps_certificate", lambda signed: (order.append("looked"), keeps(signed))[1]
+    )
+    esign.make_short_copy(envelope, actor=board)
+    assert order[0] == (LegalHold, 0) and "looked" in order[1:]
+
+
+def test_a_changed_copy_of_a_file_disposed_of_still_gets_an_answer(
+    client, board, signer1, monkeypatch
+):
+    envelope = finished(client, board, [signer1], before=True)
+    copy = esign.make_short_copy(envelope, actor=board)
+    changed = bytes_of(copy.version) + b"\n%changed"
+    monkeypatch.setattr(documents, "disposed", lambda v: v.pk == copy.version_id)
+    monkeypatch.setattr(esign, "_read", lambda v: pytest.fail("the file is gone"))
+    found = esign.verify_copy(changed, actor=board)
+    assert found.outcome == "tampered" and found.differences
 
 
 def test_a_fault_while_making_it_is_said_and_leaves_nothing(client, board, signer1, monkeypatch):

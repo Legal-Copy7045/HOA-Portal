@@ -1615,10 +1615,12 @@ def on_certificate(envelope, st: EnvelopeState, signed: SignedDocument | None) -
     """Whether the signed PDF people get has (or, still open, will have) a
     certificate page. Still open, a reason that needs the file read (a document
     signed here before, a very narrow page) is only known at the end."""
-    from documents import letter_sheet
+    from documents import letter_sheet, services
 
     if signed is not None:
-        return has_certificate_page(signed) and short_copy(signed) is None
+        short = short_copy(signed)
+        served = short is not None and services.downloadable(short.version)
+        return has_certificate_page(signed) and not served
     return not (
         letter_sheet.stands_alone(envelope, st) or letter_sheet.signs_on_pages(envelope, st)
     )
@@ -1681,7 +1683,11 @@ def make_short_copy(envelope: SignatureEnvelope, *, actor, request=None) -> Sign
 
 def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
     from documents import esign_pdf, esign_seal, letter_sheet, services
+    from documents.models import LegalHold
 
+    # One after the other with a disposal under the retention schedule: it either
+    # sees this copy, and leaves the first file, or is done before this looks.
+    lock(LegalHold, 0)
     envelope = _locked(envelope)
     signed = SignedDocument.objects.filter(envelope=envelope).first()
     if signed is None:
@@ -2244,7 +2250,7 @@ def _resale_check(data: bytes, digest: str, *, by_title: bool = True) -> Verific
 
 
 def _compare(data: bytes, seen) -> Verification:
-    from documents import esign_pdf
+    from documents import esign_pdf, services
 
     if not seen.readable:
         return Verification("unreadable")
@@ -2275,8 +2281,10 @@ def _compare(data: bytes, seen) -> Verification:
         # without the certificate page (told apart by the total in its footers).
         short = short_copy(signed)
         filed = short if short is not None and seen.stated_total == short.pages else signed
-        stored = _read(filed.version)
-        if data.startswith(stored) and len(data) > len(stored):
+        # A file disposed of under the retention schedule can't be read: its pages
+        # were counted when it was filed.
+        stored = b"" if services.disposed(filed.version) else _read(filed.version)
+        if stored and data.startswith(stored) and len(data) > len(stored):
             out.differences.append(
                 "Changes were added to the end of the signed file after it was completed "
                 "(an incremental update, e.g. an annotation, form entry or another signature)."
@@ -2304,7 +2312,8 @@ def _compare(data: bytes, seen) -> Verification:
             )
         # Pages behind a letter have no number of their own (D-MAIL-ATTACH).
         elif (
-            numbers != list(range(1, looked + 1))
+            stored
+            and numbers != list(range(1, looked + 1))
             and numbers != esign_pdf.inspect(stored).page_numbers[:looked]
         ):
             out.differences.append("The pages are out of order or some were swapped.")
