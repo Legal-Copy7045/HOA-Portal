@@ -9,8 +9,8 @@
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
 "accounts/connector.py":
-  "_limit_token_requests": {uses: 1, reason: "Claude connector: whether a client ID is one of ours, yes or no, before any credential is checked"}
   "_end": {uses: 1, reason: "Claude connector: ends the one connection already found (by its token, its owner or the board switch), once"}
+  "_limit_token_requests": {uses: 1, reason: "Claude connector: whether a client ID is one of ours, yes or no, before any credential is checked"}
   "all_connections": {uses: 1, reason: "Claude connections page: every open connection for the sysadmin (system.connector_review): names, dates and counts only"}
   "authenticate": {uses: 1, reason: "Claude connector: the connection matching the bearer token's hash (the token is the credential; no session or actor yet)"}
   "client_for_authorize": {uses: 1, reason: "Claude connector: the client named in the request; the page then refuses it unless it is the signed-in member's own"}
@@ -1342,8 +1342,10 @@
   "_board": {uses: 1, reason: "demo renewals: board logins"}
 "documents/esign.py":
   "_board_people": {uses: 1, reason: "esign: board members"}
+  "_newer_version": {uses: 1, reason: "which version of the signed document is current, by its id, so the portal's copy never replaces a newer one"}
   "_office_at_signing": {uses: 1, reason: "esign: office at signing"}
   "_resale_check": {uses: 1, reason: "verify: resale certificates"}
+  "_short_copy": {uses: 1, reason: "the signed document's own row, locked by its id while its copy is filed"}
   "adopt": {uses: 1, reason: "the signer's own signature picture, filtered by user_id; adopt is a new row for the actor only"}
   "adopted_for": {uses: 1, reason: "the signer's own signature picture only, filtered by the actor's user_id"}
   "complete": {uses: 1, reason: "esign: file the signed document"}

@@ -1660,10 +1660,7 @@ def why_sheet(signed: SignedDocument) -> str:
     elif _letter_sent(envelope):
         why = "the letter was sent with it"
     elif signed.sealed and esign_seal.configured() is None:
-        why = (
-            "the signed PDF is sealed and the portal has no document seal certificate now. A "
-            "sysadmin adds one on Keys and connections"
-        )
+        why = "it is sealed, and the portal has no document seal certificate to seal a copy with"
     else:
         return (
             "The Signing Details sheet stays when the document was signed here before or a page "
