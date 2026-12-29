@@ -1635,7 +1635,8 @@ def short_copy(signed: SignedDocument | None) -> SignedCopy | None:
 
 KEEPS_CERTIFICATE = (
     "The certificate page has to stay on this one: a copy without it needs every signature to "
-    "print whole on the document's own pages, on a document that was not signed here before."
+    "print whole on the document's own pages, room for a line at the foot of each page, and a "
+    "document that was not signed here before."
 )
 TRY_AGAIN = "The copy could not be made now. Try again later."
 
@@ -2321,7 +2322,7 @@ def _compare(data: bytes, seen) -> Verification:
             out.differences.append(
                 (
                     "The pages are all there, but"
-                    if looked >= seen.pages
+                    if stored and looked >= seen.pages
                     else "It has as many pages as the signed file, but"
                 )
                 + " the content differs from the signed file (text, pictures or the file's "

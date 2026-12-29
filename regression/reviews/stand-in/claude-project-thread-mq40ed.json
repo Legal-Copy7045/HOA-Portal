@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-mq40ed",
- "reviewed_commit": "24d38de5087c3ddac6072d02998d77f5f455aac8",
- "reviewed_at": "2026-12-29 00:41 UTC",
+ "reviewed_commit": "73cd9ef202aa323552bffdcc881ed3650433b207",
+ "reviewed_at": "2026-12-29 01:26 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -182,6 +182,62 @@
    "line": 286,
    "outcome": "fixed",
    "note": "f63ad857"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "The signing's page keeps offering 'Make a copy without it' where the copy is always refused",
+   "file": "documents/esign.py",
+   "line": 1662,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "Making the short copy holds the portal-wide disposal lock while the PDF is read, built, sealed, scanned and stored",
+   "file": "documents/esign.py",
+   "line": 1690,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "Verify says 'The pages are all there' of a changed copy with a swapped or repeated page when the signed file was disposed of",
+   "file": "documents/esign.py",
+   "line": 2315,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The signing's page offers a copy without the certificate page that is always refused, and says it is possible",
+   "file": "documents/esign.py",
+   "line": 1657,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "The refusal to make a copy gives a wrong reason for a document with a narrow page",
+   "file": "documents/esign.py",
+   "line": 1636,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-523",
+   "severity": "low",
+   "title": "Verify says 'The pages are all there' of a copy with swapped or repeated pages once the signed file has been disposed of",
+   "file": "documents/esign.py",
+   "line": 2315,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-524",
+   "severity": "low",
+   "title": "The board manual and the send pages promise no certificate page in cases where the code now adds one",
+   "file": "templates/documents/esign/place.html",
+   "line": 18,
+   "outcome": "open"
   }
  ]
 }

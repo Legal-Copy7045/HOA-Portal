@@ -418,6 +418,7 @@ def test_a_changed_copy_of_a_file_disposed_of_still_gets_an_answer(
     monkeypatch.setattr(esign, "_read", lambda v: pytest.fail("the file is gone"))
     found = esign.verify_copy(changed, actor=board)
     assert found.outcome == "tampered" and found.differences
+    assert "pages are all there" not in " ".join(found.differences)  # it can't tell
 
 
 def test_a_fault_while_making_it_is_said_and_leaves_nothing(client, board, signer1, monkeypatch):
