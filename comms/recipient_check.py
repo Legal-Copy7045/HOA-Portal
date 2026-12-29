@@ -18,7 +18,7 @@ import difflib
 import io
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 NAME_SHOWN = 24  # a longer name or street may be cut on the page ("..."): its start is there
 BETWEEN = 120  # letters between a street and its town: a second line
@@ -67,10 +67,19 @@ _UNITS = {
     *("apt", "apartment", "unit", "ste", "suite", "bldg", "building", "rm", "room", "lot"),
     *("fl", "floor", "spc", "space", "trlr", "trailer", "pmb"),
 }
+# Apartments without a number, at the end of the line.
+_PLACES = {
+    **{"basement": "bsmt", "bsmt": "bsmt", "front": "frnt", "frnt": "frnt", "rear": "rear"},
+    **{"upper": "uppr", "uppr": "uppr", "lower": "lowr", "lowr": "lowr", "side": "side"},
+    **{"penthouse": "ph", "ph": "ph"},
+}
 _UNIT_ON_PAGE = re.compile(rf"(?:\b(?:{'|'.join(sorted(_UNITS))})\b\.?|#)\s*#?\s*(\w+)")
+_RURAL = re.compile(r"\b(?:rural\s+(?:route|rte|rt)|r\s?r|r\s?d)\s+(?=\d)")
 _ROUTE = re.compile(
-    r"\b(?:(?:u\s?s|state|pa|county)\s+)?(?:route|rte|rt|highway|hwy|road|rd)\s+(?=\d)"
+    r"\b(?:(?:(?:u\s?s|state|pa|county)\s+)?(?:route|rte|rt|highway|hwy|road|rd)"
+    r"|u\s?s|s\s?r|c\s?r)\s+(?=\d)"
 )
+_FRACTIONS = {"\u00bd": " 1/2", "\u00bc": " 1/4", "\u00be": " 3/4"}
 _PO_BOX = re.compile(r"\b(?:post\s+office|p\s?o)\s*box\b")
 
 
@@ -110,7 +119,7 @@ def _page_words(text: str) -> str:
 
     # Line by line: a cut line ends in "...".
     lines = (pdf.safe_text(line) for line in str(text or "").splitlines())
-    plain = unicodedata.normalize("NFD", "\n".join(lines))
+    plain = unicodedata.normalize("NFKD", "\n".join(lines))
     return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
 
 
@@ -143,10 +152,14 @@ def text_names(text: str, to) -> bool:
     """Whether ``text`` names the person and the whole address of ``to``. A name in an
     alphabet the PDF fonts lack prints as "The Owner" (``pdf.readable_name``): there the
     address has to do."""
+    from comms import postgrid
     from core import pdf
 
-    if pdf.readable_name(to.name) == to.name and not (
-        squeezed(to.name) and re.search(_as_printed(to.name), _page_words(text))
+    name = to.name
+    if len(name) >= postgrid.MAX_NAME:  # cut for the service, maybe inside a word
+        name = name.rsplit(" ", 1)[0]
+    if pdf.readable_name(name) == name and not (
+        squeezed(name) and re.search(_as_printed(name), _page_words(text))
     ):
         return False
     return text_names_place(text, to)
@@ -168,67 +181,113 @@ def _ordinal(n: int) -> str:
 _NUMBER_WORDS = {word: str(n) for n, word in enumerate(_ONES, start=1)} | {
     word: _ordinal(n) for n, word in enumerate(_ORDINALS, start=1)
 }
+_TENS = {
+    word: n * 10
+    for n, word in enumerate(
+        ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"), start=2
+    )
+}
 
 
 @dataclass(frozen=True)
 class Street:
     """A street line taken apart, each word in one form."""
 
-    numbers: tuple[str, ...]
-    units: tuple[str, ...]
+    house: str  # the first number: "12", or a box ("box12")
+    numbers: tuple[str, ...]  # every number and apartment
     directions: frozenset[str]
     suffix: str
     name: str
+    # Its words as they are typed, together: with "Lane", and without.
+    typed: str = field(compare=False)
+    bare: str = field(compare=False)
 
 
-def street(*lines) -> Street:
+def _street_words(lines) -> list[str]:
     text = " ".join(str(x or "") for x in lines).replace("#", " unit ")
+    for sign, words in _FRACTIONS.items():
+        text = text.replace(sign, words)
     plain = unicodedata.normalize("NFKD", text).casefold()
     plain = "".join(c for c in plain if not unicodedata.combining(c))
     plain = re.sub(r"[.'\u2019]", "", plain)
+    plain = re.sub(r"\b(\d+)-([a-z])\b", r"\1\2", plain)  # "12-B", "Apt 2-E"
     plain = " ".join(re.findall(r"[a-z0-9]+", plain))
-    plain = _ROUTE.sub("hwy ", _PO_BOX.sub("pobox", plain))
-    # "123 A Main St" and "12-B" are "123a" and "12b"; "12 N Main St" has a direction.
-    plain = re.sub(r"\b(\d+) ([a-df-mo-rt-vx-z])\b", r"\1\2", plain)
-    numbers, units, directions, names = [], [], set(), []
-    words = [_NUMBER_WORDS.get(w, w) for w in plain.split()]
+    plain = _ROUTE.sub("hwy ", _RURAL.sub("rural ", _PO_BOX.sub("pobox", plain)))
+    # "123 A Main St" is "123a"; "12 N Main St" has a direction, "12 O Hara St" a name.
+    plain = re.sub(r"\b(\d+) ([a-df-mp-rt-vx-z])\b", r"\1\2", plain)
+    out: list[str] = []
+    for word in plain.split():
+        if out and out[-1] in _TENS and word in (*_ONES[:9], *_ORDINALS[:9]):  # "Twenty-First"
+            n = _TENS[out.pop()]
+            if word in _ONES:
+                out.append(str(n + _ONES.index(word) + 1))
+            else:
+                last = _ORDINALS.index(word) + 1
+                out.append(f"{n + last}{_END.get(last, 'th')}")
+        else:
+            out.append(word)
+    return [_NUMBER_WORDS.get(w, w) for w in out]
+
+
+def street(*lines) -> Street:
+    words = _street_words(lines)
+    house, numbers, directions, names, typed = "", [], set(), [], []
     n = 0
     while n < len(words):
         word = words[n]
-        if word in _UNITS:
+        if word == "pobox" and n + 1 < len(words):
+            n += 1
+            numbers.append(f"box{words[n]}")
+            house = house or numbers[-1]
+        elif word in _UNITS:
             while n + 1 < len(words) and words[n + 1] in _UNITS:  # "Apt #4"
                 n += 1
             if n + 1 < len(words):
                 n += 1
-                units.append(words[n])
+                numbers.append(words[n])
             elif numbers and re.fullmatch(r"\d+(?:st|nd|rd|th)", numbers[-1]):  # "2nd Floor"
-                units.append(numbers.pop()[:-2])
+                numbers.append(numbers.pop()[:-2])
+        elif n and n == len(words) - 1 and word in _PLACES:
+            numbers.append(_PLACES[word])
         elif any(c.isdigit() for c in word):
             numbers.append(word)
+            house = house or word
         elif (way := _DIRECTIONS.get(word, word)) in _DIRECTIONS.values():
             directions.add(way)
         else:
             names.append(_SUFFIXES.get(word, word))
+            typed.append(word)
         n += 1
-    ends = [w for w in names if w in _SUFFIXES]
+    ends, bare = [w for w in names if w in _SUFFIXES], typed
     suffix = ends[-1] if ends else ""
     if suffix:
         at = len(names) - 1 - names[::-1].index(suffix)
         names = names[:at] + names[at + 1 :]
+        bare = typed[:at] + typed[at + 1 :]
     return Street(
-        tuple(sorted(numbers)), tuple(sorted(units)), frozenset(directions), suffix, "".join(names)
+        house,
+        tuple(sorted(numbers)),
+        frozenset(directions),
+        suffix,
+        "".join(names),
+        "".join(typed),
+        "".join(bare),
     )
 
 
 def same_street(one: Street, other: Street) -> bool:
     """The same numbers and apartment, and the same name but for a corrected spelling. A
     direction or "Street" may be missing on one side, never differ."""
-    if (one.numbers, one.units) != (other.numbers, other.units):
+    if (one.house, one.numbers) != (other.house, other.numbers):
         return False
-    for a, b in ((one.directions, other.directions), (one.suffix, other.suffix)):
-        if a and b and a != b:
-            return False
-    return _alike(one.name, other.name)
+    if one.directions and other.directions and one.directions != other.directions:
+        return False
+    if one.typed == other.typed:  # "Lakeview" and "Lake View"
+        return True
+    if _alike(one.name, other.name) or _alike(one.bare, other.bare):
+        return not (one.suffix and other.suffix) or one.suffix == other.suffix
+    # "Fox Hill" and "Fox Hill Rd": what ends the one is part of the other's name.
+    return one.name + one.suffix == other.name or one.name == other.name + other.suffix
 
 
 def _alike(one: str, other: str) -> bool:

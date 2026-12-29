@@ -19,7 +19,7 @@ from audit.models import AuditEvent
 from comms.tests.test_print_mail import w  # noqa: F401
 from community.models import Role
 from community.tests.factories import make_member
-from core import pdf_check
+from core import pdf_check, policy
 from core.my_items import items_for
 from documents import board_letters as bl
 from documents import esign, esign_place, letter_address
@@ -496,6 +496,11 @@ def test_the_recipient_in_the_text_is_not_who_it_is_to(w):  # noqa: F811
         ("C/O Sam Ray|1 Alpha Way|Anytown, PA 19380", "c/o Sam Ray|1 Alpha Way|Anytown, PA 19380",
          "same"),
         ("1 Alpha Way|Anytown, PA 19380", "Contract No. 12345", "unread"),
+        # Only spelled another way: a person compares.
+        ("12 Orchard Way|Anytown, PA 19380", "12 Orchrad Way|Anytown, PA 19380", "unread"),
+        ("1 Alpha Way|Anytown, PA 19380", "1 N Alpha Way|Anytown, PA 19380", "unread"),
+        ("1 Alpha Way|Anytown, PA 19380", "1 Alpha Way|Anytown, PA 19381", "unread"),
+        ("1 Alpha Way|Anytown, PA 19380", "2 Alpha Way|Anytown, PA 19380", "other"),
     ],
 )  # fmt: skip
 def test_an_address_typed_another_way_is_the_same(w, record, page, kind):  # noqa: F811
@@ -506,6 +511,32 @@ def test_an_address_typed_another_way_is_the_same(w, record, page, kind):  # noq
     lines = ["Pat Example", *page.split("|"), "", "Dear Pat,"]
     data = pdf.render([("normal", x) for x in lines if x], title="Letter")
     assert letter_address.read(data, to).kind == kind
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        ["Casey Law Office", "9 Court Street", "Westtown, Pennsylvania 19000"],
+        ["Casey Law Office", "9 Court Street", "Westtown"],
+        ["Casey Law Office", "9 Court Street", "Westtown, PA 19000 USA"],
+        ["Casey Law Office", "2 Oakfield Road", "Anytown, PA 19380"],  # ends like ours
+    ],
+)
+def test_an_address_the_portal_cannot_read_first_is_told(w, monkeypatch, first):  # noqa: F811
+    from comms.postgrid import parse_address
+    from core import pdf
+
+    ours = ["Example Association", "12 Oakfield Road", "Anytown, PA 19380"]
+    monkeypatch.setattr(letter_address, "_ours", lambda: ours)
+    jamie = ["Jamie Sample", "2 Beta Way", "Anytown, PA 19380"]
+    to = parse_address(jamie[0], jamie[1:])
+
+    def kind(*lines):
+        data = pdf.render([("normal", x) for x in lines], title="Letter")
+        return letter_address.read(data, to).kind
+
+    assert kind(*ours, *jamie, "Dear Jamie,") == letter_address.SAME
+    assert kind(*ours, *first, "Dear Casey,", "cc:", *jamie) != letter_address.SAME
 
 
 def test_another_signing_of_the_same_pdf_is_not_the_letters(client, w, board, board2):  # noqa: F811
@@ -564,6 +595,14 @@ def test_one_member_alone_makes_no_letter_when_two_are_asked(
     with pytest.raises(bl.LetterError, match="Another board member sends it on"):
         bl.from_signing(alone, actor=board, **values)
     assert bl.state(bl.from_signing(alone, actor=board2, **values)).status == bl.SIGNED
+    committee = signed_by(board2)  # signs, and isn't on the board anymore
+    can = policy.can
+    monkeypatch.setattr(
+        policy, "can", lambda user, *a, **k: user.pk != board2.pk and can(user, *a, **k)
+    )
+    with pytest.raises(bl.LetterError, match="Another board member sends it on"):
+        bl.from_signing(committee, actor=board, **values)
+    monkeypatch.setattr(policy, "can", can)
     both = signed_by(board2)
     assert bl.state(bl.from_signing(both, actor=board, **values)).status == bl.SIGNED
 
@@ -608,3 +647,14 @@ def test_a_refusal_while_placing_signatures_is_on_record(client, w, board, board
     with pytest.raises(esign.EsignError):
         esign_place.send(draft, actor=board, places="[]", seen="")
     assert AuditEvent.objects.count() == before + 1
+
+
+def test_a_letter_whose_file_is_gone_is_told(client, w, board, board2):  # noqa: F811
+    letter = uploaded(client, board, board2)
+    for version in (bl.state(letter).version.uploaded, bl.state(letter).signed.version):
+        version.file.storage.delete(version.file.name)
+    client.force_login(board)
+    for name in ("board_letter_preview", "board_letter_signed"):
+        answer = client.get(reverse(name, args=[letter.pk]), follow=True)
+        assert answer.status_code == 200
+        assert "read now" in answer.content.decode(), name

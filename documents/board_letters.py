@@ -1290,13 +1290,10 @@ def _signed_by_one(envelope: SignatureEnvelope, *, actor, request) -> str:
     """ "" when another board member signed or sent the document too; else the basis on
     which one board member may do this alone (``AGREE_RULE``), or a refusal."""
     with system_access("board letter: who signed the document"):
-        people = set(
-            SignerSlot.objects.filter(envelope=envelope, replaced_by__isnull=True).values_list(
-                "user_id", flat=True
-            )
-        )
-    if (people | {envelope.created_by_id}) - {actor.pk, None}:
-        return ""
+        slots = SignerSlot.objects.filter(envelope=envelope, replaced_by__isnull=True)
+        people = [envelope.created_by, *(s.user for s in slots.select_related("user"))]
+    if any(p.pk != actor.pk and policy.can(p, "letters.agree") for p in people):
+        return ""  # a committee member's signature is not the board's
     alone = approval_rules.alone(AGREE_RULE, actor, request, started_at=envelope.created_at)
     if not alone:
         raise LetterError(

@@ -254,7 +254,24 @@ def test_a_page_names_the_whole_address_and_no_other(page, names):
         ("5 Oak Lane, Apt 4", "5 OAK LN # 4", True),
         ("5 Oak Lane, 2nd Floor", "5 OAK LN FL 2", True),
         ("12 Main St", "12 N MAIN ST", True),  # USPS adds a direction that was missing
+        ("12 Lakeview Dr", "12 LAKE VIEW DR", True),
+        ("12 Fox Hill", "12 FOX HILL RD", True),
+        ("12 Deer Run", "12 DEER RUN LN", True),
+        ("12 O'Hara St", "12 O HARA ST", True),
+        ("5 Oak Lane 4B", "5 OAK LN APT 4B", True),
+        ("5 Oak Lane, Apt 2-E", "5 OAK LN APT 2E", True),
+        ("5 Oak Lane, Basement", "5 OAK LN BSMT", True),
+        ("12 State Route 8", "12 SR 8", True),
+        ("12 US-1", "12 US HIGHWAY 1", True),
+        ("Rural Route 2 Box 5", "RR 2 BOX 5", True),
+        ("12 Twenty-First Street", "12 21ST ST", True),
+        ("12\u00bd Main St", "12 1/2 MAIN ST", True),
         # Another home.
+        ("12 County Road 5", "5 COUNTY ROAD 12", False),
+        ("PO Box A", "PO BOX B", False),
+        ("5 Independence Boulevard, Upper", "5 INDEPENDENCE BLVD LOWR", False),
+        ("12 Twenty-First Street", "12 22ND ST", False),
+        ("12 Fox Hill", "12 FOX LN", False),
         ("5 Oak Lane, Apt B", "5 OAK LN APT C", False),
         ("5 Oak Lane, Apt B", "5 OAK LN", False),
         ("12 N Main St", "12 S MAIN ST", False),
@@ -275,6 +292,18 @@ def test_a_care_of_name_with_a_number_is_no_street(name):
     contact = postgrid._contact_body(to)
     assert recipient_check.recorded_for(contact, to)
     assert not recipient_check.recorded_for({**contact, "companyName": "C/O Another"}, to)
+
+
+def test_a_long_name_and_a_half_number_are_found_on_their_own_page():
+    long = "The Trustees of the Example Family Revocable Living Trust for the Benefit of " + (
+        "Pat Example and Sam Example and Lee Example"
+    )
+    half = "12\u00bd Alpha Way"
+    for name, line in ((long, "12 Alpha Way"), ("Pat Example", half)):
+        to = postgrid.parse_address(name, [line, "Anytown, PA 19380"])
+        assert recipient_check.text_names(f"{name}\n{line}\nAnytown, PA 19380", to)
+        assert not recipient_check.text_names(f"Kim Other\n{line}\nAnytown, PA 19380", to)
+        assert not recipient_check.text_names(f"{name}\n14 Alpha Way\nAnytown, PA 19380", to)
 
 
 def test_a_name_inside_another_is_somebody_else():

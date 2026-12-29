@@ -42,6 +42,10 @@ def _board(request, action: str = "letters.view") -> None:
         raise Http404
 
 
+def _file_words(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, bl.LetterError) else "The letter's file can't be read now."
+
+
 class RecipientForm(AttachmentFormMixin):
     """Who a letter is to: the same for one written here, uploaded, or signed already."""
 
@@ -561,14 +565,14 @@ def board_letter_preview(request, pk):
     if request.GET.get("mailed"):
         try:
             data = bl.mailed_copy_pdf(letter, request.user)
-        except bl.LetterError as exc:
-            messages.error(request, str(exc))
+        except (bl.LetterError, OSError) as exc:
+            messages.error(request, _file_words(exc))
             return redirect("board_letter", pk=letter.pk)
         return _pdf(data, f"letter-{letter.ref}-mailed-copy.pdf", inline=True)
     try:
         data = bl.preview_pdf(letter, request.user)
-    except bl.LetterError as exc:
-        messages.error(request, str(exc))
+    except (bl.LetterError, OSError) as exc:
+        messages.error(request, _file_words(exc))
         return redirect("board_letter", pk=letter.pk)
     return _pdf(data, f"letter-{letter.ref}-draft.pdf", inline=True)
 
@@ -584,8 +588,7 @@ def board_letter_signed(request, pk):
     try:  # ``?send=1``: to print or email by hand, with its attachment
         data = bl.whole_letter(st) if request.GET.get("send") else bl.signed_bytes(st)
     except (bl.LetterError, OSError) as exc:
-        words = str(exc) if isinstance(exc, bl.LetterError) else "The file can't be read now."
-        messages.error(request, words)
+        messages.error(request, _file_words(exc))
         return redirect("board_letter", pk=letter.pk)
     record_event(  # every download of a document is audited (as on the signing's page)
         "esign.document_opened",

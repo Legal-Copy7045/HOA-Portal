@@ -359,6 +359,7 @@ class Address:
     company: bool = False
 
 
+MAX_NAME = 100  # a longer name is cut for the service
 _CITY_LINE = re.compile(
     r"^(?P<city>.+?),?\s+(?P<state>[A-Za-z]{2})\.?,?\s+(?P<zip>\d{5}(?:-\d{4})?)$"
 )
@@ -415,7 +416,7 @@ def parse_address(name: str, lines: list[str], *, company: bool = False) -> Addr
         return None
     street = lines[:-1]
     return Address(
-        name=_line(name, 100),
+        name=_line(name, MAX_NAME),
         line1=street[0],
         line2=" ".join(street[1:])[:200],
         city=match["city"].strip(" ,"),
