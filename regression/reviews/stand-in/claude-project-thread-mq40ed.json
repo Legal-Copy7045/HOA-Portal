@@ -13,7 +13,7 @@
    "file": "documents/esign.py",
    "line": 1693,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-002",
@@ -21,10 +21,11 @@
    "title": "A long typed name is cut with '...' on a signed PDF that has no certificate page",
    "file": "documents/letter_sheet.py",
    "line": 72,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
-    "fixed: a6ac776c"
-   ]
+    "fixed: 8364b1ca"
+   ],
+   "note": "f63ad857"
   },
   {
    "id": "SIR-003",
@@ -33,7 +34,7 @@
    "file": "documents/esign_pdf.py",
    "line": 323,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-501",
@@ -41,10 +42,11 @@
    "title": "A signed copy sent for signing again prints its new code on top of the old one, unreadable, and there is no certificate page to fall back on",
    "file": "documents/esign_pdf.py",
    "line": 149,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
-    "fixed: a6ac776c"
-   ]
+    "fixed: 8364b1ca"
+   ],
+   "note": "f63ad857"
   },
   {
    "id": "SIR-502",
@@ -53,7 +55,7 @@
    "file": "documents/esign_views.py",
    "line": 458,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-503",
@@ -62,7 +64,7 @@
    "file": "documents/esign.py",
    "line": 1693,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-504",
@@ -71,7 +73,7 @@
    "file": "regression/catalogue/one_page_uploads_1228.yaml",
    "line": 2,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-505",
@@ -80,7 +82,7 @@
    "file": "documents/esign_pdf.py",
    "line": 323,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-506",
@@ -89,7 +91,7 @@
    "file": "templates/documents/esign/detail.html",
    "line": 28,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-507",
@@ -98,7 +100,7 @@
    "file": "documents/esign.py",
    "line": 1658,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-508",
@@ -107,7 +109,7 @@
    "file": "documents/esign_views.py",
    "line": 357,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-509",
@@ -116,7 +118,7 @@
    "file": "documents/esign.py",
    "line": 1640,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-510",
@@ -125,7 +127,7 @@
    "file": "templates/documents/esign/list.html",
    "line": 6,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-511",
@@ -134,7 +136,7 @@
    "file": "regression/manual.yaml",
    "line": 2543,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-512",
@@ -143,7 +145,7 @@
    "file": "docs/claude/governance.md",
    "line": 60,
    "outcome": "fixed",
-   "note": "a6ac776c"
+   "note": "8364b1ca"
   },
   {
    "id": "SIR-513",
@@ -151,7 +153,8 @@
    "title": "Reading the original's text for an earlier foot has no time limit, and runs on every opening of the signing's page and under the signing's lock",
    "file": "documents/esign_pdf.py",
    "line": 150,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "f63ad857"
   },
   {
    "id": "SIR-515",
@@ -159,7 +162,8 @@
    "title": "The check for an earlier signing has no time limit and runs on every opening of the signing's page",
    "file": "documents/esign_pdf.py",
    "line": 149,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "f63ad857"
   },
   {
    "id": "SIR-516",
@@ -167,7 +171,8 @@
    "title": "While a signing is open, its page says a typed name goes on the document although it is already known that it goes on the certificate page",
    "file": "documents/esign.py",
    "line": 1621,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "f63ad857"
   },
   {
    "id": "SIR-517",
@@ -175,7 +180,8 @@
    "title": "The board manual and the send pages promise no certificate page in cases where the code now adds one",
    "file": "docs/manual/board.md",
    "line": 286,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "f63ad857"
   }
  ]
 }
