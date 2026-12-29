@@ -21,9 +21,17 @@ Two fresh readers checked the fixes: critical 0, high 0, medium 7, low 8. Fixed 
 - Ordinary sentences ("a pool", "will price", "In 2026 ... Way was paved") stay as they are.
 - The portal's own pages and help are found by their hidden words again.
 
+## Last look
+
+One more fresh reader read the second round's fixes: critical 0, high 0, medium 2, low 4. All are fixed with tests, apart from the limits below.
+
+- The search could confirm a name or email address that the board typed in the questions and answers or the community rules (medium): both now follow the same rule as every record.
+- A vendor's contact person with a single name still showed in the search (medium): a vendor's row now shows its services alone.
+- An address with its number behind is found after a year or an item number, and everyday words are taken as a name after Mr. or Mrs. and in file names.
+
 ## Accepted
 
-A misspelling, a nickname, somebody not on record, a house number without its street, and a name made of everyday words can still get through in typed text. The connector's page and the manual say so. Only board members connect, and they see all of it in the portal.
+A misspelling, a nickname, somebody not on record, a house number without its street, an address written in an unusual way, and a name made of everyday words can still get through in typed text. A number or date just before a street can be taken for its house number. The connector's page and the manual say so. Only board members connect, and they see all of it in the portal.
 
 ## Checked
 

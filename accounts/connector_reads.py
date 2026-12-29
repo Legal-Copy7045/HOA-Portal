@@ -12,6 +12,7 @@ detail, key, file content or audit row. Text owners or others wrote is cut to
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections import Counter
 from itertools import zip_longest
@@ -41,8 +42,8 @@ _PHONE = re.compile(
 )
 # Search areas left out: they are about people (Homes matches owners' names).
 SEARCH_LEFT_OUT = frozenset({"people", "directory", "lots"})
-# The portal's own pages and help, found by hidden words too; no record of a home is in them.
-NOT_RECORDS = frozenset({"pages", "help", "howtos", "faq", "rules"})
+# The portal's own pages and help, found by hidden words too; nobody types in them.
+NOT_RECORDS = frozenset({"pages", "help", "howtos"})
 
 
 def _ct():
@@ -170,7 +171,10 @@ def search(user, arguments: dict) -> dict:
         found.append(rows)
         labels.append(group.area.label)
         recused = _recused_arc(user, group.results) if group.area.key == "arc" else set()
-        kept = [r for r in group.results if group.area.key in NOT_RECORDS or _shows(q, r)]
+        results = group.results
+        if group.area.key == "vendors":
+            results = _without_contacts(q, results)
+        kept = [r for r in results if group.area.key in NOT_RECORDS or _shows(q, r)]
         if group.more and kept:
             more.append(group.area.label)
         for result in kept:
@@ -219,6 +223,20 @@ NOT_BY_NAME = (
     "listed for one, whether or not it is on record. Search for a word or a number, or open "
     "a home by its lot number."
 )
+
+
+def _without_contacts(q: str, results) -> list:
+    """The vendors found, each with its services alone beside its name: the search page also
+    shows the contact person and the notes, where one may be named."""
+    from core.search import snippet
+    from operations.models import Vendor
+
+    ids = {r.url: int(m[1]) for r in results if (m := re.search(r"/(\d+)/$", r.url))}
+    services = dict(Vendor.objects.filter(pk__in=ids.values()).values_list("pk", "services"))
+    return [
+        dataclasses.replace(r, snippet=snippet(q, services.get(ids.get(r.url), "")))
+        for r in results
+    ]
 
 
 def _shows(q: str, result) -> bool:

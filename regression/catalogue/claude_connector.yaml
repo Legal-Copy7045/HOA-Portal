@@ -27,7 +27,7 @@
   since: "0.230.0"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector_renew\\.py::", "^manual:claude connector is renewed"]
-- feature: "Claude connector answers on a nearly empty portal: every tool gives an answer, never an error, when there are no homes and no records"
+- feature: "Claude connector answers on a nearly empty portal: every tool gives an answer when there are no homes and no records, and one request asked for by a number that is not there gets a plain 'not found'"
   since: "0.230.0"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_connector\\.py::test_every_tool_answers", "^unit:accounts/tests/test_connector_reads\\.py::test_inspections_"]

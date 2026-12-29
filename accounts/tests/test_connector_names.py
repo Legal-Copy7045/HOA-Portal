@@ -233,6 +233,20 @@ def test_ordinary_sentences_stay_as_they_are(owner, lot):
     assert mask("A. Pool, Amy Pool and Will Price") == "Lot 12 and Lot 4"
 
 
+def test_everyday_words_are_a_name_after_mr_or_in_a_file_name(lot):
+    _named(make_member(lots=[LotFactory(number=12)]), "Amy Pool")
+    _named(make_member(lots=[LotFactory(number=4)]), "Will Price")
+    assert mask("Mr. will price called") == "Lot 4 called"
+    assert mask("will_price.pdf") == "Lot 4.pdf"
+    assert mask("Mrs. A Pool called") == "Lot 12 called"
+    assert mask("A_Pool.pdf") == "Lot 12.pdf"
+
+
+def test_a_year_or_an_item_number_before_an_address_with_its_number_behind(owner):
+    assert mask("In 2026 Imaginary Orchard Way 165 was painted") == "In 2026 Lot 117 was painted"
+    assert mask("Item 5: Imaginary Orchard Way 165") == "Item 5: Lot 117"
+
+
 def test_names_joined_or_taken_apart():
     _named(make_member(lots=[LotFactory(number=8)]), "Jose O'Brannigan")
     _named(make_member(lots=[LotFactory(number=9)]), "Dana De Lucca")
@@ -264,6 +278,7 @@ def test_a_long_text_is_never_cut_inside_a_lot_number():
 
 # Columns of names that Names doesn't read, with why.
 NOT_READ = {
+    ("operations.Vendor", "contact_name"): "never given: the search leaves it out",
     ("comms.InboundEmail", "sender_name"): "what a sender calls themselves, vendors too",
     ("operations.InsuranceClaim", "adjuster_name"): "an insurer's person",
     ("operations.ReimbursementClaim", "payee"): "somebody on record",
@@ -510,3 +525,31 @@ def test_a_search_for_a_word_still_finds_the_record(board, lot, owner):
     _records(lot, owner, board)
     rows = _call(board, "search", query="zinnia")["items"]
     assert rows and rows[0]["link"].startswith(BASE)
+
+
+@pytest.mark.parametrize("query", ["Reyes", "rey", "mreyes", "example.com"])
+def test_words_the_board_typed_never_confirm_a_name_or_an_email_address(board, owner, query):
+    from comms.models import FaqEntry
+
+    FaqEntry.objects.create(
+        question="Who feeds the heron?",
+        answer="Questions go to Morgan Reyes, mreyes@example.com",
+        category="Common areas",
+        updated_by=board,
+    )
+    assert not [
+        r for r in _call(board, "search", query=query)["items"] if "heron" in r["title"].lower()
+    ]
+    [found] = [
+        r for r in _call(board, "search", query="heron")["items"] if "heron" in r["title"].lower()
+    ]
+    assert "Reyes" not in str(found) and "example.com" not in str(found)
+
+
+def test_a_vendors_contact_person_is_never_shown_or_confirmed(board):
+    from operations.models import Vendor
+
+    Vendor.objects.create(name="Hillcrest Mowing", contact_name="Robin", notes="Ask Robin first")
+    [found] = _call(board, "search", query="Hillcrest")["items"]
+    assert found["title"] == "Hillcrest Mowing" and "Robin" not in str(found)
+    assert _call(board, "search", query="Robin")["items"] == []

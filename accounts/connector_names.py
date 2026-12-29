@@ -485,8 +485,11 @@ class Names:
             )
             name.append(rf"(?P<turned>{rows})(?:\s[a-z]\b\.?)?")
         if self.dotted:
-            rows = "|".join(rf"{a}\.\s?{re.escape(b)}" for a, b in longest(self.dotted))
+            pairs = [(a, re.escape(b)) for a, b in longest(self.dotted)]
+            rows = "|".join(rf"{a}(?:\.\s?|_){b}" for a, b in pairs)
             name.append(rf"(?P<dotted>{rows})")
+            rows = "|".join(rf"{a}[\s_]{b}" for a, b in pairs)
+            name.append(rf"{_HONORIFIC}(?P<mister>{rows})")
         last = sorted({*self.guarded, *self.single}, key=lambda w: (-len(w), w))
         if last:
             rows = "|".join(re.escape(w) for w in last)
@@ -560,8 +563,8 @@ class Names:
                 # The second look: without the middle initial.
                 labels = self._joined.get("".join(words)) or self._joined.get(words[0] + words[-1])
                 return self._one(labels or set())
-        if part.get("dotted"):
-            first, last = _words(part["dotted"])
+        if initial := part.get("dotted") or part.get("mister"):
+            first, last = _words(initial)
             return self._one(self.dotted.get((first, last), set()))
         for key in ("titled", "family", "single"):
             if part.get(key):
@@ -571,10 +574,12 @@ class Names:
 
     def _a_sentence(self, found: re.Match, text: str) -> bool:
         """Will Price is a name, "the vendor will price the job" is not: when each half is an
-        everyday word, it takes capitals."""
+        everyday word, it takes capitals, a Mr. or Mrs., or a file name's "_"."""
         part = found.groupdict()
         whole = part.get("full") or part.get("turned")
-        if not whole or any(self._stands_alone(w) for w in _words(whole)):
+        if not whole or "_" in whole or re.match(_HONORIFIC, found[0]):
+            return False
+        if any(self._stands_alone(w) for w in _words(whole)):
             return False
         group = "full" if part.get("full") else "turned"
         typed = re.findall(r"[^\W\d_]+", text[found.start(group) : found.end(group)])
@@ -592,10 +597,15 @@ class Names:
         if self._pattern is None or not text:
             return text
         text = _FILE.sub(self._file, text)
-        folded, out, at = _fold(text), [], 0
-        for found in self._pattern.finditer(folded):
+        folded, out, at, start = _fold(text), [], 0, 0
+        while found := self._pattern.search(folded, start):
+            start = found.end()
             label = self._label(found)
             if label is None or self._a_sentence(found, text):
+                if found.groupdict().get(
+                    "street"
+                ):  # "In 2026 Maple Way 165": look again after 2026
+                    start = found.end("number")
                 continue
             at_digit = folded[found.end() : found.end() + 1].isdigit()  # "Reyes2024.pdf"
             out += [text[at : found.start()], label if instead is None else instead]
@@ -648,7 +658,6 @@ class Names:
 # read. Every other column of names is in NOT_READ (accounts/tests/test_connector_names.py).
 OTHER_NAMES = {
     ("ledger.ResaleRequest", "requester_name"): "connector: a buyer or agent, in My items",
-    ("operations.Vendor", "contact_name"): "connector: a vendor's person, in the search",
     ("comms.ThreadOutsideCode", "name"): "connector: who writes for an owner",
     ("arc.SignoffResponse", "signer_name"): "connector: who answered about a project",
     ("arc.SignoffProposal", "signer_name"): "connector: who answered about a project",
