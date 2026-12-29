@@ -11,6 +11,24 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.231.0 — 2026-12-29
+
+Signed PDFs no longer end with an extra page, and the sign-in page offers a saved passkey first. Nothing needs to be done after installing: documents signed earlier get a copy without the extra page within a day, and nobody signs again.
+
+### Added
+
+- Signing Details sheet (PDF), a download of its own on every completed signing: who signed, when and how. It was called the certificate page before.
+- A signing whose PDF still ends with the sheet says why on its page, for example that somebody signed without a place on the document's own pages.
+
+### Changed
+
+- The portal leaves the Signing Details sheet out of a signed PDF by itself whenever every signature has a place on the document's pages. The first signed file is kept, and Verify accepts both.
+- The sign-in page offers a saved passkey first: a browser or password manager that holds one for the portal shows it under the email box. Without a passkey, nothing opens by itself and the emailed code works as before.
+
+### Removed
+
+- The button Make a copy without it on a signing's page. The portal makes that copy by itself.
+
 ## 0.230.0 — 2026-12-29
 
 The Claude connector is easier to keep connected: a connection lasts 30 days, and you renew it on your own page. Inspections work in Claude. Nothing needs to be done after installing: a connection that is in use now gets the 30 days.
