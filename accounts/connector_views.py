@@ -196,7 +196,17 @@ def oauth_authorize(request):
                     "state": asked.state,
                 },
             )
-        code = connector.issue_code(asked, request.user, request=request)
+        try:
+            code = connector.issue_code(asked, request.user, request=request)
+        except connector.OAuthError as exc:  # switched off, or the seat ended, meanwhile
+            return _back_to_client(
+                asked.redirect_uri,
+                {
+                    "error": exc.error,
+                    "error_description": exc.description,
+                    "state": asked.state,
+                },
+            )
         return _back_to_client(asked.redirect_uri, {"code": code, "state": asked.state})
     return render(
         request,

@@ -22,8 +22,8 @@ from django.utils import timezone
 
 # Contact details never leave through a search snippet (D-CONNECTOR).
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
-# Between a number's groups: a space, a dot or any dash, with or without spaces around it.
-_SEP = r"(?:\s?[.\u2010-\u2015-]\s?|\s)"
+# Between a number's groups: a space, a dot, a slash or any dash, with or without spaces around it.
+_SEP = r"(?:\s?[./\u2010-\u2015-]\s?|\s)"
 _PHONE = re.compile(
     # International (+44 20 7946 0958), US with optional 1- and extension (a bare run of
     # 10 digits, or 11 starting with 1, reads as a US number and is masked: privacy first),
@@ -54,9 +54,9 @@ def _clean_snippet(text: str) -> str:
     """A search snippet is cut to length before it gets here, so an address or a number
     at a cut end may be only a part, which the masks miss: that end is left out."""
     if text.startswith("…"):
-        text = "…" + re.sub(r"^[\d\s().+\u2010-\u2015-]*", "", text[1:])
+        text = "…" + re.sub(r"^[\d\s()./+\u2010-\u2015-]*", "", text[1:])
     if text.endswith("…"):
-        text = re.sub(r"[\d\s().+\u2010-\u2015-]*$", "", re.sub(r"\S*$", "", text[:-1])) + "…"
+        text = re.sub(r"[\d\s()./+\u2010-\u2015-]*$", "", re.sub(r"\S*$", "", text[:-1])) + "…"
     return _clean(text)
 
 

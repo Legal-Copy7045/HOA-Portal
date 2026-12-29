@@ -1600,10 +1600,6 @@ PK_ONE = {
     "refund_request_new",
     "refund_request",
     "refund_request_decide",
-    # D-CONNECTOR: the signed-in board member's own Claude connector page and the consent page
-    # (no id; a client ID works only for the login that made it).
-    "connector_page",
-    "oauth_authorize",
 }
 
 

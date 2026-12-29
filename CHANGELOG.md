@@ -28,7 +28,7 @@ Board members can now ask Claude, Anthropic's AI assistant, about the associatio
 
 ### Security
 
-- Claude sees only what the member's own pages show. Matters the member is recused from, contact details, and ballots or secret choices are left out.
+- Claude sees only what the member's own pages show. Contact details, ballots and secret choices are left out, and of a matter the member is recused from Claude gives at most the number, home and status.
 - A connection lasts 7 days, or 24 hours without use. It also ends when the member signs out their other devices, removes a passkey, changes their password or leaves the board.
 - The board is emailed about each new connection, and every question is recorded in the audit log without its content.
 

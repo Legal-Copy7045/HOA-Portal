@@ -923,3 +923,21 @@ def test_a_strangers_token_requests_do_not_use_up_the_members(client, board, on,
         },
     )
     assert refreshed.status_code == 200
+
+
+def test_allowing_and_switching_off_take_turns(client, board, on, monkeypatch):
+    """The switch goes off after Allow was pressed: no code is left behind."""
+    from core import locks
+
+    real, taken = locks.lock, []
+
+    def lock(model, *keys, **kwargs):
+        real(model, *keys, **kwargs)
+        if keys == (connector.ALL_CONNECTIONS,) and not taken:
+            taken.append(1)
+            features.set_feature(connector.FEATURE, False, actor=SYSTEM)
+
+    monkeypatch.setattr(locks, "lock", lock)
+    with pytest.raises(KeyError, match="code"):  # back to Claude with an error, no code
+        _code(client, board)
+    assert taken and not ConnectorCode.objects.unscoped("t").filter(used_at=None).exists()

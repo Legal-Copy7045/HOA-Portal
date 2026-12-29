@@ -298,34 +298,41 @@ def check_authorize(params, user) -> AuthorizeRequest:
 
 def issue_code(asked: AuthorizeRequest, user, *, request=None) -> str:
     """The person approved on the consent page (with a fresh check)."""
-    from accounts.models import ConnectorCode
+    from django.db import transaction
+
+    from accounts.models import ConnectorClient, ConnectorCode
     from audit.services import record_event
-    from core import fresh_mfa, policy
+    from core import fresh_mfa, locks, policy, request_cache
 
     policy.require(user, "connector.use")
     fresh_mfa.require(request)
     _refuse_if_locked(user)
-    if refusal(user):
-        raise OAuthError("access_denied", refusal(user), 403)
-    code = secrets.token_urlsafe(32)
-    ConnectorCode.objects.create(
-        code_hash=token_hash(code),
-        client=asked.client,
-        user=user,
-        redirect_uri=asked.redirect_uri,
-        code_challenge=asked.code_challenge,
-        scope=" ".join(asked.scopes),
-        resource=asked.resource,
-        expires_at=timezone.now() + timedelta(seconds=CODE_SECONDS),
-        session_generation=user.session_generation,
-    )
-    record_event(
-        "connector.approved",
-        actor=user,
-        request=request,
-        target=asked.client,
-        metadata={"scope": " ".join(asked.scopes)},
-    )
+    with transaction.atomic():
+        # Takes turns with switching off (end_all), and reads the switch again: no code is
+        # left over from before the board switched the connector off.
+        locks.lock(ConnectorClient, ALL_CONNECTIONS)
+        request_cache.forget("features")
+        if refusal(user):
+            raise OAuthError("access_denied", refusal(user), 403)
+        code = secrets.token_urlsafe(32)
+        ConnectorCode.objects.create(
+            code_hash=token_hash(code),
+            client=asked.client,
+            user=user,
+            redirect_uri=asked.redirect_uri,
+            code_challenge=asked.code_challenge,
+            scope=" ".join(asked.scopes),
+            resource=asked.resource,
+            expires_at=timezone.now() + timedelta(seconds=CODE_SECONDS),
+            session_generation=user.session_generation,
+        )
+        record_event(
+            "connector.approved",
+            actor=user,
+            request=request,
+            target=asked.client,
+            metadata={"scope": " ".join(asked.scopes)},
+        )
     return code
 
 
