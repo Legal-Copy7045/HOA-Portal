@@ -458,6 +458,7 @@ def _feature_groups(step, rows) -> list[dict]:
     else:
         parts = [("Switches", rows)]
     out = []
+    on = sum(1 for r in rows if r["on"])
     for title, part in parts:
         if not part:
             continue
@@ -468,7 +469,11 @@ def _feature_groups(step, rows) -> list[dict]:
             {
                 "title": title,
                 "rows": part,
-                "on": sum(1 for r in part if r["on"]),
+                # Out of every switch, never of this group alone: "58 of 58 on"
+                # hid the five that were off (owner 2026-12-29).
+                "count": f"{len(rows) - on} of {len(rows)} off"
+                if title == "Switched off"
+                else f"{on} of {len(rows)} on",
                 "summary": ", ".join(names),
             }
         )

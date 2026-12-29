@@ -16,7 +16,8 @@ small on purpose:
   check; a password, an emailed code or a recovery code never counts).
 * Access tokens last 15 minutes, refresh tokens rotate on every use, and an
   old refresh token used again ends the connection (theft signal). A
-  connection ends after 7 days, after 24 hours without a call, when the
+  connection ends after 30 days unless its member renews it with a fresh check
+  (``accounts/connector_renew.py``), after 7 days without a question, when the
   person disconnects, when the board switches the connector off, or as soon
   as the person may no longer connect (their board seat ends).
 * Only SHA-256 hashes of tokens and codes are stored.
@@ -48,8 +49,30 @@ REDIRECT_URIS = (
 REDIRECT_ORIGINS = tuple(uri.rsplit("/api/", 1)[0] for uri in REDIRECT_URIS)
 CODE_SECONDS = 60
 ACCESS_SECONDS = 15 * 60
-CONNECTION_DAYS = 7
-IDLE_HOURS = 24
+CONNECTION_DAYS = 30  # owner 2026-12-29 (7 before); renewed by accounts.connector_renew
+IDLE_DAYS = 7
+# Said to Claude, which shows it to the person. Plain ASCII without quotes: it is sent in
+# a header too (RFC 6750).
+ENDED_WORDS = (
+    "This Claude connection to the HOA portal has ended. To use it again, open Settings in "
+    "Claude, then Connectors, choose Connect next to the HOA portal, and allow it with your "
+    "passkey or authenticator app."
+)
+# When Connect alone would be refused: a new client ID was made, or the person may not
+# connect now (their seat, their second factor, the switch).
+ENDED_WORDS_PAGE = (
+    "This Claude connection to the HOA portal has ended. Only board members can connect "
+    "Claude: the Claude connector page, under My profile in the portal, has the steps."
+)
+
+
+def ended_words(grant) -> str:
+    """How the person of an ended connection gets Claude back."""
+    if grant.client.revoked_at is not None or refusal(grant.user):
+        return ENDED_WORDS_PAGE
+    return ENDED_WORDS
+
+
 # Rate limits (core.rate_limit): per connection, per client ID, per person.
 CALLS_PER_10_MINUTES = 60
 CALLS_PER_DAY = 600
@@ -510,7 +533,7 @@ def refresh_tokens(params, *, request=None) -> dict:
         problem = _still_good(grant)
         if problem:
             _end(grant, problem, request=request)
-            return OAuthError("invalid_grant", "This connection has ended; connect again.")
+            return OAuthError("invalid_grant", ended_words(grant))
         access = secrets.token_urlsafe(32)
         refresh = _refresh_token(token.partition(".")[0])
         now = timezone.now()
@@ -542,7 +565,7 @@ def _still_good(grant) -> str:
         return grant.ended_reason or ConnectorGrant.Ended.REVOKED
     if grant.client.revoked_at is not None:
         return ConnectorGrant.Ended.REVOKED
-    if grant.expires_at <= now or grant.last_used_at <= now - timedelta(hours=IDLE_HOURS):
+    if grant.expires_at <= now or grant.last_used_at <= now - timedelta(days=IDLE_DAYS):
         return ConnectorGrant.Ended.EXPIRED
     if not enabled():
         return ConnectorGrant.Ended.FEATURE_OFF
@@ -593,7 +616,7 @@ def over_call_limit(grant) -> bool:
 
 def note_call(grant, *, question: bool) -> None:
     """Count a call; only a question (a tool call) keeps the connection from
-    ending after :data:`IDLE_HOURS` (a ping or a tool list does not)."""
+    ending after :data:`IDLE_DAYS` (a ping or a tool list does not)."""
     from django.db.models import F
 
     from accounts.models import ConnectorGrant
@@ -793,9 +816,7 @@ def end_for_user(user, reason: str, *, stale_only: bool = False, request=None) -
         ended = 0
         now = timezone.now()
         for grant in grants:
-            over = grant.expires_at <= now or grant.last_used_at <= now - timedelta(
-                hours=IDLE_HOURS
-            )
+            over = grant.expires_at <= now or grant.last_used_at <= now - timedelta(days=IDLE_DAYS)
             # One that had run out already keeps that as its reason (#422).
             _end(grant, ConnectorGrant.Ended.EXPIRED if over else reason, request=request)
             ended += 1
@@ -811,7 +832,7 @@ def connections_of(user) -> list:
             user=user,
             ended_at__isnull=True,
             expires_at__gt=timezone.now(),
-            last_used_at__gt=timezone.now() - timedelta(hours=IDLE_HOURS),
+            last_used_at__gt=timezone.now() - timedelta(days=IDLE_DAYS),
             session_generation=user.session_generation,
         )
         .order_by("-created_at")
@@ -838,8 +859,9 @@ def _tell_board_connected(user, grant) -> None:
             body=(
                 f"{name} connected Claude to the portal (read only). Claude can read what "
                 f"their board account can see, and nothing is changed. The connection lasts "
-                f"{CONNECTION_DAYS} days at most.\n\nAny board member can switch the Claude "
-                f"connector off from the Features page, which ends every connection at once: "
+                f"{CONNECTION_DAYS} days unless they renew it.\n\nAny board member can switch the "
+                f"Claude connector off from the Features page, which ends every connection at "
+                f"once: "
                 f"{features_url}\n\nYour own Claude connector page: {url}"
             ),
             urgent=True,

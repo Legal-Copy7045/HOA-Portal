@@ -32,4 +32,4 @@
 - feature: "Profile photo: the circle at the top of My profile adds, replaces or removes one's own photo (JPEG or PNG up to 5 MB, type-checked, malware-scanned before decoding, re-encoded as a square JPEG without EXIF or GPS, stored privately, the old file deleted on replace or remove); served only to the person and, while they are a listed owner who ticked Also show my photo (off by default), to directory viewers; anyone else 404; never in emails, the data export (only whether one is set) or the test box; audited with ids only"
   since: "0.88.0"
   docs: docs/claude/authorization.md
-  match: ["^manual:profile photo upload and directory$", "^unit:community/tests/test_profile_photo\\.py::test_", "^scenarios:scenarios: home_profile_088::test_a_photo_shows_in_the_directory"]
+  match: ["^manual:profile photo upload and directory$", "^unit:community/tests/test_profile_photo\\.py::test_", "^unit:community/tests/test_profile_photo_ring_browser\\.py::test_", "^scenarios:scenarios: home_profile_088::test_a_photo_shows_in_the_directory"]

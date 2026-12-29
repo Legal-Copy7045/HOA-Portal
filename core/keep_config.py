@@ -376,7 +376,7 @@ CONFIG_DELAYED_KINDS = frozenset(
         "approval_rules.loosen",
         "setup_mode.reopen",  # kept with the setup mode history it explains
         "feature_turn_on",  # D-ASSISTANT: a feature switched on by two board members
-        "connector_turn_on",  # D-CONNECTOR: the Claude connector, the same way
+        "connector_turn_on",  # D-CONNECTOR: the same, asked before 0.230.0
     }
 )
 DATA_DELAYED_KINDS = frozenset(

@@ -118,7 +118,6 @@ DECIDED_ON = {
     "server.release_preview": "host_task_detail",
     "server.auto_install": "server_tasks",
     "assistant.turn_on": "decisions",
-    "connector.turn_on": "decisions",
     "server.backups_fewer": "decisions",
     "records.dispose": "records_retention",
     "vendor.w9_dispose": "vendor_w9_disposal",

@@ -11,11 +11,13 @@
     <ul class="plain-list">
       {% for c in connections %}
       <li>
-        <span>Connected {{ c.created_at|date:"M j, g:i A" }} · {% if c.last_used_at > c.created_at %}last question {{ c.last_used_at|date:"M j, g:i A" }}{% else %}no question yet{% endif %} · {{ c.calls }} call{{ c.calls|pluralize }} · ends {{ c.expires_at|date:"M j, g:i A" }} at the latest</span>
+        <span>Connected {{ c.created_at|date:"M j, g:i A" }} · {% if c.last_used_at > c.created_at %}last question {{ c.last_used_at|date:"M j, g:i A" }}{% else %}no question yet{% endif %} · {{ c.calls }} call{{ c.calls|pluralize }} · ends {{ c.expires_at|date:"M j, g:i A" }} unless you renew it</span>
+        <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="renew"><input type="hidden" name="grant" value="{{ c.pk }}"><button type="submit">Renew for {{ connection_days }} days</button></form>
         <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="disconnect"><input type="hidden" name="grant" value="{{ c.pk }}"><button type="submit" class="secondary">Disconnect</button></form>
       </li>
       {% endfor %}
     </ul>
+    <p class="small muted">Renewing asks you to confirm it's you with your passkey or authenticator app. Nothing changes in Claude. You get an email and a reminder in My items {{ renew_days }} days before a connection ends.</p>
   </section>
   {% endif %}
   <section class="card" aria-labelledby="what-h">
@@ -25,7 +27,7 @@
       <li>Claude reads only what your own pages show you. It can't approve, send, pay, vote or change anything.</li>
       <li>Owners' details Claude reads go to Anthropic. Before you connect, switch off "Help improve Claude" in Claude's privacy settings, and use your own Claude account.</li>
       <li>Keep this connector in its own Claude project, without your email connected, so text an owner wrote can't steer Claude into sending anything.</li>
-      <li>A connection lasts {{ connection_days }} days at most, or until {{ idle_hours }} hours pass without a question. The board is emailed when you connect, and every question is recorded by tool name only.</li>
+      <li>A connection lasts {{ connection_days }} days, and you can renew it here before it ends. It ends sooner after {{ idle_days }} days without a question. The board is emailed when you connect, and every question is recorded by tool name only.</li>
     </ul>
   </section>
   {% if not refusal %}

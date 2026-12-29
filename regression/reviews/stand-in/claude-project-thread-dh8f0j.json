@@ -1,0 +1,142 @@
+{
+ "branch": "claude/project-thread-dh8f0j",
+ "reviewed_commit": "b8c16f1f770eb27dab937f4fbc990d24eb8229c4",
+ "reviewed_at": "2026-12-29 21:53 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The update brings back Claude connections that had already run out after 24 quiet hours",
+   "file": "accounts/migrations/0028_connector_renewal.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A member who already connected again is still told to renew the old connection",
+   "file": "accounts/connector_renew.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The new renewal check is missing from the fresh-check registry, so a guard test fails",
+   "file": "accounts/connector_renew.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The reminder, the page and 'Renewed for 30 days. Claude keeps working' ignore the 7-day quiet limit",
+   "file": "accounts/connector_renew.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The update brings back connections that had already ended after a quiet day",
+   "file": "accounts/migrations/0028_connector_renewal.py",
+   "line": 16,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before the first push"
+   ],
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The 'connection has ended' words tell people to do steps the portal refuses",
+   "file": "accounts/connector.py",
+   "line": 65,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before the first push"
+   ],
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Switching on from the setup guide and agreeing to an old request take the same two locks in opposite order",
+   "file": "core/features.py",
+   "line": 1436,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The operations manual still says when each connection ends 'at the latest'",
+   "file": "docs/manual/operations.md",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The new manual check and most new tests have no committed check ID",
+   "file": "regression/manual.yaml",
+   "line": 2840,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Turning the connector on while someone agrees to the old request can fail with a server error",
+   "file": "core/delayed.py",
+   "line": 571,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The My items entry still ignores the 7-day quiet limit",
+   "file": "core/my_items.py",
+   "line": 2539,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "The role map's list of fresh checks does not mention renewing a Claude connection",
+   "file": "core/role_map.py",
+   "line": 735,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "Renewing an ended connection shows a technical text instead of the message",
+   "file": "accounts/connector_views.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Fixed with a test before CI"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Turning the connector on while someone cancels the old request can still fail with a server error",
+   "file": "core/delayed.py",
+   "line": 572,
+   "outcome": "fixed",
+   "note": "Fixed with a test before CI"
+  }
+ ]
+}

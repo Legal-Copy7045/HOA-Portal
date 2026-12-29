@@ -11,6 +11,26 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.230.0 — 2026-12-29
+
+The Claude connector is easier to keep connected: a connection lasts 30 days, and you renew it on your own page. Inspections work in Claude. Nothing needs to be done after installing: a connection that is in use now gets the 30 days.
+
+### Added
+
+- Renew for 30 days, on My profile, Claude connector. It asks for your passkey or authenticator app, and nothing changes in Claude.
+- An email and an entry in My items in the last 5 days before a connection ends, only while it is in use.
+
+### Changed
+
+- A connection to Claude lasts 30 days instead of 7. It ends sooner after 7 days without a question instead of 24 hours.
+- One board member can turn the Claude connector on, in setup mode and after it. A request still waiting for a second member ends when somebody turns it on.
+- When a connection has ended, Claude says so and how to connect again.
+
+### Fixed
+
+- Asking Claude about inspections no longer fails.
+- The photo step of the setup guide shows its picture in a full ring, and the count of features that are on matches the list.
+
 ## 0.229.0 — 2026-12-29
 
 The small points left over from earlier reviews: the first year's budget, the year-end transfer to the reserve, 1099 figures, checks, late fees, home transfers and wording on board pages. Nothing needs to be done after installing.

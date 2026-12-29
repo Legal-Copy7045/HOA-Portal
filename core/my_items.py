@@ -1907,6 +1907,7 @@ def items_for(user) -> list[Item]:
         out.extend(claimant_items(user))
     out.extend(_contact_items(user, roles))
     out.extend(_signin_items(user))
+    out.extend(_claude_items(user))
     # Getting started (D73): one entry for the steps nothing above asks for.
     if g & policy.RESIDENTS:
         from community import checklist
@@ -2525,6 +2526,26 @@ def _signin_items(user) -> list[Item]:
                 )
             )
     return out
+
+
+def _claude_items(user) -> list[Item]:
+    """The person's own Claude connection in its last days (D-CONNECTOR)."""
+    from accounts import connector, connector_renew
+
+    return [
+        Item(
+            "Sign-in and security",
+            "Renew your Claude connection",
+            f"It ends {short_date(timezone.localdate(grant.expires_at))}, or sooner after "
+            f"{connector.IDLE_DAYS} days without a question. Renewing takes your passkey or "
+            "authenticator app; nothing changes in Claude",
+            reverse("connector_page"),
+            "warning",
+            timezone.localdate(grant.expires_at),
+            side=BOARD_SIDE,
+        )
+        for grant in connector_renew.ending_soon(user)
+    ]
 
 
 def _confirm_url(user) -> str:
