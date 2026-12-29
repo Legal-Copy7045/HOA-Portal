@@ -30,6 +30,8 @@ class Row:
     at: object
     method: str
     same: bool  # shown the document that was signed
+    shown: str = ""  # the start of the fingerprint of the file shown, when it differs
+    wording: str = ""  # the version of the consent agreed to
     picture: object = None  # core.pdf.SignatureBox
 
 
@@ -49,6 +51,7 @@ class Facts:
     rows: list[Row] = field(default_factory=list)
     history: list[str] = field(default_factory=list)
     seal: str = ""  # about the digital seal
+    by_code: bool = True  # Verify finds it by its code (not an executive session's)
     record: bool = False  # the sheet by itself, beside the signed PDF
 
 
@@ -78,7 +81,7 @@ class _Sheet:
         return True
 
     def lines(self, words: str, size=9.0, font=dp.SANS, color=dp.INK) -> None:
-        for line in dp.wrap(words, font, size, RIGHT - LEFT - 16):
+        for line in dp.whole(words, font, size, RIGHT - LEFT - 16):
             self.need(size * 1.45)
             self.y -= size * 1.45
             self.page.text(LEFT + 8, self.y, line, font, size, color)
@@ -95,6 +98,10 @@ class _Sheet:
 
 def _number(n: int) -> str:
     return NUMBERS[n] if n < len(NUMBERS) else str(n)
+
+
+def _agreed(rows: list[Row], version: str) -> str:
+    return f" ({', '.join(r.name for r in rows if r.wording == version)})"
 
 
 def _everyone(f: Facts) -> str:
@@ -119,11 +126,16 @@ def _top(s: _Sheet, f: Facts, logo, image: str, name: str) -> None:
         page.ops += pdf._letterhead_ops(logo, right - w, TOP - 33, w, image)
         right -= w + 8
     if name:
-        for i, line in enumerate(dp.wrap(name, dp.SANS, 9, 150)[:2]):
-            page.text(right, TOP - 13 - 12 * i, line, dp.SANS, 9, align="right")
+        size = 9.0
+        while size > 5 and len(dp.whole(name, dp.SANS, size, 150)) > 3:
+            size -= 0.5
+        lines = dp.whole(name, dp.SANS, size, 150)
+        for i, line in enumerate(lines):
+            y = TOP - 19 + 5.5 * (len(lines) - 1) - 11 * i
+            page.text(right, y, line, dp.SANS, size, align="right")
         right -= 158
     page.text(LEFT, TOP - 18, "Signing Details", dp.SANS_BOLD, 21, s.accent)
-    lines = dp.wrap(f.title, dp.SANS_BOLD, 12, max(right - LEFT, 200))
+    lines = dp.whole(f.title, dp.SANS_BOLD, 12, max(right - LEFT, 200))
     s.y = TOP - 20
     for line in lines:
         s.y -= 16
@@ -136,7 +148,7 @@ def _top(s: _Sheet, f: Facts, logo, image: str, name: str) -> None:
     page.fact(LEFT + 12, y, "Verification code", f.ref, 130, dp.MONO_BOLD)
     done = f"{dp.day(f.completed)}, {dp.clock(f.completed)}"
     page.fact(LEFT + 158, y, "Completed", done, 210)
-    page.fact(LEFT + 384, y, "Pages", str(f.pages), 45)
+    page.fact(LEFT + 384, y, "Pages signed", str(f.pages), 45)
     page.fact(LEFT + 442, y, "Signatures", f"{len(f.rows)} of {f.asked}", 70)
     s.y -= 8
 
@@ -184,8 +196,9 @@ def _row(s: _Sheet, r: Row, names: dict) -> None:
     if r.same:
         page.yes(COLS[3], mid - 3, r.method, s.accent)
     else:
-        page.text(COLS[3], mid + 2, r.method, dp.SANS, 9.5)
-        page.text(COLS[3], mid - 10, "File shown: DIFFERS", dp.SANS_BOLD, 9, RED)
+        page.text(COLS[3], mid + 5, r.method, dp.SANS, 9.5)
+        page.text(COLS[3], mid - 5, "File shown: DIFFERS", dp.SANS_BOLD, 9, RED)
+        page.text(COLS[3], mid - 15, f"({r.shown}...)", dp.SANS, 8, RED)
     s.y -= height
     page.line(LEFT, RIGHT, s.y)
 
@@ -211,12 +224,15 @@ def make(f: Facts) -> bytes:
     one = len(f.consent) == 1
     s.part(
         "What the signer agreed to" if len(f.rows) == 1 else "What each signer agreed to",
-        *(f"{'' if one else f'Wording {v}: '}“{words}”" for v, words in f.consent),
+        *(f"Wording {v}{'' if one else _agreed(f.rows, v)}: “{words}”" for v, words in f.consent),
     )
     here = "add the signed PDF (not this sheet)" if f.record else "add this PDF"
     s.part(
         "How to check the signed PDF" if f.record else "How to check this file",
-        f"Go to {pdf.portal_address()}/verify and type the code, or {here}. {f.seal}",
+        f"Go to {pdf.portal_address()}/verify and "
+        + (f"type the code, or {here}. " if f.by_code else f"{here}. ")
+        + ("" if f.by_code else "The code alone finds nothing for a private document. ")
+        + f.seal,
     )
     s.need(56)
     s.y -= 22

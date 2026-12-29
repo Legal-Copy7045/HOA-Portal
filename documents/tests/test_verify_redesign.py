@@ -4,6 +4,7 @@ Fictional data only."""
 
 from __future__ import annotations
 
+import datetime
 import io
 
 import pytest
@@ -68,6 +69,8 @@ def test_a_changed_copy_still_shows_what_the_code_shows(client, completed, signe
 def test_another_genuine_file_answers_for_itself(client, completed):  # noqa: F811
     page = _post(client, signed_bytes(completed), "S-2222222222")
     assert "Your copy is genuine" in page and completed.ref in page
+    assert "not the one with the code S-2222222222" in page
+    assert "not the one with" not in _post(client, signed_bytes(completed), completed.ref.lower())
 
 
 def test_an_executive_sessions_code_adds_nothing_to_a_wrong_file(
@@ -133,8 +136,13 @@ def _sheet(rows, **over) -> list[str]:
         file="Library version 1 (letter.pdf)",
         fingerprint="4f" * 32,
         consent=[("1", "I agree to sign electronically.")],
-        rows=[signing_sheet.Row(n, "Director", now, "Passkey", same) for n, same in rows],
+        rows=[
+            signing_sheet.Row(n, "Director", now, "Passkey", same, shown="abcdef123456")
+            for n, same in rows
+        ],
     )
+    for row, wording in zip(facts.rows, over.pop("wordings", []), strict=False):
+        row.wording = wording
     for key, value in over.items():
         setattr(facts, key, value)
     return _text(signing_sheet.make(facts))
@@ -160,6 +168,61 @@ def test_the_sheet_says_so_when_somebody_was_shown_another_file():
     assert "DIFFERS" in text and "were shown the same document" not in text
 
 
+def test_the_sheet_keeps_each_wording_and_what_a_signer_was_shown():
+    text = " ".join(
+        _sheet(
+            [("Casey Brooks", True), ("Riley Chen", False)],
+            consent=[("2026-11-29", "First words."), ("2026-12-21", "Later words.")],
+            wordings=["2026-11-29", "2026-12-21"],
+        )
+    )
+    assert "Wording 2026-11-29 (Casey Brooks): “First words.”" in text
+    assert "Wording 2026-12-21 (Riley Chen): “Later words.”" in text
+    assert "(abcdef123456...)" in text
+
+
+def test_the_sheet_cuts_no_long_word_and_no_association_name(monkeypatch):
+    file = "minutes_" * 30 + "end.pdf"
+    house = "The Hillcrest and Lakeview Planned Community Homeowners Association " * 2 + "Inc."
+    monkeypatch.setattr("core.pdf.house_lines", lambda: (house, []))
+    text = " ".join(_sheet([("Casey Brooks", True)], file=file))
+    assert file in text.replace(" ", "") and "Inc." in text and "..." not in text
+
+
+def test_a_private_documents_sheet_asks_for_the_file_not_the_code():
+    text = " ".join(_sheet([("Casey Brooks", True)], by_code=False))
+    assert "type the code" not in text and "add this PDF" in text
+
+
+def test_both_page_counts_show_when_a_shorter_copy_was_made(
+    client,
+    completed,  # noqa: F811
+    monkeypatch,
+):
+    monkeypatch.setattr(pv, "_pages", lambda signed: 2)
+    page = _post(client, code=completed.ref)
+    assert "2 pages (3 with its Signing Details sheet)" in page
+    response = client.post(reverse("public_certificate"), {"code": completed.ref})
+    assert (
+        "An earlier copy, with a Signing Details sheet at its end, has 3 pages."
+        in _text(response.content)[1]
+    )
+
+
+def test_checks_before_everyone_signed_are_not_counted(client, completed, board):  # noqa: F811
+    from audit.services import record_event
+
+    signed = SignedDocument.objects.get(envelope=completed)
+    record_event(
+        "esign.verified",
+        actor=board,
+        target=completed,
+        metadata={"outcome": "by_id", "envelope_id": completed.pk},
+        occurred_at=signed.created_at - datetime.timedelta(minutes=1),
+    )
+    assert pv.checks_of(signed).total == 0
+
+
 def test_the_signing_says_how_often_it_was_checked(client, completed, board, signer1):  # noqa: F811
     client.force_login(board)
     url = reverse("signature_detail", args=[completed.pk])
@@ -170,7 +233,8 @@ def test_the_signing_says_how_often_it_was_checked(client, completed, board, sig
     _post(client, signed_bytes(completed) + b"\n%changed", completed.ref)
     client.post(reverse("public_certificate"), {"code": completed.ref})
     _check(client, signer1, signed_bytes(completed))
-    checks = pv.checks_of(completed)
+    signed = SignedDocument.objects.get(envelope=completed)
+    checks = pv.checks_of(signed)
     assert (checks.outside, checks.inside, checks.mismatches) == (2, 1, 1)
     assert checks.total == 4 and checks.certificates == 1
     client.force_login(board)

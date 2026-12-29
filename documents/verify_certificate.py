@@ -31,9 +31,19 @@ LAWS = (
 )
 
 
-def make(*, title: str, ref: str, signers: list, completed, pages: int, made_on=None) -> bytes:
+def make(
+    *,
+    title: str,
+    ref: str,
+    signers: list,
+    completed,
+    pages: int,
+    first_pages: int = 0,
+    made_on=None,
+) -> bytes:
     """``signers``: (name, office or "", when signed, shown this document, agreed) in
-    signing order; ``pages``: of the signed PDF people get."""
+    signing order; ``pages``: of the signed PDF people get; ``first_pages``: of an
+    earlier copy with its Signing Details sheet, if any."""
     accent = dp.accent()
     ((_style, head),) = pdf.letterhead(footer=False)
     name = head.name or pdf.house_lines()[0]
@@ -108,7 +118,7 @@ def make(*, title: str, ref: str, signers: list, completed, pages: int, made_on=
             page.text(75, H - 106, first, dp.SERIF_BOLD, 11)
             rest = dp.fit(" ".join(more), dp.SERIF_BOLD, 11, room)
             page.text(75, H - 119, rest, dp.SERIF_BOLD, 11)
-        _details(page, chunk, ref, completed, pages, len(signers), accent)
+        _details(page, chunk, ref, completed, (pages, first_pages), len(signers), accent)
         if logo is not None:
             image = names.get(id(logo.logo), "/Im1")
             page.ops += pdf._letterhead_ops(logo, W - 75 - w, H - 103, w, image)
@@ -129,7 +139,7 @@ def _details(page, chunk, ref, completed, pages, signatures, accent) -> None:
     y = H - 142
     page.fact(left + 12, y, "Verification code", ref, 150, dp.MONO_BOLD)
     page.fact(left + 185, y, "Completed", f"{dp.day(completed)}, {dp.clock(completed)}", 250)
-    page.fact(left + 455, y, "Pages", str(pages), 60)
+    page.fact(left + 455, y, "Pages", str(pages[0]), 60)
     page.fact(left + 535, y, "Signatures", f"{signatures} of {signatures}", 90)
     cols = (left + 8, left + 190, left + 395, left + 520)
     y = H - 196
@@ -157,4 +167,6 @@ def _details(page, chunk, ref, completed, pages, signatures, accent) -> None:
         f"Add your PDF at {pdf.portal_address()}/verify with the code above. The page says "
         "whether it is exactly the document that was signed."
     )
+    if pages[1]:
+        check += f" An earlier copy, with a Signing Details sheet at its end, has {pages[1]} pages."
     page.paragraph(left + half + 24, 128, "Check your copy", check, half, accent)

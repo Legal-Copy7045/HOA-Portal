@@ -1392,6 +1392,7 @@ def _sheet(
     made later, which stands beside the signed PDF (``record_pdf``)."""
     from core import capacity
     from documents import signing_sheet
+    from documents.public_verify import _executive
 
     v = envelope.version
     signed = [s.signature for s in st.slots if s.status == SIGNED]
@@ -1404,6 +1405,8 @@ def _sheet(
             at=s.signature.at,
             method=str(SignMethod(s.signature.method).label).split(" (")[0],
             same=s.signature.original_sha256 == envelope.original_sha256,
+            shown=s.signature.original_sha256[:12],
+            wording=s.signature.consent_version,
             picture=_picture(s.signature),
         )
         for s, words in zip((x for x in st.slots if x.status == SIGNED), under, strict=True)
@@ -1434,6 +1437,7 @@ def _sheet(
             rows=rows,
             history=_before_signing(st),
             seal=seal,
+            by_code=not _executive(envelope),
             record=record,
         )
     )

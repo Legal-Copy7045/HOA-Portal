@@ -1,0 +1,82 @@
+{
+ "branch": "claude/project-thread-o1kvzo",
+ "reviewed_commit": "0107f081e3c12367527b438e5abcf68b0a46165e",
+ "reviewed_at": "2026-12-29 18:25 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The check count includes lookups made before the document was signed",
+   "file": "documents/public_verify.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The sheet no longer says which consent wording each signer agreed to",
+   "file": "documents/signing_sheet.py",
+   "line": 212,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A long file name or a long word in a decline reason is cut with '...' on the sheet",
+   "file": "documents/drawn_page.py",
+   "line": 72,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A long association name loses its end on the sheet, without any mark",
+   "file": "documents/signing_sheet.py",
+   "line": 122,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Page counts disagree for one signing: the first file, its shorter copy and the sheet",
+   "file": "documents/public_verify.py",
+   "line": 63,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A genuine file of another document, added to a code, is called genuine without saying it is not the code's document",
+   "file": "documents/public_verify.py",
+   "line": 265,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Looks made before the signing was completed are counted as checks and as copies that did not match",
+   "file": "documents/public_verify.py",
+   "line": 233,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Choosing a second PDF while the first uploads shows the first one's answer under the second one's name",
+   "file": "static/js/verify-file.js",
+   "line": 20,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An executive session document's sheet, and the no-match answer, send people to type a code that is refused",
+   "file": "documents/signing_sheet.py",
+   "line": 219,
+   "outcome": "fixed"
+  }
+ ]
+}

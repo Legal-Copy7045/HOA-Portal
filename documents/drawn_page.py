@@ -73,6 +73,21 @@ def wrap(text: str, font: str, size: float, room: float) -> list[str]:
     return [*lines, current]
 
 
+def whole(text: str, font: str, size: float, room: float) -> list[str]:
+    """``wrap`` for records: a word wider than ``room`` goes on over the next line,
+    so nothing is cut."""
+    words = []
+    for word in pdf.safe_text(text).split(" "):
+        while len(word) > 1 and width(word, font, size) > room:
+            n = len(word) - 1
+            while n > 1 and width(word[:n], font, size) > room:
+                n -= 1
+            words.append(word[:n])
+            word = word[n:]
+        words.append(word)
+    return wrap(" ".join(words), font, size, room)
+
+
 def rgb(color: str) -> str:
     return " ".join(f"{int(color[i : i + 2], 16) / 255:.3f}" for i in (1, 3, 5))
 

@@ -19,6 +19,11 @@
     if (words) words.textContent = event.target.files[0].name;
     if (form.requestSubmit) form.requestSubmit(form.querySelector("button[type=submit]"));
   });
+  // One file at a time: no other is chosen while one is being checked.
+  document.addEventListener("click", function (event) {
+    var form = event.target.closest ? event.target.closest("form[data-verify-file][aria-busy=true]") : null;
+    if (form && event.target.type === "file") event.preventDefault();
+  });
   document.addEventListener("hoa:content-replaced", function (event) { ready(event.detail.root); });
   ready(document);
 })();

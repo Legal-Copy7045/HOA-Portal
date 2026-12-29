@@ -52,6 +52,8 @@ class Answer:
     code: str = ""  # a signing whose certificate the page offers (D-ONE-SHEET)
     ref: str = ""  # the code printed on it, for the page and for the next upload
     pages: int = 0
+    first_pages: int = 0  # of an earlier copy that ends with its Signing Details sheet
+    other_code: str = ""  # the code typed, when this genuine file is another document
     # The file checked is not the document of the code it came with, shown here.
     mismatch: bool = False
 
@@ -64,6 +66,11 @@ def _pages(signed: SignedDocument) -> int:
     """The pages of the signed PDF people get."""
     short = esign.short_copy(signed)
     return short.pages if short is not None else signed.pages
+
+
+def _first_pages(signed: SignedDocument) -> int:
+    """The pages of the first signed PDF, when people now get a shorter one (0: none)."""
+    return signed.pages if signed.pages != _pages(signed) else 0
 
 
 def _answer(signed: SignedDocument, by: str, pages: int = 0) -> Answer:
@@ -88,6 +95,7 @@ def _answer(signed: SignedDocument, by: str, pages: int = 0) -> Answer:
         code="" if _executive(envelope) else envelope.ref,
         ref=envelope.ref,
         pages=pages or _pages(signed),
+        first_pages=0 if pages else _first_pages(signed),
     )
 
 
@@ -123,6 +131,7 @@ def certificate(code: str, *, request=None) -> tuple[bytes, str] | None:
         signers=signers,
         completed=signed.created_at,
         pages=_pages(signed),
+        first_pages=_first_pages(signed),
     )
     _record("public_certificate", envelope, request)
     return data, envelope.ref
@@ -230,8 +239,10 @@ CHECK_KINDS = {
 }
 
 
-def checks_of(envelope: SignatureEnvelope) -> Checks:
-    """``Checks`` of one signing, those before this was shown included."""
+def checks_of(signed: SignedDocument) -> Checks:
+    """``Checks`` of a completed signing since its signed PDF was made, those before
+    this was shown included."""
+    envelope = signed.envelope
     from django.db.models import Count, Max
 
     from audit.models import AuditEvent
@@ -241,6 +252,7 @@ def checks_of(envelope: SignatureEnvelope) -> Checks:
             target_type=envelope._meta.label_lower,
             target_id=str(envelope.pk),
             action="esign.verified",
+            occurred_at__gte=signed.created_at,
             metadata__outcome__in=list(CHECK_KINDS),
         )
         .order_by()
@@ -257,6 +269,14 @@ def checks_of(envelope: SignatureEnvelope) -> Checks:
 
 
 def check_file(data: bytes, *, code: str = "", request=None) -> Answer:
+    """``_check_file``, and whether a genuine file is another document than the code's."""
+    answer = _check_file(data, code=code, request=request)
+    if answer.genuine and code and normalize(code) != answer.ref:
+        answer.other_code = normalize(code)
+    return answer
+
+
+def _check_file(data: bytes, *, code: str, request) -> Answer:
     """A copy, hashed in memory: genuine only when it is exactly a completed
     signed file. ``code``: the one already typed; when the file is not genuine the
     answer still shows that code's document (``mismatch``)."""
