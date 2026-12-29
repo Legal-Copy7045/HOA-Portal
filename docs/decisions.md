@@ -6282,3 +6282,13 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 **Choices made**: letters mailed in the 60 days before the release are followed too. No email is sent when a letter arrives or comes back; My items is enough. A returned letter isn't mailed again by a button: the address was wrong or refused, so somebody looks first, then prints the signed copy or writes a new letter. A First-Class letter is read on after PostGrid's guess that it was delivered, because it can still come back.
 
 **Trade-off**: First-Class mail has no proof of delivery. "Delivered (most likely)" is PostGrid's estimate; only certified mail says who has it.
+
+## D-PASSKEY-FIRST. The sign-in page offers a saved passkey first (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): "can the sign-in page identify if there's a passkey on the machine or in a PW manager and prompt for that first?" and "Make it as smooth as possible. If it doesn't make sense, don't change anything. Not everyone will use a passkey."
+
+**How**: a website is never told whether a passkey is there, but it can ask the browser to offer one itself. `static/js/passkey-offer.js` makes that request (WebAuthn conditional mediation, `autocomplete="email webauthn"`) as the page opens and puts the cursor in the email box, so the browser or password manager lists the passkeys it holds. Choosing one signs in, the same check as the button's. Without a passkey nothing opens by itself; Chrome shows one line, "Use passkey from another device", only when the box is clicked, and the page ends the request at the first letter typed so that it never covers "Email me a sign-in code".
+
+**Choices made**: the button stays, because it also reaches a passkey on a phone or a security key. No pop-up on arrival, and Chrome's "immediate" mode isn't used: it needs a click, works only in Chrome and leaves out passkeys on other devices. The box keeps `email` rather than `username`, so browsers go on offering saved addresses. A failure of the offer is silent and isn't counted in Sign-in insights.
+
+**Trade-off**: none in security. The request names no login and no key, so it says nothing about who has an account. Each visit to the page makes one more small request.
