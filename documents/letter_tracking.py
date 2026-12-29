@@ -41,7 +41,7 @@ DELIVERED, CANCELED = "delivered", "cancelled"
 DEALT_WITH = "dealt_with"
 # The carrier's words for certified mail (PostGrid's guide "Carrier tracking").
 CAME_BACK = ("return", "returned", postgrid.RETURNED, "refused")
-MISSING = ("lost", "failure", CANCELED)  # over when the carrier delivers it after all
+MISSING = ("lost", "failure", CANCELED)  # over once the carrier has it again
 NOT_KEPT = ("", "unknown")
 LABEL = "label_created"  # nothing scanned yet; kept for its tracking number
 CARRIER_WORDS = {
@@ -117,7 +117,7 @@ def read_all() -> Read:
     return out
 
 
-def _keep(event, order_id: str, field_: str, value: str, tracking: str = "", by=None) -> bool:
+def _keep(event, order_id: str, field_: str, value: str, tracking: str = "") -> bool:
     """One answer, kept when it differs from the last one of its kind."""
     if value in NOT_KEPT:
         return False
@@ -126,6 +126,8 @@ def _keep(event, order_id: str, field_: str, value: str, tracking: str = "", by=
         lock(BoardLetter, event.letter_id)  # takes turns with "I dealt with it"
         rows = BoardLetterTracking.objects.filter(order_id=order_id, field=field_)
         last = rows.order_by("-pk").first()
+        if value == LABEL and last is not None:  # one answer without a status hides no scan
+            value = last.value
         if last is not None and last.value == value and tracking in ("", last.tracking_number):
             return False
         BoardLetterTracking.objects.create(
@@ -134,7 +136,6 @@ def _keep(event, order_id: str, field_: str, value: str, tracking: str = "", by=
             field=field_,
             value=value,
             tracking_number=tracking,
-            recorded_by=by,
         )
     return True
 
@@ -210,11 +211,11 @@ def _piece(order_id: str, certified: bool, rows: list[BoardLetterTracking]) -> P
 
     canceled = found(STATUS, (CANCELED,))
     out.trouble = canceled or found(CARRIER, CAME_BACK) or found(IMB, (postgrid.RETURNED,))
-    if out.trouble is None and not out.delivered:
-        out.trouble = found(CARRIER, MISSING)
+    carrier = last.get(CARRIER)
+    if out.trouble is None and carrier is not None and carrier.value in MISSING:
+        out.trouble = carrier
     out.canceled = canceled is not None
     # The carrier's own word before PostGrid's guess that it arrived.
-    carrier = last.get(CARRIER)
     if carrier is not None and carrier.value == LABEL:
         carrier = None
     completed = found(STATUS, ("completed",))
@@ -264,9 +265,9 @@ def waiting_q() -> Exists:
     """Letters with a piece nobody dealt with yet, as a condition on ``BoardLetter``: part of
     the caller's own query, because My items is read on every page."""
     same = BoardLetterTracking.objects.filter(order_id=OuterRef("order_id"))
-    trouble = BACK_Q | (
-        Q(field=CARRIER, value__in=MISSING) & ~Exists(same.filter(field=CARRIER, value=DELIVERED))
-    )
+    # Missing until the carrier says anything else of it, as in ``_piece``.
+    later = same.filter(field=CARRIER, pk__gt=OuterRef("pk")).exclude(value__in=MISSING)
+    trouble = BACK_Q | (Q(field=CARRIER, value__in=MISSING) & ~Exists(later))
     dealt = same.filter(field=CHECKED, pk__gt=OuterRef("pk"))
     return Exists(
         BoardLetterTracking.objects.filter(trouble, ~Exists(dealt), event__letter=OuterRef("pk"))
@@ -279,7 +280,8 @@ def waiting_q() -> Exists:
 def dealt_with(letter: BoardLetter, *, actor, seen: str, request=None) -> int:
     """A board member checked the address of a piece that came back, or saw that one was
     not mailed: its reminder ends. ``seen``: what the page showed
-    (``Tracking.seen``); a piece that came back since keeps waiting."""
+    (``Tracking.seen``); a piece that came back since keeps waiting. Returns how many
+    pieces still wait."""
     from documents import board_letters as bl
 
     policy.require(actor, "mail.print")
@@ -293,7 +295,15 @@ def dealt_with(letter: BoardLetter, *, actor, seen: str, request=None) -> int:
         if not done:
             raise bl.LetterError("Nothing of this letter waits for that now.")
         for piece in done:
-            _keep(st.end, piece.order_id, CHECKED, DEALT_WITH, by=actor)
+            # Always a row of its own: the piece may have been dealt with before (``_keep``
+            # leaves out what repeats).
+            BoardLetterTracking.objects.create(
+                event=st.end,
+                order_id=piece.order_id,
+                field=CHECKED,
+                value=DEALT_WITH,
+                recorded_by=actor,
+            )
         record_event(
             "board_letter.returned_checked",
             actor=actor,
@@ -302,4 +312,4 @@ def dealt_with(letter: BoardLetter, *, actor, seen: str, request=None) -> int:
             metadata={"letter_id": letter.pk, "count": len(done)},
         )
         bl._alone(own, letter, actor=actor, action="returned_checked", request=request)
-    return len(done)
+    return len(track.waiting) - len(done)

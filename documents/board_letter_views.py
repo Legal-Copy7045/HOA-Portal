@@ -521,13 +521,18 @@ def board_letter_action(request, pk):
                 else "Recorded. The letter can be sent again or put aside.",
             )
         elif action == "returned_checked":
-            letter_tracking.dealt_with(
+            left = letter_tracking.dealt_with(
                 letter,
                 actor=request.user,
                 seen=request.POST.get("seen", ""),
                 request=request,
             )
-            messages.success(request, "Recorded. The reminder is gone from My items.")
+            messages.success(
+                request,
+                "Recorded. Another piece of this letter still needs a look."
+                if left
+                else "Recorded. The reminder is gone from My items.",
+            )
         elif action == "mailed_hand":
             bl.mailed_by_hand(
                 letter,

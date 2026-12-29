@@ -133,7 +133,8 @@ def test_a_letter_that_came_back_waits_until_somebody_dealt_with_it(
     fake_postgrid.status[certified] = {"carrierTracking": {"status": "Refused"}}
     print_mail.poll()
     url = reverse("board_letter_action", args=[letter.pk])
-    client.post(url, {"action": "returned_checked", "seen": shown})
+    said = client.post(url, {"action": "returned_checked", "seen": shown}, follow=True)
+    assert "Another piece of this letter still needs a look" in said.content.decode()
     assert [p.order_id for p in track(letter).waiting] == [certified]
     assert title in mine(board)
     client.post(url, {"action": "returned_checked", "seen": track(letter).seen})
@@ -192,7 +193,33 @@ def test_a_piece_dealt_with_as_undeliverable_asks_again_when_it_comes_back(
     assert any(letter.ref in title for title in mine(board))
     with pytest.raises(bl.LetterError):  # a page opened before it came back settles nothing
         lt.dealt_with(letter, actor=board, seen=stale)
-    assert lt.dealt_with(letter, actor=board, seen=track(letter).seen) == 1
+    page = page_of(client, board, letter)
+    assert 'data-testid="letter-returned"' in page and "Dealt with" not in page
+    assert lt.dealt_with(letter, actor=board, seen=track(letter).seen) == 0
+    assert track(letter).waiting == []  # the second time is kept too
+    assert not any(letter.ref in title for title in mine(board))
+
+
+def test_a_lost_piece_that_moves_again_needs_nothing(board, mailed, fake_postgrid):  # noqa: F811
+    letter, certified, _regular = mailed
+    for status, words, waits in (
+        ("lost", "Lost by USPS", 1),
+        ("in_transit", "In transit", 0),
+        ("lost", "Lost by USPS", 1),
+    ):
+        fake_postgrid.status = {certified: {"carrierTracking": {"status": status}}}
+        print_mail.poll()
+        assert says(letter)[0] == words and len(track(letter).waiting) == waits
+        assert any(letter.ref in title for title in mine(board)) is bool(waits)
+
+
+def test_an_answer_without_a_status_hides_no_scan(mailed, fake_postgrid):  # noqa: F811
+    letter, certified, _regular = mailed
+    number = "9407100000000000000003"
+    for carrier in ({"status": "in_transit"}, {}):
+        fake_postgrid.status = {certified: {"trackingNumber": number, "carrierTracking": carrier}}
+        print_mail.poll()
+        assert says(letter)[0] == "In transit"
 
 
 def test_a_status_that_comes_again_is_the_newest_one(mailed, fake_postgrid):  # noqa: F811
@@ -316,7 +343,8 @@ def test_a_letter_to_a_board_member_is_dealt_with_by_another(
     with pytest.raises(bl.LetterError):
         lt.dealt_with(letter, actor=theirs, seen=track(letter).seen)
     assert track(letter).waiting
-    assert lt.dealt_with(letter, actor=board, seen=track(letter).seen) == 1
+    assert lt.dealt_with(letter, actor=board, seen=track(letter).seen) == 0
+    assert track(letter).waiting == []
 
 
 def test_nobody_else_sees_or_marks_it(client, mailed, fake_postgrid):  # noqa: F811

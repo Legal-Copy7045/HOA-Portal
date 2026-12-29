@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-tx104n",
- "reviewed_commit": "edb4d7858355756b64351264003d707d14e48b16",
- "reviewed_at": "2026-12-29 11:52 UTC",
+ "reviewed_commit": "d7708cddb981ea3a9df188dc9ee47246662e4809",
+ "reviewed_at": "2026-12-29 11:55 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -56,9 +56,12 @@
    "severity": "medium",
    "title": "A piece marked dealt with as lost or not deliverable never asks for a look again when it really comes back",
    "file": "documents/letter_tracking.py",
-   "line": 263,
+   "line": 296,
    "outcome": "fixed",
-   "note": "Same as SIR-001."
+   "history": [
+    "fixed: Same as SIR-001."
+   ],
+   "note": "A later return asks again, and dealing with it a second time is kept. Test extended."
   },
   {
    "id": "SIR-502",
@@ -122,6 +125,51 @@
    "line": 339,
    "outcome": "fixed",
    "note": "The page says another board member handles a letter to oneself. Test added."
+  },
+  {
+   "id": "SIR-509",
+   "severity": "medium",
+   "title": "The second 'I dealt with it' on the same piece is never stored, so its reminder can't be ended",
+   "file": "documents/letter_tracking.py",
+   "line": 296,
+   "outcome": "fixed",
+   "note": "Each 'I dealt with it' is a row of its own. Test extended to assert that nothing waits."
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A piece once 'lost' or 'not deliverable' keeps saying so, and keeps its reminder, although USPS is moving it again",
+   "file": "documents/letter_tracking.py",
+   "line": 214,
+   "outcome": "fixed",
+   "note": "Lost or not deliverable is over once the carrier says anything else. Test added."
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "A poll without a carrier status puts 'label created' over the real one, and the page goes backward",
+   "file": "documents/letter_tracking.py",
+   "line": 115,
+   "outcome": "fixed",
+   "note": "An answer without a status never replaces a real one. Test added."
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A piece that waits again is shown as 'Dealt with' in Where it is",
+   "file": "templates/documents/letters/detail.html",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "'Dealt with' shows only once nothing of that piece waits. Test extended."
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "'The reminder is gone from My items' is said while another piece still waits",
+   "file": "documents/board_letter_views.py",
+   "line": 530,
+   "outcome": "fixed",
+   "note": "The message says when another piece still waits. Test extended."
   }
  ]
 }
