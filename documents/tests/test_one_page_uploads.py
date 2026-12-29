@@ -189,6 +189,21 @@ def test_a_signed_copy_signed_again_keeps_the_certificate_page(client, board, si
         assert esign_pdf.inspect(data).refs == {second.ref}
 
 
+@pytest.mark.parametrize("before", [True, False])
+def test_the_foot_is_clear_of_what_a_print_service_cuts_off(client, board, signer1, before):
+    """PostGrid cut the lowest quarter inch off a signed letter (owner 2026-12-28); the
+    portal's own page footer above it must not be printed over either."""
+    from core import pdf, pdf_check
+
+    data = signed_bytes(finished(client, board, [signer1], before=before))
+    for page in PdfReader(io.BytesIO(data)).pages:
+        foot = [r for r in pdf_check._read_page(page).runs if r.y < pdf.FOOTER_Y - 1]
+        assert foot, "no line at the foot"
+        for run in foot:
+            assert run.y - 0.22 * run.size >= 18, run
+            assert run.y + 0.75 * run.size <= pdf.FOOTER_Y - 2, run
+
+
 def test_an_earlier_signed_copy_far_into_a_packet_is_found(client, board, signer1, monkeypatch):
     signed = PdfReader(io.BytesIO(signed_bytes(finished(client, board, [signer1])))).pages[0]
     writer = PdfWriter()

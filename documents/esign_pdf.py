@@ -24,6 +24,9 @@ MAX_PAGES = 500  # a signed copy is read up to this page
 MAX_ORIGINAL = 450
 INSPECT_SECONDS = 10  # reading a copy's footers stops after this long (hostile files)
 FOOTER_SIZE = 7
+# The footer line's baseline. A print-and-mail service cuts off the lowest quarter inch
+# (18 pt) of a page, and so do many printers; the portal's own page footers start above it.
+FOOT_Y = 21
 FOOT_MIN = 6.0  # a footer line that says how to check the file is never set smaller
 FOOT_SIDE = 18.0  # and keeps this far from the page's sides
 # A board letter's own footer (D-ONE-SHEET): how to check it, with the code; its
@@ -92,7 +95,7 @@ def _clamp(v: float) -> float:
 def _overlay(text: str, width: float, height: float):
     width, height = _clamp(width), _clamp(height)
     data = portal_pdf.render_placed(
-        [[portal_pdf.Text(width / 2, 14, text, size=FOOTER_SIZE, align="center")]],
+        [[portal_pdf.Text(width / 2, FOOT_Y, text, size=FOOTER_SIZE, align="center")]],
         width=width,
         height=height,
         title="Footer",
@@ -260,7 +263,7 @@ def build(
         elif foot is not None:
             room = _clamp(width) - 2 * FOOT_SIDE
             overlay = _line_overlay(
-                foot(i + 1, n), width, height, size=FOOTER_SIZE, y=14, room=room
+                foot(i + 1, n), width, height, size=FOOTER_SIZE, y=FOOT_Y, room=room
             )
         else:
             overlay = _overlay(footer_text(ref, i + 1, n, fingerprint), width, height)
