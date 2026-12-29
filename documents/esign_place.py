@@ -57,7 +57,7 @@ PROBLEMS = {
     "size": "This page is too small or too large to put a signature on.",
     "infected": "The malware scan refused this file: put this away and send a clean copy.",
     "unreadable": "This page can't be shown. Choose another page, or send the document with the "
-    "signatures on the certificate page.",
+    "signatures on the Signing Details sheet.",
 }
 
 

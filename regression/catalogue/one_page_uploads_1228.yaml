@@ -1,5 +1,5 @@
 # An uploaded PDF signed on its own pages (D-ONE-SHEET-UPLOADS).
-- feature: "An uploaded PDF with every signature on its pages gets no certificate page: the foot of each page says where to check it; a completed signing can get such a copy without anyone signing again, and Verify accepts both files"
+- feature: "An uploaded PDF with every signature on its pages gets no Signing Details sheet: the foot of each page says where to check it; a signing completed earlier gets such a copy by itself without anyone signing again, the page says why a sheet stays, and Verify accepts both files"
   since: "0.225.0"
   docs: docs/decisions.md
-  match: ["^unit:documents/tests/test_one_page_uploads\\.py::", "^scenarios:scenarios: area_governance::test_c_a_copy_without_the_certificate", "^manual:an uploaded PDF signed on one page"]
+  match: ["^unit:documents/tests/test_one_page_uploads\\.py::", "^scenarios:scenarios: area_governance::test_c_a_copy_without_the_signing_details_sheet", "^manual:an uploaded PDF signed on one page"]

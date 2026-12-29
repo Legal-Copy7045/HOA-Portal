@@ -3,7 +3,7 @@
   since: "0.171.2"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_pdf_one_sheet\\.py::"]
-- feature: "Signed board letter on one page: Digitally signed with the time under each signature, how to check it in the footer, the certificate page only for a signer the letter does not name; the signing record on request (board and signers)"
+- feature: "Signed board letter on one page: Digitally signed with the time under each signature, how to check it in the footer, the Signing Details sheet only for a signer the letter does not name; the Signing Details sheet on request (board and signers)"
   since: "0.171.2"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(the_signed_letter|a_copy_of_the_letter|a_signer_the_letter|the_letters_page|the_signing_record)"]

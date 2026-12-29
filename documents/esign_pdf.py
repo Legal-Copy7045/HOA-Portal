@@ -243,7 +243,7 @@ def build(
     for page in source.pages:
         writer.add_page(page)
     if certificate:
-        cert = _reader(portal_pdf.render(certificate, title="Certificate of completion"))
+        cert = _reader(portal_pdf.render(certificate, title="Signing Details"))
         for page in cert.pages:
             writer.add_page(page)
     n = len(writer.pages)

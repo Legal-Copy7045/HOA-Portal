@@ -6282,3 +6282,13 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 **Choices made**: letters mailed in the 60 days before the release are followed too. No email is sent when a letter arrives or comes back; My items is enough. A returned letter isn't mailed again by a button: the address was wrong or refused, so somebody looks first, then prints the signed copy or writes a new letter. A First-Class letter is read on after PostGrid's guess that it was delivered, because it can still come back.
 
 **Trade-off**: First-Class mail has no proof of delivery. "Delivered (most likely)" is PostGrid's estimate; only certified mail says who has it.
+
+## D-SIGNING-DETAILS. Signed PDFs leave out the extra page by themselves (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29), about the button "Make a copy without it" on a signing completed before D-ONE-SHEET-UPLOADS: "by default, will it make one page copies from now on?", then "I'd get rid of it, or make it "Include the Signing Details sheet" and reverse the logic."
+
+**How**: the button is gone. The daily signature job makes the copy without the extra page for every completed signing that doesn't need that page. Nobody signs again, the first signed file stays, and Verify accepts both, as before. The page is now called the Signing Details sheet on every page, in the manual and in its own heading on newly made files; files already signed keep the heading they have. Whoever wants the sheet downloads it by itself from the signing's page (**Signing Details sheet (PDF)**), for any completed signing.
+
+**The sheet still comes by itself** in the cases of D-ONE-SHEET-UPLOADS, and the signing's page says which one it is.
+
+**Trade-off**: the sheet is a file of its own, not a page added to the signed PDF on request. A second signed file with the sheet would have to be stored and known to Verify, for a page nobody needs in order to check the document.
