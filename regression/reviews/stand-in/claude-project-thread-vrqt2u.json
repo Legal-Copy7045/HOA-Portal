@@ -158,7 +158,8 @@
    "title": "Phone mask misses numbers typed with an en dash or with spaces around the dashes, so they go to Claude whole",
    "file": "accounts/connector_reads.py",
    "line": 30,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "84452c04d"
   },
   {
    "id": "BUG-002",
@@ -166,7 +167,8 @@
    "title": "The per-address token limit is shared by everyone behind Anthropic's addresses, so junk requests from another Claude user can stop every member's refresh",
    "file": "accounts/connector.py",
    "line": 357,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "84452c04d"
   },
   {
    "id": "SEC-001",
@@ -174,7 +176,8 @@
    "title": "decisions.md names the owner by first name twice",
    "file": "docs/decisions.md",
    "line": 6267,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "84452c04d"
   },
   {
    "id": "EXP-001",
@@ -182,7 +185,8 @@
    "title": "Token request limits are spent before any credential is checked, so a stranger can block board members' token refreshes",
    "file": "accounts/connector.py",
    "line": 351,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "84452c04d"
   },
   {
    "id": "EXP-002",
@@ -190,7 +194,8 @@
    "title": "An address already over its token limit still writes a new cache row for each made-up client ID",
    "file": "accounts/connector.py",
    "line": 355,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "84452c04d"
   },
   {
    "id": "EXP-003",
@@ -198,7 +203,9 @@
    "title": "An authorization code used a second time is refused, but the connection made with it stays open",
    "file": "accounts/connector.py",
    "line": 386,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "note": "A code used twice is refused; it can't be exchanged without the PKCE verifier",
+   "issue": "#422"
   }
  ]
 }
