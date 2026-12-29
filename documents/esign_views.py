@@ -71,8 +71,9 @@ class SendForm(forms.Form):
         label="Where the signatures appear",
         help_text="When every signature is on the document's own pages, the signed PDF gets no "
         "extra page: the foot of each page says where to check it online. Otherwise a "
-        "Signing Details sheet is added at the end. So it is for a typed name too long for its place, "
-        "a very narrow page, a document signed here before and one from an executive session.",
+        "Signing Details sheet is added at the end. So it is for a typed name too long for its "
+        "place, a very narrow page, a document signed here before and one from an executive "
+        "session.",
     )
     send_anyway = forms.BooleanField(required=False, label="Send anyway despite the warnings")
 

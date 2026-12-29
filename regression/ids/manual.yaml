@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1795
+# highest issued: MAN-1800
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -722,3 +722,4 @@ MAN-1785: "an uploaded letter mailed by PostGrid"
 MAN-1400: "claude connector connects"
 MAN-1401: "claude connector answers"
 MAN-1795: "where a mailed board letter is"
+MAN-1800: "saved passkey offered on the sign-in page"

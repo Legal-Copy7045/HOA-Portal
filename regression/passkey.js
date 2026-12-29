@@ -53,12 +53,31 @@ const report = (check, ok, detail = '') =>
   // 3. Sign out, then sign in with the passkey only.
   await page.goto(base + '/accounts/logout/');
   await Promise.all([page.waitForNavigation(), page.click('form[action*="logout"] button[type=submit]')]);
-  await page.goto(base + '/accounts/login/');
-  await Promise.all([page.waitForNavigation({ timeout: 15000 }), page.click('#passkey_login')]);
-  const final = new URL(page.url()).pathname;
+  const answers = (enabled) => cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId: auth.authenticatorId, enabled });
   // The dashboard greets by first name since 0.64.0 ("Hello, Passkey" / "Welcome back, Passkey").
-  const greeting = await page.textContent('h1').catch(() => '');
-  report('signs in with the passkey alone', final === '/' && /Passkey/.test(greeting), final);
+  const signedIn = async (check) => {
+    const final = new URL(page.url()).pathname;
+    const greeting = await page.textContent('h1').catch(() => '');
+    report(check, final === '/' && /Passkey/.test(greeting), final);
+  };
+  // D-PASSKEY-FIRST: nobody touches the browser's offer, so the page just waits; typing an
+  // email ends the offer, and the button still works after that.
+  await answers(false);
+  await page.goto(base + '/accounts/login/');
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'id_login', null, { timeout: 15000 });
+  await page.keyboard.type(u.email);
+  report('an unanswered passkey offer leaves the email box ready to type in',
+    new URL(page.url()).pathname === '/accounts/login/' && (await page.inputValue('#id_login')) === u.email
+      && !(await page.isVisible('[data-passkey-missing]')));
+  await answers(true);
+  await Promise.all([page.waitForNavigation({ timeout: 15000 }), page.click('#passkey_login')]);
+  await signedIn('signs in with the passkey alone');
+  // 4. The browser's own offer, without the button (the virtual key answers it at once).
+  await page.goto(base + '/accounts/logout/');
+  await Promise.all([page.waitForNavigation(), page.click('form[action*="logout"] button[type=submit]')]);
+  await page.goto(base + '/accounts/login/').catch(() => {});
+  await page.waitForURL(base + '/', { timeout: 15000 });
+  await signedIn('signs in from the passkey the browser offers, without the button');
   report('no console errors during passkey flows', errors.length === 0, errors.join(' | '));
   await browser.close();
 })().catch((e) => { report('flow completed', false, e.message.split('\n')[0]); process.exit(1); });

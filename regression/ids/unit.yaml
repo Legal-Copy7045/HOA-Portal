@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66727
+# highest issued: UNIT-66802
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30610,3 +30610,6 @@ UNIT-66518: "documents/tests/test_letter_tracking.py::test_a_number_that_comes_l
 UNIT-66725: "accounts/tests/test_connector_reads.py::test_a_very_long_word_is_masked_as_fast_as_any_text"
 UNIT-66726: "accounts/tests/test_connector_reads.py::test_every_address_in_a_text_is_hidden"
 UNIT-66727: "accounts/tests/test_connector.py::test_a_client_id_that_is_no_client_id_is_refused_and_counted"
+UNIT-66800: "accounts/tests/test_signin_insights.py::test_the_browser_may_offer_a_saved_passkey_under_the_email_box"
+UNIT-66801: "accounts/tests/test_signin_insights.py::test_without_passkey_sign_in_the_email_box_is_as_before"
+UNIT-66802: "accounts/tests/test_signin_insights.py::test_the_offer_says_nothing_about_who_has_an_account"

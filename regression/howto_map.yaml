@@ -164,3 +164,4 @@ features:
   letter_tracking_1229.yaml@0.228.0: ["Write a Board letter to a person or company"]
   pages_1229.yaml@0.229.0: nothing_to_do
   year_end_1229.yaml@0.229.0: ["Record a sale to a new owner"]
+  owner_setup_wizard.yaml@0.231.0: nothing_to_do

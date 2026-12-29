@@ -2841,3 +2841,7 @@
   check: "After the first real board letter went through PostGrid certified, open its page a few hours later: Where it is lists a certified and a First-Class piece with the same status as PostGrid's dashboard. Once USPS has it, the certified piece has a tracking number, and the link opens that number at USPS. When it is delivered, the page and the Board letters list say so (MAN-1795, D-LETTER-TRACK)."
   steps: "The live site, a board login, a certified board letter sent through PostGrid, PostGrid's dashboard."
   last: "not done yet"
+- key: "saved passkey offered on the sign-in page"
+  check: "Signed out, open the sign-in page on an iPhone (Safari, iCloud Passwords), an Android phone and a computer with a password manager that holds a passkey for the portal: the passkey is offered when the page opens or the Email box is tapped, and choosing it signs in. In a browser without a passkey nothing opens by itself, saved email addresses are still suggested, and Email me a sign-in code works as before (MAN-1800, D-PASSKEY-FIRST)."
+  steps: "Test site or live site; one login with a passkey saved on each device; a second browser profile without any."
+  last: "not done yet"

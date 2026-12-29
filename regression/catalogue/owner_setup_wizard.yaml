@@ -44,3 +44,7 @@
   since: "0.152.0"
   docs: docs/manual/owners.md
   match: ["^unit:community/tests/test_finish_setting_up\\.py", "^unit:community/tests/test_acorn_newcomer\\.py::test_he_points_to_finish_setting_up", "^unit:accounts/tests/test_backup_reminder\\.py::test_homeowners_get_no_backup_to_do", "^manual:fewer setup nudges"]
+- feature: "A saved passkey offered first (D-PASSKEY-FIRST, owner 2026-12-29): the sign-in page asks the browser or password manager to list its passkeys under the email box as it opens; without one nothing opens by itself, and typing an email ends the offer"
+  since: "0.231.0"
+  docs: docs/manual/security.md
+  match: ["^unit:accounts/tests/test_signin_insights\\.py::test_(the_browser_may_offer|without_passkey_sign_in|the_offer_says_nothing)", "^page:passkey: (an unanswered passkey offer|signs in from the passkey the browser offers)", "^manual:saved passkey offered on the sign-in page"]
