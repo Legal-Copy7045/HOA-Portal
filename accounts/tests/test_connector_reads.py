@@ -345,6 +345,7 @@ def test_past_due_names_the_former_owners_still_owing(board, monkeypatch):
         past_due_cents=12000,
         days_past_due=45,
         status="Statement sent",
+        bankrupt=False,
     )
     monkeypatch.setattr(former_owners, "standings", lambda: [row])
     out = connector_reads.delinquency(board, {})

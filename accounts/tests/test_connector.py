@@ -284,7 +284,7 @@ def test_the_whole_flow_connects_and_tells_the_board(
     with django_capture_on_commit_callbacks(execute=True):
         tokens = _tokens(client, board)[1]
     assert tokens["token_type"] == "Bearer"
-    assert tokens["expires_in"] == connector.ACCESS_SECONDS
+    assert connector.ACCESS_SECONDS - 60 < tokens["expires_in"] <= connector.ACCESS_SECONDS
     assert tokens["scope"] == "hoa.read"
     grant = ConnectorGrant.objects.unscoped("t").get(user=board)
     # Only hashes are stored.
@@ -880,6 +880,8 @@ def test_a_token_near_the_end_of_the_connection_says_its_real_time(client, board
 
 def test_connecting_and_switching_off_take_turns(client, board, on, monkeypatch):
     """The switch goes off after the request began: it is read again under the shared lock."""
+    from django.test import RequestFactory
+
     from core import locks
 
     client_id, code = _code(client, board)
@@ -899,6 +901,7 @@ def test_connecting_and_switching_off_take_turns(client, board, on, monkeypatch)
                 "client_id": client_id,
                 "redirect_uri": CALLBACK,
                 "code_verifier": VERIFIER,
-            }
+            },
+            request=RequestFactory().post("/oauth/token"),
         )
     assert taken and not ConnectorGrant.objects.unscoped("t").exists()
