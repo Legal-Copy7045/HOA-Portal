@@ -85,7 +85,7 @@ def test_an_executive_sessions_code_adds_nothing_to_a_wrong_file(
     for page in (coded, unknown):
         assert 'data-testid="verify-no-match"' in page and "verify-mismatch" not in page
         assert completed.title not in page
-    assert coded.replace(completed.ref, "S-2222222222").count("vfy-") == unknown.count("vfy-")
+    assert coded.replace(completed.ref, "S-2222222222").count("answer-") == unknown.count("answer-")
 
 
 def test_an_unknown_code_stays_in_the_box(client):
@@ -157,6 +157,12 @@ def test_the_sheet_prints_long_names_and_titles_whole():
     assert "END" in text and "..." not in text
 
 
+def test_the_sheet_cuts_no_name_of_one_long_word():
+    name = "Montgomery-Featherstonehaugh-Worthington-Cholmondeley-Bartholomew"
+    text = " ".join(_sheet([(name, True)])).replace(" ", "")
+    assert text.count(name) == 2 and "..." not in text
+
+
 def test_the_sheet_goes_on_over_pages_and_names_everyone():
     pages = _sheet([(f"Casey Brooks {n}", True) for n in range(25)])
     assert len(pages) >= 2 and "continued" in pages[1]
@@ -207,6 +213,17 @@ def test_both_page_counts_show_when_a_shorter_copy_was_made(
         "An earlier copy, with a Signing Details sheet at its end, has 3 pages."
         in _text(response.content)[1]
     )
+
+
+def test_a_shorter_copy_nobody_can_download_is_not_counted_on(completed, monkeypatch):  # noqa: F811
+    from types import SimpleNamespace
+
+    signed = SignedDocument.objects.get(envelope=completed)
+    short = SimpleNamespace(pages=2, version=signed.version)
+    monkeypatch.setattr(esign, "short_copy", lambda s: short)
+    assert pv._pages(signed) == 2
+    monkeypatch.setattr("documents.services.downloadable", lambda version: False)
+    assert pv._pages(signed) == signed.pages == 3
 
 
 def test_checks_before_everyone_signed_are_not_counted(client, completed, board):  # noqa: F811

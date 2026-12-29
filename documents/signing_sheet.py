@@ -163,10 +163,11 @@ def _head(s: _Sheet) -> None:
 
 
 def _whole(words: str, font: str, size: float, room: float) -> tuple[list[str], float]:
-    """(lines, size) with every word whole: smaller only for a word wider than the column."""
+    """(lines, size) with nothing cut: smaller type for a word wider than the column,
+    and at the smallest size it goes on over the next line."""
     longest = max((dp.width(w, font, 1) for w in words.split()), default=0)
-    size = max(min(size, int(room / longest * 10) / 10 if longest else size), 4)
-    return dp.wrap(words, font, size, room), size
+    size = max(min(size, int(room / longest * 10) / 10 if longest else size), 7)
+    return dp.whole(words, font, size, room), size
 
 
 def _row(s: _Sheet, r: Row, names: dict) -> None:

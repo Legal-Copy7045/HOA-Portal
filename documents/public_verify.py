@@ -63,9 +63,14 @@ def _signed(envelope: SignatureEnvelope) -> SignedDocument | None:
 
 
 def _pages(signed: SignedDocument) -> int:
-    """The pages of the signed PDF people get."""
+    """The pages of the signed PDF people get: the shorter copy, unless it can't be
+    downloaded (``esign_views.signature_signed`` then gives the first one)."""
+    from documents import services
+
     short = esign.short_copy(signed)
-    return short.pages if short is not None else signed.pages
+    if short is not None and services.downloadable(short.version):
+        return short.pages
+    return signed.pages
 
 
 def _first_pages(signed: SignedDocument) -> int:

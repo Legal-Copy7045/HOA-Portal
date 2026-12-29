@@ -26,7 +26,7 @@ function must(ok, words) { if (!ok) throw new Error(words); }
       await page.click("[data-testid=verify-button]");
       await page.waitForSelector("text=We found this document");
       if (name === "desktop") {
-        const foot = await page.locator(".vfy-foot").boundingBox();
+        const foot = await page.locator(".answer-foot").boundingBox();
         must(foot.y + foot.height <= height, "the answer needs scrolling on a computer");
       }
       await look("found");

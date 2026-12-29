@@ -2,7 +2,7 @@
 - feature: "Verify page: a code alone finds the document and never says a copy is genuine, a file added next keeps the code, a copy that does not match still shows that document, an executive session's code adds nothing; choosing a PDF checks it at once; the certificate has a page of signing details without anything private"
   since: "0.233.0"
   docs: docs/decisions.md
-  match: ["^unit:documents/tests/test_verify_redesign\\.py::test_(a_code|the_right|a_changed|another|an_exec|an_unknown|both_page|the_page|the_certificate)", "^unit:documents/tests/test_verify_browser\\.py::", "^manual:public verify page from outside the portal", "^manual:certificate downloaded from the public"]
+  match: ["^unit:documents/tests/test_verify_redesign\\.py::test_(a_code|the_right|a_changed|another|an_exec|an_unknown|both_page|a_shorter|the_page|the_certificate)", "^unit:documents/tests/test_verify_browser\\.py::", "^manual:public verify page from outside the portal", "^manual:certificate downloaded from the public"]
 - feature: "Signing Details sheet: facts, signatures, times and the consent in one layout, names and titles printed whole, more signers over more pages, a signer shown another file flagged"
   since: "0.233.0"
   docs: docs/decisions.md
