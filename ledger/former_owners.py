@@ -426,6 +426,13 @@ def is_own(user, account: Account) -> bool:
     return conflicts.is_own(user, account) or conflicts.is_own(user, account.lot)
 
 
+def status_for(user, row: Standing) -> str:
+    """The row's status as ``user`` reads it: a bankruptcy isn't shown to its own person."""
+    if row.bankrupt and is_own(user, row.account):
+        return "Former owner: paused"
+    return row.status
+
+
 def may_act(user, account: Account) -> bool:
     return can(user, "collections.manage") and not own(user, account)
 

@@ -1,0 +1,247 @@
+{
+ "branch": "claude/project-thread-vrqt2u",
+ "reviewed_commit": "08788b02485f08ddc67876950c8d05c36796ef5c",
+ "reviewed_at": "2026-12-29 14:58 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Calendar tool returns event and meeting titles and places without the email and phone masking every other tool applies",
+   "file": "accounts/connector_tools.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "_clean cuts long text before masking, so an email address or phone number at the 2,000-character cut leaves partly unmasked",
+   "file": "accounts/connector_reads.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "Violations tool gives a board member the staff follow-up date on their own home's violation, which its page withholds",
+   "file": "accounts/connector_reads.py",
+   "line": 258,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "search returns the title and description of an ARC request to a recused board member, which arc_queue and arc_request withhold",
+   "file": "accounts/connector_reads.py",
+   "line": 118,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A password changed with Django's changepassword command signs out the browsers but not the Claude connections",
+   "file": "accounts/signals.py",
+   "line": 128,
+   "outcome": "catch-up",
+   "note": "Only a server administrator can run changepassword; the portal has no such step",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "end_all ends connections but leaves unused authorization codes, so a code issued just before 'sign everyone out' still connects",
+   "file": "accounts/connector.py",
+   "line": 707,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "info",
+   "title": "A connection whose board seat ended is refused but stays open in the records until its next call, so it works again if the seat returns in time",
+   "file": "accounts/connector.py",
+   "line": 514,
+   "outcome": "catch-up",
+   "note": "Refused at every use; only resumes if the seat returns within 24 hours",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "The calendar tool returns event and meeting text without masking emails and phone numbers",
+   "file": "accounts/connector_tools.py",
+   "line": 185,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Search still gives a recused reviewer the ARC project title and description that arc_queue and arc_request withhold",
+   "file": "accounts/connector_reads.py",
+   "line": 126,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Text is cut before contact details are masked, so a phone number or email at the 2,000-character cut leaves almost whole",
+   "file": "accounts/connector_reads.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The setup step where the second board member agrees still says Claude reads only board needs, own items and the calendar",
+   "file": "community/setup.py",
+   "line": 726,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A connection being made while the board switches the connector off is not ended and comes back when it is switched on again",
+   "file": "accounts/connector.py",
+   "line": 403,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "end_all_sessions leaves allowed but unused connector codes working, so one can still make a 7-day connection",
+   "file": "core/management/commands/end_all_sessions.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The token answer always says expires_in 900, although the access token ends earlier near the 7-day limit",
+   "file": "accounts/connector.py",
+   "line": 338,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The manual check 'claude connector answers' expects that System administration shows nothing, but this release adds Claude connections there",
+   "file": "regression/manual.yaml",
+   "line": 2837,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "The member's own page shows a 'last used' time for a connection that never answered a question",
+   "file": "templates/accounts/connector.html",
+   "line": 14,
+   "outcome": "fixed",
+   "note": "5f1830e26"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Phone mask misses numbers typed with an en dash or with spaces around the dashes, so they go to Claude whole",
+   "file": "accounts/connector_reads.py",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "84452c04d"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The per-address token limit is shared by everyone behind Anthropic's addresses, so junk requests from another Claude user can stop every member's refresh",
+   "file": "accounts/connector.py",
+   "line": 357,
+   "outcome": "fixed",
+   "note": "84452c04d"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "decisions.md names the owner by first name twice",
+   "file": "docs/decisions.md",
+   "line": 6267,
+   "outcome": "fixed",
+   "note": "84452c04d"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Token request limits are spent before any credential is checked, so a stranger can block board members' token refreshes",
+   "file": "accounts/connector.py",
+   "line": 351,
+   "outcome": "fixed",
+   "note": "84452c04d"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "An address already over its token limit still writes a new cache row for each made-up client ID",
+   "file": "accounts/connector.py",
+   "line": 355,
+   "outcome": "fixed",
+   "note": "84452c04d"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "An authorization code used a second time is refused, but the connection made with it stays open",
+   "file": "accounts/connector.py",
+   "line": 386,
+   "outcome": "catch-up",
+   "note": "A code used twice is refused; it can't be exchanged without the PKCE verifier",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "Masking now runs over the whole text before it is cut, and the email pattern takes quadratic time, so one long unbroken text can stall a web process",
+   "file": "accounts/connector_reads.py",
+   "line": 50,
+   "outcome": "fixed",
+   "note": "6a8124852"
+  },
+  {
+   "id": "SIR-102",
+   "severity": "low",
+   "title": "A token request whose client ID holds a NUL character answers a server error and is never counted by the rate limit",
+   "file": "accounts/connector.py",
+   "line": 368,
+   "outcome": "fixed",
+   "note": "6a8124852"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Masking now runs on the whole uncut text, and the email pattern takes quadratic time on a long unbroken run: one crafted request hangs a web process",
+   "file": "accounts/connector_reads.py",
+   "line": 47,
+   "outcome": "fixed",
+   "note": "6a8124852"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A token request whose client_id holds a NUL character is now a 500, before any rate limit counts it",
+   "file": "accounts/connector.py",
+   "line": 368,
+   "outcome": "fixed",
+   "note": "6a8124852"
+  }
+ ]
+}

@@ -487,7 +487,9 @@ def test_agreeing_after_the_proposer_lost_the_right_fails_plainly(board):
 
     from core import features as f
 
-    action = mock.Mock(payload={"feature": assistant.FEATURE, "proposed_by": board.pk})
+    action = mock.Mock(
+        kind=f.TURN_ON_KIND, payload={"feature": assistant.FEATURE, "proposed_by": board.pk}
+    )
     with mock.patch("core.features.set_feature", side_effect=PermissionDenied):
         words = f._apply_turn_on(action)
     assert "can no longer switch features" in words
