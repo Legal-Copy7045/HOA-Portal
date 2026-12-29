@@ -189,7 +189,8 @@
    "title": "The signing's page keeps offering 'Make a copy without it' where the copy is always refused",
    "file": "documents/esign.py",
    "line": 1662,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "issue": "#838"
   },
   {
    "id": "SIR-519",
@@ -197,7 +198,8 @@
    "title": "Making the short copy holds the portal-wide disposal lock while the PDF is read, built, sealed, scanned and stored",
    "file": "documents/esign.py",
    "line": 1690,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "issue": "#838"
   },
   {
    "id": "SIR-520",
@@ -205,7 +207,8 @@
    "title": "Verify says 'The pages are all there' of a changed copy with a swapped or repeated page when the signed file was disposed of",
    "file": "documents/esign.py",
    "line": 2315,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8419dd6b"
   },
   {
    "id": "SIR-521",
@@ -213,7 +216,8 @@
    "title": "The signing's page offers a copy without the certificate page that is always refused, and says it is possible",
    "file": "documents/esign.py",
    "line": 1657,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "issue": "#838"
   },
   {
    "id": "SIR-522",
@@ -221,7 +225,8 @@
    "title": "The refusal to make a copy gives a wrong reason for a document with a narrow page",
    "file": "documents/esign.py",
    "line": 1636,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8419dd6b"
   },
   {
    "id": "SIR-523",
@@ -229,7 +234,8 @@
    "title": "Verify says 'The pages are all there' of a copy with swapped or repeated pages once the signed file has been disposed of",
    "file": "documents/esign.py",
    "line": 2315,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "8419dd6b"
   },
   {
    "id": "SIR-524",
@@ -237,7 +243,8 @@
    "title": "The board manual and the send pages promise no certificate page in cases where the code now adds one",
    "file": "templates/documents/esign/place.html",
    "line": 18,
-   "outcome": "open"
+   "outcome": "catch-up",
+   "issue": "#838"
   }
  ]
 }

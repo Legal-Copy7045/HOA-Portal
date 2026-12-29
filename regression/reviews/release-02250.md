@@ -20,6 +20,10 @@ Two fresh readers checked the fixes: critical 0, high 0, medium 0, low 7 (some f
 - That search no longer runs when the signing's page is opened, only when a PDF is made.
 - A long typed name whose signature picture can't be read keeps the certificate page, and an open signing's page says beforehand when a name goes there. The manual and the send pages name the exceptions.
 
+## CodeRabbit and third round
+
+CodeRabbit found six points, all fixed: making the copy now waits for a disposal under way (its medium one), a comparison no longer fails when the stored file was disposed of, the page says which file people really get, and wording. Two fresh readers then checked these fixes: low 7 (4 different points). Two are fixed (what a comparison says once the file is gone; the reason given when the certificate page stays); the rest is in #838.
+
 ## Checked
 
 Making the copy needs the same permission as sending for signature and access to that signing; others get 404. The copy is made from the same original and the same signatures, is sealed when a seal certificate is set, and is refused when the first was sealed and no certificate is set now. The first signed file, its record and its events are never changed. Verify answers genuine for both files and still says what differs in a changed one. Audit events carry ids and page counts only.
