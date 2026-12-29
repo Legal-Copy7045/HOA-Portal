@@ -20,6 +20,27 @@ A board letter sent through PostGrid now shows where it is: on its way, delivere
 - Where it is, on the page of a letter sent through PostGrid: the status of each piece and, for certified mail, the USPS tracking number with a link to USPS. The Board letters list shows the certified piece's status, or what went wrong with either piece.
 - My items asks for a look when a letter comes back, is refused or lost, or PostGrid did not mail it. The reminder ends when a board member presses I dealt with it, or when USPS has a lost letter moving again.
 
+## 0.227.0 — 2026-12-29
+
+Board members can now ask Claude, Anthropic's AI assistant, about the association's records. Claude only reads: it can't change, send, approve or pay anything. The connector is off until the board turns it on, so nothing needs to be done after installing.
+
+### Added
+
+- Claude connector, under Features. One board member turns it on and a second one agrees. Any board member can switch it off, which ends every connection at once.
+- Claude connector, on My profile, for board members while it is on. Each member connects their own Claude account with their passkey or authenticator app, sees their connections and can end them.
+- With a connection, Claude can read what needs the board, the member's own items, the calendar, architectural requests, violations, owners' requests, inspections, meetings, elections, homes past due and unpaid vendor bills, and can search them.
+- Claude connections, on System administration, lists who is connected and ends a connection.
+
+### Changed
+
+- While the connector is on, the privacy policy names Claude among the services in use.
+
+### Security
+
+- Claude sees only what the member's own pages show. Contact details, ballots and secret choices are left out, and of a matter the member is recused from Claude gives at most the number, home and status.
+- A connection lasts 7 days, or 24 hours without use. It also ends when the member signs out their other devices, removes a passkey, changes their password or leaves the board.
+- The board is emailed about each new connection, and every question is recorded in the audit log without its content.
+
 ## 0.226.0 — 2026-12-29
 
 Letters now have one path: write one in the portal or upload it as a PDF, have it signed, then mail it, email it or only file it. Every letter sent through a print-and-mail service is checked against the person and address it goes to, before it is sent and again after PostGrid took it. Nothing needs to be done after installing.

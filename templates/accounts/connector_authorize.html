@@ -1,0 +1,22 @@
+{% extends "allauth/layouts/base.html" %}
+{% load portal %}
+{% block head_title %}Connect Claude{% endblock head_title %}
+{% block content %}
+  {# D-CONNECTOR: the consent page Claude sends a board member to (a fresh check first). #}
+  <h1>Connect Claude to the portal?</h1>
+  {% if problem %}
+  <div class="alert danger" role="alert">{% icon "alert" %}<span>{{ problem }}</span></div>
+  <p>Nothing was connected.{% if may_open_page %} <a href="{% url 'connector_page' %}">Your Claude connector page</a> has the steps.{% endif %}</p>
+  {% else %}
+  <p>Claude (at <strong>{{ redirect_host }}</strong>) asks to use the portal as you:</p>
+  <ul>{% for words in scope_words %}<li>{{ words }}</li>{% endfor %}</ul>
+  <p class="small">It sees only what your own pages show, for {{ connection_days }} days at most. Every board member is emailed that you connected, and you can disconnect at any time on your Claude connector page.</p>
+  <form method="post" novalidate>{% csrf_token %}
+    {% for name, value in params.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <div class="form-actions">
+      <button type="submit" name="decision" value="allow">Allow</button>
+      <button type="submit" name="decision" value="deny" class="secondary">Don't allow</button>
+    </div>
+  </form>
+  {% endif %}
+{% endblock content %}

@@ -519,6 +519,7 @@ PAGE_NAMES = {
     "base_calendar": "Base calendar",
     "community_guide": "Community guide",
     "emergency_sheet": "Emergency sheet",
+    "connector_page": "Claude connector",
     "error_reports": "Error reports",
     "failed_work": "Failed work",
     "scheduled_jobs": "Scheduled jobs and restarts",

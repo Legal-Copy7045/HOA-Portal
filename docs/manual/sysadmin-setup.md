@@ -819,27 +819,33 @@ Feature: Help assistant (AI), off by default.
 
 Switching it on needs a second board member. Then: questions one person may ask in a day (10) and a month (60), how long questions are kept without names (30 days), which helper greets people, whether it mentions the weather, and how often the portal checks that the AI service answers. The monthly AI limit is on Server warnings. See [board.md](board.md#help-assistant-d-assistant).
 
-### Step 41. Community guide
+### Step 41. Claude connector
+
+Feature: Claude connector (AI, board only), off by default.
+
+Switching it on needs a second board member. Then each board member may connect their own Claude account, from **My profile → Claude connector**, and ask about what the board's pages show. Claude only reads. Link: **Your Claude connector**. See [board.md](board.md#claude-connector-d-connector).
+
+### Step 42. Community guide
 
 Feature: Community guide.
 
 Fill in the ready-made topics (trash day, utilities, the township, schools and so on) or import a file of answers, and choose whether Pennsylvania's own topics show. See [board.md](board.md#help-assistant-d-assistant).
 
-### Step 42. Renewals and records retention
+### Step 43. Renewals and records retention
 
 Features: Renewals, Records retention.
 
 Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each type of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal starts with a proposal; the Approval rules say whether another board member confirms it or it waits some days first. Nothing under a legal hold is disposed of. The optional insurance minimums your documents set are here too.
 
-### Step 43. Site use and Microsoft Clarity
+### Step 44. Site use and Microsoft Clarity
 
 Optional. The portal counts by itself which pages people open, by role and by phone or computer, never who; the board reads the totals on **Site use**. **Microsoft Clarity** adds recordings and heatmaps with all personal text masked: off until a board member or the sysadmin enters the Clarity project ID and switches it on. The board is emailed.
 
-### Step 44. Server warnings (optional, for the sysadmin)
+### Step 45. Server warnings (optional, for the sysadmin)
 
 How early sysadmins are warned that the disk will fill (60 days, at least 7), and whether the **disaster recovery test** runs once a quarter (yes: keep it on). Also the daily and monthly email counts at which the board is warned (0: the email provider's own limit), the monthly AI limit ($5) and how long a release must run on the test box before production installs it (0: no wait).
 
-### Step 45. Review
+### Step 46. Review
 
 Every decision on one page. Anything still at its default or missing a citation is flagged; **Change** takes you back to its step. Finish here.
 
