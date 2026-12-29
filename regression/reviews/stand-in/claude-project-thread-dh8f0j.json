@@ -1,0 +1,91 @@
+{
+ "branch": "claude/project-thread-dh8f0j",
+ "reviewed_commit": "abfa8a0f33ca0fb9432bb32d5772cf6cb9ce0f8d",
+ "reviewed_at": "2026-12-29 18:26 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The update brings back Claude connections that had already run out after 24 quiet hours",
+   "file": "accounts/migrations/0028_connector_renewal.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A member who already connected again is still told to renew the old connection",
+   "file": "accounts/connector_renew.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The new renewal check is missing from the fresh-check registry, so a guard test fails",
+   "file": "accounts/connector_renew.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The reminder, the page and 'Renewed for 30 days. Claude keeps working' ignore the 7-day quiet limit",
+   "file": "accounts/connector_renew.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The update brings back connections that had already ended after a quiet day",
+   "file": "accounts/migrations/0028_connector_renewal.py",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The 'connection has ended' words tell people to do steps the portal refuses",
+   "file": "accounts/connector.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Switching on from the setup guide and agreeing to an old request take the same two locks in opposite order",
+   "file": "core/features.py",
+   "line": 1436,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The operations manual still says when each connection ends 'at the latest'",
+   "file": "docs/manual/operations.md",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The new manual check and most new tests have no committed check ID",
+   "file": "regression/manual.yaml",
+   "line": 2840,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  }
+ ]
+}
