@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-ycx5q5",
- "reviewed_commit": "878ca47a1406c3fb0ae152c8b50e17d98a1ba006",
- "reviewed_at": "2026-12-29 03:44 UTC",
+ "reviewed_commit": "ec3d9eb999a33c4053cffca2f1bb04ea2f7f0d23",
+ "reviewed_at": "2026-12-29 07:13 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -125,12 +125,13 @@
    "severity": "medium",
    "title": "USPS abbreviations outside the short list make a right letter a 'wrong recipient'",
    "file": "comms/recipient_check.py",
-   "line": 223,
+   "line": 312,
    "outcome": "fixed",
    "history": [
-    "fixed: Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)"
+    "fixed: Fixed on the branch with a test (D-ONE-PATH, D-RIGHT-HOME)",
+    "fixed: Fixed again after the second look, with a test (D-RIGHT-HOME)"
    ],
-   "note": "Fixed again after the second look, with a test (D-RIGHT-HOME)"
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
   },
   {
    "id": "SIR-506",
@@ -308,12 +309,15 @@
   },
   {
    "id": "SIR-606",
-   "severity": "low",
+   "severity": "medium",
    "title": "Common route, apartment and floor spellings still count as another recipient",
    "file": "comms/recipient_check.py",
-   "line": 71,
+   "line": 257,
    "outcome": "fixed",
-   "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+   "history": [
+    "fixed: Fixed on the branch with a test (D-RIGHT-HOME)"
+   ],
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
   },
   {
    "id": "SIR-607",
@@ -323,6 +327,69 @@
    "line": 564,
    "outcome": "fixed",
    "note": "Fixed on the branch with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "A sold home is no longer recognized when the address has the state and ZIP code, or 'Lot 7', on its own line",
+   "file": "community/right_home.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "A street written as one word or two is no longer confirmed, and the whole mailing is canceled",
+   "file": "comms/recipient_check.py",
+   "line": 312,
+   "outcome": "fixed",
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "A street typed without its 'Road' or 'Drive' is still 'another recipient' when its name begins with a word like St, Mount or Glen",
+   "file": "comms/recipient_check.py",
+   "line": 317,
+   "outcome": "fixed",
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "The right uploaded letter can't be read when two address lines stand over it",
+   "file": "documents/letter_address.py",
+   "line": 95,
+   "outcome": "fixed",
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A sold home's address is no longer recognized when its town and ZIP code stand on two lines (or it is typed without commas)",
+   "file": "community/right_home.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "medium",
+   "title": "A right letter is canceled when USPS joins or splits the street's name and shortens 'Drive' or 'Road' (SIR-602 and SIR-505 fix incomplete)",
+   "file": "comms/recipient_check.py",
+   "line": 312,
+   "outcome": "fixed",
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "The lines over an address are cut in the wrong place when two town lines stand above it",
+   "file": "documents/letter_address.py",
+   "line": 95,
+   "outcome": "fixed",
+   "note": "Fixed after the third look, with a test (D-RIGHT-HOME)"
   }
  ]
 }
