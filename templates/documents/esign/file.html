@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}File a signed document · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'signatures' %}">Signatures</a> / File a signed document</div>
+  <div class="page-head"><div><h1>File a signed document</h1>
+    <p class="subtitle">For a PDF that was signed on paper or by another service. It is scanned and kept in the library, board only. Nobody is asked to sign and nothing is sent.</p></div></div>
+  {% include "partials/form_errors.html" %}
+  {% if had_file %}<div class="alert info" role="status">{% icon "info" %}<span>Choose the PDF again: it was not kept.</span></div>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="card" data-testid="file-signed-form">{% csrf_token %}
+    {% include "documents/letters/_fields.html" %}
+    <div class="form-actions"><button type="submit">File it</button><a class="btn secondary" href="{% url 'signatures' %}">Cancel</a></div>
+  </form>
+{% endblock %}

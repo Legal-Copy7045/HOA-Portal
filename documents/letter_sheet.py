@@ -29,12 +29,22 @@ def _tall(spot) -> bool:
     return spot is not None and spot[4] >= PLACE_H
 
 
+def written_here(envelope) -> bool:
+    """Whether this signing is of a board letter written in the portal. One that came as
+    a PDF (D-ONE-PATH) is signed like any other uploaded document."""
+    from documents.models import BoardLetterEvent
+
+    return BoardLetterEvent.objects.filter(
+        kind="sent", envelope=envelope, version__uploaded__isnull=True
+    ).exists()
+
+
 def laid_out(envelope) -> bool:
     """Whether this signing is a board letter laid out for the line under each
     signature and for a print-and-mail service's addresses."""
-    from documents.models import BoardLetterEvent, SignerSlot
+    from documents.models import SignerSlot
 
-    if not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists():
+    if not written_here(envelope):
         return False
     with system_access("board letter: how its page is laid out"):
         return SignerSlot.objects.filter(envelope=envelope, spot_h__gte=PLACE_H).exists()
@@ -62,16 +72,15 @@ def pages_only(envelope, st, original: bytes) -> bool:
 
 def signs_on_pages(envelope, st) -> bool:
     """The part of ``pages_only`` that is known without reading the file. Not for a
-    board letter (``stands_alone``), a typed name that does not print whole in its
+    board letter written here (``stands_alone``), a typed name that does not print whole in its
     place, or an executive session's document, whose signers the public Verify
     page never tells to someone with only the code."""
-    from documents.models import BoardLetterEvent
     from documents.public_verify import _executive
 
     return (
         bool(st.slots)
         and all(s.slot.spot is not None for s in st.slots)
-        and not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        and not written_here(envelope)
         and not _executive(envelope)
         and all(_name_fits(s) for s in st.slots)
     )

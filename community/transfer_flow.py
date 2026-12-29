@@ -249,10 +249,9 @@ def is_sold_home(address: str, lot) -> bool:
     """Whether a postal address is the sold home's street address (its first
     line, or any line, matching the home's street ignoring case,
     punctuation and the usual abbreviations)."""
-    home = _street_key((lot.street_address or "").splitlines()[0] if lot.street_address else "")
-    if not home:
-        return False
-    return any(_street_key(line) == home for line in (address or "").splitlines() if line.strip())
+    from community.right_home import at_home
+
+    return at_home(address, lot.street_address)
 
 
 def clean_forwarding(text: str) -> tuple[str, str]:

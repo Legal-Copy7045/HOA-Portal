@@ -12,6 +12,11 @@
     <form method="post" action="{% url 'signature_action' envelope.pk %}">{% csrf_token %}<div class="form-actions"><button type="submit" name="action" value="short_copy">Make a copy without it</button></div></form>
   </section>{% endif %}
 
+  {% if may_become_letter %}<section class="card" data-testid="become-letter"><h2>Signed and filed</h2>
+    <p>The signed PDF is in the library, so there is nothing more to do unless it goes to somebody. If this is a letter, send it on: nobody signs again.</p>
+    <div class="form-actions"><a class="btn secondary" href="{% url 'signature_letter' envelope.pk %}">{% icon "paper-mail" %} Send this as a letter</a></div>
+  </section>{% endif %}
+
   {% if letter_next.mail %}{% include "documents/esign/_letter_next.html" %}{% endif %}
 
   <section class="card"><h2>Document</h2>
@@ -33,7 +38,7 @@
 
   {% if can_send and st.is_open %}<section class="card"><h2>Board steps</h2>
     <form method="post" action="{% url 'signature_action' envelope.pk %}" class="inline-form">{% csrf_token %}<button type="submit" name="action" value="remind" class="secondary">Resend to the signers waiting</button></form>
-    {% if letter %}<p class="small" data-testid="letter-link">This is board letter <a href="{% url 'board_letter' letter.letter_id %}">{{ letter.letter.ref }}</a>: to change it, cancel this signing and change the wording on the letter's page.</p>{% else %}    <details class="panel"><summary>The document changed: send a new version</summary><div class="panel-body"><form method="post" action="{% url 'signature_action' envelope.pk %}" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="new_version"><input type="file" name="file" accept=".pdf" required aria-label="Changed PDF"><p class="hint">The library document gets a new version; this envelope is canceled and the same signers are asked again. Signatures on this version do not carry over; places clicked on the pages do (the same spot on the same page number; one that no longer fits goes to the certificate page). If the pages moved, cancel this and send the document again.</p><button type="submit" class="secondary">Send the new version</button></form></div></details>{% endif %}
+    {% if letter %}<p class="small" data-testid="letter-link">This is board letter <a href="{% url 'board_letter' letter.pk %}">{{ letter.ref }}</a>: to change it, cancel this signing and change the wording on the letter's page.</p>{% else %}    <details class="panel"><summary>The document changed: send a new version</summary><div class="panel-body"><form method="post" action="{% url 'signature_action' envelope.pk %}" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="new_version"><input type="file" name="file" accept=".pdf" required aria-label="Changed PDF"><p class="hint">The library document gets a new version; this envelope is canceled and the same signers are asked again. Signatures on this version do not carry over; places clicked on the pages do (the same spot on the same page number; one that no longer fits goes to the certificate page). If the pages moved, cancel this and send the document again.</p><button type="submit" class="secondary">Send the new version</button></form></div></details>{% endif %}
     <details class="panel"><summary>Cancel</summary><div class="panel-body"><form method="post" action="{% url 'signature_action' envelope.pk %}">{% csrf_token %}<input type="hidden" name="action" value="cancel"><input name="reason" required maxlength="500" placeholder="Why" aria-label="Reason"><button type="submit" class="danger">Cancel the signing</button></form></div></details>
   </section>{% endif %}
 

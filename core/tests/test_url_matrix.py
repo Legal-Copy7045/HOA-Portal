@@ -1366,6 +1366,10 @@ PROTECTED = {
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),
     "signature_new": ("GET", None),
+    # D-ONE-PATH: filing a PDF signed elsewhere, and a signed one sent on as a letter
+    # (documents/tests/test_one_path.py).
+    "signature_file": ("GET", None),
+    "signature_letter": ("GET", None),
     # D-ESIGN-PLACE: the sender's own draft (documents/tests/test_esign_place.py).
     "signature_place": ("GET", None),
     "signature_place_page": ("POST", None),

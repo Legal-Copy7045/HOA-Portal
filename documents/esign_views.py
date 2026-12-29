@@ -21,7 +21,6 @@ from audit.services import record_event
 from core import fresh_mfa, policy
 from documents import board_letters, esign, esign_place, esign_seal, services, signature_art
 from documents.models import (
-    BoardLetterEvent,
     Category,
     Document,
     EnvelopeKind,
@@ -30,6 +29,7 @@ from documents.models import (
     SignerSlot,
     SigningOrder,
     StandingAcknowledgement,
+    Visibility,
 )
 
 
@@ -102,6 +102,7 @@ def signatures(request):
             "open": [r for r in rows if r["st"].is_open],
             "ended": [r for r in rows if not r["st"].is_open][:50],
             "can_send": policy.can(request.user, "esign.send"),
+            "can_file": policy.can(request.user, "document.manage"),
             "drafts": esign_place.drafts(request.user),
             "seal": esign_seal.configured(),
             # Not the titles of documents this person may not open.
@@ -171,6 +172,63 @@ def signature_new(request):
     )
 
 
+class FileSignedForm(forms.Form):
+    """A PDF signed on paper or by another service: only kept (D-ONE-PATH)."""
+
+    title = forms.CharField(max_length=200, label="What it is")
+    file = forms.FileField(
+        label="The signed PDF",
+        widget=forms.FileInput(attrs={"accept": "application/pdf,.pdf"}),
+    )
+    signed_by = forms.CharField(
+        max_length=300, label="Who signed it", help_text="Names, as on the document."
+    )
+    signed_on = _date(label="Signed on")
+    category = forms.ChoiceField(
+        choices=[c for c in Category.choices if c[0] != "lot"],
+        initial="other",
+        label="Library category",
+    )
+
+    def clean_signed_on(self):
+        day = self.cleaned_data["signed_on"]
+        if day > timezone.localdate():
+            raise forms.ValidationError("The date it was signed is in the future.")
+        return day
+
+
+@login_required
+def signature_file(request):
+    """File a document that was signed elsewhere: nobody is asked to sign, nothing is sent."""
+    _board(request, "esign.send")
+    _board(request, "document.manage")
+    form = FileSignedForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            esign.check_file(data["file"])
+            document = services.create_document(
+                title=data["title"],
+                category=data["category"],
+                visibility=Visibility.BOARD,
+                file=data["file"],
+                description=f"Signed outside the portal by {data['signed_by']}.",
+                dated_on=data["signed_on"],
+                actor=request.user,
+                request=request,
+            )
+        except (esign.EsignError, services.DocumentError) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Filed in the library, board only. Nothing was sent.")
+            return redirect("document_detail", pk=document.pk)
+    return render(
+        request,
+        "documents/esign/file.html",
+        {"form": form, "had_file": bool(request.FILES)},
+    )
+
+
 # --- Placing the signatures before sending (D-ESIGN-PLACE) ---------------------------------
 
 
@@ -217,6 +275,9 @@ def signature_place(request, pk):
             messages.error(request, refused)
         else:
             messages.success(request, f"Sent for signature (signing {envelope.ref}).")
+            letter = board_letters.of_signing(envelope)
+            if letter is not None:
+                return redirect("board_letter", pk=letter.pk)
             return redirect("signature_detail", pk=envelope.pk)
     if not esign_place.drafts(request.user).filter(pk=draft.pk).exists():
         return redirect("signatures")  # sent by another press of the button
@@ -300,9 +361,8 @@ def signature_detail(request, pk):
             "envelope": envelope,
             "st": st,
             # D-LETTERS: a board letter changes on its own page, never here.
-            "letter": BoardLetterEvent.objects.filter(kind="sent", envelope=envelope)
-            .select_related("letter")
-            .first(),
+            "letter": board_letters.of_signing(envelope),
+            "may_become_letter": board_letters.may_become_letter(envelope, request.user),
             "signed": signed,
             "letter_next": board_letters.next_step(envelope, request.user),
             "can_send": can_send,

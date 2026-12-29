@@ -69,6 +69,16 @@ class BoardLetterVersion(AppendOnlyModel):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    # A letter that came as a finished PDF (D-ONE-PATH): exactly the file the board agrees
+    # and signs, in the library. ``body`` is empty then. An attachment stays a file of
+    # its own beside it: it is not part of what is signed.
+    uploaded = models.ForeignKey(
+        "documents.DocumentVersion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     # Signer lines as the e-signature send form takes them ("office:president",
     # "person:12", "board"), in order.
     signers = models.JSONField(default=list)
@@ -117,12 +127,15 @@ class BoardLetterEventKind(models.TextChoices):
     # D-LETTER-WAYS: the owner's own choice, or a person's own email program.
     EMAILED = "emailed", "Emailed to the owner by the portal"
     EMAILED_HAND = "emailed_hand", "Emailed by a person"
+    # D-ONE-PATH: signed and kept in the library; it can still be sent later.
+    FILED = "filed", "Filed: nothing sent"
 
 
 # The events that end a letter. A PostGrid send in test mode mails nothing,
 # so it is not one (the letter can still be mailed live or by hand). An emailed
-# letter is done too, but may still be mailed (its email bounced, say), so
-# ``board_letters.ended_q`` adds it where a list asks what is finished.
+# letter is done too, but may still be mailed (its email bounced, say), and so is
+# one that was only filed: ``board_letters.ended_q`` adds them where a list asks
+# what is finished.
 BOARD_LETTER_END = models.Q(kind__in=["mailed_hand", "set_aside"]) | models.Q(
     kind="mailed_service", live=True
 )

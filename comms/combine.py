@@ -452,6 +452,12 @@ def envelope_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tupl
         own = _part_letter(part, int(index))
         if own is None:
             raise papermail.PaperMailError(f"A letter of “{part.subject}” can no longer be made.")
+        if _key(own) != _key(letter):  # D-RIGHT-HOME: never another home's page in this envelope
+            raise papermail.PaperMailError(
+                f"The letter of “{part.subject}” in the envelope for {letter['lot'].label} is no "
+                "longer for the same people and address: mark this combined mailing as not sent "
+                "and combine the mailings again."
+            )
         data, _pages = papermail.one_letter_pdf(part, own, final=final)
         reader = PdfReader(io.BytesIO(data))
         for page in reader.pages:

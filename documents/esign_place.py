@@ -403,6 +403,8 @@ def spots(data: bytes, pages: int, signers: list, places: dict) -> list:
 
 def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
     """Send the draft with its signatures placed; the draft ends with it."""
+    from documents import board_letters
+
     policy.require(actor, "esign.send")
     chosen = read_places(places)
     with transaction.atomic():
@@ -448,5 +450,9 @@ def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
             expected_version=draft.version_id,
             request=request,
         )
+        try:
+            board_letters.placed(envelope, actor=actor, request=request)  # D-ONE-PATH
+        except board_letters.LetterError as exc:
+            raise EsignError(str(exc)) from exc
         draft.delete()
     return envelope

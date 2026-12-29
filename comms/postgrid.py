@@ -54,10 +54,11 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.conf import settings
 
+from comms import recipient_check
 from core.outbound import http_request
 
 logger = logging.getLogger("comms.postgrid")
@@ -126,6 +127,14 @@ FAILURE_WORDS = {
     "network": "PostGrid could not be reached (network or timeout); try again shortly",
     "protocol": "PostGrid answered in a way the portal did not expect",
     "mode": "PostGrid answered in the other mode than the key (live versus test)",
+    "wrong_page": (
+        "the finished letter does not show the name and address it would be mailed to, so it "
+        "was not sent: read the letter as it prints and check who it is to"
+    ),
+    "wrong_recipient": (
+        "PostGrid recorded another name or address than the one this letter is for, so it was "
+        "stopped: check the address, then send it again"
+    ),
     "canceled": ("PostGrid had already canceled this letter; send again and it gets a new one"),
     "bad_host": "the request was not for PostGrid's own API host",
     "not_cancellable": "PostGrid can cancel a letter only before it is printed",
@@ -482,6 +491,8 @@ class Order:
     imb_date: str
     tracking_number: str
     carrier_status: str
+    # Another recipient on PostGrid's record than the one asked for (D-RIGHT-HOME).
+    wrong_to: bool = False
 
 
 def _order(answer: dict) -> Order:
@@ -514,14 +525,31 @@ def create_letter(
     description: str,
     metadata: dict[str, str],
     address_page: bool = True,
+    to_seen: bool = False,
 ) -> Order:
     """One letter from a PDF. ``idempotency_key`` is the piece's own key:
     sending again returns the first order, never a second one. ``address_page``:
     False for a letter whose first page leaves the address zone to PostGrid
     (``core.pdf.STAMPED``); the portal's own copy shows the addresses there, so
-    they are taken out first: it cancels a letter with anything there."""
+    they are taken out first: it cancels a letter with anything there.
+
+    The right home (D-RIGHT-HOME): the first page must name ``to``, or nothing is
+    asked of PostGrid (``to_seen``: a person compared a page that can't be read, a
+    scan); and the order says whether PostGrid recorded somebody else (``wrong_to``),
+    which the caller cancels."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
+    from comms import mailhold
+
+    # The pre-launch message hold (D173): no live letter leaves while it is on.
+    mailhold.refuse_paper(
+        live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
+    )
+    if not to_seen and not recipient_check.printed_for(pdf_bytes, to):
+        logger.warning("postgrid: the letter does not name its recipient")
+        refused = PostGridError("wrong_page")
+        refused.maybe_taken = False
+        raise refused
     if not address_page:
         from core import pdf_pages
 
@@ -534,12 +562,6 @@ def create_letter(
             raise refused from exc
     if len(pdf_bytes) > MAX_PDF:
         raise PostGridError("too_large")
-    from comms import mailhold
-
-    # The pre-launch message hold (D173): no live letter leaves while it is on.
-    mailhold.refuse_paper(
-        live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
-    )
     party = "address_to"
     try:
         to_id, to_failed = create_contact(to)
@@ -576,7 +598,25 @@ def create_letter(
             exc.code = "address_to" if to_failed else "address_from"
             exc.unconfirmed = True
         raise
-    return _order(answer)
+    order = _order(answer)
+    return replace(order, wrong_to=not _recorded_right(answer, to, to_id))
+
+
+def _recorded_right(answer: dict, to: Address, to_id: str) -> bool:
+    """Whether the letter PostGrid took is for ``to``. An answer that only names the
+    contact names the one just made for ``to``, or the contact is read back (a letter
+    asked for again is answered with its first order, whose address may be older)."""
+    recorded = answer.get("to")
+    if isinstance(recorded, str) and recorded != to_id and CONTACT_ID_RE.match(recorded):
+        try:
+            recorded = request("GET", f"contacts/{recorded}", what="contact_check")
+        except PostGridError:
+            return False
+    if isinstance(recorded, dict) and recorded.get("addressLine1"):
+        return recipient_check.recorded_for(recorded, to)
+    if isinstance(recorded, dict):
+        recorded = recorded.get("id")
+    return recorded == to_id
 
 
 def cancel_confirmed(order_id: str) -> bool:

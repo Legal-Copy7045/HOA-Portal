@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Send as a letter · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'signatures' %}">Signatures</a> / <a href="{% url 'signature_detail' envelope.pk %}">Signing {{ envelope.ref }}</a> / Send as a letter</div>
+  <div class="page-head"><div><h1>Send as a letter</h1>
+    <p class="subtitle">{{ envelope.title }} is signed, and nobody signs again. Say who it is to; the next page has the ways to send it. The name and address must be the ones on the letter.</p></div></div>
+  {% include "partials/form_errors.html" %}
+  <form method="post" enctype="multipart/form-data" class="card" data-testid="from-signing">{% csrf_token %}
+    {% include "documents/letters/_fields.html" %}
+    <div class="form-actions"><button type="submit">Go on to sending it</button><a class="btn secondary" href="{% url 'signature_detail' envelope.pk %}">Cancel</a></div>
+  </form>
+{% endblock %}

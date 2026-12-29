@@ -1905,6 +1905,12 @@ _SPECS = [
         "cancelled",
     ),
     _spec(
+        "mailing.wrong_recipient",
+        "PostGrid recorded another recipient for a letter: stopped",
+        "provider",
+        "order_id",
+    ),
+    _spec(
         "mailing.service_send_checked",
         "Print-and-mail service's dashboard checked after a failed send",
         "provider",
@@ -4380,11 +4386,24 @@ _SPECS = [
     ),
     _spec(
         "board_letter.closed",
-        "Board letter mailed or put aside",
+        "Board letter sent, filed or put aside",
         "letter_id",
         "how",
         "mail_class",
         "live",
+    ),
+    # D-ONE-PATH, D-RIGHT-HOME: ids and PostGrid's order number, never who it was to.
+    _spec(
+        "board_letter.from_signing",
+        "Signed PDF sent on as a board letter",
+        "letter_id",
+        "envelope_id",
+    ),
+    _spec(
+        "board_letter.wrong_recipient",
+        "PostGrid recorded another recipient for a board letter: stopped",
+        "letter_id",
+        "order_id",
     ),
     _spec(
         "board_letter.dashboard_checked",
