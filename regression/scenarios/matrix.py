@@ -2036,6 +2036,7 @@ FUNCTIONS += (
             "esign_place_1222.yaml",
             "one_page_uploads_1228.yaml",
             "one_path_1229.yaml",
+            "letter_tracking_1229.yaml",
         ),
         # variants: esign switch on/off (every page 404 when off)
         ALL,
@@ -2543,6 +2544,26 @@ FUNCTIONS += (
             "sole_owner",
             "tenant",
             "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+)
+# D-CONNECTOR (owner 2026-12-21): the Claude connector (test_claude_connector_scenarios.py)
+FUNCTIONS += (
+    F(
+        "board.claude_connector",
+        "Board",
+        "Claude connector: with the board's switch on, each board member opens their own "
+        "connector page; everyone else is refused; /mcp asks for a token",
+        ("claude_connector.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "sole_owner",
+            "tenant",
             "former_owner",
             "anonymous",
         ),
@@ -6438,6 +6459,12 @@ DECISIONS["volunteer.run_kinds"] = D(
             "As for volunteer.run: assigning also needs the activity's committee or a board seat, and the runner pages need volunteer.view_all, so the owner is refused either way (catch-up #548)",
         ),
     ),
+)
+# D-CONNECTOR (owner 2026-12-21): the Claude connector, board seat holders only.
+DECISIONS["board.claude_connector"] = D(
+    ("manager", "auditor", "sysadmin", "sole_owner", "tenant", "former_owner", "anonymous"),
+    _NOT_WALKED,
+    ("connector.use",),
 )
 # D-HELPER-INSIGHTS (owner 2026-12-18): Helper insights, the sysadmin's only.
 DECISIONS["sysadmin.helper_insights"] = D(

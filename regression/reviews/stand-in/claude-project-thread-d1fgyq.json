@@ -1,0 +1,475 @@
+{
+ "branch": "claude/project-thread-d1fgyq",
+ "reviewed_commit": "ccbf1a0570dde451b008f49863e04d1c67b0b5c4",
+ "reviewed_at": "2026-12-25 03:12 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "Claude connections survive 'sign out everywhere' (password change, account recovery, assisted MFA reset)",
+   "file": "accounts/connector.py",
+   "line": 520,
+   "outcome": "fixed",
+   "history": [
+    "fixed: grant stores session_generation; a bump ends it (signed_out); test added"
+   ],
+   "note": "grants and codes carry session_generation; allauth password signals and a post_save on session_generation end connections at once (rounds 1-3); tests through the real password page"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The calendar tool still answers while the Calendar feature is switched off",
+   "file": "accounts/connector_tools.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "tools whose page's feature is off are not listed or callable; test added"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "A Claude connection can be made during the post-recovery lock",
+   "file": "accounts/connector.py",
+   "line": 276,
+   "outcome": "fixed",
+   "note": "make_client and issue_code call recovery.refuse_if_locked; test added"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "Refresh-token reuse detection is skipped when the old and new holders race",
+   "file": "accounts/connector.py",
+   "line": 417,
+   "outcome": "fixed",
+   "note": "a refresh token not found is re-checked as a replaced one after the lock wait and ends the connection"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "New permission connector.use has no label or area in core/role_map.py, so the role-map guard test fails",
+   "file": "core/policy.py",
+   "line": 524,
+   "outcome": "fixed",
+   "note": "connector.use labelled in role_map AREAS"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "regression/catalogue/claude_connector.yaml has no persona function and no catalogue_map entry, so the catalogue guard fails",
+   "file": "regression/catalogue/claude_connector.yaml",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "persona scenario test_claude_connector_scenarios.py + FUNCTIONS/DECISIONS entry board.claude_connector"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "No link anywhere leads to the Claude connector page, although the manual says My profile -> Claude connector",
+   "file": "docs/manual/board.md",
+   "line": 375,
+   "outcome": "fixed",
+   "note": "My profile links the page for board members while on; test added"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Connected now lists connections that already ended for idleness",
+   "file": "accounts/connector.py",
+   "line": 612,
+   "outcome": "fixed",
+   "note": "connections_of leaves out quiet connections; test added"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The consent refusal page links people without a seat to a page that answers 403",
+   "file": "templates/accounts/connector_authorize.html",
+   "line": 9,
+   "outcome": "fixed",
+   "note": "refusal page links the connector page only for connector.use; test added"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The 24-hour idle limit is reset by any authenticated POST, not only by a question",
+   "file": "accounts/connector_views.py",
+   "line": 251,
+   "outcome": "fixed",
+   "note": "only tools/call moves last_used_at; test added"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "authenticate() ends a connection without a row lock, so concurrent calls double-audit the disconnect",
+   "file": "accounts/connector.py",
+   "line": 488,
+   "outcome": "fixed",
+   "note": "_end is a conditional update; audits once"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "The manual connector checks run on the test system, which Claude's servers cannot reach behind its whole-site Cloudflare Access",
+   "file": "regression/manual.yaml",
+   "line": 2486,
+   "outcome": "fixed",
+   "note": "manual checks run on the live portal with both Cloudflare rules"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "connector_tools docstring cites a test file that does not exist",
+   "file": "accounts/connector_tools.py",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "docstring names test_connector.py"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "No VERSION bump or CHANGELOG section, though the catalogue says since 0.151",
+   "file": "regression/catalogue/claude_connector.yaml",
+   "line": 3,
+   "outcome": "not-real",
+   "note": "builder PR: the release thread bumps VERSION/CHANGELOG and sets the catalogue version (coordinator rule)"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "A code refused because the person may no longer connect leaves no connector.refused audit row",
+   "file": "accounts/connector.py",
+   "line": 374,
+   "outcome": "fixed",
+   "note": "connector.refused recorded for that step too"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "Allow on the consent page during the post-recovery lock ends in a server error instead of a refusal",
+   "file": "accounts/connector_views.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "refusal() includes the recovery lock, so the consent page refuses with 403; test added"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A board member in the post-recovery lock who presses Allow on the consent page gets a 500",
+   "file": "accounts/connector_views.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "same as SIR-101"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "A code issued before 'sign out everywhere' still makes a connection that survives it",
+   "file": "accounts/connector.py",
+   "line": 407,
+   "outcome": "fixed",
+   "note": "the code carries the session generation at approval; exchange refuses a mismatch and the lock via refusal(); test added"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Connections ended by 'sign out everywhere' are still listed as Connected and never audited until Claude calls again",
+   "file": "accounts/connector.py",
+   "line": 677,
+   "outcome": "fixed",
+   "history": [
+    "fixed: connections_of filters on the current session generation; test assertion added"
+   ],
+   "note": "connections_of filters on the generation, and a post_save on User ends them with audit rows at once (round 3 SIR-202); tests added"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "The 'too many tries' consent page drops the connector-page link for board members",
+   "file": "accounts/connector_views.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "429 page passes may_open_page"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "The new connector tests and the persona scenarios are matched by no catalogue feature",
+   "file": "regression/catalogue/claude_connector.yaml",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "catalogue matches the new unit tests and the scenarios"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "info",
+   "title": "security.md still says connections end after 24 hours without a call and omits sign-out and the recovery lock",
+   "file": "docs/claude/security.md",
+   "line": 57,
+   "outcome": "fixed",
+   "note": "security.md wording updated"
+  },
+  {
+   "id": "SIR-201",
+   "severity": "medium",
+   "title": "Claude connections survive 'sign out everywhere' (password change, account recovery, assisted MFA reset)",
+   "file": "accounts/signals.py",
+   "line": 152,
+   "outcome": "fixed",
+   "note": "allauth password_changed/set/reset end the login's connections and spend unused codes; a post_save on session_generation ends them at once; test through the real Change password page"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "end_for_user marks long-expired or idle connections as 'signed_out' and audits a disconnect that did not happen now",
+   "file": "accounts/connector.py",
+   "line": 677,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production rule: catch-up",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "A code exchanged while a recovery or reset is committing makes a stale-generation connection that the new post_save sweep misses",
+   "file": "accounts/connector.py",
+   "line": 391,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production rule: catch-up",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "info",
+   "title": "connect_optional_signals lost its docstring: the post_save hook was inserted above it",
+   "file": "accounts/signals.py",
+   "line": 124,
+   "outcome": "catch-up",
+   "note": "low/info, pre-production rule: catch-up",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "The board's 'connected Claude' email now says any board member can switch the connector off but gives no way to get there; its only link goes to a page with no off switch",
+   "file": "accounts/connector.py",
+   "line": 728,
+   "outcome": "fixed",
+   "note": "the email links the Features page and names it; test checks the link"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "info",
+   "title": "docs/emails.md still says the email names Features, which the changed text no longer does",
+   "file": "docs/emails.md",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "docs/emails.md row matches"
+  },
+  {
+   "id": "SIR-806",
+   "severity": "low",
+   "title": "The board's 'connected Claude' email now tells board members they can switch the connector off but no longer says where, and its only link goes to a page that cannot do it",
+   "file": "accounts/connector.py",
+   "line": 728,
+   "outcome": "fixed",
+   "note": "same as SIR-804"
+  },
+  {
+   "id": "SIR-807",
+   "severity": "info",
+   "title": "docs/emails.md still describes the old wording ('switch the connector off on Features')",
+   "file": "docs/emails.md",
+   "line": 133,
+   "outcome": "fixed",
+   "note": "same as SIR-805"
+  },
+  {
+   "id": "SIR-808",
+   "severity": "medium",
+   "title": "Refresh-token theft is not detected once the stolen token has been rotated twice",
+   "file": "accounts/connector.py",
+   "line": 487,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-809",
+   "severity": "medium",
+   "title": "The public privacy policy does not list Anthropic while the Claude connector is on",
+   "file": "community/privacy_policy.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-810",
+   "severity": "low",
+   "title": "Signing everyone out after a secret key rotation leaves Claude connections open",
+   "file": "core/management/commands/end_all_sessions.py",
+   "line": 12,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-811",
+   "severity": "low",
+   "title": "Removing a stolen passkey or app does not end the Claude connection it allowed",
+   "file": "accounts/connector.py",
+   "line": 508,
+   "outcome": "catch-up",
+   "note": "Low: ending a connection is one press on Claude connections; tie it to the passkey later.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "Any text Claude sends as a tool name is written to the append-only audit log",
+   "file": "accounts/connector_mcp.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "Allow pressed after the confirm window ends in a misleading 'Enter the key again' message",
+   "file": "accounts/connector_views.py",
+   "line": 135,
+   "outcome": "catch-up",
+   "note": "Low: only the message after a late Allow is unclear; nothing is allowed.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-812",
+   "severity": "medium",
+   "title": "A refresh token two rotations old is not seen as reuse, so a thief who refreshes twice keeps the connection",
+   "file": "accounts/connector.py",
+   "line": 487,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-813",
+   "severity": "medium",
+   "title": "The public privacy policy does not name Anthropic while the connector sends it owners' details",
+   "file": "community/privacy_policy.py",
+   "line": 135,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-814",
+   "severity": "medium",
+   "title": "The 50-row cut drops overdue and legal-deadline items, and the description promises the soonest first",
+   "file": "accounts/connector_tools.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-815",
+   "severity": "medium",
+   "title": "Removing a login's password signs it out everywhere but leaves its Claude connection working",
+   "file": "accounts/signals.py",
+   "line": 132,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-816",
+   "severity": "medium",
+   "title": "An unknown tool name is written to the append-only audit as typed, and a NUL in it is a 500",
+   "file": "accounts/connector_mcp.py",
+   "line": 131,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-817",
+   "severity": "low",
+   "title": "Token refresh and signing out everywhere lock the login and the connection in opposite order (deadlock)",
+   "file": "accounts/connector.py",
+   "line": 455,
+   "outcome": "catch-up",
+   "note": "Low: Postgres ends one of the two and the person tries again.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-818",
+   "severity": "low",
+   "title": "Two quick presses of Get my client ID leave two working client IDs",
+   "file": "accounts/connector.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-819",
+   "severity": "low",
+   "title": "A consent answer sent after the fresh check ran out comes back with 'Enter the key again', and Don't allow needs a passkey too",
+   "file": "accounts/connector_views.py",
+   "line": 135,
+   "outcome": "catch-up",
+   "note": "Low: only the message after a late Allow is unclear; nothing is allowed.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-820",
+   "severity": "low",
+   "title": "A state longer than 500 characters is cut without a word, so the connection fails at Claude",
+   "file": "accounts/connector.py",
+   "line": 286,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-821",
+   "severity": "low",
+   "title": "Deeply nested JSON answers 500 instead of a parse error",
+   "file": "accounts/connector_mcp.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-822",
+   "severity": "low",
+   "title": "A connection that goes quiet, runs out or loses its seat is never recorded as ended unless Claude calls again",
+   "file": "accounts/connector.py",
+   "line": 508,
+   "outcome": "catch-up",
+   "note": "Low: the connection no longer works; only its record as ended is late.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "The board emails are sent one by one inside Claude's token request, before the tokens are returned",
+   "file": "accounts/connector.py",
+   "line": 738,
+   "outcome": "catch-up",
+   "note": "Low: a slow mail service only delays the answer.",
+   "issue": "#422"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Two documents still say the owner adds the Cloudflare rules by hand; main's apply.py now makes them",
+   "file": "docs/claude/deployment.md",
+   "line": 91,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "Claim CLM-001 does not list the connector's anonymous addresses",
+   "file": "regression/claims.yaml",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "Fixed after this review, with a test where the behavior changed."
+  }
+ ],
+ "passes": 2
+}

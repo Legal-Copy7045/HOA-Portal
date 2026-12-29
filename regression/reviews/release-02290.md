@@ -28,6 +28,10 @@ A fresh reader checked those fixes: critical 0, high 1, medium 0, low 4, info 1.
 
 A last look at these fixes found two low points in one sentence's wording; the sentence was replaced.
 
+## After the join with 0.227.0 and 0.228.0
+
+A fresh reader checked the joined code and the last change: critical 0, high 0, medium 0, low 1. A slow read of a file is remembered as its "no" for a day now, not a month.
+
 ## Checked
 
 Every new action asks the permission map and refuses a person's own matter; out of scope is 404. Matches and closings of a transfer, voids and credits are new records, never edits; the audit log has ids and amounts only.

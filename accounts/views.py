@@ -604,6 +604,7 @@ def sign_out_others(request):
     from django.contrib.auth import update_session_auth_hash
     from django.db.models import F
 
+    from accounts import connector
     from accounts.models import User
     from audit.services import record_event
 
@@ -611,6 +612,7 @@ def sign_out_others(request):
     User.objects.filter(pk=user.pk).update(session_generation=F("session_generation") + 1)
     user.refresh_from_db(fields=["session_generation"])
     update_session_auth_hash(request, user)
+    connector.end_for_user(user, "signed_out", request=request)  # Claude is one of them
     record_event("auth.other_devices_signed_out", actor=user, request=request, target=user)
     messages.success(
         request,

@@ -2112,6 +2112,12 @@ def poll() -> dict:
                     stopped.add(which)
                 continue
             checked += 1
+        if POSTGRID not in stopped:  # board letters keep their own records (D-LETTER-TRACK)
+            from documents import letter_tracking
+
+            read = letter_tracking.read_all()
+            checked, new = checked + read.checked, new + read.new
+            failure = read.failure or failure
     state.last_checked = checked
     if failure:
         state.last_failure_at, state.last_failure = timezone.now(), failure

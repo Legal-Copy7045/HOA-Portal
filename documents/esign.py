@@ -1660,7 +1660,7 @@ PRIVATE = (
     "The certificate page has to stay on this one: the document belongs to an executive session, "
     "so the public Verify page never says who signed it."
 )
-REFUSED_FOR = 30 * 24 * 3600  # seconds a file's own "no" is remembered
+REFUSED_FOR = 24 * 3600  # seconds a file's own "no" is remembered
 TRY_AGAIN = "The copy could not be made now. Try again later."
 
 

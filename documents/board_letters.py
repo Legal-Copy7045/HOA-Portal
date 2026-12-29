@@ -2169,8 +2169,10 @@ def live_service_events() -> list:
 
 
 def _to_look_at(user):
-    """The open letters, and those emailed lately (their email may come back)."""
+    """The open letters, those emailed lately (their email may come back), and mailed
+    ones that came back."""
     from comms.bounces import NOTICE_DAYS
+    from documents import letter_tracking
 
     since = timezone.now() - datetime.timedelta(days=NOTICE_DAYS)
     emailed = BoardLetterEvent.objects.filter(kind__in=EMAIL_KINDS, letter=OuterRef("letter"))
@@ -2188,13 +2190,16 @@ def _to_look_at(user):
     )
     unsettled = BoardLetterEvent.objects.filter(kind__in=asked, letter=OuterRef("pk"))
     over = BoardLetterEvent.objects.filter(END_Q, letter=OuterRef("pk"))
-    return letters(user).filter(~Exists(ended) | (Exists(unsettled) & ~Exists(over)))
+    return letters(user).filter(
+        ~Exists(ended) | (Exists(unsettled) & ~Exists(over)) | letter_tracking.waiting_q()
+    )
 
 
 def my_items(user) -> list:
     """Board letters waiting for this board member: wording to agree (their
     own too when the approval rule asks for nobody else), and signed letters to send."""
     from core.my_items import Item
+    from documents import letter_tracking
 
     if not may_view(user):
         return []
@@ -2235,6 +2240,15 @@ def my_items(user) -> list:
                 continue
             if own_letter(st.version, user):
                 continue
+            out.append(Item(area=AREA, title=title, detail=st.version.subject, url=_url(letter)))
+        elif st.status == MAILED and policy.can(user, "mail.print"):
+            track = letter_tracking.of_letter(st)
+            if track is None or not track.waiting or own_letter(st.version, user):
+                continue
+            if not all(p.canceled for p in track.waiting):
+                title = f"Letter {letter.ref} did not reach its recipient: check the address"
+            else:
+                title = f"PostGrid did not mail letter {letter.ref}"
             out.append(Item(area=AREA, title=title, detail=st.version.subject, url=_url(letter)))
     return out
 

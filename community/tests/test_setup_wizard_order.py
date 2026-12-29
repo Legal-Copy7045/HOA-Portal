@@ -81,6 +81,7 @@ ORDER = [
     "vendor_reviews",
     "volunteering",  # D-VOLUNTEER
     "help_assistant",  # D-ASSISTANT
+    "claude_connector",  # D-CONNECTOR
     "community_guide",  # D-COMMUNITY-GUIDE
     "records",
     # Server extras (for the sysadmin)

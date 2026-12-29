@@ -127,6 +127,10 @@ DROPPED: frozenset[str] = frozenset(
         "core.CredentialValue",
         "core.CredentialDecision",
         "core.CredentialReseal",  # values sealed again under a new KEK (D136)
+        # Claude connections (D-CONNECTOR) never reach the test box.
+        "accounts.ConnectorGrant",
+        "accounts.ConnectorCode",
+        "accounts.ConnectorClient",
         "audit.AuditEventNetwork",  # source IP addresses
         "comms.PushSubscription",
         "comms.SmsVerification",
@@ -183,6 +187,9 @@ DROPPED: frozenset[str] = frozenset(
 DROPPED_TABLES: tuple[str, ...] = ("django_admin_log",)
 # The order rows are deleted in (children before the rows they point at).
 DROP_ORDER: tuple[str, ...] = (
+    "accounts.ConnectorGrant",
+    "accounts.ConnectorCode",
+    "accounts.ConnectorClient",
     "procrastinate.ProcrastinateEvent",
     "procrastinate.ProcrastinatePeriodicDefer",
     "procrastinate.ProcrastinateJob",
@@ -1626,6 +1633,13 @@ FIELDS: dict[str, dict[str, str]] = {
         "alone": K,
         "mail_class": K,
         "provider_orders": REF,
+    },
+    # D-LETTER-TRACK: PostGrid's order and the USPS number lead to the recipient.
+    "documents.BoardLetterTracking": {
+        "order_id": REF,
+        "field": K,
+        "value": K,
+        "tracking_number": REF,
     },
     "documents.StandingAcknowledgement": {"kind": K},
     "governance.AgendaComment": {"body": TEXT},

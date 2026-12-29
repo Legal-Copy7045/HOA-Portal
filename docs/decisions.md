@@ -6263,6 +6263,26 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **Choices made**: an uploaded letter is agreed by the board like a written one, because the rule is about what the board says, not how it was typed. Its attachment is part of what the board agrees, goes behind it when it is sent and is not part of what is signed. A signing started from Signatures with the same PDF is never the letter's: the board agreed who signs. "Send this as a letter" takes no attachment, because nobody agreed one, and where Approval rules ask for a second member to agree a letter, it needs a second board member among those who sent, signed or moved the document. A filed letter can still be sent later. A PDF signed on paper or by another service can be filed without a signing round: the portal records who signed it and when as the person filing it says, and Verify doesn't know it.
 
+## D-CONNECTOR. The Claude connector: board members use Claude with the portal, read only first (owner, 2026-12-21)
+
+**Owner's request** (2026-12-21): "is there a benefit to building a MCP capability so that you can help me manage the HOA?", then "yes please, and make sure it's secure", and after the plan: "Build them both, full set of capabilities as you outlined." (the board connector in four stages and a sysadmin-only diagnostics scope).
+
+**What** (release A): the portal is its own OAuth 2.1 authorization server and MCP resource server (MCP specification 2026-07-28). Feature `claude_connector` (off by default; a second board member turns it on, approval rule `connector.turn_on`; one board member switches it off, which ends every connection). Board seat holders only (`connector.use`). A pre-registered public client per member, made on their own page with a fresh check; PKCE S256; redirect only to Claude's own callbacks; consent with a fresh passkey or authenticator check; 15-minute audience-bound access tokens; rotating refresh tokens (reuse ends the connection); 7-day connections, 24 hours idle. Tools: `board_needs`, `my_items`, `calendar`, each the same as a page and its permission. Every call audited by tool name and count only; the board is emailed on each new connection. Later releases add the remaining reads and the System administration area (B), drafts that open pre-filled portal forms under the unchanged Approval rules (C, D) and the sysadmin diagnostics scope (E).
+
+**Choices taken with the plan's recommendations** (the owner's standing rule, 2026-12-19): board members only (no manager, owners or tenants); 7 days and 24 hours idle; a second board member to turn on; owner names where the page shows them, never emails or phones; Anthropic-IP-only WAF rule; no Claude Code (localhost) redirect; build now, switch on in production after go-live. While it is on, the public privacy policy lists Claude under the services in use (0.182 rebuild).
+
+**Trade-offs**: owners' details a member asks about pass through Anthropic (board only, minimized fields, the member's own Claude privacy setting); the portal becomes an OAuth server (small surface: no dynamic registration, no secret, one redirect host, PKCE, tests for each refusal).
+
+## D-LETTER-TRACK. Where a mailed board letter is (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): chosen from the list of what could be built after 0.226.0: "Letters the board mails through PostGrid would show when they are on the way, delivered or returned. Today you look that up at PostGrid."
+
+**How**: the job that already reads the status of Paper mail every 3 hours reads board letters too. The letter's page shows each piece with its status and, for certified mail, the USPS tracking number; the Board letters list shows the certified piece's status, or what went wrong with either piece. A piece that came back, was refused or lost, or that PostGrid canceled is on My items until a board member presses "I dealt with it"; a lost one also stops asking when the carrier has it again.
+
+**Choices made**: letters mailed in the 60 days before the release are followed too. No email is sent when a letter arrives or comes back; My items is enough. A returned letter isn't mailed again by a button: the address was wrong or refused, so somebody looks first, then prints the signed copy or writes a new letter. A First-Class letter is read on after PostGrid's guess that it was delivered, because it can still come back.
+
+**Trade-off**: First-Class mail has no proof of delivery. "Delivered (most likely)" is PostGrid's estimate; only certified mail says who has it.
+
 ## D-LAST-RAN. Automations says what each one did (owner's list, 2026-12-29)
 
 **How**: "Last ran" is read from the background jobs and each automation's own records, so nothing new is stored. An automation without a job of its own works when something comes in, and the page says so. A run that failed doesn't count as the last run; the sysadmins hear about it as before. This month's PostGrid mail of the three automations that mail is one line with the portal's estimate, counted only for what the portal sent by itself. There is still no shared limit: each automation keeps its own.

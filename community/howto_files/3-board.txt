@@ -36,13 +36,14 @@ words: urgent text sms emergency alert water storm shut off tomorrow outage tell
 for: letters.write
 page: board_letters
 feature: esign
-words: board letter write letterhead company vendor attorney township certified mail signed letter one homeowner owner email a letter pdf attach attachment table upload a letter word file file only right address
+words: board letter write letterhead company vendor attorney township certified mail signed letter one homeowner owner email a letter pdf attach attachment table upload a letter word file file only right address track tracking where is delivered returned came back
 1. Open [[Board letters]] (under Publish & decide), choose [[New letter]] and then To a person or company.
 2. Fill in the recipient, subject and body, or choose [[Upload a PDF]] for a finished letter. Choose up to six signers. For an owner, pick them under Is it to an owner? If the letter has to go by mail, check that box. A table or checklist goes with it as a PDF under Attachment. [[See it as printed]] shows the PDF.
 3. Read it as printed and choose Agree the wording. The letter's page says who may.
 4. Choose [[Send for signing]]. Each signer signs on their own login.
 5. Once everyone has signed, the letter's page has the ways to send it: [[Email the letter]] to an owner who chose email, Send through PostGrid, or [[Download to print]] and then mark it as mailed by hand.
 6. If you emailed the signed copy yourself, choose [[Mark as sent by email]] and give the date. If it goes to nobody, choose [[File it, send nothing]].
+7. A letter sent through PostGrid shows Where it is on its page. If it comes back, check the address, send it again by hand or as a new letter, then choose [[I dealt with it]].
 
 ### Write the Annual Board Letter
 for: letter.manage
@@ -644,3 +645,15 @@ words: resign step down leave quit away vacation cover backup absent stand in su
 2. Any board member can take most tasks for you. Nobody can vote for you.
 3. To resign, tell the board in writing. Another board member opens [[People]] (under Association), opens you and chooses [[End seat]].
 Keep at least two board members who can sign in and two bank signers.
+
+### Connect Claude to the portal
+for: connector.use
+page: connector_page
+feature: claude_connector
+words: claude anthropic ai assistant connector mcp connect chat phone client id disconnect
+1. Open your profile and choose [[Claude connector]].
+2. Choose [[Get my client ID]] and confirm it's you with your passkey or authenticator app.
+3. In Claude, open Settings, then Connectors, and add a custom connector with the address and the client ID on the page.
+4. Claude opens the portal. Confirm it's you again and choose [[Allow]].
+5. To end it, open the same page and choose [[Disconnect]].
+Every board member is emailed when someone connects. Before you connect, switch off "Help improve Claude" in Claude's privacy settings.
