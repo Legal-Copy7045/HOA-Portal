@@ -89,10 +89,9 @@ def _blocks(text: str) -> list[_Block]:
     for n, line in enumerate(lines):
         if not postgrid.is_city_line(line) or postgrid.state_of(line) not in US_STATES:
             continue
-        above = lines[max(0, n - ABOVE) : n]
-        for up, before in enumerate(above):  # what stands over it ends at another address
-            if postgrid.is_city_line(before):
-                above = lines[n - len(above) + up + 1 : n]
+        above = lines[max(0, n - ABOVE) : n]  # up to the address that stands over it
+        towns = [up for up, before in enumerate(above) if postgrid.is_city_line(before)]
+        above = above[towns[-1] + 1 :] if towns else above
         whole = postgrid.split_one_line(line)
         if whole and _STREET.search(whole[0]):  # "Pat Example, 1 Alpha Way, Anytown, PA 19380"
             *names, road = (x.strip() for x in whole[0].split(","))
@@ -167,8 +166,7 @@ def read(data: bytes, to: postgrid.Address) -> Found:
     if not blocks:
         return Found(UNREAD)
     first = blocks[0]
-    known = {recipient_check.squeezed(line) for line in _ours()}
-    known |= {recipient_check.squeezed(line) for b in ours for line in b.place}
+    known = _runs(_ours()) | {recipient_check.squeezed(line) for b in ours for line in b.place}
     lines = _lines(text)
     if _ABOUT.match(lines[first.at]) or any(
         _TEXT.match(line) or (_ROAD.match(line) and recipient_check.squeezed(line) not in known)

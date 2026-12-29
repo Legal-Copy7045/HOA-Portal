@@ -39,6 +39,26 @@ _DIRECTIONS = {
 _SUFFIXES = {
     word: short
     for short, words in {
+        "anx": "annex anex annx", "arc": "arcade", "bch": "beach", "blf": "bluff bluf",
+        "blfs": "bluffs", "btm": "bottom bot bottm", "brks": "brooks", "bg": "burg",
+        "bgs": "burgs", "byu": "bayou bayoo", "cp": "camp cmp", "cyn": "canyon canyn cnyn",
+        "cpe": "cape", "clfs": "cliffs", "clb": "club", "cmns": "commons", "cors": "corners",
+        "crse": "course", "cts": "courts", "cvs": "coves", "crst": "crest", "curv": "curve",
+        "dm": "dam", "dv": "divide div", "drs": "drives", "exts": "extensions", "fry": "ferry frry",
+        "flt": "flat", "flts": "flats", "frd": "ford", "frds": "fords", "frg": "forge forg",
+        "frgs": "forges", "frks": "forks", "ft": "fort frt", "glns": "glens", "grns": "greens",
+        "grvs": "groves", "hbrs": "harbors", "inlt": "inlet", "is": "island islnd",
+        "iss": "islands", "jcts": "junctions", "ky": "key", "kys": "keys", "lgt": "light",
+        "lgts": "lights", "lf": "loaf", "lck": "lock", "lcks": "locks", "ldg": "lodge",
+        "mnrs": "manors", "msn": "mission", "mtwy": "motorway", "mtns": "mountains",
+        "nck": "neck", "opas": "overpass", "pne": "pine", "pnes": "pines", "prts": "ports",
+        "psge": "passage", "radl": "radial", "rpd": "rapid", "rpds": "rapids", "rst": "rest",
+        "rds": "roads", "rte": "route", "shl": "shoal", "shls": "shoals", "skwy": "skyway",
+        "sqs": "squares", "stra": "stravenue", "sts": "streets", "trak": "track",
+        "trfy": "trafficway", "trwy": "throughway", "tunl": "tunnel", "un": "union",
+        "uns": "unions", "upas": "underpass", "vlys": "valleys", "via": "viaduct",
+        "vws": "views", "vlgs": "villages", "vl": "ville", "wl": "well", "wls": "wells",
+        "xrds": "crossroads",
         "aly": "alley ally", "ave": "avenue av aven avenu", "bnd": "bend",
         "blvd": "boulevard boul", "br": "branch", "brg": "bridge", "brk": "brook",
         "byp": "bypass", "cswy": "causeway", "ctr": "center centre", "cir": "circle circ",
@@ -85,8 +105,8 @@ _UNIT_ON_PAGE = re.compile(
 )
 _RURAL = re.compile(r"\b(?:rural\s+(?:route|rte|rt)|r\s?r|r\s?d)\s+(?=\d)")
 _ROUTE = re.compile(
-    r"\b(?:(?:(?:u\s?s|state|pa|county)\s+)?(?:route|rte|rt|highway|hwy|road|rd)"
-    r"|u\s?s|s\s?r|c\s?r)\s+(?=\d)"
+    r"\b(?:(?:(?:u\s?s|state|pa|pennsylvania|county)\s+)?(?:route|rte|rt|highway|hwy|road|rd)"
+    r"|u\s?s|s\s?r|c\s?r|pa)\s+(?=\d{1,4}\b)"
 )
 _FRACTIONS = {"\u00bd": " 1/2", "\u00bc": " 1/4", "\u00be": " 3/4"}
 _PO_BOX = re.compile(r"\b(?:post\s+office|p\s?o)\s*box\b")
@@ -210,6 +230,7 @@ class Street:
     # Its words as they are typed, together: with "Lane", and without.
     typed: str = field(compare=False)
     bare: str = field(compare=False)
+    whole: str = field(compare=False)  # ``name`` with the suffix where it stands
 
 
 def _street_words(lines) -> list[str]:
@@ -251,12 +272,14 @@ def street(*lines: str) -> Street:
             house = house or f"box{words[n]}"
         elif word in _UNITS:
             kind = _UNITS[word]
+            last = numbers[-1][1] if numbers and words[n - 1] == numbers[-1][1] else ""
+            if kind == "fl" and (floor := re.fullmatch(r"(\d+)(?:st|nd|rd|th)", last)):
+                numbers[-1] = ("fl", floor[1])  # "2nd Floor"
+                n += 1
+                continue
             while n + 1 < len(words) and words[n + 1] in _UNITS:  # "Apt #4"
                 n += 1
-            ordinal = numbers and re.fullmatch(r"(\d+)(?:st|nd|rd|th)", numbers[-1][1])
-            if kind == "fl" and ordinal and words[n - 1] == numbers[-1][1]:  # "2nd Floor"
-                numbers[-1] = ("fl", ordinal[1])
-            elif n + 1 < len(words):
+            if n + 1 < len(words):
                 n += 1
                 numbers.append((kind, words[n]))
         elif n and n == len(words) - 1 and word in _PLACES:
@@ -283,7 +306,7 @@ def street(*lines: str) -> Street:
         n += 1
     kinds = {kind for kind, _value in numbers}
     ends, bare = [w for w in names if w in _SUFFIXES], typed
-    suffix = ends[-1] if ends else ""
+    suffix, whole = ends[-1] if ends else "", "".join(names)
     if suffix:
         at = len(names) - 1 - names[::-1].index(suffix)
         names = names[:at] + names[at + 1 :]
@@ -296,6 +319,7 @@ def street(*lines: str) -> Street:
         "".join(names),
         "".join(typed),
         "".join(bare),
+        whole,
     )
 
 
@@ -309,12 +333,16 @@ def same_street(one: Street, other: Street, *, alike: bool = False) -> bool:
         return False
     if one.typed == other.typed:  # "Lakeview" and "Lake View"
         return True
-    if one.name == other.name or (
-        alike and (_alike(one.name, other.name) or _alike(one.bare, other.bare))
+    # "Fox Hill" and "Fox Hill Rd": what ends the one is part of the other's name.
+    if other.name and one.name and (one.whole == other.name or one.name == other.whole):
+        return True
+    if (
+        one.name == other.name
+        or (one.bare and one.bare == other.bare)
+        or (alike and (_alike(one.name, other.name) or _alike(one.bare, other.bare)))
     ):
         return not (one.suffix and other.suffix) or one.suffix == other.suffix
-    # "Fox Hill" and "Fox Hill Rd": what ends the one is part of the other's name.
-    return one.name + one.suffix == other.name or one.name == other.name + other.suffix
+    return False
 
 
 def _alike(one: str, other: str) -> bool:

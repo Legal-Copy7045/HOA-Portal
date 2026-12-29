@@ -4,6 +4,8 @@ house"). Internal: whoever sends the letter checks its own permission."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from comms import recipient_check
 from core.scoping import system_access
 
@@ -28,25 +30,45 @@ def _read(text: str) -> tuple[list[str], tuple[str, str]]:
     return lines, town
 
 
-def _said(lines: list[str]) -> set:
-    """Every street the lines may give: each with all that belongs to it, so an apartment
-    on a line of its own is never left out."""
-    out = set()
-    for a in range(len(lines)):
-        for b in range(a + 1, len(lines) + 1):
-            rest = recipient_check.street(*lines[b:])
-            if not rest.numbers:
-                out.add(recipient_check.street(*lines[a:b]))
-    return {street for street in out if street.house}
+_UNIT = {"unit", "bldg", "fl"}
+
+
+def _only_unit(line: str) -> bool:
+    """An apartment on a line of its own: part of the street over it. "PA 19380", a phone
+    number or "Lot 7" is not."""
+    read = recipient_check.street(line)
+    return not read.house and not read.typed and any(kind in _UNIT for kind, _n in read.numbers)
+
+
+def _street(lines: list[str]) -> recipient_check.Street:
+    """The first line's street, with the apartment lines right under it."""
+    n = 1
+    while n < len(lines) and _only_unit(lines[n]):
+        n += 1
+    read = recipient_check.street(*lines[:n])
+    # A lot's number says nothing the street's doesn't.
+    return replace(read, numbers=tuple(x for x in read.numbers if x[0] != "lot"))
 
 
 def at_home(address: str, street: str) -> bool:
     """Whether the postal ``address`` is that of the home at ``street``: the same street
     and apartment, and the same town when both give one."""
+    from comms import postgrid
+
     home, town = _read(street)
     lines, other = _read(address)
-    if not home or recipient_check.street(*home) not in _said(lines):
+    if not home:
         return False
+    at = _street(home)
+    found = [_street(lines[n:]) for n in range(len(lines))]
+    if at not in found and not any(
+        read.house and recipient_check.same_street(read, at) for read in found
+    ):
+        # "1 Alpha Way Anytown, PA 19380"
+        cities = [x.split() for x in (address or "").splitlines() if postgrid.is_city_line(x)]
+        starts = (" ".join(words[:n]) for words in cities for n in range(2, len(words)))
+        if not any(_street([start]) == at for start in starts):
+            return False
     return not (all(town) and all(other)) or town[0] == other[0] or town[1] == other[1]
 
 

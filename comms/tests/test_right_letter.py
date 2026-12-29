@@ -267,6 +267,18 @@ def test_a_page_names_the_whole_address_and_no_other(page, names):
         ("12 Twenty-First Street", "12 21ST ST", True),
         ("12\u00bd Main St", "12 1/2 MAIN ST", True),
         ("12 Oak Ln Bldg 2 Apt 3", "12 OAK LN APT 3 BLDG 2", True),
+        ("12 Lake View Drive", "12 LAKEVIEW DR", True),
+        ("12 Lakeview Drive", "12 LAKE VIEW DR", True),
+        ("12 Oakhill Lane", "12 OAK HILL LN", True),
+        ("12 Red Bluff", "12 RED BLF", True),
+        ("12 Pine Crest", "12 PINE CRST", True),
+        ("12 Valley Forge", "12 VALLEY FRG", True),
+        ("12 Long Island", "12 LONG IS", True),
+        ("5 Oak Ln, 2nd Floor, Apt 3", "5 OAK LN FL 2 APT 3", True),
+        ("1420 PA-52", "1420 STATE ROUTE 52", True),
+        ("1420 Pennsylvania Route 52", "1420 STATE ROUTE 52", True),
+        ("12 St Andrews", "12 ST ANDREWS DR", True),
+        ("12 Mount Vernon", "12 MT VERNON RD", True),
         ("12 Main St", "12 MAINE ST", None),  # a letter off: not confirmed
         ("12 Orchrad Way", "12 ORCHARD WAY", None),
         # Another home.

@@ -556,6 +556,8 @@ def test_the_name_over_another_address_is_not_the_recipients(w, monkeypatch):  #
     assert kind(["Pat Example", *casey[1:]], *pat, *casey, "Dear Casey,") == "unread"
     assert kind(pat, *ours, *casey, "Dear Casey,", "cc:", *pat) != "same"
     assert kind(pat, *ours, *pat, "Dear Pat,") == "same"
+    line = f"{ours[1]}, {ours[2]}"  # the letterhead's, and the return address
+    assert kind(casey, ours[0], line, line, *casey, "Dear Casey,") == "same"
 
 
 def test_only_whole_parts_of_an_address_are_left_out():

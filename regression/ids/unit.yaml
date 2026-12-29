@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66197
+# highest issued: UNIT-66216
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30345,3 +30345,22 @@ UNIT-66194: "documents/tests/test_right_recipient.py::test_whether_an_address_is
 UNIT-66195: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[12 1/2 Main St\\nAnytown, PA 19380-12\\xbd Main St-True]"
 UNIT-66196: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way\\nOthertown, PA 19000-1 Alpha Way, Anytown, PA 19380-False]"
 UNIT-66197: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way\\nOthertown, PA 19000-1 Alpha Way-True]"
+UNIT-66198: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Lake View Drive-12 LAKEVIEW DR-True]"
+UNIT-66199: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Lakeview Drive-12 LAKE VIEW DR-True]"
+UNIT-66200: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Oakhill Lane-12 OAK HILL LN-True]"
+UNIT-66201: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Red Bluff-12 RED BLF-True]"
+UNIT-66202: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Pine Crest-12 PINE CRST-True]"
+UNIT-66203: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Valley Forge-12 VALLEY FRG-True]"
+UNIT-66204: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Long Island-12 LONG IS-True]"
+UNIT-66205: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[5 Oak Ln, 2nd Floor, Apt 3-5 OAK LN FL 2 APT 3-True]"
+UNIT-66206: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[1420 PA-52-1420 STATE ROUTE 52-True]"
+UNIT-66207: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[1420 Pennsylvania Route 52-1420 STATE ROUTE 52-True]"
+UNIT-66208: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 St Andrews-12 ST ANDREWS DR-True]"
+UNIT-66209: "comms/tests/test_right_letter.py::test_the_street_postgrid_records[12 Mount Vernon-12 MT VERNON RD-True]"
+UNIT-66210: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way\\nAnytown\\nPA 19380-1 Alpha Way-True]"
+UNIT-66211: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way\\nAnytown, Pennsylvania 19380-1 Alpha Way-True]"
+UNIT-66212: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way\\nAnytown, PA 19380\\n610-555-0100-1 Alpha Way-True]"
+UNIT-66213: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way\\nLot 7\\nAnytown, PA 19380-1 Alpha Way-True]"
+UNIT-66214: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[1 Alpha Way Anytown, PA 19380-1 Alpha Way-True]"
+UNIT-66215: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[Alpha Way\\nAnytown, PA 19380-Alpha Way-True]"
+UNIT-66216: "documents/tests/test_right_recipient.py::test_whether_an_address_is_a_home[5 Oak Lane\\nApt C\\nAnytown\\nPA 19380-5 Oak Lane\\nApt B-False]"
