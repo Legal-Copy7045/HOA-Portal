@@ -905,3 +905,21 @@ def test_connecting_and_switching_off_take_turns(client, board, on, monkeypatch)
             request=RequestFactory().post("/oauth/token"),
         )
     assert taken and not ConnectorGrant.objects.unscoped("t").exists()
+
+
+def test_a_strangers_token_requests_do_not_use_up_the_members(client, board, on, monkeypatch):
+    """Every Claude user comes from the same addresses (EXP-001, BUG-002 of 0.227.0's review)."""
+    monkeypatch.setattr(connector, "TOKEN_REQUESTS_PER_IP_HOUR", 2)
+    client_id, tokens = _tokens(client, board)
+    junk = {"grant_type": "refresh_token", "client_id": "made-up", "refresh_token": "x.y"}
+    answers = [client.post(reverse("oauth_token"), junk).status_code for _ in range(4)]
+    assert answers[-1] == 429
+    refreshed = client.post(
+        reverse("oauth_token"),
+        {
+            "grant_type": "refresh_token",
+            "client_id": client_id,
+            "refresh_token": tokens["refresh_token"],
+        },
+    )
+    assert refreshed.status_code == 200

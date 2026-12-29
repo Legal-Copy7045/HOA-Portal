@@ -255,6 +255,8 @@ def test_search_leaves_out_homes_which_match_owner_names():
         "(717) 555-0100",
         "1-717-555-0100",
         "717-555-0100 ext 12",
+        "717 - 555 - 0100",
+        "717\u2013555\u20130100",
     ],
 )
 def test_phone_numbers_are_masked_in_any_common_form(text):

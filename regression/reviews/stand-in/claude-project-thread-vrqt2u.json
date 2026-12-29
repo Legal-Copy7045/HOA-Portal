@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-vrqt2u",
  "reviewed_commit": "7622e2548f3cbd2c6beb82321a8157e891241c77",
- "reviewed_at": "2026-12-29 11:52 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2026-12-29 12:06 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 2,
+ "passes": 3,
  "findings": [
   {
    "id": "SIR-001",
@@ -151,6 +151,54 @@
    "line": 14,
    "outcome": "fixed",
    "note": "5f1830e26"
+  },
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "Phone mask misses numbers typed with an en dash or with spaces around the dashes, so they go to Claude whole",
+   "file": "accounts/connector_reads.py",
+   "line": 30,
+   "outcome": "open"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "The per-address token limit is shared by everyone behind Anthropic's addresses, so junk requests from another Claude user can stop every member's refresh",
+   "file": "accounts/connector.py",
+   "line": 357,
+   "outcome": "open"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "decisions.md names the owner by first name twice",
+   "file": "docs/decisions.md",
+   "line": 6267,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "Token request limits are spent before any credential is checked, so a stranger can block board members' token refreshes",
+   "file": "accounts/connector.py",
+   "line": 351,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "info",
+   "title": "An address already over its token limit still writes a new cache row for each made-up client ID",
+   "file": "accounts/connector.py",
+   "line": 355,
+   "outcome": "open"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "An authorization code used a second time is refused, but the connection made with it stays open",
+   "file": "accounts/connector.py",
+   "line": 386,
+   "outcome": "open"
   }
  ]
 }

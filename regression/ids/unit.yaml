@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66716
+# highest issued: UNIT-66719
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30501,3 +30501,6 @@ UNIT-66713: "accounts/tests/test_connector_reads.py::test_the_setup_step_names_e
 UNIT-66714: "accounts/tests/test_connector.py::test_signing_everyone_out_spends_the_unused_codes"
 UNIT-66715: "accounts/tests/test_connector.py::test_a_token_near_the_end_of_the_connection_says_its_real_time"
 UNIT-66716: "accounts/tests/test_connector.py::test_connecting_and_switching_off_take_turns"
+UNIT-66717: "accounts/tests/test_connector.py::test_a_strangers_token_requests_do_not_use_up_the_members"
+UNIT-66718: "accounts/tests/test_connector_reads.py::test_phone_numbers_are_masked_in_any_common_form[717 - 555 - 0100]"
+UNIT-66719: "accounts/tests/test_connector_reads.py::test_phone_numbers_are_masked_in_any_common_form[717\\u2013555\\u20130100]"

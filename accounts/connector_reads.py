@@ -22,14 +22,16 @@ from django.utils import timezone
 
 # Contact details never leave through a search snippet (D-CONNECTOR).
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+# Between a number's groups: a space, a dot or any dash, with or without spaces around it.
+_SEP = r"(?:\s?[.\u2010-\u2015-]\s?|\s)"
 _PHONE = re.compile(
     # International (+44 20 7946 0958), US with optional 1- and extension (a bare run of
     # 10 digits, or 11 starting with 1, reads as a US number and is masked: privacy first),
     # then a local 555-0142; shorter bare runs (invoice, check, permit numbers) stay.
-    r"\+\d{1,3}[\s.-]?\d{1,4}(?:[\s.-]?\d{2,4}){2,4}"
-    r"|(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}"
+    rf"\+\d{{1,3}}{_SEP}?\d{{1,4}}(?:{_SEP}?\d{{2,4}}){{2,4}}"
+    rf"|(?<!\d)(?:\+?1{_SEP}?)?\(?\d{{3}}\)?{_SEP}?\d{{3}}{_SEP}?\d{{4}}"
     r"(?:\s*(?:x|ext\.?)\s*\d{1,5})?(?!\d)"
-    r"|(?<![\d-])\d{3}[\s.-]\d{4}(?![\d-])",
+    rf"|(?<![\d-])\d{{3}}{_SEP}\d{{4}}(?![\d-])",
     re.IGNORECASE,
 )
 # Search areas left out: they are about people (Homes matches owners' names).
@@ -52,9 +54,9 @@ def _clean_snippet(text: str) -> str:
     """A search snippet is cut to length before it gets here, so an address or a number
     at a cut end may be only a part, which the masks miss: that end is left out."""
     if text.startswith("…"):
-        text = "…" + re.sub(r"^[\d\s().+-]*", "", text[1:])
+        text = "…" + re.sub(r"^[\d\s().+\u2010-\u2015-]*", "", text[1:])
     if text.endswith("…"):
-        text = re.sub(r"[\d\s().+-]*$", "", re.sub(r"\S*$", "", text[:-1])) + "…"
+        text = re.sub(r"[\d\s().+\u2010-\u2015-]*$", "", re.sub(r"\S*$", "", text[:-1])) + "…"
     return _clean(text)
 
 

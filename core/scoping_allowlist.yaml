@@ -9,6 +9,7 @@
 "accounts/board_views.py":
   "invitation_action": {uses: 1, reason: "invitation action"}
 "accounts/connector.py":
+  "_limit_token_requests": {uses: 1, reason: "Claude connector: whether a client ID is one of ours, yes or no, before any credential is checked"}
   "_end": {uses: 1, reason: "Claude connector: ends the one connection already found (by its token, its owner or the board switch), once"}
   "all_connections": {uses: 1, reason: "Claude connections page: every open connection for the sysadmin (system.connector_review): names, dates and counts only"}
   "authenticate": {uses: 1, reason: "Claude connector: the connection matching the bearer token's hash (the token is the credential; no session or actor yet)"}

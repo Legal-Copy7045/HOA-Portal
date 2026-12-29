@@ -349,15 +349,24 @@ def _refresh_token(family: str) -> str:
 
 
 def _limit_token_requests(client_id: str, request) -> None:
+    """A member's own client ID has its own allowance. Requests with any other ID share
+    their address's: every Claude user arrives from the same few addresses, so a
+    stranger's requests must not use up the members'."""
+    from accounts.models import ConnectorClient
     from core import rate_limit
     from core.net import client_ip
 
-    if rate_limit.over(
-        f"connector:token:{token_hash(client_id)[:32]}", TOKEN_REQUESTS_PER_HOUR
-    ) or rate_limit.over(
-        f"connector:token-ip:{token_hash(client_ip(request) or '-')[:32]}",
-        TOKEN_REQUESTS_PER_IP_HOUR,
-    ):
+    known = (
+        ConnectorClient.objects.unscoped("Claude connector: is this a client ID of ours")
+        .filter(client_id=client_id, revoked_at=None)
+        .exists()
+    )
+    if known:
+        key, limit = f"connector:token:{token_hash(client_id)[:32]}", TOKEN_REQUESTS_PER_HOUR
+    else:
+        address = token_hash(client_ip(request) or "-")[:32]
+        key, limit = f"connector:token-ip:{address}", TOKEN_REQUESTS_PER_IP_HOUR
+    if rate_limit.over(key, limit):
         raise OAuthError("slow_down", "Too many token requests; try again later.", 429)
 
 
