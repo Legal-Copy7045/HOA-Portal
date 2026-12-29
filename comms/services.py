@@ -25,13 +25,15 @@ def publish_announcement(
     request=None,
     communication=None,
     volunteer_activity=None,
+    attachment=None,
 ) -> Announcement:
     """Publish an announcement. ``expires_at`` (optional, a date or a
     datetime after now; a date means the end of that day) takes it off the
     dashboard then; it is set here only, as announcements are never edited.
     ``communication``: the approved owner communication it comes from (an
     announcement also mailed, 0.83.0): the layer emails the email homes the
-    full text, so the usual link email is not sent."""
+    full text, so the usual link email is not sent. ``attachment``: a PDF that goes
+    with it (``documents.mail_attachments``)."""
     require(actor, "announcement.publish")
     if not single_line(title) or not body.strip():
         raise CommsError("An announcement needs a title and a message.")
@@ -48,13 +50,19 @@ def publish_announcement(
             expires_at=expires_at,
             communication=communication,
             volunteer_activity=volunteer_activity,
+            attachment=attachment,
         )
         record_event(
             "announcement.published",
             actor=actor,
             request=request,
             target=announcement,
-            metadata={"audience": audience, "urgent": urgent, "expires": expires_at is not None},
+            metadata={
+                "audience": audience,
+                "urgent": urgent,
+                "expires": expires_at is not None,
+                **({"attachment_id": attachment.pk} if attachment is not None else {}),
+            },
         )
         if communication is None:
             from comms.tasks import email_announcement
@@ -65,9 +73,10 @@ def publish_announcement(
 
 
 def correct_announcement(
-    announcement: Announcement, *, title: str, body: str, actor, request=None
+    announcement: Announcement, *, title: str, body: str, actor, attachment=None, request=None
 ) -> Announcement:
     """Post a correction: a new announcement for the same people, which the old one links to.
+    ``attachment``: the PDF that goes with the correction (the form starts with the old one's).
     The old one keeps its words, is marked corrected and leaves the dashboards."""
     from comms.models import AnnouncementChange
 
@@ -88,6 +97,7 @@ def correct_announcement(
             urgent=locked.urgent,
             expires_at=locked.expires_at if not locked.expired() else None,
             volunteer_activity=locked.volunteer_activity,
+            attachment=attachment,
             actor=actor,
             request=request,
         )
@@ -310,6 +320,7 @@ def preview_mailed_announcement(
     audience: str = Audience.MEMBERS,
     expires_at=None,
     prelaunch: bool = False,
+    attachment=None,
     actor,
 ) -> bytes:
     """The PDF of the letters :func:`draft_mailed_announcement` would mail
@@ -323,7 +334,7 @@ def preview_mailed_announcement(
     _expiry(expires_at)  # refused here too, not first on Publish
     try:
         return owner_comms.preview_letters(
-            actor=actor, subject=subject, body=body, prelaunch=prelaunch
+            actor=actor, subject=subject, body=body, prelaunch=prelaunch, attachment=attachment
         )
     except owner_comms.CommunicationError as exc:
         raise CommsError(str(exc)) from exc
@@ -337,6 +348,7 @@ def draft_mailed_announcement(
     urgent: bool = False,
     expires_at=None,
     prelaunch: bool = False,
+    attachment=None,
     actor,
     request=None,
 ):
@@ -346,7 +358,8 @@ def draft_mailed_announcement(
     and each home gets the same title and text by its chosen method (owner
     2026-12-07): the full text by email, with a link to its page, or a
     paper letter (``comms.owner_comms``). Its page offers the letter as a
-    PDF; the email has no attachment.
+    PDF. ``attachment``: a PDF that goes with the email and behind the letter
+    (D-MAIL-ATTACH).
 
     ``prelaunch`` (D-PRELAUNCH, owner 2026-12-18): only while the pre-launch
     message hold is on; a board member, the writer too (D-ASK), sends it with
@@ -367,6 +380,7 @@ def draft_mailed_announcement(
                 "urgent": bool(urgent),
                 "expires_at": expires.isoformat() if expires else "",
                 **({"prelaunch": True} if prelaunch else {}),
+                **({"attachment": attachment.pk} if attachment is not None else {}),
             },
             actor=actor,
             request=request,
@@ -380,6 +394,8 @@ def _announcement_on_release(comm, release, actor, request) -> None:
     """Approved: publish it as written (the same title and text as the
     letters and the emails), linked to the communication."""
     import datetime as _dt
+
+    from comms import owner_comms
 
     options = comm.options or {}
     expires = options.get("expires_at") or None
@@ -396,6 +412,7 @@ def _announcement_on_release(comm, release, actor, request) -> None:
         actor=actor,
         request=request,
         communication=comm,
+        attachment=owner_comms.attachment_of(comm),
     )
 
 
@@ -411,6 +428,29 @@ def _announcement_link(comm) -> str:
     return settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[pk])
 
 
+def mail_attachment_shown(user, attachment_id: int) -> bool:
+    """Whether ``user`` reads something in this app that this PDF goes with (D-MAIL-ATTACH):
+    an announcement of theirs, or, for who prepares mailings, a notice or a mailing."""
+    from comms.models import Mailing, OwnerCommunication
+    from core import policy
+
+    if policy.can(user, "announcement.view") and (
+        Announcement.objects.for_user(user).filter(attachment_id=attachment_id).exists()
+    ):
+        return True
+    if (
+        policy.can(user, "owner_comms.view")
+        and OwnerCommunication.objects.for_user(user)
+        .filter(options__attachment=attachment_id)
+        .exists()
+    ):
+        return True
+    return (
+        policy.can(user, "mail.print")
+        and Mailing.objects.for_user(user).filter(shared_values__attachment=attachment_id).exists()
+    )
+
+
 def register_announcements() -> None:
     from comms import owner_comms
 
@@ -423,7 +463,7 @@ def register_announcements() -> None:
             url=lambda comm: reverse("announcements"),
             on_release=_announcement_on_release,
             # Owner 2026-12-07: the email homes get the full text by email
-            # (the letter's words) with a link to its page; no attachment.
+            # (the letter's words) with a link to its page.
             email_link=_announcement_link,
         ),
     )

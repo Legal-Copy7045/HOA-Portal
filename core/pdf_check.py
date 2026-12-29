@@ -268,11 +268,13 @@ def _own_page(page: Page, recipient: list[str]) -> bool:
 def starts_on_own_page(data: bytes, recipient: list[str]) -> bool:
     """Whether a service can print the addresses on the first page: their zone
     holds the return address and the whole recipient, and nothing else."""
+    from pypdf import PdfReader
+
     try:
-        pages = read(data)
+        first = _read_page(PdfReader(io.BytesIO(data)).pages[0])
     except Exception:  # a PDF that can't be read back keeps the service's address page
         return False
-    return bool(pages) and _own_page(pages[0], recipient) and _clears(data)
+    return _own_page(first, recipient) and _clears(data)
 
 
 def _touching(a: Run, b: Run) -> bool:

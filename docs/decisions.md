@@ -6213,3 +6213,13 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 - **D-ACORN-OWN-STANDING. The helper never says as a fact that the asker's own request was approved or turned down.** When the AI service writes such a sentence, only the document's own words are shown.
 - **D-AMEND-TELLER. The board may name another teller for an open amendment ballot only when the present one can't finish it**: no longer an owner, now on the board or the manager, or a paper ballot waits that they may not check (their own home's, one they sent in, or any while they have no portal login). The database allows that one change until every question is certified, and nothing else on an open ballot. Never otherwise, so nobody can look for a friendlier count. The new teller meets the same tests; the first one stays in the record and the change is audited.
 - **D-AMEND-MEETING-HELD. The count of an amendment vote is certified only once its owners' meeting is running or was held.** A canceled meeting leaves no result: the amendments go on a new ballot. Canceling after voting closed stays possible (a meeting that can't take place must not be marked held), which differs from the review's proposal to refuse it.
+
+## D-MAIL-ATTACH. A PDF can go with a mailing (owner, 2026-12-28)
+
+**Owner's request** (2026-12-28): "We might need the feature to be able to upload an attachment to go with a mailing", after a letter whose appendix is a table, which the portal's plain letters can't hold.
+
+**How**: a board letter, an announcement and a Paper mail mailing take one PDF. It goes behind every paper letter and with every email, and the text names it. This replaces "the email has no attachment" for mailed announcements (2026-12-07) when the writer adds one.
+
+**Choices made**: a PDF only; Word and Excel files are saved as a PDF first, so that everybody gets the same pages. At most 10 pages (five sheets) and 5 MB, because each home's envelope and email carries it. The portal keeps and sends its own copy of the pages, laid out again on letter sheets by a separate process without links, scripts, form fields or files inside, never the uploaded file itself. In a board letter it is part of the wording the board agrees and of the signed PDF. A delinquency notice and a combined envelope take none: their statements are checked page by page before they are mailed. Anyone who may read the announcement, notice, mailing or letter may open its attachment, and so may the person who uploaded it; nobody else.
+
+**Trade-off**: the pages are printed at about 94% to leave room for the line at the foot of a signed letter, and links in the PDF don't work in the copy owners get. Notices drafted from a meeting, a budget or a special assessment page don't offer it yet.

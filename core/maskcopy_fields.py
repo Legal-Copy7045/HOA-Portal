@@ -1616,6 +1616,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "signers": K,
         "sha256": K,
     },
+    # D-MAIL-ATTACH: its file is an Attachment, masked as every other. One person's
+    # rows differ in the upload's checksum or in the title, so both masked values stay distinct.
+    "documents.MailAttachment": {"title": REF, "sha256": HASH},
     "documents.BoardLetterEvent": {
         "kind": K,
         "text": TEXT,

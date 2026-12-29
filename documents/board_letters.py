@@ -149,6 +149,11 @@ def canonical(v) -> str:
             # Only when set, so earlier versions keep their fingerprint.
             *(["mail only"] if v.mail_only else []),
             *([f"owner {v.owner_key}"] if v.owner_key else []),
+            *(
+                [f"attachment {v.attachment.sha256} {v.attachment.words}"]
+                if v.attachment_id
+                else []
+            ),
         ]
     )
 
@@ -426,6 +431,7 @@ def _version_fields(
     signers: list[str],
     owner: str = "",
     mail_only: bool = False,
+    attachment=None,
     kept_owner: str = "",
 ) -> dict:
     """``kept_owner``: the owner of the version being changed, who may have
@@ -477,6 +483,7 @@ def _version_fields(
         "mail_only": bool(mail_only),
         "owner_person_id": person_id,
         "owner_lot_id": lot_id,
+        "attachment": attachment,
     }
 
 
@@ -752,7 +759,16 @@ def render(version: BoardLetterVersion, signers: list, *, on: datetime.date):
     with pdf.layout(pdf.STAMPED):
         p = _paragraphs(version, signers, on, profile)
         with pdf.tightened(pdf.tidy_step(p)):
-            return pdf.render_with_spots(p, title=pdf.plain(version.subject))
+            data, spots = pdf.render_with_spots(p, title=pdf.plain(version.subject))
+    if version.attachment_id:
+        # Part of what is signed, mailed and emailed (D-MAIL-ATTACH).
+        from documents import mail_attachments
+
+        try:
+            data = mail_attachments.behind(data, version.attachment)
+        except mail_attachments.AttachmentError as exc:
+            raise LetterError(str(exc)) from exc
+    return data, spots
 
 
 def _paragraphs(version: BoardLetterVersion, signers: list, on: datetime.date, profile) -> list:
@@ -783,6 +799,10 @@ def _paragraphs(version: BoardLetterVersion, signers: list, on: datetime.date, p
     else:  # a preview before anyone is named
         box = pdf.SignatureBox(key=1, width=150, height=24)
         p += [("signature", box), ("normal", "Board of Directors")]
+    if version.attachment_id:
+        from documents import mail_attachments
+
+        p += [("gap", ""), ("normal", pdf.plain(mail_attachments.line(version.attachment)))]
     return p
 
 
@@ -813,7 +833,10 @@ def pages(letter: BoardLetter, st: LetterState, signers: list) -> int:
         return 0
     from documents import esign_pdf
 
-    data, _spots = render(st.version, signers, on=timezone.localdate())
+    try:
+        data, _spots = render(st.version, signers, on=timezone.localdate())
+    except LetterError:  # its attachment can't be read: the page still opens, to replace it
+        return 0
     return esign_pdf.page_count(data)
 
 

@@ -60,6 +60,7 @@ AREAS = {
     "ledger.resalerequest": "Resale certificate",
     "governance.recordsrequest": "Records request file",
     "community.reviewphoto": "Vendor review photo",
+    "documents.mailattachment": "Attachment to a mailing",
 }
 ARC_FORM_LABELS = (  # every label a signed form has carried (0.64.0 review BUG-001)
     "Signed acknowledgment form",

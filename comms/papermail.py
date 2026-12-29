@@ -99,6 +99,9 @@ CERTIFIED = "certified"
 # return receipt.
 DOCUMENT = "document"
 RECEIPT = "return_receipt"
+# An uploaded PDF that goes behind each letter (D-MAIL-ATTACH): its id only
+# (``documents.mail_attachments``).
+ATTACHMENT = "attachment"
 LABELS_PER_SHEET = 30
 MAX_BODY = 8000
 
@@ -268,6 +271,7 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
     values.pop(CERTIFIED, None)
     values.pop(DOCUMENT, None)
     values.pop(RECEIPT, None)
+    values.pop(ATTACHMENT, None)
     values.pop("paper_fee", None)  # the statement fee kept on the batch, not a placeholder
     values.update(
         {
@@ -401,14 +405,21 @@ def as_kept(subject: str, body: str) -> tuple[str, str]:
 
 
 def preview(
-    *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
+    *,
+    actor,
+    defaults: dict,
+    subject: str,
+    body: str,
+    everyone: bool,
+    lot_id: int | None,
+    attachment=None,
 ) -> dict:
     """The groups this would go to and the first letter, filled in, as text
     (nothing is recorded). Board and manager."""
     require(actor, "mail.print")
     subject, body = as_kept(subject, body)
     groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
-    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
+    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups, attachment=attachment)
     first = None
     if groups:
         from community.services import paper_mail_letters
@@ -462,6 +473,7 @@ def preview_pdf(
     everyone: bool,
     lot_id: int | None,
     groups: list[dict] | None = None,
+    attachment=None,
 ) -> tuple[bytes, int]:
     """(PDF, pages) of the letters as they would print, for review before the
     mailing is prepared (owner 2026-11-30): nothing is recorded, no barcodes
@@ -474,10 +486,13 @@ def preview_pdf(
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     refuse_unaddressed(groups)
-    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
+    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups, attachment=attachment)
     conf, profile = settings(), _profile()
     parts: list = []
     total = 0
+    if attachment is not None:
+        each = [_letter_pages(draft, letter, conf, profile, None) for letter in _letters(draft)]
+        return _attached(draft, each, duplex=False)
     for letter in _letters(draft):
         own = _letter_pages(draft, letter, conf, profile, None)
         parts.append(("placed", own))
@@ -503,6 +518,7 @@ def _unsaved(
     certified=False,
     document=None,
     receipt=None,
+    attachment=None,
 ) -> Mailing:
     from community.notices import CONSENT_VERSION
 
@@ -518,7 +534,13 @@ def _unsaved(
         # Which copy it was made for (a resale certificate's number, 0.107.0).
         if isinstance(document.get("revision"), int):
             shared[DOCUMENT]["revision"] = document["revision"]
+    if attachment is not None:
+        from documents import mail_attachments
 
+        if enclosure or document or not takes_attachment(defaults["kind"]):
+            raise PaperMailError("An attachment can't go with this mailing.")
+        shared[ATTACHMENT] = attachment.pk
+        body = f"{body}\n\n{mail_attachments.line(attachment)}"
     return Mailing(
         kind=defaults["kind"],
         subject=subject,
@@ -575,6 +597,7 @@ def create_mailing(
     document: dict | None = None,
     receipt: bool | None = None,
     by_portal: bool = False,
+    attachment=None,
 ) -> Mailing:
     """Record a mailing (append-only) with who it goes to as of now. ``by_portal``: the
     portal makes it by itself in ``actor``'s name, and the audit log says so (#590).
@@ -585,7 +608,9 @@ def create_mailing(
     in the same envelope, made again whenever the letters print
     (``community.services.mailing_enclosure``). ``document``: the ids of a
     document printed as the letter itself (comms/document_send.py);
-    ``receipt``: whether a certified copy asks for a return receipt."""
+    ``receipt``: whether a certified copy asks for a return receipt.
+    ``attachment``: an uploaded PDF behind every letter, which names it
+    (``documents.mail_attachments``, D-MAIL-ATTACH)."""
     require(actor, "mail.print")
     subject, body = as_kept(subject, body)
     if groups is None:
@@ -594,7 +619,17 @@ def create_mailing(
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     refuse_unaddressed(groups)
     mailing = _unsaved(
-        defaults, subject, body, everyone, lot_id, groups, enclosure, certified, document, receipt
+        defaults,
+        subject,
+        body,
+        everyone,
+        lot_id,
+        groups,
+        enclosure,
+        certified,
+        document,
+        receipt,
+        attachment,
     )
     if actor is not SYSTEM and not by_portal and not document:
         refuse_unknown_placeholders(mailing)
@@ -613,6 +648,7 @@ def create_mailing(
                 "homes": mailing.homes_count,
                 "consent_version": mailing.consent_version,
                 **({"enclosure": True} if enclosure else {}),
+                **({"attachment_id": attachment.pk} if attachment is not None else {}),
                 **({"document": str(document["kind"])} if document else {}),
                 **({"certified": True} if certified else {}),
                 **({"in_name_of": actor.pk} if by_portal and actor is not SYSTEM else {}),
@@ -1247,6 +1283,12 @@ def letters_pdf(
     bars = {} if first_only else _pieces(mailing, letters)
     if only is not None:
         letters = [x for x in letters if x["index"] in only]
+    if attachment_of(mailing) is not None:
+        each = [
+            _letter_pages(mailing, letter, conf, profile, bars.get(letter["index"]))
+            for letter in letters
+        ]
+        return _attached(mailing, each, duplex=duplex)
     if carries_enclosure(mailing):
         # Each letter, then its enclosure, padded as one piece (one envelope).
         parts: list = []
@@ -1284,6 +1326,43 @@ def letters_pdf(
         if duplex and len(own) % 2:
             pages.append([])
     return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
+
+
+def attachment_of(mailing: Mailing):
+    """The uploaded PDF behind each of its letters (D-MAIL-ATTACH), or None."""
+    from documents import mail_attachments
+
+    pk = (mailing.shared_values or {}).get(ATTACHMENT)
+    if pk is None:
+        return None
+    found = mail_attachments.get(pk)
+    if found is None:  # never a letter without what it says is attached
+        raise PaperMailError("This mailing's attachment can't be found.")
+    return found
+
+
+def takes_attachment(kind: str) -> bool:
+    """A delinquency notice carries the home's statement, which is checked before it
+    is mailed: nothing else goes with it."""
+    return kind != MailingKind.TEMPLATE
+
+
+def _attached(mailing: Mailing, each: list[list], *, duplex: bool) -> tuple[bytes, int]:
+    """(PDF, pages) of the letters (each its placed pages), each followed by the mailing's
+    uploaded PDF."""
+    from core import pdf_pages
+    from documents import mail_attachments
+
+    title = f"Paper mail {mailing.pk}" if mailing.pk else "Paper mail preview"
+    made = [pdf.render_placed(pages, title=title) for pages in each]
+    if not made:
+        return pdf.render_placed([[]], title=title), 1
+    try:
+        sheets = mail_attachments.sheets(attachment_of(mailing))
+    except mail_attachments.AttachmentError as exc:
+        raise PaperMailError(str(exc)) from exc
+    data = pdf_pages.followed_by(made, sheets, duplex=duplex)
+    return data, _pdf_pages(data)
 
 
 def document_spec(mailing: Mailing) -> dict | None:
@@ -1373,7 +1452,16 @@ def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tu
     from core import pdf_pages
 
     data, pages = _one_letter_pdf(mailing, letter, final=final)
-    return pdf_pages.letter_portrait(data), pages
+    data = pdf_pages.letter_portrait(data)
+    if (attachment := attachment_of(mailing)) is not None:
+        from documents import mail_attachments
+
+        try:
+            data = mail_attachments.behind(data, attachment)
+        except mail_attachments.AttachmentError as exc:
+            raise PaperMailError(str(exc)) from exc
+        pages += attachment.pages
+    return data, pages
 
 
 def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tuple[bytes, int]:
@@ -1429,7 +1517,10 @@ def has_enclosure(mailing: Mailing) -> bool:
     take it."""
     shared = mailing.shared_values or {}
     return bool(
-        shared.get(ENCLOSURE) or shared.get(DOCUMENT) or mailing.kind == MailingKind.COMBINED
+        shared.get(ENCLOSURE)
+        or shared.get(DOCUMENT)
+        or shared.get(ATTACHMENT)
+        or mailing.kind == MailingKind.COMBINED
     )
 
 

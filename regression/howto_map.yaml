@@ -157,3 +157,4 @@ features:
   launch_review_1227.yaml@0.218.0: ["Keep the emergency sheet right"]
   help_assistant.yaml@0.220.0: nothing_to_do
   letter_ways_1228.yaml@0.222.0: ["Write a Board letter to a person or company"]
+  mail_attachments_1228.yaml@0.224.0: ["Post an announcement", "Write a Board letter to a person or company", "Print and mail letters to owners"]

@@ -10,9 +10,10 @@ from django.views.decorators.http import require_POST
 from comms import drafts, event_types, owner_comms, services
 from comms.models import Announcement, AnnouncementRead, Audience, Event, SavedDraft
 from core import policy
+from documents.mail_attachment_forms import AttachmentFormMixin, received
 
 
-class AnnouncementForm(forms.Form):
+class AnnouncementForm(AttachmentFormMixin):
     title = forms.CharField(max_length=200)
     body = forms.CharField(widget=forms.Textarea(attrs={"rows": 6}))
     audience = forms.ChoiceField(choices=Audience.choices[:2])
@@ -210,8 +211,14 @@ def announcements(request):
     )
     if request.method == "GET" and draft is not None:
         initial = draft.data
+    data, problem = None, ""
+    if request.method == "POST":
+        policy.require(request.user, "announcement.publish")
+        data, problem = received(request)
     form = AnnouncementForm(
-        request.POST or None,
+        data,
+        user=request.user,
+        problem=problem,
         can_text=can_text,
         opted_in=opted_in,
         can_mail=can_mail,
@@ -222,9 +229,10 @@ def announcements(request):
     if request.method == "GET" and draft is not None:
         _say_what_is_gone(request, form, draft)
     if request.method == "POST":
-        policy.require(request.user, "announcement.publish")
         if drafts.asked(request):
-            return _save_draft(request, drafts.ANNOUNCEMENT, "announcements") or (
+            if problem:  # the words are kept all the same
+                messages.error(request, problem)
+            return _save_draft(request, drafts.ANNOUNCEMENT, "announcements", post=data) or (
                 _announcements_page(request, form, draft, unsaved=True)
             )
         previewing = request.POST.get("step") == "preview_pdf"
@@ -288,16 +296,22 @@ def announcements(request):
     return _announcements_page(request, form, draft)
 
 
-def _save_draft(request, kind, page, *args, key=""):
+def _save_draft(request, kind, page, *args, key="", post=None):
     """Keep the form as a draft and go back to its page; None when there is nothing to keep."""
     try:
-        draft = drafts.save(request.user, kind, request.POST, key=key)
+        draft = drafts.save(request.user, kind, post or request.POST, key=key)
     except drafts.DraftError as exc:
         messages.error(request, str(exc))
         return None
     words = "Saved as a draft. Nothing was sent; only you see it."
     if draft.below:
         words += " You had saved another one here since, so these words are below it."
+    if draft.two_files:
+        words += (
+            " It has the attachment you chose just now, not the earlier one."
+            if draft.data.get("attachment_id")
+            else " It has no attachment now."
+        )
     messages.success(request, words)
     return redirect(page, *args)
 
@@ -350,6 +364,7 @@ def _announcement_letter_preview(request, form, data, mailed: bool, prelaunch: b
             audience=data["audience"],
             expires_at=data.get("expires_at"),
             prelaunch=prelaunch,
+            attachment=data.get("attachment"),
             actor=request.user,
         )
     except services.CommsError as exc:
@@ -439,7 +454,7 @@ def announcement_detail(request, pk):
     return _announcement_page(request, announcement)
 
 
-class CorrectionForm(forms.Form):
+class CorrectionForm(AttachmentFormMixin):
     title = forms.CharField(max_length=200)
     body = forms.CharField(label="Message", widget=forms.Textarea(attrs={"rows": 8}))
 
@@ -464,7 +479,15 @@ def _announcement_page(request, announcement, form=None, *, unsaved=False):
         if not title.startswith("Correction: "):
             title = f"Correction: {title}"[:200]
         form = CorrectionForm(
-            initial=draft.data if draft else {"title": title, "body": announcement.body}
+            user=request.user,
+            kept=announcement.attachment_id,
+            initial=draft.data
+            if draft
+            else {
+                "title": title,
+                "body": announcement.body,
+                "attachment_id": str(announcement.attachment_id or ""),
+            },
         )
     refused = ""
     if unsaved and not can_correct:  # somebody else's went first: no box to give the words back in
@@ -503,12 +526,17 @@ def announcement_correct(request, pk):
     """Post a correction to a published announcement (issue 698)."""
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     policy.require(request.user, "announcement.publish")
-    form = CorrectionForm(request.POST)
+    posted, problem = received(request)
+    form = CorrectionForm(
+        posted, user=request.user, kept=announcement.attachment_id, problem=problem
+    )
     key = str(announcement.pk)
     if drafts.asked(request):
+        if problem:
+            messages.error(request, problem)
         # Corrected meanwhile: kept all the same, and shown with the announcement to copy from.
         return _save_draft(
-            request, drafts.CORRECTION, "announcement_detail", announcement.pk, key=key
+            request, drafts.CORRECTION, "announcement_detail", announcement.pk, key=key, post=posted
         ) or _announcement_page(request, announcement, form, unsaved=True)
     if form.is_valid():
         try:
@@ -572,11 +600,16 @@ def announcement_pdf(request, pk):
 
     from comms import owner_comms
     from documents.attachments import pdf_response
+    from documents.mail_attachments import AttachmentError
 
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     if announcement.communication_id is None:
         raise Http404
-    data = owner_comms.letter_pdf(announcement.communication)
+    try:
+        data = owner_comms.letter_pdf(announcement.communication)
+    except AttachmentError as exc:
+        messages.error(request, str(exc))
+        return redirect("announcement_detail", pk=announcement.pk)
     return pdf_response(data, f"announcement-{announcement.pk}.pdf")
 
 

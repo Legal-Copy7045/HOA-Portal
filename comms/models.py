@@ -132,6 +132,14 @@ class Announcement(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    # A PDF that goes with its email and its letter, and is on its page (D-MAIL-ATTACH).
+    attachment = models.ForeignKey(
+        "documents.MailAttachment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     objects = AnnouncementQuerySet.as_manager()
 

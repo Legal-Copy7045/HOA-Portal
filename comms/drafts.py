@@ -30,8 +30,9 @@ KINDS = {
         "send_text",
         "text_message",
         "volunteer_activity",
+        "attachment_id",
     ),
-    CORRECTION: ("title", "body"),
+    CORRECTION: ("title", "body", "attachment_id"),
     URGENT_TEXT: ("message", "link"),
     REPLY: ("body", "internal"),
 }
@@ -82,7 +83,10 @@ def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
         )
     if not any(data.get(name, "").strip() for name in WRITTEN):
         raise DraftError("Write something first, then save it as a draft.")
-    below = False
+    below = two_files = False
+    # Chosen, or taken off, by the person: not only what the page started with.
+    file = data.get("attachment_id", "")
+    chose_file = file != (post.get("attachment_was") or "")
     with transaction.atomic():
         # One save at a time for each person: the limits hold for a double press too.
         User.objects.select_for_update().filter(pk=user.pk).first()
@@ -92,17 +96,18 @@ def save(user, kind: str, post, *, key: str = "") -> SavedDraft:
         if draft is None and kind in ONE_EACH:
             draft = mine(user, kind, key).first()
             if draft is not None:
-                data, below = _below(draft.data, data), True
+                two_files = chose_file and draft.data.get("attachment_id", "") != file
+                data, below = _below(draft.data, data, chose_file=chose_file), True
         if draft is None and mine(user, kind, key).count() >= MOST:
             raise DraftError(f"You have {MOST} drafts here. Delete one first.")
         draft = draft or SavedDraft(user=user, kind=kind, key=key)
         draft.data, draft.saved_at = data, timezone.now()
         draft.save()
-    draft.below = below  # for the page's words
+    draft.below, draft.two_files = below, two_files  # for the page's words
     return draft
 
 
-def _below(kept: dict, new: dict) -> dict:
+def _below(kept: dict, new: dict, *, chose_file: bool = False) -> dict:
     """``new`` below what is ``kept``. An internal note among them keeps it all internal."""
     was, now = kept.get("body", ""), new.get("body", "").strip()
     title, other = kept.get("title", ""), new.get("title", "").strip()
@@ -117,7 +122,12 @@ def _below(kept: dict, new: dict) -> dict:
         was = f"{was}\n\n{other}" if was.strip() else other  # only the title differs (#789)
     if len(was) > MAX_CHARS:
         raise DraftError("You saved a longer draft here on another page. Nothing was changed.")
-    return {**new, **kept, "body": was}
+    out = {**new, **kept, "body": was}
+    # There can only be one attachment: the last choice, also none.
+    out.pop("attachment_id", None)
+    if file := (new if chose_file else kept).get("attachment_id"):
+        out["attachment_id"] = file
+    return out
 
 
 def done(user, kind: str, key: str = "", named=None) -> None:

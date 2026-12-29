@@ -276,6 +276,7 @@ _RESET = {
         RetentionScan DisposalCertificate
         SigningDraft SigningDraftPage
         AdoptedSignature BoardLetter BoardLetterVersion BoardLetterEvent
+        MailAttachment
         AddedDocument
     """,
     "governance": """

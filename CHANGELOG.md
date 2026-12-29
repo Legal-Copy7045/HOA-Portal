@@ -11,6 +11,25 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.224.0 — 2026-12-28
+
+A PDF, such as a table or a checklist, can now go with a mailing, behind every paper letter and with every email. Nothing needs to be done after installing.
+
+### Added
+
+- Attachment (PDF) on a board letter, an announcement and a new paper mailing: up to 10 pages and 5 MB. Save a Word or Excel file as a PDF first.
+- The preview shows the attachment behind each letter, the price counts its pages, and the letter or email names it. Save as draft keeps it.
+- On a board letter, the attachment is part of what the board agrees and of the signed PDF, so it is mailed and emailed as one file.
+- An announcement's page has its attachment for owners to download.
+
+### Changed
+
+- A mailing with an attachment goes in its own envelope, not a combined one. DocuPost can't print it; PostGrid and Click2Mail can.
+
+### Security
+
+- An uploaded attachment is scanned and laid out again without links, scripts, form fields or hidden files. Only the person who uploaded it and people who may read what it goes with can open it.
+
 ## 0.223.0 — 2026-12-28
 
 What the last review of the whole portal found: whose records and money are whose after a recorded sale is changed, and two gaps in counting a vote on the Declaration or the Bylaws. Nothing needs to be done after installing.

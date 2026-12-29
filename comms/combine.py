@@ -176,6 +176,8 @@ def why_not(mailing: Mailing) -> str:
         )
     if papermail.encloses_statement(mailing):
         return "It is a delinquency notice with the home's statement: it goes in its own envelope."
+    if papermail.attachment_of(mailing) is not None:
+        return "It has an attachment: it goes in its own envelope."
     found = holder(mailing)
     if found is not None:
         return f"It is already in the combined mailing “{found.subject}”."

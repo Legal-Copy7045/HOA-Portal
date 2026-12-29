@@ -61,6 +61,7 @@
     <p class="small muted">Written by {{ st.version.created_by.person.display_name|default:"a board member" }} on {{ st.version.created_at|date:"M j, Y g:i A" }}{% if st.version.certified_note %} · marked CERTIFIED AND REGULAR MAIL{% elif st.version.mail_only %} · has to go by mail{% endif %}{% if owner_way %} · to {{ owner_way.name }} as an owner{% endif %}</p>
     <div class="prose"><p>{{ st.version.recipient_name }}<br>{{ st.version.recipient_address|linebreaksbr }}</p><p><strong>{{ st.version.subject }}</strong></p>{% if st.version.salutation %}<p>{{ st.version.salutation }}</p>{% endif %}{{ st.version.body|linebreaks }}<p>{{ st.version.closing }}</p>
       <p data-testid="letter-signers">{% if signed_by %}{% for name, office in signed_by %}{{ name }}{% if office %}, {{ office }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}{% for s in signers %}{{ s.person.display_name }}{% if not forloop.last %} · {% endif %}{% endfor %}{% endif %}</p></div>
+    {% if st.version.attachment %}<p data-testid="letter-attachment">{% icon "file" %} Attached, after the letter's own pages: <a href="{% url 'mail_attachment' st.version.attachment_id %}">{{ st.version.attachment.words }}</a></p>{% endif %}
   </section>
 
   <section class="card" data-testid="letter-comments"><h2>Comments</h2>

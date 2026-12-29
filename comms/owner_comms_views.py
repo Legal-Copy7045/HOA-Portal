@@ -82,6 +82,7 @@ def owner_communication(request, pk):
             and (comm.drafted_by_id == request.user.pk or can_approve),
             "email_subject": email_subject,
             "email_body": email_body,
+            "attachment": owner_comms.attachment_of(comm),
             "homes": owner_comms.deliveries(comm),
             "run": background.shown(run),
             "deadline": deadline,
@@ -119,6 +120,7 @@ def owner_communication_letter(request, pk):
             defaults=owner_comms._mailing_defaults(comm),
             subject=subject,
             body=body,
+            attachment=owner_comms.attachment_of(comm),
             prelaunch=owner_comms.is_prelaunch(comm),
         )
     except (owner_comms.CommunicationError, papermail.PaperMailError) as exc:

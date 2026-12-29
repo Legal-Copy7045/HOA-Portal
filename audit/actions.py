@@ -1655,6 +1655,7 @@ _SPECS = [
         "expires",
         "committee_id",
         "event_id",
+        "attachment_id",
     ),
     _spec("announcement.corrected", "Correction posted to an announcement", "correction_id"),
     _spec("announcement.taken_down", "Announcement taken down", "audience"),
@@ -1748,6 +1749,7 @@ _SPECS = [
         "consent_version",
         # Owner 2026-12-02: each letter carries an enclosure (yes or no only).
         "enclosure",
+        "attachment_id",  # D-MAIL-ATTACH
         # 0.71.0: a document printed as the letter (its kind), certified or not.
         "document",
         "certified",
@@ -4353,6 +4355,9 @@ _SPECS = [
     _spec("esign.signature_adopted", "Signature picture saved", "adopted_id", "style", "saved"),
     # D-LETTERS: board letters (ids and version numbers, never the recipient,
     # the address or the text).
+    # D-MAIL-ATTACH: a PDF uploaded to go with a mailing (never its name).
+    _spec("mail_attachment.added", "Mailing attachment uploaded", "attachment_id", "pages"),
+    _spec("mail_attachment.opened", "Mailing attachment opened", "attachment_id"),
     _spec("board_letter.created", "Board letter started", "letter_id", "version"),
     _spec("board_letter.revised", "Board letter wording changed", "letter_id", "version"),
     _spec("board_letter.commented", "Board letter commented on", "letter_id", "version"),

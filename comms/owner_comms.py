@@ -201,6 +201,10 @@ def email_text(comm: OwnerCommunication) -> tuple[str, str]:
     from core.site_name import short_name
 
     body = comm.body
+    if (attachment := attachment_of(comm)) is not None:
+        from documents import mail_attachments
+
+        body += f"\n\n{mail_attachments.line(attachment)}"
     src = source_of(comm)
     link = ""
     # A pre-launch send: owners can't sign in yet, so no portal link.
@@ -212,6 +216,19 @@ def email_text(comm: OwnerCommunication) -> tuple[str, str]:
     if link:
         body += f"\n\nRead it online (sign in first): {link}"
     return f"[{short_name()}] {comm.subject}", f"{body}\n\n-- \n{settings.SITE_NAME}"
+
+
+def attachment_of(comm: OwnerCommunication):
+    """The uploaded PDF that goes with it by email and on paper (D-MAIL-ATTACH), or None."""
+    from documents import mail_attachments
+
+    pk = (comm.options or {}).get("attachment")
+    if not pk:
+        return None
+    found = mail_attachments.get(pk)
+    if found is None:  # never a notice without what it says is attached
+        raise CommunicationError("This notice's attachment can't be found.")
+    return found
 
 
 def letter_text(comm: OwnerCommunication) -> tuple[str, str]:
@@ -231,8 +248,15 @@ def letter_pdf(comm: OwnerCommunication) -> bytes:
     on = st.released_on or timezone.localdate(comm.drafted_at)
     parts = pdf.letter_opening(recipient=None, date=on, subject=pdf.plain(subject))
     parts += pdf.paragraphs(pdf.plain(body))
+    attachment = attachment_of(comm)
+    if attachment is None:
+        parts += [("space", ""), *pdf.letter_closing()]
+        return pdf.render(parts, title=subject)
+    from documents import mail_attachments
+
+    parts += pdf.paragraphs(pdf.plain(mail_attachments.line(attachment)))
     parts += [("space", ""), *pdf.letter_closing()]
-    return pdf.render(parts, title=subject)
+    return mail_attachments.behind(pdf.render(parts, title=subject), attachment)
 
 
 # --- Drafting -----------------------------------------------------------------------------
@@ -477,6 +501,7 @@ def sending_cost(comm: OwnerCommunication) -> dict:
             everyone=False,
             lot_id=None,
             groups=groups[:1],
+            attachment=attachment_of(comm),
         )
     except papermail.PaperMailError:
         return out  # an address to fix: said when it is sent
@@ -1017,7 +1042,13 @@ def _paper_groups(plan: list[dict], prelaunch: bool) -> list[dict]:
 
 
 def preview_letters(
-    *, actor, subject: str, body: str, prelaunch: bool = False, defaults: dict | None = None
+    *,
+    actor,
+    subject: str,
+    body: str,
+    prelaunch: bool = False,
+    defaults: dict | None = None,
+    attachment=None,
 ) -> bytes:
     """The PDF of the paper letters a notice with this text would send if it
     were released now: the same homes, layout and words as the mailing the
@@ -1035,6 +1066,7 @@ def preview_letters(
             everyone=False,
             lot_id=None,
             groups=_paper_groups(plan, prelaunch),
+            attachment=attachment,
         )
     except papermail.PaperMailError as exc:
         raise CommunicationError(str(exc)) from exc
@@ -1077,6 +1109,7 @@ def _release(
                     body=body,
                     groups=groups,
                     request=request,
+                    attachment=attachment_of(comm),
                 )
             except papermail.PaperMailError as exc:
                 raise CommunicationError(f"The paper letters could not be prepared: {exc}") from exc
@@ -1266,6 +1299,25 @@ def over(comm: OwnerCommunication) -> str:
     return ""
 
 
+def _email_file(comm: OwnerCommunication):
+    from documents import mail_attachments
+
+    attachment = attachment_of(comm)
+    return mail_attachments.email_file(attachment) if attachment is not None else None
+
+
+def send_text(subject: str, body: str, to: list[str], file=None, *, fail_silently=False) -> int:
+    """One plain email, with ``file`` (``mail_attachments.email_file``) attached if there
+    is one."""
+    from django.core.mail import EmailMessage, send_mail
+
+    if file is None:
+        return send_mail(subject, body, None, to, fail_silently=fail_silently)
+    return EmailMessage(subject, body, None, to, attachments=[file]).send(
+        fail_silently=fail_silently
+    )
+
+
 def deliver_emails(
     comm: OwnerCommunication,
     *,
@@ -1286,13 +1338,12 @@ def deliver_emails(
     told each person it no longer emails (they or a seller), and ``stopped``
     the people left when the announcement was withdrawn. Returns how many
     people were emailed (held on purpose counts, D173)."""
-    from django.core.mail import send_mail
-
     from comms import mailhold
     from community.services import owner_notice_plan
     from core.email import NOTICE, mail_about, mail_kind
 
     subject, body = email_text(comm)
+    file = _email_file(comm)
     people = email_people(comm)
     if only is not None:
         people = [p for p in people if p in set(only)]
@@ -1331,7 +1382,7 @@ def deliver_emails(
             reached += 1
             continue
         with mail_kind(NOTICE), mail_about(ABOUT, comm.pk):
-            taken = send_mail(subject, body, None, to, fail_silently=True)
+            taken = send_text(subject, body, to, file, fail_silently=True)
         if taken or all(mailhold.held_on_purpose(a) for a in to):
             reached += 1
             had |= {a.lower() for a in to}
@@ -1531,6 +1582,7 @@ def _paper_copy(comm, person_id: int, lot_id: int, reason: str) -> int | None:
                     everyone=True,
                     lot_id=lot_id,
                     groups=groups,
+                    attachment=attachment_of(comm),
                 )
             except papermail.PaperMailError:
                 if person_id in named_in:

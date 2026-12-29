@@ -2031,6 +2031,7 @@ FUNCTIONS += (
             "esign.yaml",
             "esign_letters_1221.yaml",
             "letter_ways_1228.yaml",
+            "mail_attachments_1228.yaml",
             "one_sheet_1223.yaml",
             "esign_place_1222.yaml",
         ),

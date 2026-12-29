@@ -2,7 +2,7 @@ import datetime
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, send_mail
 from django.urls import reverse
 from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
@@ -38,6 +38,16 @@ def email_announcement(announcement_id: int) -> int:
     if not Announcement.objects.current().filter(pk=announcement_id).exists():
         return 0  # taken down or corrected before the email went out
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
+    attached, file = "", None
+    if announcement.attachment_id:
+        from documents import mail_attachments
+
+        attached = f"{mail_attachments.line(announcement.attachment)}\n\n"
+        try:
+            file = mail_attachments.email_file(announcement.attachment)
+        except mail_attachments.AttachmentError as exc:
+            # Nobody gets the email without it: tried again, as when the relay is away.
+            raise EmailUnavailable(str(exc)) from exc
     prefix = "URGENT: " if announcement.urgent else ""
     volunteer = ""
     if announcement.volunteer_activity_id:
@@ -48,7 +58,8 @@ def email_announcement(announcement_id: int) -> int:
         )
     body = (
         f"{settings.SITE_NAME} has a new announcement:\n\n"
-        f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n{volunteer}-- \n"
+        f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n"
+        f"{attached}{volunteer}-- \n"
         f"{settings.SITE_NAME}"
     )
     with system_access("announcement email: who has it"):
@@ -59,7 +70,7 @@ def email_announcement(announcement_id: int) -> int:
         )
     full = (
         f"{settings.SITE_NAME} has a new announcement:\n\n"
-        f"{announcement.title}\n\n{announcement.body}\n\n{volunteer}-- \n"
+        f"{announcement.title}\n\n{announcement.body}\n\n{attached}{volunteer}-- \n"
         f"{settings.SITE_NAME}"
     )
     no_sign_in = (
@@ -75,12 +86,12 @@ def email_announcement(announcement_id: int) -> int:
             continue
         try:
             with mail_about(ANNOUNCEMENT_ABOUT, announcement.pk):
-                send_mail(
-                    f"[{short_name()}] {prefix}{single_line(announcement.title)}",
-                    full if key in no_sign_in else body,
-                    None,
-                    [address],
-                )
+                subject = f"[{short_name()}] {prefix}{single_line(announcement.title)}"
+                text = full if key in no_sign_in else body
+                if file is None:
+                    send_mail(subject, text, None, [address])
+                else:
+                    EmailMessage(subject, text, None, [address], attachments=[file]).send()
         except Exception as exc:  # one refused address never stops the others
             if not isinstance(failed, EmailUnavailable):
                 failed = exc  # the one the worker tries again for wins
