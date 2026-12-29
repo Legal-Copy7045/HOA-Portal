@@ -303,6 +303,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
         page_url=reverse("arc_detail", args=[req.pk]),
         source_url="arc_signoff_form",
         render=lambda final=False: signoffs.signoff_form_pdf(req),
+        names_recipient=False,
         email_ok=False,
         extra_check=_not_recused(req),
         people_lots=people_lots,
@@ -370,6 +371,7 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         page_url=reverse("resale_detail", args=[obj.pk]),
         source_url="resale_pdf",
         render=render,
+        names_recipient=False,
         after_mailed=mailed,
         audit={"revision": number},
     )

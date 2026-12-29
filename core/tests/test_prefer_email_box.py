@@ -97,8 +97,13 @@ def _box_after_signature(data: bytes) -> bool:
 # --- The one rule ---------------------------------------------------------------------------
 
 
-# Mailed, but its one QR code is the activation code's (#664, D-LAUNCH-LETTER).
-NO_BOX = {"accounts/rollout.py"}
+NO_BOX = {
+    # Mailed, but its one QR code is the activation code's (#664, D-LAUNCH-LETTER).
+    "accounts/rollout.py",
+    # Only the name and address over a document somebody asked for on paper or has to sign
+    # (D-RIGHT-HOME); the document behind it says what it needs to.
+    "comms/document_send.py",
+}
 
 
 def test_every_mailed_generator_is_classified_and_calls_the_helper():

@@ -53,6 +53,8 @@ class FakePostGrid:
         self.orders = {}
         self.fail_letter_after = None
         self.status = {}
+        self.contacts = {}
+        self.records = {}  # what PostGrid writes down instead of what it was asked
         self.n = 0
 
     def __call__(self, method, url, data, headers, timeout):
@@ -60,7 +62,13 @@ class FakePostGrid:
         self.calls.append({"method": method, "url": url, "headers": headers, "data": data})
         if method == "POST" and path == "contacts":
             self.n += 1
-            return 200, json.dumps({"id": f"contact_c{self.n:04d}", "object": "contact"}).encode()
+            contact = {"id": f"contact_c{self.n:04d}", "object": "contact", **json.loads(data)}
+            # As USPS writes it, which is no other address.
+            for field in ("addressLine1", "addressLine2", "city"):
+                if field in contact:
+                    contact[field] = contact[field].upper().replace(" WAY", " WY")
+            self.contacts[contact["id"]] = contact
+            return 200, json.dumps(contact).encode()
         if method == "POST" and path == "letters":
             key = headers.get("Idempotency-Key")
             if key in self.orders:  # PostGrid answers a repeat with the first order
@@ -74,7 +82,13 @@ class FakePostGrid:
             if self.fail_letter_after is not None and len(self.orders) >= self.fail_letter_after:
                 return 422, json.dumps({"error": {"type": "invalid_request"}}).encode()
             self.n += 1
-            order = {"id": f"letter_L{self.n:04d}", "live": self.live, "status": "ready"}
+            to = data.split(b'name="to"\r\n\r\n', 1)[1].split(b"\r\n", 1)[0].decode()
+            order = {
+                "id": f"letter_L{self.n:04d}",
+                "live": self.live,
+                "status": "ready",
+                "to": {**self.contacts[to], **self.records},
+            }
             self.orders[key] = order
             return 200, json.dumps(order).encode()
         if method == "GET" and path.startswith("letters/"):
@@ -214,6 +228,7 @@ def test_the_same_idempotency_key_never_makes_a_second_letter(w):
         "idempotency_key": "k" * 32,
         "description": "test",
         "metadata": {},
+        "to_seen": True,  # not a PDF anybody could read
     }
     first = postgrid.create_letter(**kwargs)
     again = postgrid.create_letter(**kwargs)

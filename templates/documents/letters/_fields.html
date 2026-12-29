@@ -1,0 +1,2 @@
+{# A letter form's fields, without who signs. #}
+{% for f in form.hidden_fields %}{{ f }}{% endfor %}{% for f in form.visible_fields %}{% if not f.name|slice:":7" == "signer_" %}<div class="field">{% if f.widget_type == "checkbox" %}<label class="checkbox">{{ f }} {{ f.label }}</label>{% else %}<label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="hint">{{ f.help_text }}</p>{% endif %}{% endif %}{% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endif %}{% endfor %}

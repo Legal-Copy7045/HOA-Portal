@@ -45,7 +45,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from audit.services import record_event
-from comms import click2mail, docupost, mail_prices, papermail, postgrid
+from comms import click2mail, docupost, mail_prices, papermail, postgrid, recipient_check
 from comms.models import (
     CaseLetterCopy,
     HeldStatement,
@@ -357,6 +357,13 @@ def _address_problem(letter: dict) -> str:
     from community.services import home_mailing_address
 
     lot = letter["lot"]
+    if letter.get("left_home"):
+        return (
+            f"The letter about {lot.label} is addressed to {letter['left_home']}, a home "
+            f"{letter['owner_names']} sold or left, so it is not mailed there: record where they "
+            "get mail now on their page and make a new mailing"
+            + ("." if letter.get("kept") else ", or send this one again.")
+        )
     address = " ".join(letter["address"].split())
     shown = ", ".join(x.strip() for x in letter["address"].splitlines() if x.strip())
     head = (
@@ -1136,8 +1143,11 @@ def _send_postgrid(
                     sent.append(prior)
                     continue
             key = job.key(piece) if job is not None else uuid.uuid4().hex
-            with rollout.code_for(key):  # the same code when this letter is asked for again
-                made = service_letter(mailing, letter, final=True)
+            try:
+                with rollout.code_for(key):  # the same code when this letter is asked for again
+                    made = service_letter(mailing, letter, final=True)
+            except papermail.PaperMailError as exc:  # the accepted ones are canceled below
+                raise _StatementNotRight(str(exc)) from exc
             if check and not (job is not None and job.asked_for(piece.group, piece.copy)):
                 # Each copy (certified, regular) is made for itself: the very copy that
                 # would be mailed (its pay code, its balance).
@@ -1174,6 +1184,15 @@ def _send_postgrid(
                 wrong_mode = order
                 error = postgrid.PostGridError("mode")
                 error.number_known = True
+                raise error
+            if order.wrong_to or order.unread_to:  # D-RIGHT-HOME: PostGrid's record
+                if order.wrong_to:
+                    _audit_wrong_recipient(mailing, order, actor, request)
+                error = postgrid.PostGridError(
+                    "wrong_recipient" if order.wrong_to else "unread_recipient"
+                )
+                error.number_known = True
+                error.maybe_taken = False
                 raise error
             if order.status == "cancelled":  # asked for with its earlier key: never printed
                 error = postgrid.PostGridError("canceled")
@@ -1229,6 +1248,17 @@ def _send_postgrid(
         sender=_set_up_by(job),
         standing=job.standing if job is not None else None,
         shown_cents=shown_cents,
+    )
+
+
+def _audit_wrong_recipient(about, order, actor, request) -> None:
+    """The order's number and what it was about: never who it was to."""
+    record_event(
+        "mailing.wrong_recipient",
+        actor=None if actor is SYSTEM else actor,
+        request=request,
+        target=about,
+        metadata={"provider": POSTGRID, "order_id": order.id},
     )
 
 
@@ -1451,6 +1481,18 @@ def _uncanceled(order_ids: list[str]) -> list[str]:
 # --- Click2Mail (0.60.0): PostGrid's flow, Click2Mail's API ------------------------------
 
 
+class _LetterNotMade(click2mail.Click2MailError):
+    """The portal itself stopped at a letter: Click2Mail was not asked for it."""
+
+    def __init__(self, sentence: str):
+        super().__init__("rejected")
+        self.sentence = sentence
+
+    @property
+    def words(self) -> str:
+        return self.sentence.rstrip(".")
+
+
 def _send_click2mail(
     mailing: Mailing,
     *,
@@ -1499,7 +1541,12 @@ def _send_click2mail(
                 if prior is not None:
                     sent.append(prior)
                     continue
-            made = service_letter(mailing, letter, final=True)
+            try:
+                made = service_letter(mailing, letter, final=True)
+            except papermail.PaperMailError as exc:  # the submitted ones are canceled below
+                raise _LetterNotMade(str(exc)) from exc
+            if not recipient_check.printed_for(made.pdf, _recipient(letter)):  # D-RIGHT-HOME
+                raise _LetterNotMade(f"{postgrid.FAILURE_WORDS['wrong_page']}.")
             pdf_bytes, piece.pages = made.pdf, made.pages
             piece.set_price(receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex

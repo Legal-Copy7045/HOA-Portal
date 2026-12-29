@@ -96,6 +96,11 @@ urlpatterns = [
     # Electronic signatures (D121)
     path("signatures/", esign_views.signatures, name="signatures"),
     path("signatures/new/", esign_views.signature_new, name="signature_new"),
+    path("signatures/file/", esign_views.signature_file, name="signature_file"),
+    # D-ONE-PATH: a signed PDF sent on as a board letter.
+    path(
+        "signatures/<int:pk>/letter/", board_letter_views.signature_letter, name="signature_letter"
+    ),
     # D-ESIGN-PLACE: click where each signature goes, before sending.
     path("signatures/place/<int:pk>/", esign_views.signature_place, name="signature_place"),
     path(

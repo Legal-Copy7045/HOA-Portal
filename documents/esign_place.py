@@ -77,10 +77,12 @@ def start(
     due_on: datetime.date | None = None,
     message: str = "",
     share_with_owners: bool = False,
+    letter_version=None,
     request=None,
 ) -> SigningDraft:
     """Keep what the send form says and go on to the pages. An upload is
-    filed in the library now, board only, exactly as sending would."""
+    filed in the library now, board only, exactly as sending would. ``letter_version``:
+    the uploaded board letter this is the signing of (D-ONE-PATH)."""
     from documents import services
 
     policy.require(actor, "esign.send")
@@ -117,6 +119,11 @@ def start(
     version = document.current_version
     if version is None:
         raise EsignError("That document has no file yet.")
+    if letter_version is not None and version.pk != letter_version.uploaded_id:
+        raise EsignError(
+            "The library has a newer version of this letter's PDF than the one the board agreed: "
+            "upload the changed PDF on the letter, so the board agrees it."
+        )
     if not pages:
         # A new upload may still wait for its malware scan: its pages are drawn
         # once it passed, and ``send`` refuses it until then.
@@ -133,6 +140,7 @@ def start(
             message=(message or "").strip()[:2000],
             share_with_owners=bool(share_with_owners),
             lines=lines,
+            letter_version=letter_version,
             created_by=actor,
         )
         record_event(
@@ -403,8 +411,11 @@ def spots(data: bytes, pages: int, signers: list, places: dict) -> list:
 
 def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
     """Send the draft with its signatures placed; the draft ends with it."""
+    from documents import board_letters
+
     policy.require(actor, "esign.send")
     chosen = read_places(places)
+    own = board_letters.before_placed(draft, actor=actor, request=request)
     with transaction.atomic():
         # Pressed twice, it is sent once.
         draft = (
@@ -448,5 +459,12 @@ def send(draft: SigningDraft, *, actor, places: str, seen: str, request=None):
             expected_version=draft.version_id,
             request=request,
         )
+        try:
+            if draft.letter_version is not None:  # D-ONE-PATH
+                board_letters.placed(
+                    draft.letter_version, envelope, own=own, actor=actor, request=request
+                )
+        except board_letters.LetterError as exc:
+            raise EsignError(str(exc)) from exc
         draft.delete()
     return envelope

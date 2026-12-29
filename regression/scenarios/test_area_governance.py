@@ -8296,3 +8296,92 @@ def test_c_a_copy_without_the_certificate_page_is_made_by_the_board_alone(
     if allowed:
         copy = esign.short_copy(signed)
         assert copy.pages == envelope.original_pages < signed.pages
+
+
+# --- One path for letters (D-ONE-PATH, D-RIGHT-HOME, 0.226.0) ----------------------------------
+
+
+@pytest.fixture
+def c_signed_envelope(world, as_, c_library_doc):
+    """A library PDF everybody signed under Signatures."""
+    envelope = _c_send(world, "president", c_library_doc, ["treasurer"], spot_preset="last_left")
+    _c_sign(as_("treasurer"), world, "treasurer", envelope)
+    return envelope
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_a_document_signed_is_sent_on_as_a_letter_by_the_board_alone(
+    world, as_, effects, c_signed_envelope, who
+):
+    from documents import board_letters as bl
+    from documents.models import BoardLetter
+
+    client, url = as_(who), reverse("signature_letter", args=[c_signed_envelope.pk])
+    allowed = who in P.BOARD
+    effects.mark()
+    refused = 302 if who == "unenrolled" else 404
+    assert client.get(url).status_code == (200 if allowed else refused)
+    answer = client.post(
+        url,
+        {
+            "recipient_name": "Example Lawn Company",
+            "recipient_address": "20 Example Road\nAnytown, PA 19380",
+            "subject": "Snow removal",
+        },
+    )
+    assert answer.status_code == (302 if allowed else refused)
+    assert BoardLetter.objects.count() == int(allowed)
+    assert len(effects.audit("board_letter.from_signing")) == int(allowed)
+    assert effects.emails == [], "nobody is asked to sign again, nothing is sent"
+    if allowed:
+        assert bl.state(BoardLetter.objects.get()).status == bl.SIGNED
+
+
+@pytest.mark.scenario("esign.envelope")
+@pytest.mark.parametrize("who", P.LOGINS)
+def test_c_a_document_signed_elsewhere_is_filed_by_the_board_alone(
+    world, as_, effects, c_esign_on, who
+):
+    client, url = as_(who), reverse("signature_file")
+    allowed = who in P.BOARD
+    effects.mark()
+    refused = 302 if who == "unenrolled" else 404
+    assert client.get(url).status_code == (200 if allowed else refused)
+    answer = client.post(
+        url,
+        {
+            "title": "Snow contract (persona)",
+            "signed_by": "Two people on paper",
+            "signed_on": str(timezone.localdate()),
+            "category": "other",
+            "file": _c_pdf(),
+        },
+    )
+    assert answer.status_code == (302 if allowed else refused)
+    assert effects.emails == []
+
+
+@pytest.mark.scenario("esign.envelope", persona="president")
+def test_c_an_uploaded_letter_to_somebody_else_is_not_saved(world, effects, c_esign_on):
+    from core import pdf
+    from documents import board_letters as bl
+    from documents.models import BoardLetter
+
+    lines = ["Jamie Example", "2 Beta Way", "Anytown, PA 19380"]
+    data = pdf.render([("normal", line) for line in lines], title="Letter")
+    fields = {
+        "actor": world.user("president"),
+        "recipient_name": "Example Lawn Company",
+        "recipient_address": "20 Example Road\nAnytown, PA 19380",
+        "subject": "Snow removal",
+        "salutation": "",
+        "body": "",
+        "closing": "",
+        "certified_note": False,
+        "signers": [f"person:{world['secretary'].person.pk}"],
+    }
+    effects.mark()
+    with pytest.raises(bl.LetterError, match="2 Beta Way"):
+        bl.create(file=SimpleUploadedFile("letter.pdf", data, "application/pdf"), **fields)
+    assert not BoardLetter.objects.exists() and effects.emails == []

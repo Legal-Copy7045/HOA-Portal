@@ -11,6 +11,34 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.226.0 — 2026-12-29
+
+Letters now have one path: write one in the portal or upload it as a PDF, have it signed, then mail it, email it or only file it. Every letter sent through a print-and-mail service is checked against the person and address it goes to, before it is sent and again after PostGrid took it. Nothing needs to be done after installing.
+
+### Added
+
+- Upload a PDF, on a new board letter to a person or company. The board agrees it and it is signed like a letter written in the portal.
+- Send this as a letter, on the page of a document everybody signed under Signatures. Nobody signs again.
+- File it, send nothing, for a signed letter that goes to nobody. It can still be sent later.
+- File a signed document, on Signatures, for a PDF signed on paper or by another service.
+
+### Changed
+
+- PostGrid places the addresses on an uploaded letter too. The letter's page lists the words left out of the mailed copy and shows that copy; the signed PDF never changes. When something other than the two addresses stands in that place, PostGrid adds a page for the addresses instead.
+- The association's return address on letters sent through PostGrid lines up with the letter's text.
+- The letter's page names the person and address the letter goes to, next to the button that sends it.
+
+### Fixed
+
+- A letter to an owner who sold their home is no longer mailed to that home. A letter whose owner has a new mailing address waits until a board member looked at both addresses.
+- A letter is no longer mailed to a former owner at the home they sold when the portal has no other address for them.
+
+### Security
+
+- The first page of every letter sent through PostGrid or Click2Mail must name the person and the whole address it is mailed to, or it is not sent.
+- After PostGrid takes a letter, the portal compares the recipient PostGrid recorded. If it is somebody else, the letter is canceled, nothing more is sent, and the page says so.
+- A signed letter whose file is not the one that was signed is never mailed or emailed.
+
 ## 0.225.0 — 2026-12-28
 
 A PDF you upload and have signed no longer gets an extra page when every signature is on the document itself. Nothing needs to be done after installing.

@@ -496,6 +496,10 @@ def paper_mail_detail(request, pk):
             "paper_fee": _paper_fee_context(mailing, closing),
             "service": None if carried_by else _service_context(request, mailing, closing),
             "carried_by": carried_by,
+            # D-RIGHT-HOME: letters whose people sold or left the home they name.
+            "wrong_home": [_wrong_home(x) for x in letters if x["left_home"]]
+            if not closing
+            else [],
             "left_behind": _left_behind(mailing, closing),
             "combined": combined,
             "tracking": tracking,
@@ -729,6 +733,12 @@ def paper_mail_test(request):
 
 
 # --- The print-and-mail service (D155) ---------------------------------------------
+
+
+def _wrong_home(letter: dict) -> str:
+    from comms import print_mail
+
+    return print_mail._address_problem(letter)
 
 
 def _left_behind(mailing, closing) -> dict | None:

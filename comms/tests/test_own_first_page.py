@@ -136,11 +136,25 @@ def test_a_sent_document_starts_on_its_own_page(document_w):  # noqa: F811
 
 def test_a_document_that_leaves_no_place_keeps_the_address_page(w, monkeypatch, settings):
     _live(w, settings)
-    plain = pdf.render([("normal", "A form with its own layout.")] * 5)
+    mailing = _letter(w, 1)
+    letter = papermail.letters(mailing)[0]
+    # The form names who it is for further down, where no window shows it.
+    named = [("normal", x) for x in (letter["owner_names"], *letter["address"].splitlines())]
+    plain = pdf.render([("normal", "A form with its own layout.")] * 5 + named)
     monkeypatch.setattr(papermail, "one_letter_pdf", lambda *a, **k: (plain, 1))
-    result = print_mail.send(_letter(w, 1), actor=w["board"], category=w["postage"])
+    result = print_mail.send(mailing, actor=w["board"], category=w["postage"])
     assert _fields(w["fake"].letters()[0])["addressPlacement"] == "insert_blank_page"
     assert result.estimated_cents == 116  # and the address page is paid for
+
+
+def test_a_document_that_names_nobody_is_not_mailed(w, monkeypatch, settings):
+    """D-RIGHT-HOME: nothing goes out that can't be checked against its recipient."""
+    _live(w, settings)
+    plain = pdf.render([("normal", "A form with its own layout.")] * 5)
+    monkeypatch.setattr(papermail, "one_letter_pdf", lambda *a, **k: (plain, 1))
+    with pytest.raises(print_mail.PrintMailError, match="does not show the name and address"):
+        print_mail.send(_letter(w, 1), actor=w["board"], category=w["postage"])
+    assert not w["fake"].letters()
 
 
 # --- Statements ---------------------------------------------------------------------------

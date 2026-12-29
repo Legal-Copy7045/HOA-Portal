@@ -4,13 +4,18 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'board_letters' %}">Board letters</a> / {% if letter %}<a href="{% url 'board_letter' letter.pk %}">{{ letter.ref }}</a> / Change{% else %}New letter{% endif %}</div>
   <div class="page-head"><div><h1>{% if letter %}Change letter {{ letter.ref }}{% else %}New letter{% endif %}</h1>
-    <p class="subtitle">{% if letter %}Saving makes version {{ st.version.number|add:1 }}: the board agrees the new wording before it goes for signing.{% else %}It is saved as a draft. Other board members read it, comment and agree the wording before anyone signs.{% endif %} It prints on the association's letterhead with the address at the envelope window, today's date when it goes for signing, and a signature line for each signer.</p></div></div>
+    <p class="subtitle">{% if letter %}Saving makes version {{ st.version.number|add:1 }}: the board agrees the new wording before it goes for signing.{% else %}It is saved as a draft. Other board members read it, comment and agree the wording before anyone signs.{% endif %} {% if upload %}The PDF is signed and sent as it is. PostGrid prints the addresses itself on the mailed copy.{% else %}It prints on the association's letterhead with the address at the envelope window, today's date when it goes for signing, and a signature line for each signer.{% endif %}</p></div></div>
   {% if other_type %}{% include "documents/letters/_type_switch.html" with current="outside" %}{% endif %}
+  {% if not letter %}<nav class="subnav" aria-label="How the letter starts" data-testid="letter-start">
+    <a href="{% url 'board_letter_new' %}"{% if not upload %} aria-current="page"{% endif %}>Write it here</a>
+    <a href="{% url 'board_letter_new' %}?upload=1"{% if upload %} aria-current="page"{% endif %}>Upload a PDF</a>
+  </nav>{% endif %}
   {% include "partials/form_errors.html" %}
+  {% if had_file %}<div class="alert info" role="status">{% icon "info" %}<span>Choose the letter's PDF again: it is not kept until the letter is saved.</span></div>{% endif %}
   <form method="post" enctype="multipart/form-data" class="card" data-testid="letter-form">{% csrf_token %}
-    {% for f in form.hidden_fields %}{{ f }}{% endfor %}{% for f in form.visible_fields %}{% if not f.name|slice:":7" == "signer_" %}<div class="field">{% if f.widget_type == "checkbox" %}<label class="checkbox">{{ f }} {{ f.label }}</label>{% else %}<label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="hint">{{ f.help_text }}</p>{% endif %}{% endif %}{% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endif %}{% endfor %}
+    {% include "documents/letters/_fields.html" %}
     <fieldset class="field"><legend>Who signs</legend>
-      <p class="hint">By office (whoever holds it when it goes for signing), a board member by name, or all board members. Each signer gets a signature line, in this order.</p>
+      <p class="hint">By office (whoever holds it when it goes for signing), a board member by name, or all board members. {% if upload %}Once the board agreed the letter, you choose where their signatures go.{% else %}Each signer gets a signature line, in this order.{% endif %}</p>
       <div class="grid grid-2">{% for f in form.signer_fields %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}</div>
     </fieldset>
     <div class="form-actions"><button type="submit">{% if letter %}Save as a new version{% else %}Save the draft{% endif %}</button><a class="btn secondary" href="{% if letter %}{% url 'board_letter' letter.pk %}{% else %}{% url 'board_letters' %}{% endif %}">Cancel</a></div>

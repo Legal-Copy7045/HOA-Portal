@@ -46,6 +46,7 @@ HOUSE_STYLE = {
     "arc/services.py": "ARC decision letters",
     "ledger/books/tax.py": "1099 recipient copies and the 1120-H worksheet",
     "comms/papermail.py": "Paper mail letters (placed: letterhead, window, footer)",
+    "comms/document_send.py": "the cover page over a mailed document that names nobody",
     # Documents: letterhead and footer.
     "arc/form_pdf.py": "alteration request form",
     "core/emergency_sheet.py": "the emergency access sheet (D-EMERGENCY-SHEET)",
@@ -81,6 +82,7 @@ MAILED = {
     "compliance/services.py",
     "arc/services.py",
     "ledger/books/tax.py",
+    "comms/document_send.py",
 }
 # Not letters: drawn at exact places on stock or envelopes, or stamped pages.
 EXEMPT = {

@@ -1150,9 +1150,9 @@ def replace_signer(
         # page (D-ESIGN-PLACE), usually a line naming its signer, unless the
         # same office signs there. A preset spot carries over.
         from documents.esign_place import PLACE
-        from documents.models import BoardLetterEvent
+        from documents.letter_sheet import written_here
 
-        keep_spot = not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        keep_spot = not written_here(envelope)
         if envelope.spot_choice == PLACE and not use_office:
             keep_spot = False
         new = SignerSlot.objects.unscoped("replace signer: signer slots").create(

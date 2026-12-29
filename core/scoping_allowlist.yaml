@@ -1010,6 +1010,10 @@
   "clear_staff_cells": {uses: 2, reason: "the nightly task (retention.manage checked): locks the former managers and board members due, then clears their cell number for texts (D-STAFF-CELL)"}
   "run": {uses: 2, reason: "the retention run, daily or by a board member's Run now (retention.manage checked): locks the former owners due, then clears their contact details"}
   "staff_cells": {uses: 1, reason: "who once had a staff role or seat, never a home, and holds nothing since 90 days (D-STAFF-CELL); returns ids to the nightly task only"}
+"community/right_home.py":
+  "address_today": {uses: 1, reason: "a letter's address: where its reader gets mail now, for whoever may send that letter; only the address goes back"}
+  "left_by_name": {uses: 1, reason: "a letter's address: whether the home belonged to somebody of this name before; only its street goes back, to whoever may send the letter"}
+  "left_home_at": {uses: 1, reason: "a letter's address: whether its reader sold or left the home; only its street goes back, to whoever may send the letter"}
 "community/sale_change.py":
   "change": {uses: 1, reason: "one home's sale, moved or called off by a board member the service checked (ownership.manage, own matters refused)"}
   "latest": {uses: 1, reason: "the home's own last sale, for the board's Change this sale page; its callers check ownership.manage"}
@@ -1318,6 +1322,8 @@
 "documents/add_places.py":
   "match_owner": {uses: 1, reason: "The owner a paper ARC request names, to fill in the form for a board member or the manager, who see every home"}
 "documents/board_letters.py":
+  "_out_for_signing": {uses: 1, reason: "board letter: how many people sign, for the audit record only"}
+  "_signed_by_one": {uses: 1, reason: "board letter: whether another board member signed, for the approval rule; nobody is shown"}
   "live_service_events": {uses: 1, reason: "Board letters mailed live through PostGrid: their number, day and estimate for its bills, never the letter or who it went to"}
 "documents/demo_renewals.py":
   "_board": {uses: 1, reason: "demo renewals: board logins"}

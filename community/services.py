@@ -1938,7 +1938,7 @@ _UNREAD = object()
 
 
 def postal_address(
-    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None
+    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None, past=False
 ) -> tuple[str, str]:
     """(address, source) for paper notices and letters to this person.
 
@@ -1947,7 +1947,8 @@ def postal_address(
     home's address. ``source`` is "structured", "home", "old" or "none".
     A caller listing many people passes what it read for all of them at once
     (``profile``, ``old`` the address typed before D44, ``left`` whether they
-    left ``lot``), so the list costs no query per person (0.88.0)."""
+    left ``lot``), so the list costs no query per person (0.88.0). ``past``: a letter
+    already mailed, whose typed address stays as it was then."""
     from community.models import ContactProfile
 
     with system_access("postal address"):
@@ -1965,11 +1966,25 @@ def postal_address(
             # A household member's home (0.86.0): they own none.
             lot = next(iter(current_homes(person)), None)
     home = home_mailing_address(lot) if lot else ""
-    if profile and profile.mail_to_home is False and profile.mail_street:
-        return structured_address(profile), "structured"
 
     def gone() -> bool:
         return _left_home(person, lot) if left is None else left
+
+    def sold(address: str) -> bool:
+        """They typed the home's address as their own, then sold or left it (D-RIGHT-HOME)."""
+        from community.right_home import at_home
+
+        return (
+            not past
+            and lot is not None
+            and at_home(address, lot.street_address)
+            and gone()
+            and all(h.pk != lot.pk for h in current_homes(person))
+        )
+
+    if profile and profile.mail_to_home is False and profile.mail_street:
+        typed = structured_address(profile)
+        return ("", "none") if sold(typed) else (typed, "structured")
 
     if not (profile and profile.mail_to_home):
         if old is _UNREAD or (profile is not None and profile.mailing_address.strip()):
@@ -1985,7 +2000,7 @@ def postal_address(
             # with the homes' town, state and ZIP (Community settings).
             return home, "home"
         if old:
-            return old, "old"
+            return ("", "none") if sold(old) else (old, "old")
     if home and gone():
         # Never post to a home they sold or left (D167, 0.58 addendum): a
         # former owner with no address of their own has none.
@@ -5398,11 +5413,14 @@ def paper_mail_letters(groups: list[dict], *, at: datetime.datetime | None = Non
     names and the postal address as they are now (the first person's
     address), plus the home and its current account number. Someone who has
     left the deed since is left out while another of them is still on it
-    (``at``: as the records stood then, for letters already mailed). Internal.
+    (``at``: as the records stood then, for letters already mailed). One still to
+    be mailed has no address when it would go to a home all its people left
+    (``left_home``, D-RIGHT-HOME). Internal.
     0.89.0: each letter's address inputs (``postal_address``'s ``profile``,
     ``old`` and ``left``) are read for every letter at once, so the Paper
     mail page of a mailing costs no query per home."""
     from community.models import Account, ContactProfile
+    from community.right_home import left_home_at
 
     lot_ids = {int(g["lot"]) for g in groups}
     person_ids = {int(p) for g in groups for p in g["people"]}
@@ -5426,8 +5444,14 @@ def paper_mail_letters(groups: list[dict], *, at: datetime.datetime | None = Non
             .values_list("person_id", "value")
         ):
             olds.setdefault(pid, value)
-        rows = Ownership.objects.filter(person_id__in=person_ids, lot_id__in=lot_ids)
-        on_deed = set(rows.values_list("person_id", "lot_id"))
+        rows = Ownership.objects.filter(person_id__in=person_ids)
+        streets = {
+            (person_id, lot_id): street
+            for person_id, lot_id, street in rows.values_list(
+                "person_id", "lot_id", "lot__street_address"
+            )
+        }
+        on_deed = set(streets)
         on_deed_now = set(rows.active().values_list("person_id", "lot_id"))
         on_deed_then = _on_deed_at(rows, at) if at else on_deed_now
     out = []
@@ -5453,12 +5477,22 @@ def paper_mail_letters(groups: list[dict], *, at: datetime.datetime | None = Non
                 profile=profiles.get(first.pk),
                 old=olds.get(first.pk, ""),
                 left=pair in on_deed and pair not in on_deed_now,
+                past=at is not None,
             )
+        left_home = ""
+        if at is None:  # still to be mailed: never to a home they sold (D-RIGHT-HOME)
+            left_home = left_home_at(
+                address,
+                [p.pk for p in members],
+                rows=[(*pair, street, pair in on_deed_now) for pair, street in streets.items()],
+            )
+            address = "" if left_home else address
         names = [p.display_name for p in members]
         out.append(
             {
                 "index": index,
                 "lot": lot,
+                "left_home": left_home,
                 "names": names,
                 "owner_names": _names(names),
                 "address": address.strip(),

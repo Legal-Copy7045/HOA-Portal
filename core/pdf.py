@@ -960,7 +960,9 @@ ZONE_BOTTOM = 2.85 * 72  # ...and above this (points from the top)
 STAMPED_BODY_TOP = 2.95 * 72
 HEAD_LEFT = 3.95 * 72  # the letterhead's column
 _HEAD_LEAD = 16
-_RETURN_LEFT, _RETURN_TOP = 50.4, 22.0  # where PostGrid prints the return address
+# PostGrid prints the return address at 50.4; the portal's own copy lines it up with the
+# letter's text (owner 2026-12-28), and it is taken out of the copy PostGrid gets.
+_ZONE_LEFT, _RETURN_LEFT, _RETURN_TOP = 50.4, float(HOUSE_MARGIN), 22.0
 _STAMP_SIZE, _STAMP_LEAD = 9, 12.75
 _STAMP_LEFT_MAX, _STAMP_TOP_MIN, _STAMP_TOP_MAX = 1.25 * 72, 1.7 * 72, 2.3 * 72  # the recipient
 STAMPED_NAME_PT, STAMPED_LOGO_PT, STAMPED_LOGO_W = 13, 40, 110
@@ -1252,7 +1254,7 @@ def _stamped_address(lines: tuple, body_top: float) -> AddressBlock:
 def _stamped_fit(lines: tuple, body_top: float) -> tuple[AddressBlock, bool]:
     """``_stamped_address``, and whether a line of it is cut."""
     window = _envelope_window()
-    left = min(max(float(window["left"]), _RETURN_LEFT), _STAMP_LEFT_MAX)
+    left = min(max(float(window["left"]), _ZONE_LEFT), _STAMP_LEFT_MAX)
     width = ZONE_RIGHT - 4 - left
     size = float(ADDRESS_SIZE)
     while size > SMALL_MIN + 1 and any(text_width(x, size) > width for x in lines):
@@ -1333,7 +1335,7 @@ def window_in_zone(recipient=()) -> bool:
     lines = tuple(" ".join(str(x).split()) for x in recipient if str(x or "").strip())[:6]
     block = _stamped_address(lines, STAMPED_BODY_TOP)
     return (
-        _RETURN_LEFT <= left <= _STAMP_LEFT_MAX
+        _ZONE_LEFT <= left <= _STAMP_LEFT_MAX
         and _STAMP_TOP_MIN <= top <= _STAMP_TOP_MAX
         and block.top >= top - ADDRESS_LEAD / 2
     )

@@ -29,12 +29,22 @@ def _tall(spot) -> bool:
     return spot is not None and spot[4] >= PLACE_H
 
 
+def written_here(envelope) -> bool:
+    """Whether this signing is of a board letter written in the portal. One that came as
+    a PDF (D-ONE-PATH) is signed like any other uploaded document."""
+    from documents.models import BoardLetterEvent
+
+    return BoardLetterEvent.objects.filter(
+        kind="sent", envelope=envelope, version__uploaded__isnull=True
+    ).exists()
+
+
 def laid_out(envelope) -> bool:
     """Whether this signing is a board letter laid out for the line under each
     signature and for a print-and-mail service's addresses."""
-    from documents.models import BoardLetterEvent, SignerSlot
+    from documents.models import SignerSlot
 
-    if not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists():
+    if not written_here(envelope):
         return False
     with system_access("board letter: how its page is laid out"):
         return SignerSlot.objects.filter(envelope=envelope, spot_h__gte=PLACE_H).exists()
@@ -62,35 +72,56 @@ def pages_only(envelope, st, original: bytes) -> bool:
 
 def signs_on_pages(envelope, st) -> bool:
     """The part of ``pages_only`` that is known without reading the file. Not for a
-    board letter (``stands_alone``), a typed name that does not print whole in its
+    board letter written here (``stands_alone``), a typed name that does not print whole in its
     place, or an executive session's document, whose signers the public Verify
     page never tells to someone with only the code."""
-    from documents.models import BoardLetterEvent
     from documents.public_verify import _executive
 
     return (
         bool(st.slots)
         and all(s.slot.spot is not None for s in st.slots)
-        and not BoardLetterEvent.objects.filter(kind="sent", envelope=envelope).exists()
+        and not written_here(envelope)
         and not _executive(envelope)
         and all(_name_fits(s) for s in st.slots)
+        and not _names_overlap(st)
     )
+
+
+def _picture(event) -> bool:
+    """The signature's picture prints; one that can't be read leaves the typed name
+    (``esign._stamps``)."""
+    from documents import signature_art
+
+    if event.adopted_id is not None:
+        with contextlib.suppress(Exception):
+            signature_art.logo_block(bytes(event.adopted.png))
+            return True
+    return False
 
 
 def _name_fits(s) -> bool:
     """A signature without a picture prints as the typed name: whole, or not here."""
-    from documents import signature_art
-
     event = getattr(s, "signature", None)
-    if event is None:
+    if event is None or _picture(event):
         return True
-    if event.adopted_id is not None:
-        with contextlib.suppress(Exception):  # then the typed name prints (esign._stamps)
-            signature_art.logo_block(bytes(event.adopted.png))
-            return True
     printed = pdf.safe_text(event.typed_name)
     width = pdf.text_width(f"/s/ {printed}", 6)
     return printed.count("?") == event.typed_name.count("?") and width <= s.slot.spot[3]
+
+
+def _names_overlap(st) -> bool:
+    """Whether a typed name runs into the signature next to it on the page."""
+    for s in st.slots:
+        event = getattr(s, "signature", None)
+        if event is None or _picture(event):
+            continue
+        page, x, y, w, _h = s.slot.spot
+        end = x + min(pdf.text_width(f"/s/ {pdf.safe_text(event.typed_name)}", 11), w)
+        for other in st.slots:
+            p, left, low, *_size = other.slot.spot
+            if other is not s and p == page and x <= left < end and abs(low - y) < 14:
+                return True
+    return False
 
 
 def page_foot(ref: str, page: int, pages: int) -> list[tuple[str, bool]]:

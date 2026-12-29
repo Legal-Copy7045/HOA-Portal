@@ -806,10 +806,12 @@ FEATURES: list[Feature] = [
         "check a copy on Verify a signed document, and anyone holding a signed PDF can "
         "check it at /verify/ without signing in. Signers add a signature picture (their name "
         "in a handwriting style, or drawn). Board letters to one person or company are "
-        "written, agreed, signed and mailed or emailed here too.",
+        "written or uploaded, agreed, signed, then mailed, emailed or only filed here too.",
         {
             "signatures",
             "signature_new",
+            "signature_file",
+            "signature_letter",
             # D-ESIGN-PLACE: click where each signature goes on the pages.
             "signature_place",
             "signature_place_page",
