@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "b8c16f1f770eb27dab937f4fbc990d24eb8229c4",
- "reviewed_at": "2026-12-29 21:53 UTC",
+ "reviewed_commit": "a9d670acf92a694914070ea4f48d6ebfdf47d12b",
+ "reviewed_at": "2026-12-29 22:59 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -137,6 +137,42 @@
    "line": 572,
    "outcome": "fixed",
    "note": "Fixed with a test before CI"
+  },
+  {
+   "id": "SIR-831",
+   "severity": "medium",
+   "title": "A home's address stays in the text when another street's name comes just before it",
+   "file": "accounts/connector_names.py",
+   "line": 457,
+   "outcome": "fixed",
+   "note": "A number that a street name follows belongs to that address; a declined match is read again from after its street. Tests: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-931",
+   "severity": "low",
+   "title": "\"Miss a day\" or \"miss a bill\" now reads as an owner's lot number",
+   "file": "accounts/connector_names.py",
+   "line": 492,
+   "outcome": "fixed",
+   "note": "The initial after a title takes a capital. Test: test_miss_as_a_verb_is_no_title"
+  },
+  {
+   "id": "SIR-932",
+   "severity": "low",
+   "title": "A count or a date after a street name becomes another home's lot number",
+   "file": "accounts/connector_names.py",
+   "line": 608,
+   "outcome": "fixed",
+   "note": "After a comma and before a word, the number may be a count: it reads 'an address' and names no home"
+  },
+  {
+   "id": "SIR-933",
+   "severity": "info",
+   "title": "The how-to says without exception that Claude gets no owners' names or home addresses",
+   "file": "community/howto_files/3-board.txt",
+   "line": 658,
+   "outcome": "fixed",
+   "note": "The how-to says Claude gets lot numbers in place of names and addresses"
   }
  ]
 }

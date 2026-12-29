@@ -247,6 +247,20 @@ def test_a_year_or_an_item_number_before_an_address_with_its_number_behind(owner
     assert mask("Item 5: Imaginary Orchard Way 165") == "Item 5: Lot 117"
 
 
+def test_a_street_named_just_before_a_home_hides_nothing(owner):
+    for between in (", ", " - ", "\n", ": "):
+        text = f"Imaginary Orchard Way{between}165 Imaginary Orchard Way"
+        assert mask(text) == f"Imaginary Orchard Way{between}Lot 117", text
+    # A count or a house number: hidden, and no home is named for it.
+    assert mask("Imaginary Orchard Way, 165 homes agreed") == "an address homes agreed"
+
+
+def test_miss_as_a_verb_is_no_title(lot):
+    _named(make_member(lots=[LotFactory(number=12)]), "Amy Pool")
+    assert mask("Don't miss a pool day") == "Don't miss a pool day"
+    assert mask("Miss A Pool called") == "Lot 12 called"
+
+
 def test_names_joined_or_taken_apart():
     _named(make_member(lots=[LotFactory(number=8)]), "Jose O'Brannigan")
     _named(make_member(lots=[LotFactory(number=9)]), "Dana De Lucca")

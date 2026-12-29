@@ -454,8 +454,11 @@ class Names:
                 rf"(?P<street>{rows})(?:{_BETWEEN}(?P<kind>{_SUFFIX}))?"
             )
             address.append(
-                rf"(?P<after>{rows})(?:{_BETWEEN}{_SUFFIX})?[\s_,.:#-]+(?:no\.?\s?|number\s)?"
+                rf"(?P<after>{rows})(?:{_BETWEEN}{_SUFFIX})?(?P<gap>[\s_,.:#-]+(?:no\.?\s?|number\s)?)"
                 r"(?P<post>\d+[a-z]?)"
+                # "Elm Lane, 165 Maple Way": the number is the next street's.
+                rf"(?![\s_,.:#-]+(?:(?:on|[nsew]|north|south|east|west)\.?[\s_]+)?(?:{rows}))"
+                r"(?P<count>(?=\s[a-z]))?"
             )
         if self.keep or self.streets:
             rows = [_spaced(w) for w in longest(self.keep)]
@@ -554,6 +557,8 @@ class Names:
             return " and ".join(dict.fromkeys(labels))
         if part.get("after"):  # "Maple Way 14", but not "Maple Way 2026"
             lot = self._at(part["post"], self._base(part["after"]))
+            if lot and part["count"] is not None and part["gap"].strip() == ",":
+                return AN_ADDRESS  # "Maple Way, 3 potholes": a count or a house, so no lot is named
             return None if lot is None else f"Lot {lot}"
         if part.get("company"):
             return self._one(self.companies.get(tuple(_words(part["company"])), set()))
@@ -576,6 +581,8 @@ class Names:
         """Will Price is a name, "the vendor will price the job" is not: when each half is an
         everyday word, it takes capitals, a Mr. or Mrs., or a file name's "_"."""
         part = found.groupdict()
+        if part.get("mister"):  # "Miss A Day", not "can't miss a day"
+            return not text[found.start("mister")].isupper()
         whole = part.get("full") or part.get("turned")
         if not whole or "_" in whole or re.match(_HONORIFIC, found[0]):
             return False
@@ -602,10 +609,11 @@ class Names:
             start = found.end()
             label = self._label(found)
             if label is None or self._a_sentence(found, text):
-                if found.groupdict().get(
-                    "street"
-                ):  # "In 2026 Maple Way 165": look again after 2026
-                    start = found.end("number")
+                part = found.groupdict()
+                if part.get("street"):
+                    start = found.end("number")  # "In 2026 Maple Way 165": look again after 2026
+                elif part.get("after"):
+                    start = found.end("after")
                 continue
             at_digit = folded[found.end() : found.end() + 1].isdigit()  # "Reyes2024.pdf"
             out += [text[at : found.start()], label if instead is None else instead]

@@ -29,6 +29,10 @@ One more fresh reader read the second round's fixes: critical 0, high 0, medium 
 - A vendor's contact person with a single name still showed in the search (medium): a vendor's row now shows its services alone.
 - An address with its number behind is found after a year or an item number, and everyday words are taken as a name after Mr. or Mrs. and in file names.
 
+## The code joined with 0.231.0
+
+Two fresh readers read the final code (a9d670acf): critical 0, high 0, medium 1, low 2, info 1, all fixed with tests: a street named just before a home's address hid that address from the mask (medium), "miss a day" was read as a title and a name, a count after a street named a home, and the how-to now says lot numbers come in place of names.
+
 ## Accepted
 
 A misspelling, a nickname, somebody not on record, a house number without its street, an address written in an unusual way, and a name made of everyday words can still get through in typed text. A number or date just before a street can be taken for its house number. The connector's page and the manual say so. Only board members connect, and they see all of it in the portal.
