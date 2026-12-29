@@ -1692,16 +1692,22 @@ def _newer_version(signed: SignedDocument) -> bool:
     return current != signed.version_id
 
 
+def _letter_ids(envelope: SignatureEnvelope) -> set[int]:
+    """The board letters this signing was made for or turned into."""
+    from documents.models import BoardLetterEvent
+    from documents.models import BoardLetterEventKind as Kind
+
+    sent = BoardLetterEvent.objects.filter(kind=Kind.SENT, envelope=envelope)
+    return set(sent.values_list("letter_id", flat=True))
+
+
 def _letter_sent(envelope: SignatureEnvelope) -> bool:
     """Whether this signing's letter was sent: its page keeps the file that went out."""
     from documents.models import BoardLetterEvent
     from documents.models import BoardLetterEventKind as Kind
 
-    letters = BoardLetterEvent.objects.filter(kind=Kind.SENT, envelope=envelope)
     went = (Kind.SENDING, Kind.MAILED_SERVICE, Kind.MAILED_HAND, Kind.EMAILED, Kind.EMAILED_HAND)
-    return BoardLetterEvent.objects.filter(
-        kind__in=went, letter__in=letters.values("letter")
-    ).exists()
+    return BoardLetterEvent.objects.filter(kind__in=went, letter__in=_letter_ids(envelope)).exists()
 
 
 def _keeps_certificate(signed: SignedDocument) -> bool:
@@ -1769,8 +1775,12 @@ def leave_out_sheets() -> int:
 
 def _short_copy(envelope: SignatureEnvelope) -> SignedCopy:
     from documents import esign_pdf, esign_seal, letter_sheet, services
-    from documents.models import LegalHold
+    from documents.models import BoardLetter, LegalHold
 
+    # A letter being sent finishes first, and then keeps the file that went out. Letters
+    # before envelopes, the order ``board_letters`` takes them in.
+    for letter_id in sorted(_letter_ids(envelope)):
+        lock(BoardLetter, letter_id)
     # One after the other with a disposal under the retention schedule: it either
     # sees this copy, and leaves the first file, or is done before this looks.
     lock(LegalHold, 0)

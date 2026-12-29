@@ -476,6 +476,27 @@ def test_a_letter_already_sent_keeps_the_file_that_went_out(client, board, signe
     assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
 
 
+def test_the_copy_waits_for_a_letter_being_sent(client, board, signer1, monkeypatch):
+    """The letter's lock comes first, and whether it was sent is read once it is held."""
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+    order, lock = [], esign.lock
+
+    def emailed_meanwhile(*args):
+        order.append(args)
+        if args == (BoardLetter, letter.pk):
+            BoardLetterEvent.objects.create(letter=letter, kind="emailed", actor=board)
+        lock(*args)
+
+    monkeypatch.setattr(esign, "lock", emailed_meanwhile)
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    assert order[0] == (BoardLetter, letter.pk) and not SignedCopy.objects.exists()
+
+
 def test_the_page_promises_no_copy_that_is_not_coming(
     client,
     board,
