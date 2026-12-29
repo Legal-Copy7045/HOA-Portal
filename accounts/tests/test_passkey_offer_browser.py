@@ -62,7 +62,15 @@ const stubs = () => {
   await tab.waitForTimeout(150);
   out.after_it_was_canceled = await tab.evaluate(() => window.asked);
   await open();
-  out.after_another_tab_asked = await back(tab);
+  await tab.evaluate(() => window.dispatchEvent(new Event("focus")));
+  out.after_another_window_asked = await back(tab);
+  await tab.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new CustomEvent("allauth.error"));
+  });
+  out.in_the_background = await back(tab);
+  await tab.evaluate(() => { delete document.visibilityState });
+  out.once_somebody_comes = await back(tab);
   out.note_before = await tab.isVisible("[data-passkey-missing]");
   await tab.evaluate(() => window.pick({ toJSON () { throw new Error("no") } }));
   await tab.waitForTimeout(150);
@@ -86,7 +94,9 @@ def test_the_offer_never_spoils_a_question_that_is_still_open():
         "back_late": 2,
         "while_the_button_asks": 2,
         "after_it_was_canceled": 3,
-        "after_another_tab_asked": 4,
+        "after_another_window_asked": 4,
+        "in_the_background": 4,
+        "once_somebody_comes": 5,
         "note_before": False,
         "note_after_a_pick_that_failed": True,
     }

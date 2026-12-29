@@ -13,7 +13,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.231.0 — 2026-12-29
 
-Signed PDFs no longer end with an extra page, and the sign-in page offers a saved passkey first. Nothing needs to be done after installing: documents signed earlier get a copy without the extra page within a day, and nobody signs again.
+Signed PDFs no longer end with an extra page, and the sign-in page offers a saved passkey first. Nothing needs to be done after installing: a document signed earlier gets a copy without the extra page within a day, or its page says why the page stays. Nobody signs again.
 
 ### Added
 

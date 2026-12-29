@@ -36,11 +36,15 @@
   async function offer () {
     stop()
     if (typing || pressed) return
+    // A page in the background waits until somebody comes to it, so that it doesn't spoil
+    // the question of the page they are using.
+    if (document.visibilityState !== 'visible') { replaced = true; return }
     var mine = waiting = new AbortController()
     var picked = false
     started = Date.now()
     try {
-      if (!(await pkc.isConditionalMediationAvailable())) return
+      if (!(await pkc.isConditionalMediationAvailable()) || mine.signal.aborted) return
+      tellTabs() // the server may keep the new question even if this request is stopped
       var response = await fetch(form.action, {
         headers: { Accept: 'application/json' },
         credentials: 'same-origin',
@@ -99,10 +103,12 @@
   // Back on this page: ask again only if the question is no longer good, because another
   // tab asked since or the session may have ended. Otherwise leave it: a password manager
   // that covered the page may be about to answer it.
-  document.addEventListener('visibilitychange', function () {
+  function back () {
     if (document.visibilityState !== 'visible') return
     if (replaced || Date.now() - started > STALE_MS) offer()
-  })
+  }
+  document.addEventListener('visibilitychange', back)
+  window.addEventListener('focus', back) // two windows side by side are both visible
   window.addEventListener('pageshow', function (event) {
     if (!event.persisted) return
     pressed = false
