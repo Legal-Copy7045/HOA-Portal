@@ -162,6 +162,30 @@ def test_every_setup_step_shows_the_sign_in_picture(new_owner):
     assert SIDEBAR.decode() in page and 'class="auth-bg"' not in page
 
 
+@pytest.mark.parametrize("name", ["webauthn_added", "totp_activated"])
+def test_no_message_box_about_the_method_just_added_during_setup(new_owner, rf, name):
+    """Stand-in SIR-501: allauth adds these on commit, which no test above runs."""
+    from django.contrib import messages
+
+    from accounts.adapter import AccountAdapter
+    from accounts.models import User
+
+    def said(session):
+        request = rf.post(reverse("mfa_activate_totp"))
+        request.user = User.objects.get(email="setup@example.com")
+        request.session = session
+        request._messages = messages.storage.default_storage(request)
+        AccountAdapter().add_message(
+            request, messages.SUCCESS, message_template=f"mfa/messages/{name}.txt"
+        )
+        return [str(m) for m in request._messages]
+
+    _activate_totp(new_owner)
+    assert said(new_owner.session) == []
+    new_owner.post(reverse("account_setup_done"))
+    assert len(said(new_owner.session)) == 1  # added later, from Sign-in and security
+
+
 def test_wandering_off_after_step_two_shows_the_sidebar(new_owner):
     _activate_totp(new_owner)
     assert SIDEBAR in new_owner.get(reverse("home")).content

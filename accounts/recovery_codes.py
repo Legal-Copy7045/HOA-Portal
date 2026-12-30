@@ -3,9 +3,10 @@
 A new set of codes is shown in the browser session that first opens it; that
 session may print it or download it as a text file for a while. Any other
 session (or later) sees that the codes are hidden and can make new ones (the
-old ones stop working). Each showing, print and download is audited
-("mfa.recovery_codes_viewed", with how); the codes themselves are never
-logged or audited.
+old ones stop working). Each showing, download and opening of the printable
+page (without scripts) is audited ("mfa.recovery_codes_viewed", with how);
+the Print button prints the page already shown, so only that showing is. The
+codes themselves are never logged or audited.
 """
 
 from __future__ import annotations

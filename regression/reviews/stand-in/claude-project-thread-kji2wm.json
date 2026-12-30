@@ -1,0 +1,53 @@
+{
+ "branch": "claude/project-thread-kji2wm",
+ "reviewed_commit": "702dc81e4e7faba8b15fdf842472627c5f41afdc",
+ "reviewed_at": "2026-12-30 14:59 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A practice run still ends with \"You're all set!\" after the paying step is skipped",
+   "file": "community/owner_setup_views.py",
+   "line": 683,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The message boxes above the recovery codes are still shown: the templates test signin_setup, which is never in their context",
+   "file": "templates/mfa/messages/totp_activated.txt",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "The adapter now says nothing about a method just added while the guided setup is under way; tested for both kinds."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A practice run that skips Paying still ends with \"You're all set!\"",
+   "file": "community/owner_setup_views.py",
+   "line": 683,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Printing the recovery codes is no longer audited, though the module says each print is",
+   "file": "templates/mfa/recovery_codes/index.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "Docstring corrected: Print prints the page already shown, whose showing is recorded (as the old Print button did)."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "\"You're all set!\" is shown while the home's automatic payments are paused",
+   "file": "community/owner_setup_views.py",
+   "line": 683,
+   "outcome": "not-real",
+   "note": "A paused set-up counts as set up on purpose (0.166 rule on checklist.autopay_on): offering it again would start a second one, and My account says it is paused."
+  }
+ ]
+}
