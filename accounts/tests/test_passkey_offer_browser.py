@@ -71,6 +71,18 @@ const stubs = () => {
   out.in_the_background = await back(tab);
   await tab.evaluate(() => { delete document.visibilityState });
   out.once_somebody_comes = await back(tab);
+  await tab.evaluate(() => {
+    const fetched = window.fetch;
+    window.fetch = async () => {
+      window.fetch = fetched;
+      new BroadcastChannel("passkey-offer").postMessage("asked");
+      await new Promise((done) => setTimeout(done, 100));
+      return fetched();
+    };
+  });
+  out.another_tab_asks_while_this_one_fetches = await back(tab, HOUR);
+  await tab.waitForTimeout(200);
+  out.so_it_asks_again = await back(tab);
   out.note_before = await tab.isVisible("[data-passkey-missing]");
   await tab.evaluate(() => window.pick({ toJSON () { throw new Error("no") } }));
   await tab.waitForTimeout(150);
@@ -97,6 +109,8 @@ def test_the_offer_never_spoils_a_question_that_is_still_open():
         "after_another_window_asked": 4,
         "in_the_background": 4,
         "once_somebody_comes": 5,
+        "another_tab_asks_while_this_one_fetches": 6,
+        "so_it_asks_again": 7,
         "note_before": False,
         "note_after_a_pick_that_failed": True,
     }
