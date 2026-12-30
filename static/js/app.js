@@ -144,7 +144,9 @@ var portalContent = (function () {
   // <form data-confirm="Question? What happens."> and the same on a button;
   // data-confirm-ballot builds it from the boxes ticked; data-confirm-extra (on
   // the form, or on the chosen home's option) adds a sentence, e.g. that a ballot
-  // counts for the whole home (0.60.0); data-confirm-yes names the button. A
+  // counts for the whole home (0.60.0); data-confirm-yes names the button, data-confirm-no
+  // the one that stays; data-confirm-caution (on the button, the address of the icon) adds a warning triangle and
+  // makes staying the main button. A
   // formal communication carries {% confirm_send %} instead (core/send_confirm.py).
   // Uploads too large together, and unsaved changes in another section, are said
   // in the same place, so one press asks one question. It runs on window, before
@@ -248,6 +250,8 @@ var portalContent = (function () {
     if (others.length) q.text = ("You have unsaved changes in " + others.join(", ") + ". Going on loses them. " + q.text).trim();
     if (!send) {
       q.yes = buttonWords(form, button || workingButtons(form)[0]);
+      q.no = (button && button.getAttribute("data-confirm-no")) || undefined;
+      q.caution = (button && button.getAttribute("data-confirm-caution")) || "";
       q.danger = TAKES_AWAY.test(q.yes) || Boolean(others.length) || Boolean(button && button.classList.contains("danger"));
       if (/^cancel\b/i.test(q.yes)) q.no = "Go back";
       if (others.length && !message) q.no = "Keep editing";
@@ -923,6 +927,20 @@ portalMoneyPreview();
       });
     }
     box.addEventListener("change", sync);
+    sync();
+  }); });
+  // <fieldset data-gate-pick>: they stay disabled until one of its choices is picked
+  // (Continue on the setup steps' Paying step, D-SETUP-PAY). Again on pageshow: Back can
+  // bring a pick back without a change event.
+  portalContent.on(function (root) { portalContent.each(root, "fieldset[data-gate-pick]", "gatePick", function (set) {
+    var form = set.form;
+    if (!form) return;
+    function sync() {
+      var picked = Boolean(set.querySelector("input[type=radio]:checked"));
+      Array.prototype.forEach.call(form.querySelectorAll("button[data-gated]"), function (b) { b.disabled = !picked; });
+    }
+    set.addEventListener("change", sync);
+    window.addEventListener("pageshow", sync);
     sync();
   }); });
 })();

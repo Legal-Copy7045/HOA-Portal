@@ -1099,6 +1099,9 @@ p code { overflow-wrap: anywhere; }
    bottom of the screen, where the thumb is, with full-width buttons. */
 dialog.ask { width: min(30rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto; padding: 1.4rem 1.5rem 1.25rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--green-700); border-radius: var(--radius); box-shadow: var(--shadow-lg); overflow-wrap: anywhere; }
 dialog.ask.ask-danger { border-top-color: var(--danger); }
+dialog.ask.ask-caution { border-top-color: var(--warning); }
+.ask-caution .ask-title { display: flex; align-items: center; gap: .5rem; }
+.ask-caution .ask-title .icon { width: 1.5rem; height: 1.5rem; flex: none; color: var(--warning); }
 dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
 .ask-title { margin: 0 0 .6rem; font-size: 1.2rem; }
 .ask-title:focus { outline: none; }

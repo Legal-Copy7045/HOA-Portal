@@ -1,5 +1,5 @@
 {% extends "community/owner_setup/_frame.html" %}
-{% load portal %}
+{% load portal static %}
 {% block step_title %}{% with_term "Paying your {term}" %}{% endblock %}
 {% block step %}
   <h1><span{% clarity_unmask %}>{% with_term "Paying your {term}" %}</span></h1>
@@ -15,13 +15,17 @@
     <p>The board will tell you how to pay.</p>
   {% endif %}
 {% endblock %}
+{# Grayed out until a card is picked (owner 2026-12-30: "it's too easy to hit it and not set up a payment"); without scripts the server says so. #}
+{% block next_attrs %} data-gated{% endblock %}
+{# Skipping asks first, while there is something to set up (owner 2026-12-30). #}
+{% block skip_attrs %}{% if can_autopay and cards and not covered %} data-confirm="Skip setting up a payment? Nothing is set up yet, so you'll need to make each payment yourself. You can set this up later on My account." data-confirm-no="Go back" data-confirm-yes="Skip for now" data-confirm-caution="{% static 'img/icons.svg' %}#alert"{% endif %}{% endblock %}
 {% block step_fields %}
   {% if can_autopay and cards and not covered %}
   {# The cards are the choice and Continue opens the payment page (owner 2026-12-30: "it just let me pick an option and continue on"). Enter is Continue, not Skip. #}
-  <button type="submit" name="action" value="next" class="sr-only" tabindex="-1" aria-hidden="true">Continue</button>
+  <button type="submit" name="action" value="next" class="sr-only" tabindex="-1" aria-hidden="true" data-gated>Continue</button>
   <input type="hidden" name="schedule" value="monthly">
   <input type="hidden" name="from_wizard" value="1">
-  <fieldset class="wizard-options" data-testid="wizard-autopay"><legend class="sr-only">How to pay automatically</legend>
+  <fieldset class="wizard-options" data-testid="wizard-autopay" data-gate-pick><legend class="sr-only">How to pay automatically</legend>
     <div class="wizard-pay-cards">
       {% for o in cards %}<label class="wizard-pay-card{% if o.cheapest %} cheapest{% endif %}" data-testid="wizard-pay-{{ o.method }}">
         {% if o.cheapest %}<span class="wizard-cheapest">Cheapest</span>{% endif %}

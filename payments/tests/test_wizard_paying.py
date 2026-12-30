@@ -3,6 +3,8 @@ after a sale: "doesn't seem to take me to the actual Stripe portal, it just let 
 option and continue on"). A fake stands in for Stripe: nothing here reaches the network."""
 
 import datetime
+import json
+import subprocess  # nosec B404 - a fixed node command on this checkout
 
 import pytest
 from django.urls import reverse
@@ -13,6 +15,7 @@ from community.models import OwnerSetupProgress, Person
 from community.tests.factories import make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.test_working_buttons_browser import ROOT, _playwright
 from payments import autopay, stripe_api
 from payments.models import AutopaySetup
 
@@ -94,3 +97,77 @@ def test_a_payment_page_that_cannot_open_keeps_them_on_the_step(client, buyer, m
     page = client.get(_pay()).content.decode()
     assert "could not be set up right now" in page and "Skip for now and set this up" in page
     assert _passed(buyer) is None
+
+
+GATE = """
+const fs = require("fs"), { chromium } = require("playwright");
+(async () => {
+  const browser = await chromium.launch(), tab = await browser.newPage();
+  const page = fs.readFileSync(0, "utf8"), sent = [];
+  await tab.route("**/*", (route) => {
+    const request = route.request(), file = new URL(request.url()).pathname;
+    if (request.method() === "POST") { sent.push(request.postData()); return route.abort(); }
+    if (/^\\/static\\/js\\/(ask|app)\\.js$/.test(file))
+      return route.fulfill({ contentType: "text/javascript", body: fs.readFileSync("." + file) });
+    if (file === "/welcome/setup/pay/")
+      return route.fulfill({ contentType: "text/html", body: page });
+    return route.abort();
+  });
+  await tab.goto("http://portal.test/welcome/setup/pay/");
+  const off = () => tab.$$eval("#wizard-next button", (all) =>
+    all.map((b) => [b.value, b.disabled]));
+  const before = await off();
+  await tab.click("[data-testid=wizard-pay-debit] .value");
+  const after = await off();
+  const skip = async (answer) => {
+    await tab.click("[data-testid=wizard-skip]");
+    const box = tab.getByTestId("ask");
+    const words = await box.innerText(), icon = await box.locator("h2 svg use").count();
+    const main = await box.locator("button.primary").innerText();
+    await tab.waitForTimeout(500);
+    await tab.getByTestId(answer).click();
+    await tab.waitForTimeout(300);
+    return { words, icon, main, sent: sent.filter((d) => /action=skip/.test(d || "")).length };
+  };
+  const stay = await skip("ask-no"), go = await skip("ask-yes");
+  await browser.close();
+  console.log(JSON.stringify({ before, after, stay, go }));
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
+def test_continue_is_grayed_out_until_a_card_is_picked_and_skip_asks(client, buyer):
+    """Owner 2026-12-30: "Continue should be unclickable and grayed out because it's too easy
+    to hit it and not set up a payment". Skip for now stays the way past."""
+    node = _playwright()
+    if node is None:
+        pytest.skip("Node with Playwright is not installed here")
+    run = subprocess.run(  # noqa: S603  # nosec B603
+        [node, "-e", GATE],
+        input=client.get(_pay()).content.decode(),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    said = json.loads(run.stdout)
+    assert said["before"] == [["next", True], ["skip", False], ["next", True]]
+    assert said["after"] == [["next", False], ["skip", False], ["next", False]]
+    # "if people click skip can we pop a warning (in the correct UI)", with a triangle.
+    assert "Skip setting up a payment?" in said["stay"]["words"]
+    assert said["stay"]["icon"] == 1 and said["stay"]["main"] == "Go back"
+    assert (said["stay"]["sent"], said["go"]["sent"]) == (0, 1)
+
+
+def test_skipping_asks_only_while_there_is_something_to_set_up(client, buyer, monkeypatch):
+    from community import owner_setup
+
+    assert "Skip setting up a payment?" in client.get(_pay()).content.decode()
+    monkeypatch.setattr(
+        owner_setup, "household_autopay", lambda u, lot: {"who": "Casey", "kind": "card"}
+    )
+    page = client.get(_pay()).content.decode()
+    assert "Skip setting up a payment?" not in page and "data-gate-pick" not in page
+    assert client.post(_pay(), {"action": "next"})["Location"].endswith("/done/")
