@@ -39,3 +39,7 @@
   docs: docs/claude/security.md
   since: "0.232.0"
   match: ["^unit:accounts/tests/test_connector_records\\.py::"]
+- feature: "Claude connector reads Failed work: what failed, when, how often, what to do and the error message without passwords, keys, names or addresses; board members who may open the page only, a job's error only for a sysadmin among them; it runs nothing"
+  docs: docs/claude/security.md
+  since: "0.235.0"
+  match: ["^unit:accounts/tests/test_connector_failed_work\\.py::", "^manual:claude connector answers"]

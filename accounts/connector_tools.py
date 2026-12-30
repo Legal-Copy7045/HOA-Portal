@@ -440,6 +440,12 @@ TOOLS += (
 )
 
 
+def _failed_work(user, arguments):
+    from accounts import connector_failed_work
+
+    return connector_failed_work.failed_work(user, arguments)
+
+
 def _record(name: str) -> Callable:
     """A read of ``connector_records``, looked up when called."""
 
@@ -595,6 +601,20 @@ TOOLS += (
                 "description": "Skip this many (next_start of the answer before).",
             },
         ),
+    ),
+    Tool(
+        name="failed_work",
+        title="Failed work",
+        description=(
+            "What the portal does by itself and could not finish: which job or server task, when "
+            "and how many times it failed, what it means, what to do, and the error message with "
+            "passwords, keys, names and addresses taken out. What needs someone first, then what "
+            "is being tried again, then the last two weeks. Read only: Run it again and Dealt "
+            "with are on the Failed work page, for the person to press."
+        ),
+        page="failed_work",
+        permission="failed_work.handle",
+        run=_failed_work,
     ),
 )
 BY_NAME = {t.name: t for t in TOOLS}

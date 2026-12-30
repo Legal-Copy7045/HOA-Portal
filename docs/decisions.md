@@ -6279,6 +6279,8 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **More to read** (owner, 2026-12-29: "can you update it to read what it needs to"): eight more reads, each the same as a board page and its permission: the financial statements, the budget against actual, the reserves, vendors with their insurance dates and license numbers, one meeting with its agenda, motions and the board's votes, votes, one home, and the governing rules with their values and citations. Not given: how an owner voted or how many have while a vote is open, contact, bank and tax details, minutes and closed-session notes (a link instead).
 
+**Failed work** (owner, 2026-12-30: "Do you need to give the mcp connection access to errors?", then "Yes add it"): one more read, `failed_work` (`accounts/connector_failed_work.py`): the page's own lists with the error the portal kept. It needs a board seat and the page's permission; running something again stays a person's press. The text loses passwords, keys, names, addresses and server addresses first. A server task's text needs the permission to see server tasks, and a background job's error (its class and place in the code; the message is never kept) the sysadmin's, as on the pages. **Trade-off**: the server's own words about a failed task go to Anthropic when a board member asks. The other diagnostics (health checks, error reports, the whole task history) stay on hold.
+
 ## D-ASSISTANT-LOOKUPS. The helper looks up more, for owners and for the board (owner, 2026-12-29)
 
 **Owner's request** (2026-12-29): asked what information in the portal the helper has no access to, then "Both" to building the owners' and the board's lookups.
