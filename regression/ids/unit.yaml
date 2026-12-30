@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67003
+# highest issued: UNIT-67016
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31007,3 +31007,16 @@ UNIT-67000: "community/tests/test_assistant_lookups.py::test_every_number_after_
 UNIT-67001: "community/tests/test_assistant_lookups.py::test_a_committee_members_events_stay_out_of_a_request"
 UNIT-67002: "community/tests/test_assistant_lookups.py::test_a_home_with_no_owner_says_so"
 UNIT-67003: "community/tests/test_assistant_lookups.py::test_an_address_on_record_with_its_town_is_found"
+UNIT-67004: "core/tests/test_offsite_no_versions.py::test_a_copy_still_under_the_lock_is_no_failure"
+UNIT-67005: "core/tests/test_offsite_no_versions.py::test_a_refusal_for_another_reason_is_named"
+UNIT-67006: "core/tests/test_offsite_no_versions.py::test_a_list_that_cannot_be_read_is_named"
+UNIT-67007: "core/tests/test_offsite_no_versions.py::test_a_backup_goes_from_a_store_without_versions"
+UNIT-67008: "core/tests/test_offsite_no_versions.py::test_a_store_that_hides_instead_of_deleting_counts_as_kept"
+UNIT-67009: "core/tests/test_offsite_no_versions.py::test_a_clean_up_cut_off_once_is_tried_again"
+UNIT-67010: "core/tests/test_offsite_no_versions.py::test_a_clean_up_cut_off_twice_says_so_with_the_code[137-memory ran out or it restarted]"
+UNIT-67011: "core/tests/test_offsite_no_versions.py::test_a_clean_up_cut_off_twice_says_so_with_the_code[1-the background worker did not finish it]"
+UNIT-67012: "core/tests/test_offsite_no_versions.py::test_a_known_failure_is_told_once_and_not_tried_again"
+UNIT-67013: "core/tests/test_offsite_no_versions.py::test_a_clean_up_that_had_finished_is_no_failure"
+UNIT-67014: "core/tests/test_offsite_no_versions.py::test_a_hold_made_during_the_wait_stops_the_second_try"
+UNIT-67015: "core/tests/test_offsite_no_versions.py::test_an_unforeseen_failure_is_named_by_its_kind"
+UNIT-67016: "core/tests/test_offsite_no_versions.py::test_a_database_that_does_not_answer_is_not_taken_for_not_set_up"

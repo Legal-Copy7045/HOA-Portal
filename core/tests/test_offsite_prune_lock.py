@@ -168,7 +168,7 @@ def test_a_list_that_timed_out_hides_nothing(monkeypatch):
         offsite.remove_backup("2026-11-01T0230Z")
 
 
-def test_a_safety_backup_marked_only_on_the_server_is_kept_too(monkeypatch):
+def test_a_safety_backup_marked_only_on_the_server_is_kept_too(monkeypatch, db):
     from types import SimpleNamespace
 
     from django.core.management import call_command

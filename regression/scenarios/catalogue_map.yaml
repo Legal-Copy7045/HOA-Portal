@@ -227,6 +227,7 @@ not_persona:
   messages_reach_1225.yaml: tooling  # D-REACH: background sends (retries, the paper copy, held mail, who a letter names), each tested in its own area across the people it reaches; who may add people, open mail or mail letters is unchanged
   outside_changes_1225.yaml: layout_or_wording  # reminders on pages the board already opens; nothing to press, no role acts differently
   statement_again_1225.yaml: tooling  # D-REACH: background sends and the paper copy of a bounced statement; nobody new may read, send or mail one
+  offsite_no_versions.yaml: tooling  # D-OFFSITE-NO-VERSIONS: a job on the server; who sets the schedule, sees the result or runs it again is unchanged
   board_phone_1226.yaml: layout_or_wording  # D-BOARD-PHONE: the same pages and permissions for every role, laid out for a phone
   where_you_are_068.yaml: layout_or_wording
 baseline_b083: []
