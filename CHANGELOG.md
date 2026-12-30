@@ -11,7 +11,7 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
-## 0.233.0 — 2026-12-29
+## 0.233.0 — 2026-12-30
 
 The public Verify page, the certificate it offers and the Signing Details sheet have a clearer layout, and a signing's page shows the board how often the document was checked. Nothing needs to be done after installing.
 
