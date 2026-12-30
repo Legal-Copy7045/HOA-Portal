@@ -14,9 +14,9 @@
   {% elif answer.mismatch %}
     <div class="answer-band bad" role="status" data-testid="verify-mismatch"><span class="answer-mark">{% icon "alert" %}</span><div><strong>Your copy does not match</strong><span>This file is not the {% if answer.kind == "signing" %}signed {% endif %}document. It may have been changed, or saved again by another program.</span></div></div>
   {% elif answer.by == "file" %}
-    <div class="answer-band bad" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>We don't recognize this file</strong><span>It is not a signed document from here, or it was changed or saved again by another program. A certificate from this page can't be checked here: add the signed PDF it is about. The code at its foot may show the document that was signed.</span></div></div>
+    <div class="answer-band bad" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>We don't recognize this file</strong><span>It is not a signed document from here, or it was changed or saved again by another program. The code at its foot may show the document that was signed. If it is a certificate downloaded from this page, add the signed PDF it is about.</span></div></div>
   {% elif answer %}
-    <div class="answer-band warn" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>No document has that code</strong><span>Check it against the foot of the page and try again.</span></div></div>
+    <div class="answer-band warn" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>No document has that code</strong><span>Check it against the foot of the page and try again. Some private documents are found only by adding the PDF.</span></div></div>
   {% elif error %}
     <div class="answer-band bad" role="alert"><span class="answer-mark">{% icon "alert" %}</span><div><strong>Nothing was checked</strong><span>{{ error }}</span></div></div>
   {% endif %}

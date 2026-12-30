@@ -251,15 +251,15 @@ def test_the_signing_says_how_often_it_was_checked(client, completed, board, sig
     client.post(reverse("public_certificate"), {"code": completed.ref})
     _check(client, signer1, signed_bytes(completed))
     with completed.version.file.open("rb") as fh:
-        _check(client, signer1, fh.read())  # the file before anyone signed
+        _check(client, signer1, fh.read())  # the unsigned file is of no one signing
     signed = SignedDocument.objects.get(envelope=completed)
     checks = pv.checks_of(signed)
-    assert (checks.outside, checks.inside, checks.mismatches) == (2, 1, 2)
-    assert checks.total == 5 and checks.certificates == 1
+    assert (checks.outside, checks.inside, checks.mismatches) == (2, 1, 1)
+    assert checks.total == 4 and checks.certificates == 1
     client.force_login(board)
     page = " ".join(client.get(url).content.decode().split())
-    assert "Checked on Verify <strong>5 times</strong>" in page
-    assert "2 without signing in, 1 signed in, 2 copies that did not match" in page
+    assert "Checked on Verify <strong>4 times</strong>" in page
+    assert "2 without signing in, 1 signed in, 1 copy that did not match" in page
     assert "Certificate downloaded 1 time." in page
 
 

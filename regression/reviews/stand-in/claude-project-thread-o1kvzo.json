@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-o1kvzo",
- "reviewed_commit": "5e7d9e6f9534c95cd81bc69242e46dc52fd70bc9",
- "reviewed_at": "2026-12-30 00:17 UTC",
+ "reviewed_commit": "9abdb8e0eb1ec7c5b311c79437bca61de14c12b2",
+ "reviewed_at": "2026-12-30 01:06 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -110,6 +110,38 @@
    "line": 1438,
    "outcome": "not-real",
    "note": "The sheet in the file is drawn seconds before it is sealed and filed; both times are right, as before this release."
+  },
+  {
+   "id": "SIR-020",
+   "severity": "low",
+   "title": "A signed-in check of the unsigned original is counted on the newest signing of that PDF only, which may be another one",
+   "file": "documents/public_verify.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "A check of an unsigned original sent for signing more than once is counted on whichever signing is newest",
+   "file": "documents/public_verify.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The no-match answer for a file no longer fits a resale certificate, and \"its foot\" now points at the wrong paper",
+   "file": "templates/documents/esign/public_verify.html",
+   "line": 17,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "Signed minutes attached to an executive meeting after signing carry a foot or sheet that says to type a code the page then refuses, and the refusal does not say to add the PDF",
+   "file": "templates/documents/esign/public_verify.html",
+   "line": 19,
+   "outcome": "fixed"
   }
  ]
 }

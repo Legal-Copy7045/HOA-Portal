@@ -240,7 +240,7 @@ CHECK_KINDS = {
     "by_id": "inside",
     MISMATCH: "mismatches",
     "tampered": "mismatches",
-    "original": "mismatches",  # the unsigned file: not the signed document either
+    # Not "original": several signings can share one unsigned file, so it says nothing of this one.
     "public_certificate": "certificates",
 }
 
