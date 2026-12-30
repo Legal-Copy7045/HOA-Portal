@@ -5196,7 +5196,9 @@ def test_c_each_board_member_signs_as_their_office_or_as_director(world, as_, c_
     [event] = _c_events(envelope, EventKind.SIGNED)
     assert event.signing_as == expected
     _signed, data = _c_signed(envelope)
-    assert f"Signing as: {expected}" in _c_flat(" ".join(_c_texts(data)[2:]))
+    # The Signing Details sheet: the office below the name, and who it was signed for.
+    sheet = _c_flat(" ".join(_c_texts(data)[2:]))
+    assert C_OFFICE[who] in sheet and f"igned for {association_name()}." in sheet, sheet
 
 
 @pytest.mark.scenario("esign.signing_capacity")
