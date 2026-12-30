@@ -643,12 +643,29 @@ def test_an_owner_named_after_a_street_is_never_shown(lot, company):
         ("Elm Lane Realty Group", "Dues from Elm Lane Realty", "Dues from Lot 117"),
         ("3 Elm Lane LLC", "Dues from 3 Elm Lane LLC", "Dues from Lot 117"),
         ("3 Elm Lane LLC", "At 3 Elm Lane today", "At Lot 5 today"),
+        ("3 Elm Lane L.L.C.", "The 3 Elm Lane LLC fence", "Lot 117 fence"),
+        ("Elm Lane L.L.C.", "Elm_Lane_L.L.C._deed.pdf", "Lot 117._deed.pdf"),
+        (
+            "Elm Lane Trust",
+            "Gate at 3 Elm Lane, trust the vendor",
+            "Gate at Lot 5, trust the vendor",
+        ),
+        ("Elm Lane Gardens LLC", "At 3 Elm Lane, gardens dry", "At Lot 5, gardens dry"),
+        ("Elm Lane Gardens LLC", "Elm Lane Gardens paid", "Lot 117 paid"),
     ],
 )
 def test_a_homes_address_and_a_company_named_after_its_street(lot, company, text, expected):
     LotFactory(number=5, street_address="3 Elm Lane")
     _named(make_member(lots=[lot]), company)
     assert mask(text) == expected
+
+
+def test_a_number_sign_after_a_street_is_that_streets(lot):
+    LotFactory(number=5, street_address="3 Elm Lane")
+    LotFactory(number=6, street_address="8 Oak Court")
+    assert mask("Elm Lane #3 oak trees removed") == "Lot 5 oak trees removed"
+    assert mask("Elm Lane No. 3 Oak tree down") == "Lot 5 Oak tree down"
+    assert "Lot 5" not in mask("Elm Lane, #8 Oak Court")
 
 
 def test_an_owner_named_like_a_street_and_a_plain_word_is_never_shown(lot):

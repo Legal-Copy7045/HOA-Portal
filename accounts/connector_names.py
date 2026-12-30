@@ -206,6 +206,12 @@ def _street(words: list[str]) -> tuple[tuple[str, ...], str]:
     return tuple(words), ""
 
 
+def _llc(words) -> tuple[str, ...]:
+    """The words with "L.L.C.", "L.L.P." and "L.P." as one word each."""
+    text = re.sub(r"\bl l ([cp])\b", r"ll\1", " ".join(words))
+    return tuple(re.sub(r"\bl p\b", "lp", text).split())
+
+
 class Names:
     """What the portal knows about names and addresses, read once for one answer."""
 
@@ -351,9 +357,10 @@ class Names:
 
     def _on_record(self, words: tuple[str, ...]) -> bool:
         """An owner's whole name, or a company's that leaves out only its last words."""
+        words = _llc(words)
         return any(
             full[: len(words)] == words and all(w in _COMPANY for w in full[len(words) :])
-            for full in self.full
+            for full in map(_llc, self.full)
         )
 
     def add_person(self, name: str, label: str, *, alone: bool = True) -> None:
@@ -616,8 +623,8 @@ class Names:
         "Elm Lane 3, Maple Way 165" the first's. When the text doesn't say, the one with a home
         at that number has it, and no lot is named when both have."""
         before, behind = (re.search(r"[,.:#\n-]", part[gap]) for gap in ("gap", "then"))
-        if before and not behind:
-            return None
+        if before and not behind and not (lot and re.search(r"#|n(?:o|umber)\b", part["gap"])):
+            return None  # but "Elm Lane #3 oak trees" is the first street's
         if behind and not before:
             return lot
         if lot is None:
@@ -628,8 +635,7 @@ class Names:
     def _says_company(self, found: re.Match) -> bool:
         """Does the text name an owner's company by more than its short name: with an LLC or
         Holdings, or as the name stands on record?"""
-        rest = found.string[found.end("company") : found.end()]
-        rest = _words(re.sub(r"(?<=\b[lcp])[.\s]+(?=[lcp]\b)", "", rest))
+        rest = _llc(_words(found.string[found.end("company") : found.end()]))
         if not rest:
             return False
         return bool(_SURELY & set(rest)) or self._on_record((*_words(found["company"]), *rest))
@@ -642,7 +648,7 @@ class Names:
         street = bool(kind) and kind in self.streets.get(base, ())
         return (street or words in self.keep) and not self._says_company(found)
 
-    def _longer(self, found: re.Match, folded: str) -> re.Match:
+    def _longer(self, found: re.Match, folded: str, text: str) -> re.Match:
         """An owner's name that begins with a vendor's or a street's: "Elm Lane 14 Trust",
         "3 Elm Lane Holdings LLC". "Elm Lane homes" stays the street, and at a home's address
         only a whole name on record counts: "3 Elm Lane, partners in crime"."""
@@ -659,17 +665,13 @@ class Names:
         at_home = group != "keep" and self._label(found) is not None
         for start in dict.fromkeys((found.start(), found.start(group))):
             whole = self._names.match(folded, start)
-            if whole is None or whole.end() <= found.end():
+            if whole is None or whole.end() <= found.end() or self._a_sentence(whole, text):
                 continue
             names = whole.groupdict()
-            if names.get("company"):
-                longer = whole.end("company") > found.end() or (  # "Elm Lane Gardens" LLC
-                    any(
-                        tuple(_words(w)) in self.full for w in (whole[0], whole[0].replace(".", ""))
-                    )
-                    if at_home
-                    else self._says_company(whole)
-                )
+            if names.get("company") and at_home:
+                longer = _llc(_words(whole[0])) in {_llc(w) for w in self.full}
+            elif names.get("company"):  # "Elm Lane Gardens" LLC is a longer short name
+                longer = whole.end("company") > found.end() or self._says_company(whole)
             else:
                 longer = group == "keep" or bool(names.get("full") or names.get("turned"))
             if longer:
@@ -706,7 +708,7 @@ class Names:
         text = _FILE.sub(self._file, text)
         folded, out, at, start = _fold(text), [], 0, 0
         while found := self._pattern.search(folded, start):
-            found = self._longer(found, folded)
+            found = self._longer(found, folded, text)
             start = found.end()
             label = self._label(found)
             if label is None or self._a_sentence(found, text):
