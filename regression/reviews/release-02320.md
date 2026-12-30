@@ -42,3 +42,5 @@ A misspelling, a nickname, somebody not on record, a house number without its st
 ## Checked
 
 Every tool asks for a board seat and its page's permission before it reads. Own matters are withheld as on the pages. An open vote gives no count, a closed one never says who. No contact, bank or tax details are given.
+
+The outside review of the pull request (CodeRabbit, 2026-12-30 UTC) found 6 more points: 2 medium, 4 low, all fixed with tests. An owner's company whose name begins with a vendor's name was shown (medium); a draft owners' vote showed to a member who may not manage votes (medium); two streets that share a name could give each other's lot number; a word in a cut-off end of a snippet confirmed a result; the search named an area with more results after leaving some out; the manual renewal check now covers both cases. Two fresh readers read those fixes (cec8d0b41): 5 low points, two of them the same, all fixed with tests: owners' companies named after a street or a vendor, and a number the named street doesn't have.
