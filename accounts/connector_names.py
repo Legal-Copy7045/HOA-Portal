@@ -347,7 +347,11 @@ class Names:
     def _an_owners(self, words: tuple[str, ...]) -> bool:
         """Is this an owner's company without its last words: "Quill Holdings" for Quill
         Holdings LLC?"""
-        return words in self.companies or any(
+        return words in self.companies or self._on_record(words)
+
+    def _on_record(self, words: tuple[str, ...]) -> bool:
+        """An owner's whole name, or a company's that leaves out only its last words."""
+        return any(
             full[: len(words)] == words and all(w in _COMPANY for w in full[len(words) :])
             for full in self.full
         )
@@ -482,7 +486,7 @@ class Names:
             rows = "|".join(_spaced(w) for w in longest(self.companies))
             tail = "|".join(sorted(_COMPANY | {"family"}, key=lambda w: (-len(w), w)))
             name.append(
-                rf"(?:the[\s_]+)?(?P<company>{rows})(?:{_GAP}(?:{tail}|l\.?\s?l\.?\s?[cp])(?![^\W_]))*"
+                rf"(?:the[\s_]+)?(?P<company>{rows})(?:{_GAP}(?!co-)(?:{tail}|l\.?\s?l\.?\s?[cp])(?![^\W_]))*"
             )
         if self.full:
             rows = []
@@ -621,34 +625,56 @@ class Names:
         other = self._at(part["post"], self._base(part["next"]))
         return lot if other in (None, lot) else AN_ADDRESS
 
+    def _says_company(self, found: re.Match) -> bool:
+        """Does the text name an owner's company by more than its short name: with an LLC or
+        Holdings, or as the name stands on record?"""
+        rest = found.string[found.end("company") : found.end()]
+        rest = _words(re.sub(r"(?<=\b[lcp])[.\s]+(?=[lcp]\b)", "", rest))
+        if not rest:
+            return False
+        return bool(_SURELY & set(rest)) or self._on_record((*_words(found["company"]), *rest))
+
     def _kept_too(self, found: re.Match) -> bool:
         """An owner's company whose short name is also a street or a vendor, where nothing says
         that the company is meant: "the Elm Lane gate", "Elm Lane homes"."""
-        company = found.groupdict().get("company")
-        if not company:
-            return False
-        words = tuple(_words(company))
+        words = tuple(_words(found["company"]))
         base, kind = _street(list(words))
-        if words not in self.keep and not (kind and kind in self.streets.get(base, ())):
-            return False
-        if tuple(_words(found.string[found.start("company") : found.end()])) in self.full:
-            return False  # the whole name on record: "Elm Lane Properties"
-        rest = re.sub(
-            r"(?<=\b[lcp])[.\s]+(?=[lcp]\b)", "", found.string[found.end("company") : found.end()]
-        )
-        return not _SURELY & set(_words(rest))
+        street = bool(kind) and kind in self.streets.get(base, ())
+        return (street or words in self.keep) and not self._says_company(found)
 
     def _longer(self, found: re.Match, folded: str) -> re.Match:
         """An owner's name that begins with a vendor's or a street's: "Elm Lane 14 Trust",
-        "3 Elm Lane Holdings LLC". "Elm Lane homes" stays the street."""
+        "3 Elm Lane Holdings LLC". "Elm Lane homes" stays the street, and at a home's address
+        only a whole name on record counts: "3 Elm Lane, partners in crime"."""
+        if self._names is None:
+            return found
+        first = found
+        if found.groupdict().get("company") and found.start("company") > found.start():
+            # "The Elm Lane 3 fence": is it the street's behind "the"?
+            found = self._pattern.match(folded, found.start("company")) or found
         part = found.groupdict()
         group = next((g for g in ("keep", "street", "after") if part.get(g)), None)
-        if group is None or self._names is None:
-            return found
-        whole = self._names.match(folded, found.start(group))
-        if whole is None or whole.end() <= found.end() or self._kept_too(whole):
-            return found
-        return whole
+        if group is None:
+            return first
+        at_home = group != "keep" and self._label(found) is not None
+        for start in dict.fromkeys((found.start(), found.start(group))):
+            whole = self._names.match(folded, start)
+            if whole is None or whole.end() <= found.end():
+                continue
+            names = whole.groupdict()
+            if names.get("company"):
+                longer = whole.end("company") > found.end() or (  # "Elm Lane Gardens" LLC
+                    any(
+                        tuple(_words(w)) in self.full for w in (whole[0], whole[0].replace(".", ""))
+                    )
+                    if at_home
+                    else self._says_company(whole)
+                )
+            else:
+                longer = group == "keep" or bool(names.get("full") or names.get("turned"))
+            if longer:
+                return first if first.end() == whole.end() else whole
+        return found
 
     def _a_sentence(self, found: re.Match, text: str) -> bool:
         """Will Price is a name, "the vendor will price the job" is not: when each half is an

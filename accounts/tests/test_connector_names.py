@@ -631,6 +631,26 @@ def test_an_owner_named_after_a_street_is_never_shown(lot, company):
         assert mask(text) == text  # the street's, nobody's name
 
 
+@pytest.mark.parametrize(
+    ("company", "text", "expected"),
+    [
+        ("Elm Lane LLC", "3 Elm Lane, co-owner absent", "Lot 5, co-owner absent"),
+        ("Elm Lane LLC", "3 Elm Lane, partners agree", "Lot 5, partners agree"),
+        ("Elm LLC", "The 3 Elm family", "The Lot 5 family"),
+        ("Elm Lane Holdings LLC", "The Elm Lane 3 fence", "The Lot 5 fence"),
+        ("Elm Lane Holdings LLC", "The Elm Lane holdings llc fence", "Lot 117 fence"),
+        ("Elm Lane Properties LLC", "Dues from Elm Lane Properties", "Dues from Lot 117"),
+        ("Elm Lane Realty Group", "Dues from Elm Lane Realty", "Dues from Lot 117"),
+        ("3 Elm Lane LLC", "Dues from 3 Elm Lane LLC", "Dues from Lot 117"),
+        ("3 Elm Lane LLC", "At 3 Elm Lane today", "At Lot 5 today"),
+    ],
+)
+def test_a_homes_address_and_a_company_named_after_its_street(lot, company, text, expected):
+    LotFactory(number=5, street_address="3 Elm Lane")
+    _named(make_member(lots=[lot]), company)
+    assert mask(text) == expected
+
+
 def test_an_owner_named_like_a_street_and_a_plain_word_is_never_shown(lot):
     LotFactory(number=5, street_address="3 Elm Lane")
     _named(make_member(lots=[lot]), "Elm Lane Properties")
