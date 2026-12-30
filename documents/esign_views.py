@@ -19,7 +19,15 @@ from django.views.decorators.http import require_POST
 
 from audit.services import record_event
 from core import fresh_mfa, policy
-from documents import board_letters, esign, esign_place, esign_seal, services, signature_art
+from documents import (
+    board_letters,
+    esign,
+    esign_place,
+    esign_seal,
+    public_verify,
+    services,
+    signature_art,
+)
 from documents.models import (
     Category,
     Document,
@@ -367,6 +375,7 @@ def signature_detail(request, pk):
             "letter": board_letters.of_signing(envelope),
             "may_become_letter": board_letters.may_become_letter(envelope, request.user),
             "signed": signed,
+            "checks": public_verify.checks_of(signed) if signed else None,
             "letter_next": board_letters.next_step(envelope, request.user),
             "can_send": can_send,
             "choices": [c for c in esign.signer_choices() if c[0].startswith("person:")],

@@ -132,20 +132,15 @@ class EsignError(ValueError):
     """A step was refused; the message is safe to show."""
 
 
-def _consent_lines(st) -> list[tuple[str, str]]:
-    """The consent wording of every version this envelope's signers agreed to,
-    oldest first; the current wording when nobody signed (D-CONSENT-WORDING)."""
+def _consent_wordings(st) -> list[tuple[str, str]]:
+    """(version, consent wording) of every version this envelope's signers agreed to,
+    oldest first; the current one when nobody signed (D-CONSENT-WORDING)."""
     versions = sorted(
         {s.signature.consent_version for s in st.slots if getattr(s, "signature", None)} - {""}
     )
-    if not versions:
-        versions = [CONSENT_VERSION]
-    if len(versions) == 1:
-        text = CONSENT_TEXTS.get(versions[0], CONSENT_TEXT)
-        return [("small", CONSENT_LABEL + " " + text)]
     return [
-        ("small", f"Wording {v}: " + CONSENT_LABEL + " " + CONSENT_TEXTS.get(v, CONSENT_TEXT))
-        for v in versions
+        (v, f"{CONSENT_LABEL} {CONSENT_TEXTS.get(v, CONSENT_TEXT)}")
+        for v in versions or [CONSENT_VERSION]
     ]
 
 
@@ -1395,116 +1390,100 @@ def _carried(spot, pages_before: int, pages: int):
 # --- Completion ---------------------------------------------------------------------------
 
 
-def _certificate(
-    envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str, *, record: bool = False
-) -> list:
-    """The certificate of completion's pages; ``record``: the signing record
+def _sheet(
+    envelope: SignatureEnvelope,
+    st: EnvelopeState,
+    seal_sha: str,
+    *,
+    completed_at=None,
+    record: bool = False,
+) -> bytes:
+    """The Signing Details sheet (``signing_sheet``) as a PDF; ``record``: the one
     made later, which stands beside the signed PDF (``record_pdf``)."""
-    from core.pdf import letterhead, long_date, plain
+    from core import capacity
+    from documents import signing_sheet
+    from documents.public_verify import _executive
 
     v = envelope.version
-    p = [
-        # House style (0.58.0); every page already carries the signing footer.
-        *letterhead(footer=False),
-        ("title", "Signing Details"),
-        ("normal", f"**Signing {envelope.ref}** · {settings.SITE_NAME}"),
-        # D-VERIFY-PUBLIC: anyone holding the file checks it without signing in.
-        (
-            "small",
-            f"Check this document at {settings.PORTAL_BASE_URL}/verify/ with the code "
-            f"{envelope.ref}, or by uploading "
-            + ("the signed PDF (not this sheet)." if record else "this file."),
-        ),
-        ("gap", ""),
-        ("normal", "Document: " + plain(envelope.title)),
-        ("normal", f"Library version: {v.number} ({plain(v.original_filename)})"),
-        ("normal", f"Pages in the original: {envelope.original_pages}"),
-        (
-            "small",
-            "Fingerprint of the original (SHA-256 of the exact file every signer was shown):",
-        ),
-        ("mono", envelope.original_sha256),
-        (
-            "normal",
-            f"Sent by {plain(_display(envelope.created_by))} on {_when(envelope.created_at)} · "
-            + SigningOrder(envelope.order).label.lower(),
-        ),
-        ("subheading", "Signatures"),
-    ]
-    for n, s in enumerate((x for x in st.slots if x.status == SIGNED), start=1):
-        e = s.signature
-        p.append(
-            (
-                "normal",
-                # The name signed under, whatever the person is called now (#685).
-                f"{n}. **{plain(e.typed_name or s.slot.person.display_name)}** · "
-                f"{plain(e.office_label)}",
-            )
+    signed = [s.signature for s in st.slots if s.status == SIGNED]
+    under, assoc = _capacities(signed, capacity.association_name())
+    rows = [
+        signing_sheet.Row(
+            # The name signed under, whatever the person is called now (#685).
+            name=s.signature.typed_name or s.slot.person.display_name,
+            under=words,
+            at=s.signature.at,
+            method=str(SignMethod(s.signature.method).label).split(" (")[0],
+            same=s.signature.original_sha256 == envelope.original_sha256,
+            shown=s.signature.original_sha256[:12],
+            wording=s.signature.consent_version,
+            picture=_picture(s.signature),
         )
-        picture = _picture(e)
-        if picture is not None:
-            p.append(("signature", picture))
-        p += [
-            ("small", f"Signing as: {plain(e.signing_as_display)}"),
-            ("small", f"Signed {_when(e.at)} · typed name: {plain(e.typed_name)}"),
-            (
-                "small",
-                f"Confirmed with: {SignMethod(e.method).label.lower()} · consent wording "
-                f"{e.consent_version} · fingerprint seen: {e.original_sha256[:12]}"
-                + (" (matches)" if e.original_sha256 == envelope.original_sha256 else " (DIFFERS)"),
-            ),
-        ]
-    history = [
-        e
-        for e in st.events
-        if e.kind in (EventKind.DECLINED, EventKind.REPLACED, EventKind.REMINDED)
-    ]
-    if history:
-        p.append(("subheading", "History"))
-        for e in history:
-            if e.kind == EventKind.DECLINED:
-                line = f"{plain(e.slot.person.display_name)} declined: {plain(e.reason)}"
-            elif e.kind == EventKind.REPLACED:
-                old = e.slot.replaces.person.display_name if e.slot.replaces_id else "a signer"
-                line = (
-                    f"{plain(old)} was replaced by {plain(e.slot.person.display_name)}"
-                    f" ({plain(e.reason)})"
-                )
-            else:
-                line = "Reminder sent to the signers"
-            p.append(("small", f"{_when(e.at)}: {line}"))
-    p += [
-        ("subheading", "Consent to sign electronically"),
-        *_consent_lines(st),
-        ("gap", ""),
+        for s, words in zip((x for x in st.slots if x.status == SIGNED), under, strict=True)
     ]
     if record:
-        return [
-            *p,
-            (
-                "small",
-                ("The signed PDF is sealed" if seal_sha else "The signed PDF is not sealed")
-                + f"; this sheet is not. Made from the portal's records on "
-                f"{long_date(timezone.localdate())}; names other than the signers' are as of "
-                "that day.",
-            ),
-        ]
-    p += [
-        (
-            "small",
-            (
-                "This file is sealed with the association's document seal certificate (SHA-256 "
-                f"{seal_sha[:16]}...): a PDF reader shows if it changed after completion."
-            )
-            if seal_sha
-            else "This file is not digitally sealed (the portal has no seal certificate yet).",
-        ),
-        (
-            "small",
-            "Check a copy on the portal: Verify a signed document, or by the signing ID above.",
-        ),
-    ]
-    return p
+        seal = "The signed PDF is sealed" if seal_sha else "The signed PDF is not digitally sealed"
+        seal += "; this sheet is not. Names other than the signers' are as of the day it was made."
+    elif seal_sha:
+        seal = (
+            "This file is sealed with the association's document seal certificate (SHA-256 "
+            f"{seal_sha[:16]}...): a PDF reader shows if it was changed after signing."
+        )
+    else:
+        seal = "This file is not digitally sealed (the portal has no seal certificate yet)."
+    return signing_sheet.make(
+        signing_sheet.Facts(
+            ref=envelope.ref,
+            title=envelope.title,
+            completed=completed_at or timezone.now(),
+            pages=envelope.original_pages,
+            asked=len(st.slots),
+            sent=f"{_display(envelope.created_by)} on {_when(envelope.created_at)}",
+            order=SigningOrder(envelope.order).label.lower(),
+            file=f"Library version {v.number} ({v.original_filename})",
+            fingerprint=envelope.original_sha256,
+            consent=_consent_wordings(st),
+            capacity=assoc,
+            rows=rows,
+            history=_before_signing(st),
+            seal=seal,
+            by_code=not _executive(envelope),
+            record=record,
+        )
+    )
+
+
+def _capacities(signatures: list, association: str) -> tuple[list[str], str]:
+    """What stands under each signer's name, and who they all signed for ("" when
+    not the same for everyone: each line then says it whole, D142)."""
+    tail = f", {association}"
+    same = bool(association) and all(e.signing_as_display.endswith(tail) for e in signatures)
+    out = []
+    for e in signatures:
+        office = e.office_label
+        as_ = e.signing_as_display.removesuffix(tail) if same else e.signing_as_display
+        if not office or as_ == office:
+            out.append(as_)
+        else:
+            out.append(f"{office}, signing as {as_}")
+    return out, association if same else ""
+
+
+def _before_signing(st: EnvelopeState) -> list[str]:
+    """Declines, replaced signers and reminders, a line each."""
+    out = []
+    for e in st.events:
+        if e.kind == EventKind.DECLINED:
+            line = f"{e.slot.person.display_name} declined: {e.reason}"
+        elif e.kind == EventKind.REPLACED:
+            old = e.slot.replaces.person.display_name if e.slot.replaces_id else "a signer"
+            line = f"{old} was replaced by {e.slot.person.display_name} ({e.reason})"
+        elif e.kind == EventKind.REMINDED:
+            line = "Reminder sent to the signers"
+        else:
+            continue
+        out.append(f"{_when(e.at)}: {line}")
+    return out
 
 
 def _display(user) -> str:
@@ -1542,7 +1521,7 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
             alone = letter_sheet.stands_alone(envelope, st)
         data = esign_pdf.build(
             original,
-            [] if alone else _certificate(envelope, st, seal_sha),
+            b"" if alone else _sheet(envelope, st, seal_sha),
             ref=envelope.ref,
             fingerprint=envelope.original_sha256,
             title=envelope.title,
@@ -1849,7 +1828,7 @@ def _short_copy(envelope: SignatureEnvelope) -> SignedCopy:
     stamps = _stamps(st)
     data = esign_pdf.build(
         original,
-        [],
+        b"",
         ref=envelope.ref,
         fingerprint=envelope.original_sha256,
         title=envelope.title,
@@ -1920,14 +1899,15 @@ def record_pdf(signed: SignedDocument) -> bytes:
     """The Signing Details sheet of a completed signing, made when asked for
     from its append-only rows (D-ONE-SHEET: a board letter carries no
     certificate page)."""
-    from core import pdf
-
     envelope = signed.envelope
     with system_access("esign: the signing record"):
-        blocks = _certificate(
-            envelope, state(envelope), signed.seal_certificate_sha256, record=True
+        return _sheet(
+            envelope,
+            state(envelope),
+            signed.seal_certificate_sha256,
+            completed_at=signed.created_at,
+            record=True,
         )
-    return pdf.render(blocks, title=f"Signing Details {envelope.ref}")
 
 
 def complete_due() -> int:

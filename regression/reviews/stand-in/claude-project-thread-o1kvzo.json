@@ -1,0 +1,147 @@
+{
+ "branch": "claude/project-thread-o1kvzo",
+ "reviewed_commit": "267f3073ad638a13f76b13024a0a70560b889625",
+ "reviewed_at": "2026-12-30 04:15 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The check count includes lookups made before the document was signed",
+   "file": "documents/public_verify.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The sheet no longer says which consent wording each signer agreed to",
+   "file": "documents/signing_sheet.py",
+   "line": 212,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A long file name or a long word in a decline reason is cut with '...' on the sheet",
+   "file": "documents/drawn_page.py",
+   "line": 72,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A long association name loses its end on the sheet, without any mark",
+   "file": "documents/signing_sheet.py",
+   "line": 122,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Page counts disagree for one signing: the first file, its shorter copy and the sheet",
+   "file": "documents/public_verify.py",
+   "line": 63,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "A genuine file of another document, added to a code, is called genuine without saying it is not the code's document",
+   "file": "documents/public_verify.py",
+   "line": 265,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "Looks made before the signing was completed are counted as checks and as copies that did not match",
+   "file": "documents/public_verify.py",
+   "line": 233,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "Choosing a second PDF while the first uploads shows the first one's answer under the second one's name",
+   "file": "static/js/verify-file.js",
+   "line": 20,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An executive session document's sheet, and the no-match answer, send people to type a code that is refused",
+   "file": "documents/signing_sheet.py",
+   "line": 219,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The portal's own certificate of authenticity, checked on Verify, is called changed or not from here, and counted as a copy that did not match",
+   "file": "documents/public_verify.py",
+   "line": 313,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "medium",
+   "title": "The letter-route guard fails: esign._certificate is gone and signing_sheet.make is not listed",
+   "file": "comms/letter_routes.py",
+   "line": 128,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A signed-in check of the unsigned original is left out of the count",
+   "file": "documents/public_verify.py",
+   "line": 237,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "The sheet inside the signed PDF can give another completion minute than the certificate and the sheet downloaded later",
+   "file": "documents/esign.py",
+   "line": 1438,
+   "outcome": "not-real",
+   "note": "The sheet in the file is drawn seconds before it is sealed and filed; both times are right, as before this release."
+  },
+  {
+   "id": "SIR-020",
+   "severity": "low",
+   "title": "A signed-in check of the unsigned original is counted on the newest signing of that PDF only, which may be another one",
+   "file": "documents/public_verify.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "A check of an unsigned original sent for signing more than once is counted on whichever signing is newest",
+   "file": "documents/public_verify.py",
+   "line": 243,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The no-match answer for a file no longer fits a resale certificate, and \"its foot\" now points at the wrong paper",
+   "file": "templates/documents/esign/public_verify.html",
+   "line": 17,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-522",
+   "severity": "low",
+   "title": "Signed minutes attached to an executive meeting after signing carry a foot or sheet that says to type a code the page then refuses, and the refusal does not say to add the PDF",
+   "file": "templates/documents/esign/public_verify.html",
+   "line": 19,
+   "outcome": "fixed"
+  }
+ ]
+}

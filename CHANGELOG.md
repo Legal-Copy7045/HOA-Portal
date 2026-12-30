@@ -11,6 +11,26 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.233.0 — 2026-12-30
+
+The public Verify page, the certificate it offers and the Signing Details sheet have a clearer layout, and a signing's page shows the board how often the document was checked. Nothing needs to be done after installing.
+
+### Added
+
+- How often it was checked, on the page of a completed signing, for the board: the number of checks, when the last one was, how many copies did not match and how many certificates were downloaded. Checks made since the signing was completed count, those before this release too.
+- A second page in the certificate from the Verify page: when each person signed, and that they were shown the document and agreed to sign electronically. Certificates with more than eight signers have further pages.
+
+### Changed
+
+- The Verify page fits a computer screen without scrolling, with the signers' names side by side and their titles below. A PDF is checked as soon as it is chosen or dropped on the page.
+- A code alone is answered with "We found this document". "Your copy is genuine" appears only when the PDF itself matches.
+- When a PDF does not match the code typed before it, the page says so and still shows the document that has the code.
+- The Signing Details sheet shows each signer on one row with their signature, the time and how they confirmed it was them, then what they agreed to and how to check the file. Sheets of documents already signed stay as they are.
+
+### Removed
+
+- The Sign in button on the Verify page, which is meant for people without an account.
+
 ## 0.232.0 — 2026-12-29
 
 Claude can now read the association's books, vendors, votes, one meeting, one home and the governing rules, and it gets lot numbers instead of owners' names and home addresses. Nothing needs to be done after installing. Connections stay as they are.

@@ -6,12 +6,15 @@ signed PDF from the portal checks it here: upload the file (hashed in
 memory, never stored) or type the code printed on its certificate page and
 every page's footer (the signing's ID, ``S-`` and 10 random letters and
 digits, about 49 bits: never a sequence). The answer is only "genuine" with
-the document's title, each signer's name and office and the date it was
+the document's title, each signer's name and office, the pages and the date it was
 completed, or "no match"; a genuine signing also offers a certificate to
 download, which adds when each signer signed (D-ONE-SHEET). Nothing else: no
 file, no original's fingerprint, no unfinished signing, no comparison of a
 changed copy (signed in, Verify says what differs). Rate limited
 per client; audited without the address.
+
+A file sent with a code (D-VERIFY-REDESIGN) that is not genuine says so beside
+what the code alone would show (``mismatch``), never more.
 
 A board vote record (D-VOTE-RECORD, ``R-`` code) is checked the same way:
 genuine with the decision's title, outcome and each member's name, office
@@ -29,6 +32,7 @@ from audit.services import record_event
 from documents import esign
 from documents.models import SignatureEnvelope, SignedDocument
 
+MISMATCH = "public_mismatch"  # a file checked with a code whose document it is not
 PER_HOUR = 20  # checks per client and hour (accounts.views.CODE_LIMITS "verify_ip")
 
 
@@ -46,13 +50,35 @@ class Answer:
     votes: list[tuple[str, str, str]] = field(default_factory=list)
     replaced: str = ""  # a signing whose changed document was sent again (#685)
     code: str = ""  # a signing whose certificate the page offers (D-ONE-SHEET)
+    ref: str = ""  # the code printed on it, for the page and for the next upload
+    pages: int = 0
+    first_pages: int = 0  # of an earlier copy that ends with its Signing Details sheet
+    other_code: str = ""  # the code typed, when this genuine file is another document
+    # The file checked is not the document of the code it came with, shown here.
+    mismatch: bool = False
 
 
 def _signed(envelope: SignatureEnvelope) -> SignedDocument | None:
     return SignedDocument.objects.filter(envelope=envelope).first()
 
 
-def _answer(signed: SignedDocument, by: str) -> Answer:
+def _pages(signed: SignedDocument) -> int:
+    """The pages of the signed PDF people get: the shorter copy, unless it can't be
+    downloaded (``esign_views.signature_signed`` then gives the first one)."""
+    from documents import services
+
+    short = esign.short_copy(signed)
+    if short is not None and services.downloadable(short.version):
+        return short.pages
+    return signed.pages
+
+
+def _first_pages(signed: SignedDocument) -> int:
+    """The pages of the first signed PDF, when people now get a shorter one (0: none)."""
+    return signed.pages if signed.pages != _pages(signed) else 0
+
+
+def _answer(signed: SignedDocument, by: str, pages: int = 0) -> Answer:
     from core.scoping import system_access
 
     envelope = signed.envelope
@@ -72,6 +98,9 @@ def _answer(signed: SignedDocument, by: str) -> Answer:
         signers=signers,
         replaced=esign.replaced_words(envelope, unfinished=False),
         code="" if _executive(envelope) else envelope.ref,
+        ref=envelope.ref,
+        pages=pages or _pages(signed),
+        first_pages=0 if pages else _first_pages(signed),
     )
 
 
@@ -95,11 +124,20 @@ def certificate(code: str, *, request=None) -> tuple[bytes, str] | None:
                 s.signature.typed_name or s.slot.person.display_name,
                 s.signature.office_label or "",
                 s.signature.at,
+                s.signature.original_sha256 == envelope.original_sha256,
+                bool(s.signature.consent_version),
             )
             for s in esign.state(envelope).slots
             if s.status == esign.SIGNED and getattr(s, "signature", None) is not None
         ]
-    data = verify_certificate.make(title=envelope.title, ref=envelope.ref, signers=signers)
+    data = verify_certificate.make(
+        title=envelope.title,
+        ref=envelope.ref,
+        signers=signers,
+        completed=signed.created_at,
+        pages=_pages(signed),
+        first_pages=_first_pages(signed),
+    )
     _record("public_certificate", envelope, request)
     return data, envelope.ref
 
@@ -128,7 +166,7 @@ def _record(outcome: str, envelope, request, *, vote_record=None, copy=None) -> 
     )
 
 
-def _vote_record(record, by: str, request) -> Answer:
+def _vote_record(record, by: str, request, *, mismatch: bool = False) -> Answer:
     """A board vote record (D-VOTE-RECORD). An executive-session decision's
     is never confirmed here: the same "no match" as a file never made, so
     the public page names no private decision."""
@@ -137,7 +175,8 @@ def _vote_record(record, by: str, request) -> Answer:
     if vote_record.is_private(record):
         _record("public_no_match", None, request)
         return Answer(False, by)
-    _record("public_record_genuine", None, request, vote_record=record)
+    outcome = MISMATCH if mismatch else "public_record_genuine"
+    _record(outcome, None, request, vote_record=record)
     f = vote_record.facts(record.result, made_at=record.made_at)
     title = f"Record of board action: {f.number + ', ' if f.number else ''}{f.title}"
     return Answer(
@@ -155,16 +194,17 @@ def _vote_record(record, by: str, request) -> Answer:
         )
         + (f" Replaced since by {f.superseded_by}." if f.superseded_by else ""),
         votes=[(v.name, v.office, v.vote) for v in f.votes],
+        ref=record.ref,
     )
 
 
-def _minutes_copy(copy, by: str, request) -> Answer:
+def _minutes_copy(copy, by: str, request, *, mismatch: bool = False) -> Answer:
     """A certified copy of approved minutes (D-MINUTES-COPY): only what the
     copy itself prints about the board; never the minutes' text."""
     from core.scoping import system_access
     from governance import certified_minutes
 
-    _record("public_minutes_genuine", None, request, copy=copy)
+    _record(MISMATCH if mismatch else "public_minutes_genuine", None, request, copy=copy)
     with system_access("public verify: a certified copy's meeting"):
         return Answer(
             True,
@@ -174,17 +214,83 @@ def _minutes_copy(copy, by: str, request) -> Answer:
             kind="minutes",
             outcome=certified_minutes.status_words(copy),
             votes=certified_minutes.attendance_words(copy),
+            ref=copy.ref,
         )
 
 
-def check_file(data: bytes, *, request=None) -> Answer:
+@dataclass
+class Checks:
+    """How often a completed signing was checked on Verify (owner 2026-12-29), from
+    the audit log, which never holds who asked without signing in."""
+
+    outside: int = 0  # without signing in, found by code or by file
+    inside: int = 0  # signed in
+    mismatches: int = 0  # copies that were not the signed document
+    certificates: int = 0  # certificates downloaded
+    last: object = None
+
+    @property
+    def total(self) -> int:
+        return self.outside + self.inside + self.mismatches
+
+
+CHECK_KINDS = {
+    "public_genuine": "outside",
+    "genuine": "inside",
+    "by_id": "inside",
+    MISMATCH: "mismatches",
+    "tampered": "mismatches",
+    # Not "original": several signings can share one unsigned file, so it says nothing of this one.
+    "public_certificate": "certificates",
+}
+
+
+def checks_of(signed: SignedDocument) -> Checks:
+    """``Checks`` of a completed signing since its signed PDF was made, those before
+    this was shown included."""
+    envelope = signed.envelope
+    from django.db.models import Count, Max
+
+    from audit.models import AuditEvent
+
+    rows = (
+        AuditEvent.objects.filter(
+            target_type=envelope._meta.label_lower,
+            target_id=str(envelope.pk),
+            action="esign.verified",
+            occurred_at__gte=signed.created_at,
+            metadata__outcome__in=list(CHECK_KINDS),
+        )
+        .order_by()
+        .values_list("metadata__outcome")
+        .annotate(Count("pk"), Max("occurred_at"))
+    )
+    out = Checks()
+    for outcome, n, last in rows:
+        kind = CHECK_KINDS[outcome]
+        setattr(out, kind, getattr(out, kind) + n)
+        if kind != "certificates":
+            out.last = max(last, out.last or last)
+    return out
+
+
+def check_file(data: bytes, *, code: str = "", request=None) -> Answer:
+    """``_check_file``, and whether a genuine file is another document than the code's."""
+    answer = _check_file(data, code=code, request=request)
+    if answer.genuine and code and normalize(code) != answer.ref:
+        answer.other_code = normalize(code)
+    return answer
+
+
+def _check_file(data: bytes, *, code: str, request) -> Answer:
     """A copy, hashed in memory: genuine only when it is exactly a completed
-    signed file."""
+    signed file. ``code``: the one already typed; when the file is not genuine the
+    answer still shows that code's document (``mismatch``)."""
     digest = hashlib.sha256(data).hexdigest()
-    signed, _exact = esign.signed_by_hash(digest)
+    signed, exact = esign.signed_by_hash(digest)
     if signed is not None:
         _record("public_genuine", signed.envelope, request)
-        return _answer(signed, "file")
+        return _answer(signed, "file", exact.pages)
     from governance import vote_record
 
     record = vote_record.by_hash(digest)
@@ -205,6 +311,10 @@ def check_file(data: bytes, *, request=None) -> Answer:
         if resale.superseded_by is not None:
             title += " (later replaced by a corrected certificate)"
         return Answer(True, "file", title=title, completed_on=issued)
+    coded = _by_code(normalize(code), request, mismatch=True) if code else None
+    if coded is not None:
+        coded.genuine, coded.mismatch, coded.code = False, True, ""
+        return coded
     _record("public_no_match", None, request)
     return Answer(False, "file")
 
@@ -229,32 +339,38 @@ def _executive(envelope) -> bool:
     return SignedDocument.objects.filter(envelope=envelope, document_id__in=ids).exists()
 
 
-def check_code(code: str, *, request=None) -> Answer:
-    """The code on the certificate page: genuine only for a completed signing
-    (``S-``), or on the footer of a board vote record (``R-``, D-VOTE-RECORD)
-    or certified minutes (``M-``, D-MINUTES-COPY)."""
-    code = normalize(code)
+def _by_code(code: str, request, *, mismatch: bool = False) -> Answer | None:
+    """What a normalized code's document says, or None; recorded as found, or as a
+    copy that did not match (``mismatch``: a file was checked with the code)."""
+    by = "file" if mismatch else "code"
     if code.startswith("M-"):
         from governance import certified_minutes
 
         copy = certified_minutes.by_code(code)
-        if copy is not None:
-            return _minutes_copy(copy, "code", request)
-        _record("public_no_match", None, request)
-        return Answer(False, "code")
+        return _minutes_copy(copy, by, request, mismatch=mismatch) if copy is not None else None
     if code.startswith("R-"):
         from governance import vote_record
 
         record = vote_record.by_code(code)
-        if record is not None:
-            return _vote_record(record, "code", request)
-        _record("public_no_match", None, request)
-        return Answer(False, "code")
+        if record is None or vote_record.is_private(record):
+            return None
+        return _vote_record(record, by, request, mismatch=mismatch)
     envelope = (
         SignatureEnvelope.objects.filter(ref=code).first() if esign.REF_RE.match(code) else None
     )
     signed = _signed(envelope) if envelope is not None else None
-    if signed is not None and _executive(envelope):
-        signed = None
-    _record("public_genuine" if signed else "public_no_match", signed and envelope, request)
-    return _answer(signed, "code") if signed is not None else Answer(False, "code")
+    if signed is None or _executive(envelope):
+        return None
+    _record(MISMATCH if mismatch else "public_genuine", envelope, request)
+    return _answer(signed, by)
+
+
+def check_code(code: str, *, request=None) -> Answer:
+    """The code on the certificate page: genuine only for a completed signing
+    (``S-``), or on the footer of a board vote record (``R-``, D-VOTE-RECORD)
+    or certified minutes (``M-``, D-MINUTES-COPY)."""
+    answer = _by_code(normalize(code), request)
+    if answer is None:
+        _record("public_no_match", None, request)
+        return Answer(False, "code")
+    return answer

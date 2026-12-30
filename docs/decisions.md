@@ -6346,3 +6346,15 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 **Choices made**: the button stays, because it also reaches a passkey on a phone or a security key. No pop-up on arrival, and Chrome's "immediate" mode isn't used: it needs a click, works only in Chrome and leaves out passkeys on other devices. The box keeps `email` rather than `username`, so browsers go on offering saved addresses. A failure of the offer is silent and isn't counted in Sign-in insights, except that a passkey that was picked and can't be sent shows the button's own note.
 
 **Trade-off**: none in security. The request names no login and no key, so it says nothing about who has an account. Each visit to the page makes one more small request.
+
+## D-VERIFY-REDESIGN. The Verify page, the certificate and the Signing Details sheet laid out anew (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): the sheet is "a bit of a mess", the Verify page "too long and thin", the names under a "Signed by" heading across the full width, and the certificate gets "a second page, which is the details - laid out nicely". He approved the mockup ("looks great, send it") and then asked: "can we also log how many times a document has been verified?"
+
+**Verify page**: a wide, short card. A code alone is answered in blue, "We found this document": it proves that the document exists, not that the copy is unchanged, so green is kept for a file that matches. The file added next is sent with the code (a hidden field in the form, never an address), so a copy that does not match still shows the document of its code. That shows nothing the code alone would not. The code of an executive session's document adds nothing to a wrong file. The Sign in button is gone: the page is for people without an account.
+
+**Certificate**: two pages in one download (more with over eight signers). The public page now also says how many pages the document has; the signing details behind the certificate say when each person signed, that they were shown this document and that they agreed to sign electronically. Still left out: signature pictures, email and network addresses, how a signer signed in, who sent it for signing, and fingerprints.
+
+**Signing Details sheet**: for the board and the signers, with everything it had before. Drawn by `documents/signing_sheet.py`; files already signed keep the sheet they have.
+
+**How often it was checked**: read from the audit log's `esign.verified` events, which were always written, so earlier checks count. The signing's page shows the board the number, the last time, copies that did not match and certificates downloaded. Nothing new is stored, and nothing says who checked without signing in. Checks from before everyone had signed are left out. A code and then its file are two checks. A signed-in check of the file as it was before signing is not counted, since several signings can share it. A changed copy checked without a code belongs to no signing and is not in its count.

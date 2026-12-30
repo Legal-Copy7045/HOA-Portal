@@ -1,35 +1,48 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal static %}
 {% block title %}Verify a signed document · {{ SHORT_NAME }}{% endblock %}
+{% block auth_card_class %} answer-card{% endblock %}
+{% block auth_brand %}{% endblock %}
 {% block content %}
-  <h1>Verify a signed document</h1>
-  {% if limited %}<div class="alert danger" role="alert">{% icon "alert" %}<span>Too many checks from here. Wait an hour and try again.</span></div>
+  <header class="answer-head"><a href="{% url 'home' %}" aria-label="{{ SITE_NAME }}">{% site_logo_img 42 %}</a><div>{% if not site_logo.includes_name %}<span class="answer-org">{{ SITE_NAME }}</span>{% endif %}<h1>Verify a signed document</h1></div></header>
+  {% if limited %}<div class="answer-band bad" role="alert"><span class="answer-mark">{% icon "clock" %}</span><div><strong>Too many checks from here</strong><span>Wait an hour and try again.</span></div></div>
   {% else %}
-  {% if answer %}
-    {% if answer.genuine %}
-    {% if answer.kind == "record" %}<div class="alert success" role="status" data-testid="verify-record-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the board vote record the portal made.{% else %}This code belongs to a board vote record. To check that your copy was not changed, upload the file.{% endif %}</span></div>
-    {% elif answer.kind == "minutes" %}<div class="alert success" role="status" data-testid="verify-minutes-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the certified copy of the minutes the portal made.{% else %}This code belongs to a certified copy of minutes. To check that your copy was not changed, upload the file.{% endif %}</span></div>
-    {% else %}<div class="alert success" role="status" data-testid="verify-genuine">{% icon "check" %}<span>{% if answer.by == "file" %}Genuine: this file is exactly the signed document the portal recorded.{% else %}This code belongs to a completed signing. To check that your copy was not changed, upload the file.{% endif %}</span></div>{% endif %}
-    <section class="card"><dl class="facts">
-      <dt>Document</dt><dd data-testid="verify-title">{{ answer.title }}</dd>
-      <dt>{% if answer.kind == "minutes" %}Approved{% elif answer.kind == "record" %}Decided{% elif answer.signers %}Completed{% else %}Issued{% endif %}</dt><dd>{{ answer.completed_on|date:"M j, Y" }}</dd>
-      {% if answer.replaced %}<dt>Status</dt><dd data-testid="verify-replaced">{{ answer.replaced }}</dd>{% endif %}
-      {% if answer.outcome %}<dt>{% if answer.kind == "minutes" %}Status{% else %}Outcome{% endif %}</dt><dd data-testid="verify-outcome">{{ answer.outcome }}</dd>{% endif %}
-      {% if answer.votes %}<dt>{% if answer.kind == "minutes" %}Board members{% else %}Votes{% endif %}</dt><dd><ul class="plain" data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li>{{ name }} · {{ office }}: {{ vote }}</li>{% endfor %}</ul></dd>{% endif %}
-      {% if answer.signers %}<dt>Signed by</dt><dd><ul class="plain">{% for name, office in answer.signers %}<li>{{ name }}{% if office %} · {{ office }}{% endif %}</li>{% endfor %}</ul></dd>{% endif %}
-    </dl>
-      {% if answer.code %}<form method="post" action="{% url 'public_certificate' %}" data-download>{% csrf_token %}<input type="hidden" name="code" value="{{ answer.code }}"><div class="form-actions"><button type="submit" class="block" data-testid="verify-certificate">{% icon "download" %} Download certificate (PDF)</button></div></form>{% endif %}</section>
-    {% else %}
-    <div class="alert warning" role="status" data-testid="verify-no-match">{% icon "alert" %}<span>No match. {% if answer.by == "file" %}This file is not a signed document or certificate recorded here: it may have been changed, or it is a different copy.{% else %}No completed signing, board vote record or certified minutes has that code. Check it against the line at the foot of the letter, the Signing Details sheet or the record's footer.{% endif %}</span></div>
-    {% endif %}
-  {% elif error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
-  {% if answer.genuine %}<h2>Check another</h2>{% endif %}
-  <p>Check a PDF signed through {{ SITE_NAME|default:"the association's portal" }}. The file is checked in memory and never kept.</p>
-  <form method="post" action="{% url 'public_verify' %}" enctype="multipart/form-data" novalidate>{% csrf_token %}
-    <div class="field"><label for="id_copy">The signed PDF (up to {{ max_mb }} MB)</label><input type="file" id="id_copy" name="copy" accept="application/pdf,.pdf"></div>
-    <div class="field"><label for="id_code">Or the code at the foot of the letter or document</label><input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-…"></div>
-    <div class="form-actions"><button type="submit" class="block{% if answer.code %} secondary{% endif %}" data-testid="verify-button">Check</button></div>
-  </form>
+  {% if answer.genuine and answer.by == "file" %}
+    <div class="answer-band ok" role="status" data-testid="{% if answer.kind == "record" %}verify-record-genuine{% elif answer.kind == "minutes" %}verify-minutes-genuine{% else %}verify-genuine{% endif %}"><span class="answer-mark">{% icon "check" %}</span><div><strong>Your copy is genuine</strong><span>{% if answer.other_code %}It is the document below, <strong class="answer-other">not the one with the code {{ answer.other_code }}</strong>. {% endif %}{% if answer.kind == "record" %}It is exactly the board vote record the portal made. Nothing was changed.{% elif answer.kind == "minutes" %}It is exactly the certified copy of the minutes the portal made. Nothing was changed.{% elif not answer.signers %}It is exactly the certificate the association issued. Nothing was changed.{% else %}It is exactly the document that was signed. Nothing was changed.{% endif %}</span></div></div>
+  {% elif answer.genuine %}
+    <div class="answer-band info" role="status" data-testid="{% if answer.kind == "record" %}verify-record-genuine{% elif answer.kind == "minutes" %}verify-minutes-genuine{% else %}verify-genuine{% endif %}"><span class="answer-mark">{% icon "search" %}</span><div><strong>We found this document</strong><span>The code is real. Next, check that your copy was not changed.</span></div></div>
+  {% elif answer.mismatch %}
+    <div class="answer-band bad" role="status" data-testid="verify-mismatch"><span class="answer-mark">{% icon "alert" %}</span><div><strong>Your copy does not match</strong><span>This file is not the {% if answer.kind == "signing" %}signed {% endif %}document. It may have been changed, or saved again by another program.</span></div></div>
+  {% elif answer.by == "file" %}
+    <div class="answer-band bad" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>We don't recognize this file</strong><span>It is not a signed document from here, or it was changed or saved again by another program. The code at its foot may show the document that was signed. If it is a certificate downloaded from this page, add the signed PDF it is about.</span></div></div>
+  {% elif answer %}
+    <div class="answer-band warn" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>No document has that code</strong><span>Check it against the foot of the page and try again. Some private documents are found only by adding the PDF.</span></div></div>
+  {% elif error %}
+    <div class="answer-band bad" role="alert"><span class="answer-mark">{% icon "alert" %}</span><div><strong>Nothing was checked</strong><span>{{ error }}</span></div></div>
   {% endif %}
-  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Sign in</a></div>
+
+  {% if answer.genuine or answer.mismatch %}
+    <section class="answer-doc" aria-labelledby="vfy-title">
+      <div>{% if answer.mismatch %}<span class="muted">The {% if answer.kind == "signing" %}signed {% endif %}document with this code</span>{% endif %}
+        <h2 id="vfy-title" data-testid="verify-title">{{ answer.title }}</h2>
+        <p class="muted" data-testid="verify-facts">{% if answer.kind == "minutes" %}Approved{% elif answer.kind == "record" %}Decided{% elif answer.signers %}Completed{% else %}Issued{% endif %} {{ answer.completed_on|date:"F j, Y" }}{% if answer.pages %} · {{ answer.pages }} page{{ answer.pages|pluralize }}{% if answer.first_pages %} ({{ answer.first_pages }} with its Signing Details sheet){% endif %}{% endif %}{% if answer.ref %} · <span class="nowrap">Code {{ answer.ref }}</span>{% endif %}</p>
+        {% if answer.replaced %}<p data-testid="verify-replaced"><strong>{{ answer.replaced }}</strong></p>{% endif %}
+        {% if answer.outcome %}<p data-testid="verify-outcome">{{ answer.outcome }}</p>{% endif %}</div>
+      {% if answer.code and not answer.mismatch %}<form method="post" action="{% url 'public_certificate' %}" class="answer-get" data-download>{% csrf_token %}<input type="hidden" name="code" value="{{ answer.code }}"><button type="submit"{% if answer.by == "code" %} class="secondary"{% endif %} data-testid="verify-certificate">{% icon "download" %} Download certificate</button><span class="muted">PDF, with the signing details</span></form>{% endif %}
+    </section>
+    {% if answer.signers %}<section class="answer-people"><h2>Signed by</h2><ul data-testid="verify-signed-by">{% for name, office in answer.signers %}<li><strong>{{ name }}</strong>{% if office %}<span>{{ office }}</span>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+    {% if answer.votes %}<section class="answer-people"><h2>{% if answer.kind == "minutes" %}Board members{% else %}Votes{% endif %}</h2><ul data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li><strong>{{ name }}</strong><span>{{ office }}</span><span class="answer-vote">{{ vote }}</span></li>{% endfor %}</ul></section>{% endif %}
+    {% if answer.mismatch or answer.by == "code" %}<section class="answer-step"><h2 id="vfy-file-title">{% if answer.mismatch %}Try another copy{% else %}Check your copy{% endif %}</h2><p id="vfy-file-help">{% if answer.mismatch %}Use the PDF exactly as you received it (the document itself, not its certificate), or ask the association for a new one.{% else %}Have the PDF? Add it and we compare it with the original. On paper, compare the details above.{% endif %}</p>{% include "documents/esign/_verify_file.html" with with_code=answer.ref %}</section>{% endif %}
+  {% else %}
+    {% if not answer and not error %}<p class="answer-lead">Have a letter or document signed by the association? Check here that it is real.</p>{% endif %}
+    <div class="answer-ways">
+      <section class="answer-way"><h2><label for="id_code">Type the code</label></h2><p>It is at the foot of every page. Shows what was signed, who signed it and when.</p>
+        <form method="post" action="{% url 'public_verify' %}" class="answer-code" novalidate>{% csrf_token %}<input type="text" id="id_code" name="code" value="{{ code }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="S-XXXXXXXXXX" aria-describedby="vfy-code-help"><button type="submit" data-testid="verify-button">{% if answer.by == "code" %}Check again{% else %}Check code{% endif %}</button></form>
+        <p class="answer-hint" id="vfy-code-help">S-, R- or M- and then 10 letters and numbers. It never has a 0, 1, I, L, O or U.</p></section>
+      <section class="answer-way"><h2 id="vfy-file-title">Or check the PDF itself</h2><p id="vfy-file-help">Shows the same, and that nothing in your copy was changed. You don't need the code.</p>{% include "documents/esign/_verify_file.html" with with_code="" %}</section>
+    </div>
+  {% endif %}
+  {% endif %}
+  <footer class="answer-foot"><span>Files are checked and never kept.{% if max_mb %} PDF up to {{ max_mb }} MB.{% endif %}</span>{% if answer.genuine or answer.mismatch %}<a href="{% url 'public_verify' %}">Check another document</a>{% endif %}</footer>
 {% endblock %}
+{% block extra_body %}{% if not user.is_authenticated %}<script src="{% static 'js/upload-progress.js' %}"></script>{% endif %}<script src="{% static 'js/verify-file.js' %}"></script>{% endblock %}

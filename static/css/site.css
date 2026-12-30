@@ -1185,6 +1185,75 @@ svg.chart.time-track { height: 12px; margin: .4rem 0; border-radius: 3px; }
   .live-now { grid-area: now; } .live-agenda-card { grid-area: agenda; } .live-rest { grid-area: rest; } .live-grid > aside { grid-area: here; }
 }
 
+/* The answer card: a wide, short card for a page that asks one thing and answers it (the public
+   Verify page, D-VERIFY-REDESIGN, owner 2026-12-29 "too long and thin"): the answer in a colored
+   band, what it is about, names in columns, and the next step, together without scrolling. */
+.auth-card.answer-card { max-width: 920px; padding: 1.6rem 2rem 1.35rem; display: flex; flex-direction: column; gap: 1.2rem; min-width: 0; }
+.auth-card.answer-card :is(h1, h2, p, form) { margin: 0; }
+.answer-file .upload-status:empty { min-height: 0; }
+.answer-card h2 { font-size: 1.06rem; line-height: 1.3; }
+.answer-head { display: flex; align-items: center; gap: .75rem; }
+.answer-head a { flex: none; line-height: 0; }
+.answer-head h1 { font-size: 1.5rem; line-height: 1.25; }
+.answer-org { display: block; color: var(--muted); font-size: .94rem; line-height: 1.3; }
+.answer-band { display: flex; align-items: center; gap: .9rem; padding: .85rem 1.1rem; border: 1px solid currentColor; border-radius: 10px; }
+.answer-band.ok { background: var(--success-bg); color: var(--success); }
+.answer-band.info { background: var(--info-bg); color: var(--info); }
+.answer-band.warn { background: var(--warning-bg); color: var(--warning); }
+.answer-band.bad { background: var(--danger-bg); color: var(--danger); }
+.answer-band strong { display: block; font-size: 1.19rem; line-height: 1.3; }
+.answer-band div > span { color: var(--ink); line-height: 1.45; }
+.answer-band .answer-other { display: inline; font-size: inherit; }
+.answer-mark { display: flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: currentColor; }
+.answer-mark .icon { width: 22px; height: 22px; color: var(--surface); }
+.answer-doc { display: flex; justify-content: space-between; align-items: flex-start; gap: .9rem 1.5rem; }
+.answer-doc > div { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.answer-doc h2 { font-size: 1.38rem; overflow-wrap: anywhere; }
+.answer-get { display: flex; flex-direction: column; gap: .25rem; flex: none; text-align: center; font-size: .88rem; }
+.auth-card.answer-card button[type=submit] { width: auto; margin: 0; min-height: 46px; white-space: nowrap; }
+.answer-people { display: flex; flex-direction: column; gap: .6rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.answer-people ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem 1rem; }
+.answer-people li { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.answer-people li strong { font-size: 1.06rem; font-weight: 600; line-height: 1.35; }
+.answer-people li span { color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.answer-people li .answer-vote { color: var(--ink); font-weight: 600; }
+.answer-step { display: flex; flex-direction: column; gap: .6rem; background: var(--green-50); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; }
+.answer-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.answer-way { display: flex; flex-direction: column; gap: .7rem; border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; min-width: 0; }
+.answer-way h2 label { font: inherit; margin: 0; }
+.answer-way > p { color: var(--ink-2); line-height: 1.45; }
+.answer-way > .answer-hint { font-size: .88rem; color: var(--muted); }
+.answer-lead { font-size: 1.06rem; }
+.answer-code { display: flex; gap: .6rem; }
+.answer-code input[type=text] { flex: 1 1 auto; min-width: 0; min-height: 46px; font: 600 1.06rem ui-monospace, Consolas, monospace; letter-spacing: .03em; }
+/* The file input covers the whole box, so a click or a drop anywhere on it works without a script. */
+.answer-drop { position: relative; display: flex; align-items: center; gap: .6rem; border: 2px dashed var(--control-line); border-radius: 10px; background: var(--surface-2); padding: .7rem .8rem .7rem 1.1rem; }
+.answer-drop input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; cursor: pointer; }
+.answer-drop:focus-within { outline: 3px solid var(--green-700); outline-offset: 2px; }
+.answer-file[aria-busy=true] .answer-drop { pointer-events: none; opacity: .6; }
+.answer-drop > .icon { color: var(--accent-text); flex: none; }
+.answer-drop-words { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.answer-drop .btn { flex: none; }
+.answer-drop .answer-narrow { display: none; }
+.answer-file .form-actions[hidden] { display: none; }
+.answer-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; border-top: 1px solid var(--line); padding-top: .85rem; font-size: .88rem; color: var(--muted); }
+.answer-foot a { font-size: 1rem; font-weight: 600; }
+@media (max-width: 700px) {
+  .auth-card.answer-card { max-width: none; padding: 1.2rem 1rem; gap: 1.1rem; }
+  .answer-head h1 { font-size: 1.3rem; }
+  .answer-doc h2 { font-size: 1.25rem; }
+  .answer-band { align-items: flex-start; padding: .85rem; }
+  .answer-doc, .answer-code { flex-direction: column; align-items: stretch; }
+  .answer-ways { grid-template-columns: minmax(0, 1fr); }
+  .auth-card.answer-card button[type=submit] { width: 100%; }
+  .answer-people ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .answer-drop { padding: 0; border: 0; background: none; flex-wrap: wrap; }
+  .answer-drop > .icon, .answer-drop-words { display: none; }
+  .answer-drop .btn { width: 100%; min-height: 48px; }
+  .answer-drop .answer-wide { display: none; }
+  .answer-drop .answer-narrow { display: inline-flex; }
+}
+
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and
    button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
