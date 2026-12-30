@@ -11,6 +11,28 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.234.0 — 2026-12-30
+
+The help assistant answers many more questions from the portal's own records, for owners and for the board. Nothing needs to be done after installing.
+
+### Added
+
+- Owners can ask the help assistant about their violation notices, whether a payment went through, what they still need to do and their closed requests.
+- Everyone who may ask can also find out what's coming up on the calendar, which votes and surveys are open and when they close, the latest announcements, what the board decided, and how the reserves and the budget stand. Each answer shows only what that person's own pages show.
+- In Board Mode, board members can ask which homes are past due, which vendor bills are unpaid, what one home has open (by its lot number or address), which violations and requests are open, whose insurance is ending, and which inspections are due.
+- The published questions and answers of the FAQ page are among the sources the assistant reads.
+
+### Changed
+
+- A board question asked in Homeowner Mode says to switch to Board Mode and ask again.
+- Common questions such as "Do I have a violation?" are answered at once and don't count toward a person's daily questions.
+- About the help assistant lists what it can look up.
+
+### Security
+
+- The portal fills in every figure itself. None of them go to the AI, and neither does the lot number or address in a question.
+- The board's figures are left out when a board member sends a conversation as a request, because others of the same home can read that request.
+
 ## 0.233.0 — 2026-12-30
 
 The public Verify page, the certificate it offers and the Signing Details sheet have a clearer layout, and a signing's page shows the board how often the document was checked. Nothing needs to be done after installing.

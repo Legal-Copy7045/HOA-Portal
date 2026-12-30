@@ -601,6 +601,23 @@ def test_the_boards_figures_never_go_into_a_request(client, on, board, lot, owne
     assert "165 Orchard" not in text and "$" not in text
 
 
+def test_the_page_draws_the_answer_and_keeps_the_boards_figures_to_itself(client, on, board, lot):
+    from community import assistant_views
+
+    _charge(lot, 30000, days=70)
+    client.force_login(board)
+    with mock.patch("core.navigation.current_mode", return_value="board"):
+        page = client.post(
+            reverse("assistant_ask"), {"question": "Which homes are past due?"}, follow=True
+        ).content.decode()
+        history = client.session[assistant_views.HISTORY_KEY]
+    assert "165 Orchard Way: $300.00" in page and "Open Collections" in page
+    assert "165 Orchard" not in str(history) and "$" not in str(history)
+    with mock.patch("core.navigation.current_mode", return_value="home"):
+        page = client.post(reverse("assistant_ask"), {"question": "Which homes are past due?"})
+    assert "Board Mode" in page.content.decode() and "$300" not in page.content.decode()
+
+
 # --- The FAQ ---
 
 
