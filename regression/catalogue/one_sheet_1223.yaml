@@ -11,7 +11,7 @@
   since: "0.171.2"
   docs: docs/claude/comms.md
   match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(postgrid_prints|a_letter_signed_in|a_letter_on_its_own|the_sent_copy)", "^manual:a letter with PostGrid's addresses"]
-- feature: "A certificate from the public Verify page: title, signers, offices and times, never the recipient; no match for unknown, unfinished or private signings; rate limited; behind the Electronic signatures switch"
+- feature: "A certificate from the public Verify page: the certificate and its signing details, two pages (more with over eight signers), never the recipient; no match for unknown, unfinished or private signings; rate limited; behind the Electronic signatures switch"
   since: "0.171.2"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_letter_one_sheet\\.py::test_(verify_offers|no_certificate_for|the_certificate_|a_certificate_with|a_copy_full)", "^manual:certificate downloaded from the public"]

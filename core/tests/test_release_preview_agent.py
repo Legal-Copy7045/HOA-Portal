@@ -143,6 +143,9 @@ def _update(world: dict, *args: str) -> subprocess.CompletedProcess:
             "HOME": str(world["app"].parent),
             "UPDATE_POLL_SECONDS": "0",
             "UPDATE_VERIFY_SECONDS": "1",
+            # The tags this server has seen: this test's own, never the machine's file, which a
+            # run as root would write and the next run would read as a moved tag.
+            "TAG_SEEN_FILE": str(world["app"].parent / "release-tags"),
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_SYSTEM": "/dev/null",
         }

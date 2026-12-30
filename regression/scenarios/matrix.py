@@ -2047,7 +2047,7 @@ FUNCTIONS += (
         "Verify a signed document: every signed-in persona checks a copy (nothing stored); a "
         "completed signing's code shows its signers to everyone who may verify; a changed copy "
         "is not genuine",
-        ("esign.yaml", "one_sheet_1223.yaml"),
+        ("esign.yaml", "one_sheet_1223.yaml", "verify_redesign_1229.yaml"),
         ALL,
     ),
     F(

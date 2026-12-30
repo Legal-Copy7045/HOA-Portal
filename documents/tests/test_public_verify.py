@@ -142,7 +142,7 @@ def test_the_certificate_page_prints_the_address_and_code(completed, settings):
     data = signed_bytes(completed)
     reader = PdfReader(io.BytesIO(data))
     text = reader.pages[-1].extract_text() + reader.pages[-2].extract_text()
-    assert "/verify/" in text and completed.ref in text
+    assert "/verify and type the code" in " ".join(text.split()) and completed.ref in text
 
 
 def test_the_switch_hides_it(client):
