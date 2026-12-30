@@ -717,7 +717,7 @@ def _my_requests(user, request, question: str = "") -> Mine | None:
     if not policy.can(user, "request.submit"):
         return None
     roles = _current_roles(user)
-    every = bool(ASKS_CLOSED.search(question))
+    every = bool(ASKS_CLOSED.search(question)) and not re.search(r"\bopen\b", question, re.I)
     rows = list(
         OwnerRequest.objects.for_user(user)
         .filter(
@@ -999,7 +999,10 @@ def _board(user, request) -> Mine | None:
 
 # What the board's view of these adds (executive sessions, motions, the board's target) isn't
 # for everyone in the member's home either.
-_TWO_VIEWS = ("next_meeting", "events", "decisions", "funds", "budget_status")
+_TWO_VIEWS = (
+    *("next_meeting", "events", "decisions", "funds", "budget_status"),
+    *("announcements", "open_votes"),  # the board's own ones are listed in either mode
+)
 
 
 def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
@@ -1011,9 +1014,15 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     with request_cache.reading():
         board = board_side(user, request)
         out = _answer(intent, user, request, question, board)
-    if out is not None and board and intent in _TWO_VIEWS:
+    if out is not None and intent in _TWO_VIEWS and (board or _has_two_sides(user)):
         out.board = True
     return out
+
+
+def _has_two_sides(user) -> bool:
+    from core import navigation
+
+    return navigation.has_toggle(policy.roles_for(user).groups)
 
 
 def _answer(intent: str, user, request, question: str, board: bool) -> Mine | None:

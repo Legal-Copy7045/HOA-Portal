@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66982
+# highest issued: UNIT-66992
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30986,3 +30986,13 @@ UNIT-66979: "community/tests/test_assistant_lookups.py::test_switching_modes_is_
 UNIT-66980: "community/tests/test_assistant_lookups.py::test_a_carried_conversation_knows_every_page_an_answer_reads"
 UNIT-66981: "community/tests/test_assistant_lookups.py::test_a_question_about_one_home_is_no_gap_in_the_guide"
 UNIT-66982: "community/tests/test_assistant_lookups.py::test_past_due_reads_no_more_for_each_home"
+UNIT-66983: "community/tests/test_assistant_lookups.py::test_what_the_boards_view_adds_never_goes_into_a_request[announcements]"
+UNIT-66984: "community/tests/test_assistant_lookups.py::test_an_owners_events_may_go_into_their_request"
+UNIT-66985: "community/tests/test_assistant_lookups.py::test_only_the_open_requests_when_open_is_said"
+UNIT-66986: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[Can I build a fence on my property 6 feet tall?]"
+UNIT-66987: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[Is a second property allowed?]"
+UNIT-66988: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[removed from the Property 10 days after notice]"
+UNIT-66989: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[the Property ten (10) days after]"
+UNIT-66990: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[165, Orchard Way]"
+UNIT-66991: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[165-Orchard Way]"
+UNIT-66992: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[165 orchard way]"

@@ -73,7 +73,7 @@ def _answer_text(answer) -> str:
 
 
 # In place of the board's own figures in a conversation sent as a request (D-ASSISTANT-LOOKUPS).
-BOARD_FIGURES = "(The board's own figures, not copied here.)"
+BOARD_FIGURES = "(What the portal showed isn't copied here.)"
 
 
 def _remember(request, question, answer) -> int | None:

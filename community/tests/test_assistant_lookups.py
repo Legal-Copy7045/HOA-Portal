@@ -470,7 +470,7 @@ def test_the_budget_answer_names_spending_without_a_line_and_months_left_out(own
     features.set_feature("owner_budget", True, actor=SYSTEM)
     with mock.patch("ledger.insights.budget_progress", return_value=progress):
         text = _text(_get("budget_status", owner))
-    assert "more than 5% over" in text and "no line for: $70.00" in text
+    assert "more than 5% over" in text and "plans nothing: $70.00" in text
     assert "money out begin in July 2026" in text and "money in haven't begun" in text
 
 
@@ -657,11 +657,40 @@ def test_one_homes_heading_never_goes_into_a_request(board, lot):
     assert "One home" in text and "912" not in text and "Orchard" not in text
 
 
-@pytest.mark.parametrize("intent", ["events", "next_meeting", "decisions", "funds"])
+@pytest.mark.parametrize("intent", ["events", "next_meeting", "decisions", "announcements"])
 def test_what_the_boards_view_adds_never_goes_into_a_request(intent, board):
     assert _get(intent, board).board
     home = _get(intent, board, mode="home")
-    assert home is None or not home.board
+    assert home is None or home.board  # the board's own events are listed in either mode
+
+
+def test_an_owners_events_may_go_into_their_request(owner):
+    assert not _get("events", owner).board and not _get("announcements", owner).board
+
+
+def test_only_the_open_requests_when_open_is_said(owner, lot):
+    _owner_request(lot, owner, "Old question", state="closed")
+    assert "Old question" not in _text(_get("my_requests", owner, "show me all my open requests"))
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Can I build a fence on my property 6 feet tall?",
+        "Is a second property allowed?",
+        "removed from the Property 10 days after notice",
+        "the Property ten (10) days after",
+    ],
+)
+def test_a_measure_after_property_is_no_home(words):
+    assert assistant.scrub(words) == words
+
+
+@pytest.mark.parametrize("address", ["165, Orchard Way", "165-Orchard Way", "165 orchard way"])
+def test_an_address_goes_however_it_is_typed(board, lot, address):
+    question = f"What does {address} owe?"
+    assert "165" not in assistant.scrub(question)
+    assert assistant_board.homes_named(board, question) == [lot]
 
 
 def test_an_executive_session_is_never_in_a_request(board):
@@ -704,7 +733,9 @@ def test_a_whole_address_tells_two_streets_apart(board):
     lane = LotFactory(number=922, street_address="12 Oak Lane")
     assert assistant_board.homes_named(board, "What does 12 Oak Court have open?") == [court]
     assert assistant_board.homes_named(board, "what does 12 oak lane owe") == [lane]
+    assert assistant_board.homes_named(board, "what does 12 Oak Ln owe") == [lane]
     assert len(assistant_board.homes_named(board, "what does 12 oak owe")) == 2
+    assert assistant_board.homes_named(board, "who owns 12 oak drive") == []
 
 
 def test_what_an_earlier_account_owes_is_said_beside_the_current_owners(board, lot, owner):

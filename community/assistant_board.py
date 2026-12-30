@@ -279,6 +279,34 @@ def says_lot(question: str) -> bool:
     return bool(_LOT.search(question))
 
 
+# The short forms of a street's kind, so "12 Oak Ct" is "12 Oak Court".
+_KINDS = {
+    **{"st": "street", "ave": "avenue", "rd": "road", "dr": "drive", "ln": "lane"},
+    **{"ct": "court", "pl": "place", "cir": "circle", "blvd": "boulevard"},
+    **{"ter": "terrace", "trl": "trail"},
+}
+_KIND_WORDS = {*_KINDS.values(), "way", "run", "pike", "hollow", "ridge", "view"}
+
+
+def _words(text: str) -> list[str]:
+    return [_KINDS.get(w, w) for w in _WORD.findall(text.lower())]
+
+
+def _says(said: list[str], address: list[str]) -> bool:
+    """Whether the words typed name this address: its number and the first word of its street,
+    and no other kind of street after them ("165 Orchard Court" is not 165 Orchard Way)."""
+    if len(address) < 2 or not address[0].isdigit():
+        return False
+    for i, pair in enumerate(itertools.pairwise(said)):
+        if pair != (address[0], address[1]):
+            continue
+        rest = zip(said[i + 2 :], address[2:], strict=False)
+        other = next((typed for typed, own in rest if typed != own), None)
+        if other not in _KIND_WORDS:
+            return True
+    return False
+
+
 def homes_named(user, question: str) -> list:
     """The homes a question names: "lot 12", or an address by its house number and the first
     word of its street. "House 12" alone may be either, so both are found."""
@@ -288,19 +316,10 @@ def homes_named(user, question: str) -> list:
     numbers = {int(n) for n in _LOT.findall(question)}
     if numbers:
         return sorted_homes([lot for lot in lots if lot.number in numbers])
-    said = _WORD.findall(question.lower())
-    pairs = set(itertools.pairwise(said))
-    found = [
-        (lot, words)
-        for lot in lots
-        if len(words := _WORD.findall(lot.street_address.lower())) > 1
-        and (words[0], words[1]) in pairs
-        and words[0].isdigit()
-    ]
-    # "12 Oak Court" beside "12 Oak Lane": the one whose whole address was typed.
-    whole = [f for f in found if " ".join(f[1]) in " ".join(said)]
+    said = _words(question)
+    found = [lot for lot in lots if _says(said, _words(lot.street_address))]
     if found:
-        return sorted_homes([lot for lot, _words in whole or found])
+        return sorted_homes(found)
     either = {int(n) for n in _HOUSE.findall(question)}
     return sorted_homes(
         [
@@ -397,7 +416,7 @@ def home(user, request, question: str = "") -> Mine | None:
 def _account(lot) -> list[str]:
     """What the home's current owners owe, and what an earlier account of it still does: the
     home's own page shows the two together."""
-    from ledger import services
+    from ledger import accounts, services
     from payments import opening_hold
 
     balance = services.balance(lot.pk, account=services.CURRENT)
@@ -415,10 +434,14 @@ def _account(lot) -> list[str]:
         ]
     else:
         out = ["The current owners owe nothing."]
-    earlier = services.balance(lot.pk) - balance
-    if earlier:
-        what = "still owed" if earlier > 0 else "in credit"
-        out.append(f"{_money(abs(earlier))} is {what} on an earlier account of this home.")
+    current = accounts.resolve(lot.pk, services.CURRENT)
+    ids = [pk for pk, _opened, _closed in accounts.periods(lot.pk)]
+    for pk in [*ids, None]:
+        left = 0 if pk == current else services.balance(lot.pk, account=pk)
+        if left:
+            what = "still owed" if left > 0 else "in credit"
+            where = "an earlier account of this home" if pk else "this home, on no owner's account"
+            out.append(f"{_money(abs(left))} is {what} on {where}.")
     return out
 
 

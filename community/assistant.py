@@ -216,7 +216,7 @@ PHONE = re.compile(
 # Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0
 # review SEC-004).
 LOT = re.compile(
-    r"\b(lots?|plots?|homes?|houses?|units?|propert(?:y|ies))(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
     r"\s*\d{1,4}[a-z]?(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*\d{1,4}[a-z]?)*\b",
     re.I,
 )
@@ -257,7 +257,7 @@ _NOT_A_LOT_AFTER = (
 )
 _LIST_SEP = r"\s*(?:,|and|&|or|-|\u2013|to|through)\s*"
 LOT_WORDS = re.compile(
-    r"\b(lots?|plots?|homes?|houses?|units?|propert(?:y|ies))(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
     rf"\s*{_ANY_NUMBER}(?:{_LIST_SEP}{_ANY_NUMBER})*\b",
     re.I,
 )
@@ -306,7 +306,7 @@ def _lot_words(m: re.Match) -> str:
 
 # "the twelfth lot", "the second house on the left" (review SIR-008).
 ORDINAL_LOT = re.compile(
-    rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?|propert(?:y|ies)))\b",
+    rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?))\b",
     re.I,
 )
 LABELLED_NUMBER_WORDS = re.compile(
@@ -353,6 +353,13 @@ _BIG_HOUSE_NUMBER = (
 # A period only in a known abbreviation, so a sentence end is never crossed ("3 cars. Drive";
 # stand-in SIR-513, SIR-519).
 _NAME_WORD = r"(?:(?:St|Mt|Ft)\.|[A-Za-z][A-Za-z'\u2019-]*)"
+# "What does property 12 owe?", but not "on my property 6 feet tall" or "the Property 10 days".
+PROPERTY_NUMBER = re.compile(
+    r"\b(propert(?:y|ies))(?:\s*(?:number|no\.?|#)\s*|\s+)\d{1,4}[a-z]?\b"
+    r"(?!\s*(?:\(\w+\)\s*)?(?:feet|foot|ft|inch(?:es)?|yards?|miles?|acres?|square|years?|months?|"
+    r"weeks?|(?:business |calendar )?days?|hours?|minutes?|times?|percent)\b|\s*%|\.\d)",
+    re.I,
+)
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
@@ -459,14 +466,14 @@ def scrub(text: str, register=None) -> str:
     for street in streets:
         # The number in digits or in words, in any case ("twelve oak court"; SIR-955).
         text = re.sub(
-            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})\s+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
+            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})[\s,-]+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
             REMOVED,
             text,
             flags=re.I,
         )
     # Any house number followed by a street-like word ("14 Elm Dr").
     text = re.sub(
-        rf"\b\d{{1,5}}[a-z]?\s+(?:{_NAME_WORD}\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
+        rf"\b\d{{1,5}}[a-z]?(?:\s*,\s*|\s+|-)(?:{_NAME_WORD}\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
         REMOVED,
         text,
         flags=re.I,
@@ -546,6 +553,7 @@ def scrub(text: str, register=None) -> str:
     # written as a name, with a capital (Aikido 2026-12-17, PR 211).
     for word in common:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
+    text = PROPERTY_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT_WORDS.sub(_lot_words, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)

@@ -447,9 +447,11 @@ def budget(user, request, question: str = "", *, board: bool = False) -> Mine | 
             Line("No spending line is more than 5% over its budget for the time of year.")
         )
     more(out, len(over), MAX_LINES, "over, on the budget's page")
-    unplanned = sum(r["actual"] for r in progress["expense"] if not r["in_budget"])
+    unplanned = sum(
+        r["actual"] for r in progress["expense"] if not r["in_budget"] or not r["annual"]
+    )
     if unplanned > 0:
-        out.lines.append(Line(f"Spent on things the budget has no line for: {_money(unplanned)}."))
+        out.lines.append(Line(f"Spent where the budget plans nothing: {_money(unplanned)}."))
     for c in progress["counted_from"]:
         out.lines.append(
             Line(
