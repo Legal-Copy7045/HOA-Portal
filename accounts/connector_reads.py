@@ -179,8 +179,9 @@ def search(user, arguments: dict) -> dict:
         if group.area.key == "vendors":
             results = _without_contacts(q, results)
         kept = [r for r in results if group.area.key in NOT_RECORDS or _shows(q, r)]
-        # A dropped result never shows here either: more of them could be all there is.
-        if group.more and kept and len(kept) == len(results):
+        # A full list may go on. Only what is listed counts: the page's own "more" can be a
+        # result that is left out here.
+        if len(kept) >= portal_search.PER_AREA:
             more.append(group.area.label)
         for result in kept:
             if result.url in recused:

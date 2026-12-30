@@ -670,7 +670,7 @@ def test_an_owners_company_that_is_also_a_vendor_stays_the_owners(lot, name):
     assert mask("Quill Construction Inc mowed") == "Quill Construction Inc mowed"
 
 
-def _found(monkeypatch, board, query, *, more=False, **result):
+def _found(monkeypatch, board, query, *, more=False, rows=1, **result):
     from types import SimpleNamespace
 
     from core import search as portal_search
@@ -680,7 +680,7 @@ def _found(monkeypatch, board, query, *, more=False, **result):
     group = SimpleNamespace(
         area=SimpleNamespace(key="documents", label="Documents"),
         more=more,
-        results=[SimpleNamespace(**row), SimpleNamespace(**hidden)],
+        results=[*[SimpleNamespace(**row)] * rows, SimpleNamespace(**hidden)][:10],
     )
     monkeypatch.setattr(portal_search, "search", lambda user, q: [group])
     return connector_reads.search(board, {"query": query})
@@ -694,3 +694,6 @@ def test_a_word_only_in_a_cut_off_end_confirms_nothing(board, owner, monkeypatch
 def test_more_in_never_hints_at_a_result_left_out(board, owner, monkeypatch):
     out = _found(monkeypatch, board, "fence", more=True)
     assert out["total"] == 1 and out["more_in"] == []
+    # Ten listed: the same answer, whether or not the page has an eleventh.
+    full = [_found(monkeypatch, board, "fence", more=more, rows=10) for more in (False, True)]
+    assert full[0] == full[1] and full[0]["more_in"] == ["Documents"]
