@@ -436,8 +436,11 @@ def _refused_by_lock(code: str) -> bool:
     return code in _LOCK_REFUSALS or "Lock" in (code or "")
 
 
-# A store without versions, or a key that may not list them.
-_NO_VERSION_LIST = frozenset({"NotImplemented", "501", "MethodNotAllowed", "AccessDenied", "403"})
+# A store without versions. Cloudflare R2 is one: it still names a version for each object it
+# is asked about, and then refuses every request that names one (D-OFFSITE-NO-VERSIONS).
+_NO_VERSIONS = frozenset({"NotImplemented", "501"})
+# That, or a key that may not list them.
+_NO_VERSION_LIST = _NO_VERSIONS | {"MethodNotAllowed", "AccessDenied", "403"}
 
 
 def _versions(client, key: str) -> list[str | None]:
@@ -479,14 +482,25 @@ def _delete(client, key: str) -> bool | None:
     # newest one shows itself, and deleting it brings the one before into view.
     while versions := [v for v in _versions(client, key) if v not in done]:
         for version in versions:
-            which = {"VersionId": version} if version else {}
-            answer = client.delete_object(Bucket=bucket(), Key=key, **which)
-            hidden = not version and isinstance(answer, dict) and answer.get("DeleteMarker")
-            gone = gone is not False and not hidden
+            if not version or not _delete_version(client, key, version):
+                # A store without versions: one name, one object.
+                answer = client.delete_object(Bucket=bucket(), Key=key)
+                hidden = isinstance(answer, dict) and answer.get("DeleteMarker")
+                return not hidden
+            gone = True
             done.add(version)
-        if None in versions:  # a store without versions: one name, one object
-            break
     return gone
+
+
+def _delete_version(client, key: str, version: str) -> bool:
+    """False when the store has no versions, and so deleted nothing."""
+    try:
+        client.delete_object(Bucket=bucket(), Key=key, VersionId=version)
+    except Exception as exc:
+        if _code(exc) in _NO_VERSIONS:
+            return False
+        raise
+    return True
 
 
 def remove_backup(stamp: str) -> tuple[int, int]:

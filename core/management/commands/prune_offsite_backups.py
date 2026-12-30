@@ -21,12 +21,19 @@ class Command(BaseCommand):
         with offsite.same_storage():
             self._remove()
 
+    def _stop(self, what, exc):
+        """The first line that begins so is what the task's result shows (infra/poc/host-tasks.sh);
+        prune-backups.sh adds no words of its own to it, and doesn't try again."""
+        self.stdout.write(
+            f"ERROR: {what} ({exc}). No backup is lost; it runs again after the next backup."
+        )
+        raise SystemExit(1) from exc
+
     def _remove(self):
         try:
             stamps, kept, parts = offsite.listed()
         except offsite.OffsiteError as exc:
-            self.stdout.write(f"Off-site list not read: {exc}")
-            raise SystemExit(1) from exc
+            self._stop("the old off-site backups could not be checked", exc)
         # Safety backups sent before the mark went with them (0.174) carry it on the server only.
         kept |= {p.stamp for p in backup_points.inventory()["local"] if p.kept}
         due = backup_schedule.unfinished("offsite", stamps, parts, kept)
@@ -34,7 +41,10 @@ class Command(BaseCommand):
         removed = refused = 0
         handled = 0
         for stamp in due:
-            done, locked = offsite.remove_backup(stamp)
+            try:
+                done, locked = offsite.remove_backup(stamp)
+            except offsite.OffsiteError as exc:
+                self._stop(f"the off-site clean-up stopped after removing {removed}", exc)
             handled += 1
             removed += done
             refused += locked

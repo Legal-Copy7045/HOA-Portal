@@ -6370,3 +6370,13 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 **Signing Details sheet**: for the board and the signers, with everything it had before. Drawn by `documents/signing_sheet.py`; files already signed keep the sheet they have.
 
 **How often it was checked**: read from the audit log's `esign.verified` events, which were always written, so earlier checks count. The signing's page shows the board the number, the last time, copies that did not match and certificates downloaded. Nothing new is stored, and nothing says who checked without signing in. Checks from before everyone had signed are left out. A code and then its file are two checks. A signed-in check of the file as it was before signing is not counted, since several signings can share it. A changed copy checked without a code belongs to no signing and is not in its count.
+
+## D-OFFSITE-NO-VERSIONS. The off-site clean-up on a store without versions, and one that is cut off (2026-12-30)
+
+**What happened**: on the live site "Remove old backups" failed after its off-site step had printed its normal result (9 backups, none due). The exit code was not kept and the message guessed that the storage had not answered. Why it ended so is not known; 12 runs against a stand-in for Cloudflare R2 ended cleanly. Most likely the step was cut off as it ended, by the worker's memory limit or a restart.
+
+**A second fault, found on the way**: R2 has no versions, but names one when asked about an object, and refuses any request that names one ("NotImplemented"). `offsite._delete` passed that name on, so the first copy due for removal would have stopped the job every night. Reproduced against a stand-in, not against R2 itself.
+
+**How**: a delete by version that the store does not know is made again by name (`core/offsite.py`). The lock's refusal is counted and is no failure, so a surplus copy is asked for each night until its lock ends. `infra/poc/prune-backups.sh` tries once more after 30 seconds when the command ended without an `ERROR:` line of its own, and names the exit code when that fails too.
+
+**Trade-off**: a run cut off after its work was done is repeated. That is safe, because what is gone is not listed again and one run removes 31 copies at most.

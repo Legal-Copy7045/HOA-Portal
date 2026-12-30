@@ -97,12 +97,29 @@ fi
 
 # Set up on Keys and connections or, as before, in .env: the portal knows, and the command
 # says so when it isn't. A portal that can't answer fails the task instead of passing as that.
+# A failure the command knows of is told in its own "ERROR:" line. Without one it was cut off
+# (the worker restarted or ran out of memory), even if its result is already there: it is
+# tried once more, since what is gone by then is simply not listed again.
+prune_offsite() {
+  local try rc out why
+  for try in 1 2; do
+    rc=0
+    out="$("${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups 2>&1)" || rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" -ne 0 ] || return 0
+    ! grep -q '^ERROR: ' <<<"$out" || return 1
+    [ "$try" -eq 1 ] || break
+    echo "The off-site clean-up was cut off (exit $rc). Trying once more."
+    sleep "${PRUNE_RETRY_SECONDS:-30}"
+  done
+  why="the background worker did not finish it"
+  [ "$rc" -ne 137 ] || why="the server stopped it, most likely because the background worker's memory ran out or it restarted"
+  echo "ERROR: the off-site clean-up was cut off twice (exit $rc): $why. No backup is lost; it runs again after the next backup." >&2
+  return 1
+}
 if [ -e "$BACKUP_ROOT/HOLD" ]; then
   echo "Off-site: a HOLD file exists in $BACKUP_ROOT, nothing removed."
 else
-  "${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups || {
-    echo "ERROR: the old off-site backups could not be checked: the off-site storage or the portal did not answer. None is lost; the clean-up runs again after the next backup." >&2
-    exit 1
-  }
+  prune_offsite || exit 1
 fi
 "${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true
