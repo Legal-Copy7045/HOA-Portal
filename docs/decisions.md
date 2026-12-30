@@ -6389,4 +6389,6 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 **Decided**: each card keeps its Set up button, which opens the secure payment page. While there is a payment to set up, the step's Continue is grayed out and can't be pressed (owner, the same day: "it's too easy to hit it and not set up a payment"); choosing with radio buttons was built and set aside ("you can keep the Setup button on each option - it's clearer than the radio button"). Skip for now asks first, in the portal's own box with a warning triangle and Go back as the main button ("Skip setting up a payment?"), then passes. A payment page that cannot open keeps the owner on the step with the reason, no longer on My account. The step counts as passed when the payment page returns, as before.
 
+**Checks**: while the board accepts them, a small line under the cards says "Paying by check? Press Skip for now. My account shows where to mail it.", then the check fee when one is set.
+
 **Practice runs** show a stand-in page where the payment page would open, and their last screen marks Paying as done only when it was set up there.

@@ -174,3 +174,30 @@ def test_skipping_asks_only_while_there_is_something_to_set_up(client, buyer, mo
         and " disabled" not in page.split("wizard-foot")[1].split("</form>")[0]
     )
     assert client.post(_pay(), {"action": "next"})["Location"].endswith("/done/")
+
+
+@pytest.mark.parametrize("fee", [0, 500])
+def test_paying_by_check_is_named_only_while_checks_are_accepted(client, buyer, monkeypatch, fee):
+    """Owner 2026-12-30: "I like this: Paying by check? Press Skip for now. My account shows
+    where to mail it.", with the check fee when the board set one."""
+    from payments import services as pay_services
+
+    line = "Paying by check? Press Skip for now. My account shows where to mail it."
+    words = "A $5.00 convenience fee is added to your account for each check."
+    rules = {
+        pay_services.ACCEPT_CHECKS_RULE: "yes",
+        pay_services.CHECK_FEE_RULE: fee,
+    }
+    real, real_cited = pay_services.rule, pay_services.rule_with_citation
+    monkeypatch.setattr(pay_services, "rule", lambda k: rules[k] if k in rules else real(k))
+    monkeypatch.setattr(
+        pay_services,
+        "rule_with_citation",
+        lambda k: (rules[k], "Res. 2027-01") if k in rules else real_cited(k),
+    )
+    page = client.get(_pay()).content.decode()
+    assert line in page and (words in page) is bool(fee)
+    assert "no longer accepts checks" not in page
+    rules[pay_services.ACCEPT_CHECKS_RULE] = "no"
+    page = client.get(_pay()).content.decode()
+    assert line not in page and words not in page and "no longer accepts checks" in page

@@ -182,6 +182,7 @@ def _practice_context(request, step, p) -> dict:
             "show_costs": _costs_shown(),
             "online": online_payments_enabled(request),
             "no_checks_line": _no_checks_line(request),
+            "check_line": _check_line(request),
             "grace": "",
         }
     ctx = _helper_context(request)
@@ -586,6 +587,7 @@ def _pay_context(request) -> dict:
         "show_costs": _costs_shown(),
         "online": online_payments_enabled(request),
         "no_checks_line": _no_checks_line(request),
+        "check_line": _check_line(request),
         "grace": _grace_words(lot),
         # G3 (owner 2026-12-21): the first automatic payment's date while the
         # portal's first charge is still ahead.
@@ -601,6 +603,19 @@ def _no_checks_line(request) -> bool:
     from payments.services import checks_accepted
 
     return not checks_accepted(request) and go_live.before_first_charge() is None
+
+
+def _check_line(request) -> str:
+    """Where an owner who pays by check goes instead, with the board's check fee when one is
+    set (owner 2026-12-30), or "": never while checks are not accepted or the portal's first
+    charge is still ahead (My account shows no check address then either)."""
+    from ledger import go_live
+    from payments.services import check_fee_words, checks_accepted
+
+    if not checks_accepted(request) or go_live.before_first_charge() is not None:
+        return ""
+    lead = "Paying by check? Press Skip for now. My account shows where to mail it. "
+    return (lead + check_fee_words()).strip()
 
 
 def _costs_shown() -> bool:

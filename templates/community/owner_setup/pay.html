@@ -37,6 +37,7 @@
 {# Skipping asks first, while there is something to set up (owner 2026-12-30). #}
 {% block skip_attrs %}{% if can_autopay and cards and not covered %} data-confirm="Skip setting up a payment? Nothing is set up yet, so you'll need to make each payment yourself. You can set this up later on My account." data-confirm-no="Go back" data-confirm-yes="Skip for now" data-confirm-caution="{% static 'img/icons.svg' %}#alert"{% endif %}{% endblock %}
 {% block step_fields %}
+  {% if check_line and can_autopay and cards and not covered %}<p class="small muted" data-testid="wizard-check-line">{{ check_line }}</p>{% endif %}
   {% if no_checks_line %}<p class="small muted">The association no longer accepts checks.</p>{% endif %}
   {% if grace %}<p class="small muted" data-testid="wizard-grace">{{ grace }}</p>{% endif %}
 {% endblock %}

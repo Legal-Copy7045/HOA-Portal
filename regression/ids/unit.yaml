@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67307
+# highest issued: UNIT-67308
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31105,3 +31105,4 @@ UNIT-67304: "community/tests/test_owner_setup.py::test_a_practice_without_a_set_
 UNIT-67305: "community/tests/test_owner_setup.py::test_the_practice_payment_page_is_for_practice_runs_only"
 UNIT-67306: "payments/tests/test_wizard_paying.py::test_continue_is_grayed_out_and_skip_asks"
 UNIT-67307: "payments/tests/test_wizard_paying.py::test_skipping_asks_only_while_there_is_something_to_set_up"
+UNIT-67308: "payments/tests/test_wizard_paying.py::test_paying_by_check_is_named_only_while_checks_are_accepted"
