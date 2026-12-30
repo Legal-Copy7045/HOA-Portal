@@ -57,7 +57,9 @@ def test_setting_up_with_a_phone_finishes_without_a_405(client, fake, feature_on
     landing = client.get(response["Location"], follow=True)
     assert landing.status_code == 200
     assert all(r[1] != 405 for r in landing.redirect_chain)
-    assert "all set" in landing.content.decode()
+    page = landing.content.decode()
+    assert "Your sign-in is ready. Next time" in page
+    assert "all set" not in page  # steps are left (owner 2026-12-30)
 
 
 def test_the_phone_setup_finishes_only_with_a_usable_second_factor(

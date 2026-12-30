@@ -679,6 +679,8 @@ def _done(request, practice=None):
             "pay_covered": None,
             "pay_set": pay_set,
             "pay_url": pay_url,
+            # Owner 2026-12-30: never "You're all set" while something here is left to do.
+            "all_done": bool(reach["chosen"]) and (pay_set or not (pay_url or practice)),
             **(_practice_tag(request, practice) if practice else {}),
         },
     )

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67016
+# highest issued: UNIT-67203
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31097,3 +31097,7 @@ UNIT-67013: "core/tests/test_offsite_no_versions.py::test_a_clean_up_that_had_fi
 UNIT-67014: "core/tests/test_offsite_no_versions.py::test_a_hold_made_during_the_wait_stops_the_second_try"
 UNIT-67015: "core/tests/test_offsite_no_versions.py::test_an_unforeseen_failure_is_named_by_its_kind"
 UNIT-67016: "core/tests/test_offsite_no_versions.py::test_a_database_that_does_not_answer_is_not_taken_for_not_set_up"
+UNIT-67200: "accounts/tests/test_signin_setup.py::test_every_setup_step_shows_the_sign_in_picture"
+UNIT-67201: "community/tests/test_owner_setup.py::test_all_set_only_when_nothing_is_left_to_do[paying]"
+UNIT-67202: "community/tests/test_owner_setup.py::test_all_set_only_when_nothing_is_left_to_do[not_paying]"
+UNIT-67203: "community/tests/test_owner_setup.py::test_all_set_only_when_nothing_is_left_to_do[not_offered]"

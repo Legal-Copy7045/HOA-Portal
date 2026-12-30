@@ -82,8 +82,8 @@
   steps: "Invite a test person; open the link on an iPhone and an Android phone; finish all three steps; confirm the home page then shows the menu."
   last: ""
 - key: recovery codes print
-  check: "On the recovery codes step, Print shows only the codes and the heading (no buttons, step bar or footer); the Printable page prints the same; Download saves recovery-codes.txt; opening the codes again in another browser shows them hidden (shown once, D58)."
-  steps: "During setup (or after Make new codes), press Print, then Printable page and Download; then open Sign-in and security in a private window."
+  check: "On the recovery codes step, with a sign-in picture set on Branding, Print shows only the heading, the codes and the line above them (no picture, buttons, step bar or footer); Download saves recovery-codes.txt; opening the codes again in another browser shows them hidden (shown once, D58)."
+  steps: "During setup (or after Make new codes), press Print, then Download; then open Sign-in and security in a private window."
   last: ""
 - key: install the app
   check: "The portal installs to a phone home screen and a desktop, opens standalone with the leaf icon, still asks for sign-in, and shows no cached page after signing out."
@@ -2603,7 +2603,7 @@
   steps: "Test server with its console open; a sysadmin login and a spare test login; fewer than two other board members with a passkey or app, or the command refuses; a printer. Before go-live, once more on the live server for reading only."
   last: "not done yet"
 - key: "clarity on the sign-up pages with a real letter"
-  check: "With Clarity on and Show the portal's own wording chosen, sign up from a printed letter on a phone. The browser's network list shows requests to clarity.ms on Which owner are you?, Activate your account, How would you like to sign in? and the setup steps, and none on typing the letter's code, typing the emailed code, adding a passkey or app, or the recovery codes. Each recorded page has the line about Microsoft Clarity, and its link opens Page recordings in the privacy policy. In Clarity the recording shows headings and buttons; names, the home, the email address and amounts are masked, and the page title and referrer are blank. A board member's sign-up shows no request until the setup steps (MAN-1510)."
+  check: "With Clarity on and Show the portal's own wording chosen, sign up from a printed letter on a phone. The browser's network list shows requests to clarity.ms on Which owner are you?, Activate your account, How would you like to sign in? and the setup steps, and none on typing the letter's code, typing the emailed code, adding a passkey or app, or the recovery codes. Each recorded page has the small line By using this portal you agree to the privacy policy, and its link opens the policy, with its Page recordings part. In Clarity the recording shows headings and buttons; names, the home, the email address and amounts are masked, and the page title and referrer are blank. A board member's sign-up shows no request until the setup steps (MAN-1510)."
   steps: "Test site with a Clarity project; a printed letter for a fictional home with two owners; a phone, with its network list open from a computer; allow an hour for the recording."
   last: "not done yet"
 - key: "announcement letter previewed before publishing"

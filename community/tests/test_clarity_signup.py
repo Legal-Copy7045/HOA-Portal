@@ -298,7 +298,7 @@ def test_the_wizard_shows_its_wording_and_masks_the_records(client, owner):
         response = client.get(reverse("owner_setup_step", args=[step]))
         seen |= _safe(response, MORGAN, "Morgan", HOME, owner.email)
     assert {"Welcome", "How should we reach you?", "Continue", "Skip for now"} <= seen
-    assert {"By email", "By mail", "You're all set!"} <= seen
+    assert {"By email", "By mail", "Almost done"} <= seen
 
 
 def test_the_paying_step_never_unmasks_an_amount_or_who_pays(client, owner):
@@ -365,6 +365,7 @@ def test_the_pages_that_describe_clarity_say_what_is_covered(client):
     for words in (
         "activate their account",
         "you agree to this recording",
+        "Each of those pages links to this policy",
         "What is hidden",
         "What is never recorded",
         "type or see a code, password or passkey",
@@ -412,7 +413,9 @@ def test_page_recordings_stay_in_a_boards_own_policy_and_go_when_off(client):
         clarity.save(enabled=False, project_id=PROJECT, actor=board)
         clarity.save(enabled=True, project_id=PROJECT, actor=board)
     assert "recordings-since" in _page(client.get(address))
-    assert f'href="{address}#page-recordings"' in note and "you agree to this" in note
+    words = " ".join(re.sub(r"<[^>]+>", "", note).split())
+    assert words == "By using this portal you agree to the privacy policy."  # owner 2026-12-30
+    assert f'<a href="{address}">privacy policy</a>' in note and "fine-print" in note
 
 
 def test_a_boards_own_policy_is_flagged_on_the_settings_page(client):

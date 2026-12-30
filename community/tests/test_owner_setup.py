@@ -182,12 +182,37 @@ def test_every_step_can_be_skipped_and_only_times_are_kept(client, owner):
         assert response.status_code == 302
     assert response["Location"] == reverse("owner_setup_step", args=["done"])
     page = client.get(response["Location"]).content.decode()
-    assert "You're all set!" in page
+    assert "Almost done" in page and "all set" not in page  # all skipped (owner 2026-12-30)
     row = _row(owner)
     assert row.home_at and row.reach_at and row.pay_at and row.finished_at
     assert not owner_setup.due(owner)
     steps = AuditEvent.objects.filter(action="owner_setup.step").values_list("metadata", flat=True)
     assert {m["step"] for m in steps} == {"home", "reach", "pay", "done"}
+
+
+@pytest.mark.parametrize(
+    ("autopay", "pay_url", "heading"),
+    [
+        (True, "", "You're all set!"),
+        (False, "/pay/", "Almost done"),
+        (False, "", "You're all set!"),
+    ],
+    ids=["paying", "not_paying", "not_offered"],
+)
+def test_all_set_only_when_nothing_is_left_to_do(client, owner, autopay, pay_url, heading):
+    """Owner 2026-12-30: "Don't say you're all set because there's still work to do"."""
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "next"})
+    client.post(
+        reverse("owner_setup_step", args=["reach"]), {"action": "next", "delivery": "email"}
+    )
+    client.post(reverse("owner_setup_step", args=["pay"]), {"action": "skip"})
+    with (
+        mock.patch("community.checklist.autopay_on", return_value=autopay),
+        mock.patch("community.checklist.payment_url", return_value=pay_url),
+    ):
+        page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert heading in page
+    assert ("all set" in page) == (heading != "Almost done")
 
 
 def test_reach_records_the_notice_choice(client, owner):

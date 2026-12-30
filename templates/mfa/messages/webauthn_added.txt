@@ -1,1 +1,1 @@
-Your passkey is ready.
+{% if not signin_setup %}Your passkey is ready.{% endif %}

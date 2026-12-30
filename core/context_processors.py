@@ -148,8 +148,13 @@ def login_background(request):
     (``community.branding.background_sources``)."""
     user = getattr(request, "user", None)
     if user is not None and user.is_authenticated:
+        from accounts import setup
+
         match = getattr(request, "resolver_match", None)
-        if getattr(match, "url_name", None) not in BACKGROUND_SIGNED_IN:
+        name = getattr(match, "url_name", None)
+        # The guided sign-in setup is full screen too (owner 2026-12-30). Outside it
+        # these pages have the menu, and base.html draws no picture there.
+        if name not in BACKGROUND_SIGNED_IN | setup.FULL_SCREEN_URL_NAMES:
             return {}
     from community.branding import background_sources, current_backgrounds
 

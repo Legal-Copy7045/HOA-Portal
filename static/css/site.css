@@ -54,6 +54,7 @@ details.card > summary:focus-visible, details.panel > summary:focus-visible { ou
 .skip-link:focus { left: .5rem; }
 .muted { color: var(--muted); }
 .small { font-size: .87rem; }
+.fine-print { font-size: .75rem; }
 .nowrap { white-space: nowrap; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1493,10 +1494,12 @@ p.center { text-align: center; }
 .setup-list > li { margin-bottom: .9rem; }
 .totp-qr { display: block; margin: .6rem 0; width: 200px; height: 200px; background: #fff; padding: .4rem; border: 1px solid var(--line); border-radius: 8px; }
 .totp-secret { word-break: break-all; font-size: .95rem; }
-.auth-card .recovery-codes, .recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; margin: 1rem 0; }
-.recovery-codes code { display: block; text-align: center; padding: .45rem; background: var(--surface-2); border: 1px dashed var(--line); border-radius: 8px; font-size: 1rem; letter-spacing: .05em; }
+.auth-card .recovery-codes, .recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; margin: .75rem 0; }
+.recovery-save .btn { flex: 1 1 8rem; justify-content: center; }
+.recovery-codes code { display: block; text-align: center; padding: .2rem .45rem; background: var(--surface-2); border: 1px dashed var(--line); border-radius: 8px; font-size: 1rem; letter-spacing: .05em; }
 @media print {
-  .no-print, .auth-foot, .steps, .messages { display: none !important; }
+  .no-print, .auth-foot, .steps, .messages, .auth-bg, .auth.has-bg::before { display: none !important; }
+  .auth.has-bg { background: none; }
   .auth-card { box-shadow: none; border: 0; }
 }
 
