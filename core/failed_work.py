@@ -921,9 +921,9 @@ class Shown:
 
     @property
     def failures(self) -> int:
-        """How often it failed. A job that only ran late never did, and what a job reported
-        (``REPORTS``) counts homes or mailings, which its title says."""
-        counts = self.row.how != "late" and self.row.name not in REPORTS
+        """How often it failed. A job that only ran late never did, a health check goes on
+        failing, and what a job reported (``REPORTS``) counts homes or mailings."""
+        counts = self.row.how != "late" and self.row.source != Source.CHECK
         return self.row.count if counts else 0
 
 

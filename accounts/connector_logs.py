@@ -16,6 +16,8 @@ import datetime
 import re
 import unicodedata
 
+from django.db import connection
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
@@ -24,6 +26,7 @@ from accounts.connector_reads import _bool, _ct, _hide_contacts, _page, _whole
 
 MAX_LOG = 8_000  # characters of one task's output, when that one task is asked for
 MAX_DAYS = 30
+DAY_ROWS = 200
 MAX_HOURS = 168  # error reports are kept a week
 
 # --- Cleaning -----------------------------------------------------------------------------------
@@ -35,11 +38,20 @@ _IP6_RUN = re.compile(r"[0-9A-Fa-f.:]*:[0-9A-Fa-f.]*:[0-9A-Fa-f.:]*(?:%[\w.]+)?"
 _CLOCK = re.compile(r":?\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?")
 _LINE_NUMBER = re.compile(r":\d{1,6}:")
 _IP4 = re.compile(r"(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)")
-# The database quotes the row it stopped at: a person's record, often cut in the middle.
+# The database quotes the row or the statement it stopped at: a person's record, often cut in the
+# middle, with that record's own line breaks.
 _ROW = re.compile(
-    r"\b((?:DETAIL|CONTEXT|STATEMENT|QUERY):\s*(?:COPY [\w.\"]+, line \d+)?|^LINE \d+:).*", re.S
+    r"^(.*?(?<![A-Z])(?:DETAIL|CONTEXT|STATEMENT|QUERY|parameters):|\s*LINE \d+:)"
+    r"(\s*COPY [\w.\"]+, line \d+)?(.*)$"
 )
-_ROW_LEFT_OUT = r"\1 [the record itself is left out]"
+_VALUE = re.compile(r"(invalid input (?:syntax|value) for [^:]+:|value too long for [^:]+:).*")
+_LEFT_OUT = " [the record itself is left out]"
+# What starts something new after such a row.
+_NEW = re.compile(
+    r"\s*(?:[A-Z]{4,}:|LINE \d+:|psql:|pg_\w+:|==>|Traceback|\[|[\w.-]+ +\| |\d{4}-\d\d-\d\d[ T]\d)"
+)
+_COLOR = re.compile(r"\x1b?\[[0-9;]*m")
+_BYTES = re.compile(r"\b\d{10,}(?= ?(?:bytes?|B)\b)")
 _ASCII = str.maketrans(
     {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2026": "..."}
     | {"\u2013": "-", "\u2014": "-", "\u2212": "-", "\u00a0": " ", "\u00df": "ss"}
@@ -61,23 +73,48 @@ def _no_server_address(match: re.Match) -> str:
 
 
 def _whole_end(line: str) -> str:
-    """A line that was cut, without a last word that may be half a name or a number."""
+    """A line that was cut, without an end that may be half a name, an address or a number."""
     ended = line.rstrip("\"' ")
-    if len(line) not in _CUT_WIDTHS and not ended.endswith("..."):
+    cut = len(line) in _CUT_WIDTHS or len(line) + 1 in _CUT_WIDTHS  # a space at the cut is gone
+    if not cut and not ended.endswith("..."):
         return line
-    text = re.sub(r"[\d\s()./+-]*$", "", re.sub(r"\S*$", "", ended.rstrip(".")))
+    text = re.sub(r"\S*[\d@]\S*$", "", ended.rstrip("."))
+    text = re.sub(r"[\d\s()./+-]*$", "", text)
     return names.current().trim_cut_end(text) + "..."
+
+
+def _without_rows(lines: list[str]):
+    """The lines without what the database quoted, a row's own line breaks included."""
+    rest = ""  # what is still open: "sql" up to the next message, or the row read so far
+    for line in lines:
+        found = _ROW.match(line)
+        if rest and not found and not _NEW.match(line):
+            if rest != "sql":
+                rest += line
+                rest = rest if _open(rest) else ""
+            continue
+        if not found:
+            rest = ""
+            yield _VALUE.sub(rf"\1{_LEFT_OUT}", line)
+            continue
+        label, place, row = found.groups()
+        sql = label.endswith(("STATEMENT:", "QUERY:"))
+        rest = "sql" if sql else row if _open(row) else ""
+        yield f"{label}{place or ''}{_LEFT_OUT}"
+
+
+def _open(row: str) -> bool:
+    return row.count("(") > row.count(")") or row.count('"') % 2 == 1
 
 
 def _clean_line(line: str) -> str:
     from core.log_clean import LINE_READ, clean_line
 
-    line = _whole_end(line)
     # Accents and typed quotes as plain letters, or the next step drops them and "José" is
     # no longer a name on record.
     line = unicodedata.normalize("NFKD", line.translate(_ASCII))
-    line = _ROW.sub(_ROW_LEFT_OUT, line)
     line = _IP4.sub("[address]", _IP6_RUN.sub(_no_server_address, line))
+    line = _BYTES.sub(lambda m: f"{int(m[0]):,}", line)  # a size is no phone number
     # Not cut here: a cut before the names are masked would leave half of one.
     return clean_line(line, width=LINE_READ)
 
@@ -85,7 +122,10 @@ def _clean_line(line: str) -> str:
 def clean_log(text: str, most: int | None = None) -> names.Shown:
     """``text`` as it may leave the portal: its last lines, where the error is."""
     most = most or _ct().MAX_TEXT
-    text = "\n".join(_clean_line(line) for line in (text or "").splitlines())
+    lines = [_whole_end(line) for line in _COLOR.sub("", text or "").splitlines()]
+    # A line break written out ("\\n" in a printed message) is one too.
+    lines = _without_rows("\n".join(lines).replace("\\n", "\n").split("\n"))
+    text = "\n".join(_clean_line(line) for line in lines)
     text = names.mask(_hide_contacts(text)).strip()
     if len(text) > most:
         kept = text[-most:]
@@ -134,13 +174,16 @@ def _server_error(row) -> str:
     return _task_text(task) if task else ""
 
 
-def job_error(name: str, at: datetime.datetime) -> str:
+def job_error(name: str, at: datetime.datetime, job_id: int | None = None) -> str:
     """The class of error a job ended with at ``at`` and where in the code, from Error reports
     (kept a week). The message itself is never kept: it can hold personal data (D45). They are
-    counted per hour, not per run, so more than one can fit."""
+    counted per hour, not per run, so what only may belong to this run says so."""
+    from core.failed_work import CUT_OFF_EVENT
     from core.log_clean import clean_line
     from core.models import IssueRecord
 
+    if job_id and _has_event(job_id, CUT_OFF_EVENT):
+        return "It was cut off because the background worker stopped or restarted."
     near = datetime.timedelta(minutes=1)
     rows = (
         IssueRecord.objects.filter(kind="job", source=clean_line(name)[:120])  # as it is stored
@@ -154,10 +197,18 @@ def job_error(name: str, at: datetime.datetime) -> str:
         exact = abs(r.last_seen - at) <= near or abs(r.first_seen - at) <= near
         found[words] = found.get(words, False) or exact
     sure = [words for words, exact in found.items() if exact]
-    fit = sure if len(sure) == 1 else list(found)
-    if len(fit) > 1:
-        return "One of these, logged for this job around then: " + "; ".join(fit[:3])
-    return fit[0] if fit else ""
+    if len(sure) == 1:
+        return sure[0]
+    return "Logged for this job around then: " + "; or ".join(list(found)[:3]) if found else ""
+
+
+def _has_event(job_id: int, kind: str) -> bool:
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM procrastinate_events WHERE job_id = %s AND type::text = %s LIMIT 1",
+            [job_id, kind],
+        )
+        return cur.fetchone() is not None
 
 
 def _failed_work_error(user, row, technical: bool) -> tuple[str, str]:
@@ -182,11 +233,12 @@ def _failed_work_error(user, row, technical: bool) -> tuple[str, str]:
     elif row.source == source.JOB:
         if not technical:
             return "", "Only a sysadmin sees a background job's error, under Error reports."
-        text = job_error(row.name, row.last_at)
+        text = job_error(row.name, row.last_at, row.ref)
     elif row.name in failed_work.REPORTS:
         return "", "The job itself finished: the title says what is left for a person."
     else:
-        return "", "A health check: the title says what is wrong, server_health says more."
+        more = " server_health says more." if technical else ""
+        return "", f"A health check: the title says what is wrong.{more}"
     return (text, "") if text else ("", "The portal kept no error text for this one.")
 
 
@@ -250,10 +302,20 @@ def _next(out: dict, start: int, shown: int, total: int) -> dict:
 def server_tasks(user, arguments: dict) -> dict:
     """Task history: every server task, newest first, with its result; one task by its
     number with everything it printed."""
-    from core.models import HostTask
+    from core import browser_ops
+    from core.models import HostTask, UpdateStatus
     from core.server_task_views import HistoryRow
 
     ct = _ct()
+    # The page ends these when it is opened; a read only says so.
+    now = timezone.now()
+    lapsed = Q(
+        state=HostTask.State.APPROVAL,
+        requested_at__lt=now - datetime.timedelta(hours=browser_ops.APPROVAL_HOURS),
+    ) | Q(
+        state=HostTask.State.INPUT,
+        approved_at__lt=now - datetime.timedelta(hours=browser_ops.INPUT_HOURS),
+    )
     words, start = _about(arguments), _whole(arguments, "start", 0, 100_000) or 0
     failed_only = _bool(arguments, "failed_only", False)
     number = _whole(arguments, "number", 1, 2**31 - 1)
@@ -263,19 +325,23 @@ def server_tasks(user, arguments: dict) -> dict:
         if not tasks.exists():
             raise ct.ToolError("There is no server task with that number.")
     if failed_only:
-        tasks = tasks.filter(state__in=(HostTask.State.FAILED, HostTask.State.REFUSED))
+        ended = Q(state__in=(HostTask.State.FAILED, HostTask.State.REFUSED))
+        tasks = tasks.filter(ended | lapsed)
     if words:
         labels = {k: f"{HistoryRow(HostTask(kind=k)).label} {n}" for k, n in HostTask.Kind.choices}
         kinds = [k for k, v in labels.items() if all(w in v.casefold() for w in words)]
         tasks = tasks.filter(kind__in=kinds)
     total = tasks.count()
+    over = set(HostTask.objects.filter(lapsed).values_list("pk", flat=True))
     rows = []
     for task in tasks[start : start + ct.MAX_ROWS]:
         shown = HistoryRow(task)
         row = {
             "number": task.pk,
             "task": names.Shown(shown.label),
-            "state": names.Shown(task.get_state_display()),
+            "state": names.Shown(
+                "Refused: nobody answered in time" if task.pk in over else task.get_state_display()
+            ),
             "asked_for_by": "A person"
             if task.requested_by_id or task.requested_by_user_id
             else "The portal",
@@ -289,6 +355,13 @@ def server_tasks(user, arguments: dict) -> dict:
         rows.append(row)
     out = _page(rows, total, "server_tasks")
     out["page"] = ct._link(reverse("sysadmin_area", args=["history"]))
+    update = UpdateStatus.objects.first()
+    if update is not None and update.state_changed_at:  # installs are kept apart from the tasks
+        out["last_portal_update"] = {
+            "state": names.Shown(update.state),
+            "at": ct._when(update.state_changed_at),
+            "result": clean_log(update.message),
+        }
     return _next(out, start, len(rows), total)
 
 
@@ -298,6 +371,7 @@ def job_runs(user, arguments: dict) -> dict:
     scheduled ones."""
     from audit.models import WorkerDay, WorkerJob
     from core import job_health, job_times, policy
+    from core.failed_work_kinds import JOBS
 
     ct = _ct()
     words, start = _about(arguments), _whole(arguments, "start", 0, 100_000) or 0
@@ -313,21 +387,22 @@ def job_runs(user, arguments: dict) -> dict:
         {
             "job": names.Shown(row.title),
             "runs": names.Shown(row.when),
-            "last_run_started": ct._when(row.last),
+            "last_run_was_due": ct._when(row.last),
             "next_run": ct._when(row.next),
             "failing_now": row.failed,
         }
         for row in job_times.rows().values()
         if fits(row.name) and (row.failed or not failed_only)
     ]
+    called = {job_health.what(name): name for name in JOBS}
     often = [
         {"job": names.Shown(what), "runs": names.Shown(when)}
         for what, when in job_times.fixed()
-        if not failed_only and all(w in what.casefold() for w in words)
+        if not failed_only and (fits(called.get(what, "")) or not words)
     ]
     out = {
-        "scheduled": scheduled[: ct.MAX_ROWS],
-        "many_times_a_day": often[: ct.MAX_ROWS],
+        "scheduled": scheduled,  # every one: the portal has a fixed list of them
+        "many_times_a_day": often,
         "days": days,
     }
     if not policy.can(user, "audit.view_activity"):
@@ -355,26 +430,53 @@ def job_runs(user, arguments: dict) -> dict:
             "finished": ct._when(run.finished_at),
         }
         if run.status == "failed" and technical:
-            row["error"] = clean_log(job_error(run.task, run.finished_at))
+            row["error"] = clean_log(job_error(run.task, run.finished_at, run.job_id))
         rows.append(row)
-    out["scheduled_runs_by_day_total"] = counts.count()
-    out["scheduled_runs_by_day"] = [
-        {
-            "day": ct._when(c.day),
-            "job": names.Shown(job_health.what(c.task)),
-            "runs": c.runs,
-            "failed": c.failed,
-            "first": ct._when(c.first_at),
-            "last": ct._when(c.last_at),
-        }
-        for c in counts[: ct.MAX_ROWS]
-    ]
+    out["scheduled_runs"] = _by_job(counts)
+    if words:
+        out["scheduled_runs_by_day"] = [
+            {
+                "day": ct._when(c.day),
+                "job": names.Shown(job_health.what(c.task)),
+                "runs": c.runs,
+                "failed": c.failed,
+                "first": ct._when(c.first_at),
+                "last": ct._when(c.last_at),
+            }
+            for c in counts[:DAY_ROWS]
+        ]
     out["how_it_is_kept"] = (
-        "Scheduled jobs that ran fine are counted per day once the day is over; work started "
-        "from a page and every failure is listed run by run."
+        "Scheduled jobs that ran fine are counted per day once the day is over, so today's are "
+        "not in yet; give about for each day of one job. Work started from a page and every "
+        "failure is listed run by run."
     )
     out["activity_log"] = ct._page_url("activity_log")
     return _next(_page(rows, total, "scheduled_jobs", **out), start, len(rows), total)
+
+
+def _by_job(counts) -> list[dict]:
+    """The daily counts added up per job, with the days on which a run failed."""
+    from core import job_health
+
+    ct, out = _ct(), {}
+    for c in counts:
+        row = out.setdefault(
+            c.task,
+            {
+                "job": names.Shown(job_health.what(c.task)),
+                "days_it_ran": 0,
+                "runs": 0,
+                "failed": 0,
+                "failed_on": [],
+                "last": ct._when(c.last_at),  # the newest day comes first
+            },
+        )
+        row["days_it_ran"] += 1
+        row["runs"] += c.runs
+        row["failed"] += c.failed
+        if c.failed:
+            row["failed_on"].append(ct._when(c.day))
+    return list(out.values())
 
 
 def _tasks(model) -> list[str]:
@@ -440,9 +542,9 @@ def error_reports(user, arguments: dict) -> dict:
 
     ct = _ct()
     hours = _whole(arguments, "hours", 1, MAX_HOURS) or 24
-    # Counted in whole hours, so from the start of the hour.
-    since = timezone.now().replace(minute=0, second=0, microsecond=0)
-    since -= datetime.timedelta(hours=hours - 1)
+    # Counted in whole hours, so from the start of the first one.
+    since = timezone.now() - datetime.timedelta(hours=hours)
+    since = since.replace(minute=0, second=0, microsecond=0)
 
     def listed(rows: list[dict], *keys: str) -> dict:
         part = [

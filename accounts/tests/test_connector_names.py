@@ -462,6 +462,8 @@ def test_no_tool_gives_an_owners_name_or_a_home_address(board, lot, owner, tool)
         given = {"number": ArcRequest.objects.unscoped("test").get().pk}
     if tool == "meeting":
         given = {"number": Meeting.objects.get().pk}
+    if connector_tools.BY_NAME[tool].permission == "system.view_status":
+        board = make_member(board=True, roles=["sysadmin"])  # the server's own logs
     answer = json.dumps(_call(board, tool, **given), ensure_ascii=False)
     for private in ("Morgan", "Reyes", "Imaginary", "165 "):
         assert private not in answer, (tool, private)

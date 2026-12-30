@@ -640,10 +640,10 @@ TOOLS += (
         name="server_tasks",
         title="Server tasks",
         description=(
-            "Every server task, newest first: backups, removing old backups, updates, restarts, "
+            "Every server task, newest first: backups, removing old backups, restarts, "
             "restore drills and more, with its state, times and result, the ones that worked "
-            "too. Give a task's number to read what it printed, which usually says why. 50 at a "
-            "time. Read only: no task is started from here."
+            "too, and the last portal update. Give a task's number to read what it printed, "
+            "which usually says why. 50 at a time. Read only: no task is started from here."
         ),
         page="server_tasks",
         permission="system.view_tasks",
@@ -664,9 +664,9 @@ TOOLS += (
         name="job_runs",
         title="Background jobs",
         description=(
-            "The jobs the portal runs by itself: when each last ran and runs next, every single "
-            "run of work started from a page and every failure with its outcome and tries, and "
-            "how often each scheduled job ran per day. A board member who is also a sysadmin "
+            "The jobs the portal runs by itself: when each was last due and runs next, every "
+            "single run of work started from a page and every failure with its outcome and tries, "
+            "and how often each scheduled job ran per day. A board member who is also a sysadmin "
             "gets the error's class and place in the code. Read only."
         ),
         page="scheduled_jobs",

@@ -1031,9 +1031,9 @@ def test_a_client_id_that_is_no_client_id_is_refused_and_counted(client, on, mon
 
 
 @pytest.mark.parametrize("tool", sorted(connector_tools.BY_NAME))
-def test_every_tool_answers_on_a_nearly_empty_portal(client, board, on, tool):
+def test_every_tool_answers_on_a_nearly_empty_portal(client, on, tool):
     """A new portal: a board, no homes, no records (inspections failed there, 2026-12-29)."""
-    _client, tokens = _tokens(client, board)
+    _client, tokens = _tokens(client, make_member(board=True, roles=["sysadmin"]))
     one = {"arc_request": {"number": 1}, "meeting": {"number": 1}, "home": {"lot": 1}}
     given = {"search": {"query": "fence"}, **one}.get(tool, {})
     response = _mcp(

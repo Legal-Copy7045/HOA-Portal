@@ -18,7 +18,7 @@ from accounts.tests.test_connector_names import _call, _named
 from audit.models import AuditEvent, WorkerDay, WorkerJob
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import background, policy
+from core import background, browser_ops, failed_work, job_times, policy
 from core.models import BackgroundRun, FailedWork, HostTask, IssueRecord, UpdateStatus
 
 pytestmark = pytest.mark.django_db
@@ -273,7 +273,11 @@ def test_the_error_that_ended_this_run_wins_over_another_in_the_same_hour():
     assert _only(both)["error"] == "ConnectionError at comms/bounces.py:41 in read"
     _job_problem(row, fingerprint="c" * 40, exc_type="KeyError")
     error = _only(both)["error"]
-    assert error.startswith("One of these") and "KeyError" in error and "ConnectionError" in error
+    assert (
+        error.startswith("Logged for this job around then")
+        and "KeyError" in error
+        and "ConnectionError" in error
+    )
 
 
 def test_every_jobs_error_is_found_under_its_stored_name():
@@ -372,6 +376,13 @@ def owners():
         ("DETAIL:  Failing row contains (3, Someone Unknown, 412-555-0142).", "Someone"),
         ('CONTEXT:  COPY community_person, line 3: "3 Someone Unknown"', "Someone"),
         ("LINE 1: INSERT INTO x VALUES ('Someone Unknown')", "Someone"),
+        ("DETAIL:  Failing row contains (3, Dear board,\nSomeone Unknown\nis ill, null).", "ill"),
+        ("STATEMENT:  INSERT INTO x\n  VALUES ('Someone Unknown')", "Someone"),
+        ("DataError('no such column\\nDETAIL: (Someone Unknown)')", "Someone"),
+        ("[31mDETAIL:  Key (name)=(Someone Unknown) exists.", "Someone"),
+        ('ERROR:  invalid input syntax for type date: "Someone Unknown"', "Someone"),
+        ("Letter for Mr. Nez could not be made.", "Nez"),
+        ("y " * 93 + "165 Imaginary", "Imaginary"),  # cut at a space
         ("x" * 10 + " y" * 87 + " Thaddeus Quillf", "Quillf"),  # the server's 200 characters
     ],
     ids=[
@@ -384,6 +395,13 @@ def owners():
         "row-detail",
         "row-copy",
         "row-statement",
+        "row-line-breaks",
+        "statement-line-breaks",
+        "row-in-a-printed-message",
+        "row-after-a-color",
+        "value-on-the-error-line",
+        "accents-dropped-last-name",
+        "cut-at-a-space",
         "cut-at-the-servers-width",
     ],
 )
@@ -392,6 +410,15 @@ def test_half_names_and_the_databases_rows_are_left_out(board, owners, line, gon
     error = _only(board)["error"]
     assert gone not in error, error
     assert error.startswith("Step 1 done.") and error.endswith("ERROR: it stopped.")
+
+
+def test_ordinary_lines_keep_their_words(board):
+    text = "The clean-up did not finish...\nFreed 1234567890 bytes.\nDETAIL:  (a, b)\nNext step."
+    _server(output=text)
+    assert _only(board)["error"] == (
+        "The clean-up did not finish...\nFreed 1,234,567,890 bytes.\n"
+        "DETAIL: [the record itself is left out]\nNext step."
+    )
 
 
 def test_a_name_across_the_cleaners_width_is_masked_and_the_end_stays(board, owners):
@@ -460,6 +487,41 @@ def test_server_tasks_go_on_after_fifty(board):
     assert (rest["shown"], rest["next_start"]) == (2, None)
 
 
+def test_a_request_nobody_answered_reads_as_over_and_stays_as_it_is(board):
+    task = HostTask.objects.create(kind="restore_backup", state=HostTask.State.APPROVAL)
+    old = timezone.now() - datetime.timedelta(hours=browser_ops.APPROVAL_HOURS + 1)
+    HostTask.objects.filter(pk=task.pk).update(requested_at=old)
+    row = _call(board, "server_tasks", failed_only=True)["items"][0]
+    assert row["state"] == "Refused: nobody answered in time"
+    task.refresh_from_db()
+    assert task.state == HostTask.State.APPROVAL
+
+
+def test_server_tasks_say_how_the_last_portal_update_went(board):
+    at = timezone.now()
+    given = {"state": "succeeded", "state_changed_at": at, "message": "Now on 1.2.3."}
+    UpdateStatus.objects.update_or_create(pk=1, defaults=given)
+    out = _call(board, "server_tasks")["last_portal_update"]
+    assert (out["state"], out["result"]) == ("succeeded", "Now on 1.2.3.")
+
+
+def test_a_job_cut_off_by_a_restart_says_so():
+    with connection.cursor() as cur:
+        cur.execute(
+            "INSERT INTO procrastinate_jobs (queue_name, task_name, status, args) "
+            "VALUES ('x', 'comms.tasks.poll_bounces', 'failed', '{}') RETURNING id"
+        )
+        job_id = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO procrastinate_events (job_id, type) VALUES (%s, %s)",
+            [job_id, failed_work.CUT_OFF_EVENT],
+        )
+    row = _row(source=Source.JOB, name="poll_bounces", ref=job_id)
+    _job_problem(row)
+    item = _only(make_member(board=True, roles=[Role.SYSADMIN]))
+    assert item["error"].startswith("It was cut off")
+
+
 def _ran(task="poll_bounces", status="succeeded", ago=1, **kw):
     at = timezone.now() - datetime.timedelta(days=ago)
     n = WorkerJob.objects.count() + 1
@@ -477,12 +539,13 @@ def test_job_runs_list_what_ran_and_what_failed(board, both):
     out = _call(board, "job_runs")
     assert out["total"] == 3 and out["scheduled"] and out["many_times_a_day"]
     assert "canceled" in {r["outcome"] for r in out["items"]}
-    assert out["scheduled_runs_by_day"][0]["runs"] == 1
+    assert out["scheduled_runs"][0]["runs"] == 1 and "scheduled_runs_by_day" not in out
+    assert len(out["scheduled"]) == len(job_times.rows()) > 50
     assert _call(board, "job_runs", days=30)["total"] == 4
     mine = _call(board, "job_runs", about="late fees")
     assert mine["total"] == 0 and len(mine["scheduled_runs_by_day"]) == 1
     only = _call(board, "job_runs", failed_only=True)
-    assert only["total"] == 2 and only["scheduled_runs_by_day"] == []
+    assert only["total"] == 2 and only["scheduled_runs"] == []
     assert all("error" not in r for r in only["items"])
     row = _row(source=Source.JOB, name="poll_bounces", last_at=failed.finished_at)
     _job_problem(row)

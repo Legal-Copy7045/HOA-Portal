@@ -18,8 +18,8 @@ Board members can ask Claude why something failed or didn't happen: the Claude c
 ### Added
 
 - The Claude connector reads the Failed work list: what failed, when, how many times, what it means, what to do and the error message.
-- It reads when each of the portal's jobs last ran and runs next, every run started from a page and every failure, and how often the scheduled ones ran each day.
-- It reads every server task with its result and what it printed, such as backups, removing old backups, updates and restarts, the ones that worked too.
+- It reads when each of the portal's jobs was last due and runs next, every run started from a page and every failure, and how often the scheduled ones ran each day.
+- It reads every server task with its result and what it printed, such as backups, removing old backups and restarts, the ones that worked too, and the last portal update.
 - For a board member who is also a sysadmin, it reads the server's events, the health checks and the error reports.
 
 ### Changed

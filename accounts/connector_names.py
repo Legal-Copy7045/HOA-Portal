@@ -376,7 +376,7 @@ class Names:
         # The server's own output drops letters with an accent: "José Núñez" is "Jos Nez" there.
         bare = _fold((name or "").encode("ascii", "ignore").decode())
         if not (name or "").isascii() and len(_words(bare)) > 1:
-            self._add(bare, label, False)
+            self._add(bare, label, alone and all(len(w) > 2 for w in _words(bare)))
 
     def _add(self, text: str, label: str, alone: bool) -> None:
         words = _words(text)
