@@ -24,7 +24,6 @@
   if (tabs) tabs.onmessage = function () { replaced = true }
 
   function tellTabs () {
-    replaced = false
     if (tabs) tabs.postMessage('asked')
   }
 
@@ -41,6 +40,7 @@
     if (document.visibilityState !== 'visible') { replaced = true; return }
     var mine = waiting = new AbortController()
     var picked = false
+    replaced = false // from here on, also while the question is fetched, another tab's is newer
     started = Date.now()
     try {
       if (!(await pkc.isConditionalMediationAvailable()) || mine.signal.aborted) return
@@ -85,6 +85,7 @@
   button.addEventListener('click', function () {
     pressed = true
     stop()
+    replaced = false
     tellTabs()
   }, true)
   if (email.form) email.form.addEventListener('submit', stop)

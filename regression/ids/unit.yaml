@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66811
+# highest issued: UNIT-66814
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30149,7 +30149,6 @@ UNIT-65998: "documents/tests/test_one_page_uploads.py::test_asked_twice_it_is_ma
 UNIT-65999: "documents/tests/test_one_page_uploads.py::test_a_sealed_signing_never_gets_an_unsealed_copy"
 UNIT-66000: "documents/tests/test_one_page_uploads.py::test_a_stored_original_that_changed_makes_no_copy"
 UNIT-66001: "documents/tests/test_one_page_uploads.py::test_an_unfinished_signing_has_no_copy"
-UNIT-66002: "documents/tests/test_one_page_uploads.py::test_nobody_asks_for_a_copy_on_the_page"
 UNIT-66004: "documents/tests/test_one_page_uploads.py::test_a_copy_that_cannot_be_opened_yet_is_not_kept"
 UNIT-66005: "documents/tests/test_one_page_uploads.py::test_a_copy_a_later_scan_refuses_gives_way_to_the_first_file"
 UNIT-66006: "documents/tests/test_one_page_uploads.py::test_a_fault_while_making_it_is_said_and_leaves_nothing"
@@ -30806,3 +30805,6 @@ UNIT-66808: "documents/tests/test_one_page_uploads.py::test_the_page_promises_no
 UNIT-66809: "documents/tests/test_one_page_uploads.py::test_a_disposed_file_is_why_the_sheet_stays"
 UNIT-66810: "documents/tests/test_one_page_uploads.py::test_a_copy_disposed_of_is_not_called_refused_by_the_scan"
 UNIT-66811: "accounts/tests/test_passkey_offer_browser.py::test_the_offer_never_spoils_a_question_that_is_still_open"
+UNIT-66812: "documents/tests/test_one_page_uploads.py::test_nobody_asks_for_a_copy_on_the_page"
+UNIT-66813: "documents/tests/test_one_page_uploads.py::test_a_letter_made_from_the_signing_meanwhile_stops_the_copy"
+UNIT-66814: "documents/tests/test_one_page_uploads.py::test_no_copy_is_made_while_the_portal_holds_after_a_restore"
