@@ -1602,6 +1602,7 @@ def packet_zip(packet: MeetingPacket, *, user, request=None) -> tuple[PacketZipS
     ending in the validated extension); file contents are copied, never
     opened. Raises PacketBusy when this person already has a download running
     or has reached ZIP_RATE_LIMIT in the window."""
+    from documents import esign
     from documents.services import downloadable
     from documents.validation import safe_filename
 
@@ -1629,7 +1630,9 @@ def packet_zip(packet: MeetingPacket, *, user, request=None) -> tuple[PacketZipS
             reason = item.skipped_reason
             if not reason:
                 if item.document_id not in visible or (
-                    not can_board and item.document.current_version_id != item.version_id
+                    not can_board
+                    and item.document.current_version_id != item.version_id
+                    and not esign.is_copy_of(item.document.current_version_id, item.version_id)
                 ):
                     reason = "no longer available to you"
                 elif not downloadable(item.version):

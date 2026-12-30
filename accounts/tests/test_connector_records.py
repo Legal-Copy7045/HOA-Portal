@@ -181,6 +181,19 @@ def test_votes_give_counts_only_once_voting_has_closed(board):
     assert "count" not in json.dumps(row)  # not even how many have voted
 
 
+def test_a_draft_vote_shows_only_to_who_may_manage_votes(board, monkeypatch):
+    from core import policy
+
+    _vote(board, "draft")
+    assert _call(board, "votes")["total"] == int(policy.can(board, "vote.manage"))
+    can = policy.can
+    monkeypatch.setattr(
+        policy, "can", lambda u, p, *a, **k: p != "vote.manage" and can(u, p, *a, **k)
+    )
+    out = _call(board, "votes")
+    assert out["items"] == [] and out["total"] == 0
+
+
 @pytest.mark.parametrize("secret", [False, True])
 def test_a_closed_vote_gives_the_count_and_never_who(board, secret):
     _vote(board, "closed", secret=secret)

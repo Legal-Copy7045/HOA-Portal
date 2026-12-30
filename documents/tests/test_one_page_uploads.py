@@ -550,6 +550,60 @@ def test_no_copy_is_made_while_the_portal_holds_after_a_restore(
     assert not SignedCopy.objects.exists()
 
 
+def _held_with_minutes(board, document, kind="board"):
+    from governance import services as gov
+
+    held = gov.create_meeting(
+        title="October meeting",
+        kind=kind,
+        location="Library",
+        starts_at=timezone.now() - datetime.timedelta(days=30),
+        actor=board,
+    )
+    gov.set_meeting_status(held, "held", actor=board)
+    gov.attach_minutes(held, document, actor=board)
+    return held
+
+
+def test_approved_minutes_stay_approved_when_the_portal_makes_the_copy(client, board, signer1):
+    from governance import certified_minutes
+    from governance import services as gov
+
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    signed.document.visibility = "owners"
+    signed.document.save(update_fields=["visibility"])
+    held = _held_with_minutes(board, signed.document)
+    approval = gov.approve_minutes(held, actor=board)
+    assert esign.leave_out_sheets() == 1
+    held.refresh_from_db()
+    assert gov._minutes_approval(held) == approval
+    assert "approves the minutes first" not in certified_minutes.refusal(held)
+    # A version somebody filed is another matter: the board approves that one.
+    documents.add_version(signed.document, file=real_pdf(text="Corrected"), actor=board)
+    assert gov._minutes_approval(held) is None
+
+
+def test_a_packet_made_before_the_copy_still_holds_the_document(client, board, signer1):
+    envelope = finished(client, board, [signer1], before=True)
+    first = SignedDocument.objects.get(envelope=envelope).version_id
+    copy = esign.make_short_copy(envelope).version_id
+    assert esign.is_copy_of(copy, first)
+    assert not esign.is_copy_of(first, copy) and not esign.is_copy_of(None, first)
+
+
+def test_signed_minutes_of_an_executive_session_tell_nothing_and_keep_the_sheet(
+    client, board, signer1
+):
+    """The meeting holds the signed file, not the draft that was sent for signature."""
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    _held_with_minutes(board, signed.document, kind="executive")
+    assert public_verify._executive(envelope)
+    assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
+    assert "executive session" in esign.why_sheet(signed)
+
+
 def test_the_page_promises_no_copy_that_is_not_coming(
     client,
     board,

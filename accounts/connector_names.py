@@ -76,6 +76,11 @@ _COMPANY = _words_of("""
     group holdings homes inc incorporated investments llc llp lp ltd partners partnership
     properties realty rentals
     """)
+# These say "company" on their own; "Elm Lane homes" and "the Elm Lane association" don't.
+_SURELY = _words_of("""
+    co company corp corporation enterprises holdings inc incorporated investments llc llp lp ltd
+    partners partnership trust
+    """)
 # What a deed says about people: a person's name ends or begins at these words.
 _LEGAL = _words_of("""
     administrator administratrix agreement and as attorney beneficiary by c/o co-executor
@@ -211,7 +216,8 @@ class Names:
         self.guarded: dict[str, set[str]] = defaultdict(set)  # everyday words that are last names
         self.dotted: dict[tuple[str, str], set[str]] = defaultdict(set)  # "A. Pool", not "a pool"
         self.companies: dict[tuple[str, ...], set[str]] = defaultdict(set)  # without the LLC
-        self.homes: dict[tuple[str, tuple[str, ...]], int] = {}
+        # By number and street, then by Way or Lane: two streets can share a name.
+        self.homes: dict[tuple[str, tuple[str, ...]], dict[str, int]] = defaultdict(dict)
         self.streets: dict[tuple[str, ...], set[str]] = defaultdict(set)
         self.addresses: dict[tuple[str, ...], str] = {}
         self.keep: set[tuple[str, ...]] = set()
@@ -240,7 +246,7 @@ class Names:
             words = _words(lot.label)
             if len(words) > 1 and words[0][0].isdigit():
                 base, kind = _street(words[1:])
-                self.homes[words[0], base] = lot.number
+                self.homes[words[0], base][kind] = lot.number
                 self.streets[base].add(kind)
             else:
                 self.addresses[tuple(words)] = f"Lot {lot.number}"
@@ -335,8 +341,20 @@ class Names:
             # also an owner's name keeps nobody's.
             one = words[0] if len(words) == 1 else ""
             taken = one in EVERYDAY or one in self.single or one in self.guarded
-            if words and words not in self.full and not (one and taken):
+            if words and not (words in self.full or self._an_owners(words) or (one and taken)):
                 self.keep.add(words)
+
+    def _an_owners(self, words: tuple[str, ...]) -> bool:
+        """Is this an owner's company without its last words: "Quill Holdings" for Quill
+        Holdings LLC?"""
+        return words in self.companies or self._on_record(words)
+
+    def _on_record(self, words: tuple[str, ...]) -> bool:
+        """An owner's whole name, or a company's that leaves out only its last words."""
+        return any(
+            full[: len(words)] == words and all(w in _COMPANY for w in full[len(words) :])
+            for full in self.full
+        )
 
     def add_person(self, name: str, label: str, *, alone: bool = True) -> None:
         """One name as it is written on record, with the ways people write it. ``alone``: a
@@ -454,7 +472,7 @@ class Names:
                 rf"(?P<street>{rows})(?:{_BETWEEN}(?P<kind>{_SUFFIX}))?"
             )
             address.append(
-                rf"(?P<after>{rows})(?:{_BETWEEN}{_SUFFIX})?(?P<gap>[\s_,.:#-]+(?:no\.?\s?|number\s)?)"
+                rf"(?P<after>{rows})(?:{_BETWEEN}(?P<sort>{_SUFFIX}))?(?P<gap>[\s_,.:#-]+(?:no\.?\s?|number\s)?)"
                 r"(?P<post>\d+[a-z]?)"
                 r"(?:(?=(?P<then>[\s_,.:#-]+)(?:(?:on|[nsew]|north|south|east|west)\.?[\s_]+)?"
                 rf"(?P<next>{rows})(?![^\W_]))|)"
@@ -468,7 +486,7 @@ class Names:
             rows = "|".join(_spaced(w) for w in longest(self.companies))
             tail = "|".join(sorted(_COMPANY | {"family"}, key=lambda w: (-len(w), w)))
             name.append(
-                rf"(?:the[\s_]+)?(?P<company>{rows})(?:{_GAP}(?:{tail}|l\.?\s?l\.?\s?[cp])(?![^\W_]))*"
+                rf"(?:the[\s_]+)?(?P<company>{rows})(?:{_GAP}(?!co-)(?:{tail}|l\.?\s?l\.?\s?[cp])(?![^\W_]))*"
             )
         if self.full:
             rows = []
@@ -504,6 +522,8 @@ class Names:
         self._joined = defaultdict(set)
         for words, labels in (*self.full.items(), *self.turned.items()):
             self._joined["".join(words)] |= labels
+        # A vendor's or a street's name can also begin an owner's: "Elm Lane Holdings LLC".
+        self._names = re.compile(_FROM + f"(?:{'|'.join(name)})" + _TO) if name else None
         either = [_START + f"(?:{'|'.join(address)})" + _END] if address else []
         either += [_FROM + f"(?:{'|'.join(name)})" + _TO] if name else []
         return re.compile("|".join(either)) if either else None
@@ -516,10 +536,21 @@ class Names:
         words = tuple(_words(street))
         return words if words in self.streets else tuple(_words(street.replace("-", " ")))
 
-    def _at(self, number: str, base: tuple[str, ...]) -> int | None:
-        """The lot at a house number, "14A" and "14-A" as 14."""
+    def _at(self, number: str, base: tuple[str, ...], kind: str | None = None) -> str | None:
+        """The home at a house number, "14A" and "14-A" as 14: its lot, or "an address" when
+        two streets share the name and the text doesn't say which. None without a home."""
         plain = number.rstrip("abcdefghijklmnopqrstuvwxyz-")
-        return self.homes.get((number, base)) or self.homes.get((plain, base))
+        sort = _TO_WORD.get(kind or "", "")
+        rows = [self.homes[n, base] for n in (number, plain) if (n, base) in self.homes]
+        if not rows:
+            return None
+        lots = next((r for r in rows if sort in r), rows[0])
+        lot = lots.get(sort)
+        # The Lane has no such number, only the Way: an address, but nobody's home.
+        elsewhere = bool(sort) and sort in self.streets[base]
+        if lot is None and len(lots) == 1 and not elsewhere:
+            lot = next(iter(lots.values()))
+        return AN_ADDRESS if lot is None else f"Lot {lot}"
 
     def _label(self, found: re.Match) -> str | None:
         """What goes in the text for one match, or None to leave it."""
@@ -530,7 +561,7 @@ class Names:
             return self.addresses.get(tuple(_words(part["line"])), AN_ADDRESS)
         if part.get("street"):
             base = self._base(part["street"])
-            lot = self._at(part["number"], base)
+            lot = self._at(part["number"], base, part["kind"])
             lots = part["lot"]
             if lot is None and not lots and not part["before"]:
                 # "In 2026 Imaginary Orchard Way was paved", "Phase 2: Imaginary Orchard Way"
@@ -540,7 +571,7 @@ class Names:
                 if re.fullmatch(r"(?:19|20)\d\d", part["number"]) or re.search("[:,]", gap):
                     return None
             if lots and not part["before"]:  # "Lot 14 Maple Way": house 14, or lot 14
-                return None if lot is None else f"Lot {lot}"
+                return lot
             if (
                 lot is None
                 and not part.get("kind")
@@ -552,17 +583,18 @@ class Names:
             others = re.findall(r"\d+[a-z]?", part["before"] or "")
             labels = [f"Lot {n}" for n in others] if lots else []
             for number in [*([] if lots else others), part["number"]]:
-                at = self._at(number, base)
-                labels.append(AN_ADDRESS if at is None else f"Lot {at}")
+                labels.append(self._at(number, base, part["kind"]) or AN_ADDRESS)
             return " and ".join(dict.fromkeys(labels))
         if part.get("after"):  # "Maple Way 14", but not "Maple Way 2026"
-            lot = self._at(part["post"], self._base(part["after"]))
+            lot = self._at(part["post"], self._base(part["after"]), part["sort"])
             if part["next"]:
                 return self._between(part, lot)
             if lot and part["count"] is not None and part["gap"].strip() == ",":
                 return AN_ADDRESS  # "Maple Way, 3 potholes": a count or a house, so no lot is named
-            return None if lot is None else f"Lot {lot}"
+            return lot
         if part.get("company"):
+            if self._kept_too(found):
+                return None
             return self._one(self.companies.get(tuple(_words(part["company"])), set()))
         for key in ("full", "turned"):
             if part.get(key):
@@ -579,7 +611,7 @@ class Names:
                 return self._one(self.single.get(word) or self.guarded.get(word) or set())
         return AN_OWNER
 
-    def _between(self, part: dict, lot: int | None) -> str | None:
+    def _between(self, part: dict, lot: str | None) -> str | None:
         """A number between two streets: "Elm Lane, 165 Maple Way" is the second street's,
         "Elm Lane 3, Maple Way 165" the first's. When the text doesn't say, the one with a home
         at that number has it, and no lot is named when both have."""
@@ -587,11 +619,62 @@ class Names:
         if before and not behind:
             return None
         if behind and not before:
-            return None if lot is None else f"Lot {lot}"
+            return lot
         if lot is None:
             return None
         other = self._at(part["post"], self._base(part["next"]))
-        return f"Lot {lot}" if other in (None, lot) else AN_ADDRESS
+        return lot if other in (None, lot) else AN_ADDRESS
+
+    def _says_company(self, found: re.Match) -> bool:
+        """Does the text name an owner's company by more than its short name: with an LLC or
+        Holdings, or as the name stands on record?"""
+        rest = found.string[found.end("company") : found.end()]
+        rest = _words(re.sub(r"(?<=\b[lcp])[.\s]+(?=[lcp]\b)", "", rest))
+        if not rest:
+            return False
+        return bool(_SURELY & set(rest)) or self._on_record((*_words(found["company"]), *rest))
+
+    def _kept_too(self, found: re.Match) -> bool:
+        """An owner's company whose short name is also a street or a vendor, where nothing says
+        that the company is meant: "the Elm Lane gate", "Elm Lane homes"."""
+        words = tuple(_words(found["company"]))
+        base, kind = _street(list(words))
+        street = bool(kind) and kind in self.streets.get(base, ())
+        return (street or words in self.keep) and not self._says_company(found)
+
+    def _longer(self, found: re.Match, folded: str) -> re.Match:
+        """An owner's name that begins with a vendor's or a street's: "Elm Lane 14 Trust",
+        "3 Elm Lane Holdings LLC". "Elm Lane homes" stays the street, and at a home's address
+        only a whole name on record counts: "3 Elm Lane, partners in crime"."""
+        if self._names is None:
+            return found
+        first = found
+        if found.groupdict().get("company") and found.start("company") > found.start():
+            # "The Elm Lane 3 fence": is it the street's behind "the"?
+            found = self._pattern.match(folded, found.start("company")) or found
+        part = found.groupdict()
+        group = next((g for g in ("keep", "street", "after") if part.get(g)), None)
+        if group is None:
+            return first
+        at_home = group != "keep" and self._label(found) is not None
+        for start in dict.fromkeys((found.start(), found.start(group))):
+            whole = self._names.match(folded, start)
+            if whole is None or whole.end() <= found.end():
+                continue
+            names = whole.groupdict()
+            if names.get("company"):
+                longer = whole.end("company") > found.end() or (  # "Elm Lane Gardens" LLC
+                    any(
+                        tuple(_words(w)) in self.full for w in (whole[0], whole[0].replace(".", ""))
+                    )
+                    if at_home
+                    else self._says_company(whole)
+                )
+            else:
+                longer = group == "keep" or bool(names.get("full") or names.get("turned"))
+            if longer:
+                return first if first.end() == whole.end() else whole
+        return found
 
     def _a_sentence(self, found: re.Match, text: str) -> bool:
         """Will Price is a name, "the vendor will price the job" is not: when each half is an
@@ -623,6 +706,7 @@ class Names:
         text = _FILE.sub(self._file, text)
         folded, out, at, start = _fold(text), [], 0, 0
         while found := self._pattern.search(folded, start):
+            found = self._longer(found, folded)
             start = found.end()
             label = self._label(found)
             if label is None or self._a_sentence(found, text):

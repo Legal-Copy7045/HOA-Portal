@@ -580,3 +580,120 @@ def test_a_vendors_contact_person_is_never_shown_or_confirmed(board):
     [found] = _call(board, "search", query="Hillcrest")["items"]
     assert found["title"] == "Hillcrest Mowing" and "Robin" not in str(found)
     assert _call(board, "search", query="Robin")["items"] == []
+
+
+# --- What the outside review of 0.232.0 found ---------------------------------------------
+
+
+@pytest.mark.parametrize("vendor", ["Fictional Mountain Holdings", "Fictional Mountain"])
+def test_a_vendors_name_never_keeps_an_owners_longer_one(board, lot, vendor):
+    from operations.models import Vendor
+
+    _named(make_member(lots=[lot]), "Fictional Mountain Holdings LLC")
+    Vendor.objects.create(name=vendor)
+    out = mask("Paid by Fictional Mountain Holdings LLC. Mowing by Hillcrest.")
+    assert "Fictional" not in out and "Holdings" not in out and "Lot 117" in out
+
+
+def test_a_vendor_keeps_its_name_beside_an_owners_longer_one(lot):
+    from operations.models import Vendor
+
+    _named(make_member(lots=[lot]), "Fictional Mountain Range LLC")
+    Vendor.objects.create(name="Fictional Mountain")
+    assert mask("Fictional Mountain mowed on Friday") == "Fictional Mountain mowed on Friday"
+    assert mask("Fictional Mountain Range paid on Friday") == "Lot 117 paid on Friday"
+
+
+def test_two_streets_with_one_name_never_mix_up_their_homes(lot):
+    LotFactory(number=118, street_address="165 Imaginary Orchard Lane")
+    LotFactory(number=119, street_address="167 Imaginary Orchard Lane")
+    assert mask("At 165 Imaginary Orchard Way today") == "At Lot 117 today"
+    assert mask("At 165 Imaginary Orchard Ln today") == "At Lot 118 today"
+    assert mask("Imaginary Orchard Lane 165") == "Lot 118"
+    assert mask("At 165 Imaginary Orchard today") == f"At {AN_ADDRESS} today"  # which one?
+    assert mask("At 167 Imaginary Orchard today") == "At Lot 119 today"
+    assert mask("At 167 Imaginary Orchard Way today") == f"At {AN_ADDRESS} today"
+    assert mask("Imaginary Orchard Way 167") == AN_ADDRESS
+    LotFactory(number=120, street_address="165A Imaginary Orchard Way")
+    assert mask("Imaginary Orchard Lane 165A") == "Lot 118"
+
+
+@pytest.mark.parametrize(
+    "company",
+    ["Elm Lane Holdings LLC", "Elm Lane 14 Trust", "Elm Lane 2020 LLC", "Elm Lane L.L.C."],
+)
+def test_an_owner_named_after_a_street_is_never_shown(lot, company):
+    LotFactory(number=5, street_address="3 Elm Lane")
+    _named(make_member(lots=[lot]), company)
+    assert mask(f"Dues from {company} are late").startswith("Dues from Lot 117")
+    assert "Lot 5" not in mask(f"Invoice 3 {company} is late")
+    for text in ("Elm Lane homes got mailboxes", "The Elm Lane family picnic", "The Elm Lane gate"):
+        assert mask(text) == text  # the street's, nobody's name
+
+
+@pytest.mark.parametrize(
+    ("company", "text", "expected"),
+    [
+        ("Elm Lane LLC", "3 Elm Lane, co-owner absent", "Lot 5, co-owner absent"),
+        ("Elm Lane LLC", "3 Elm Lane, partners agree", "Lot 5, partners agree"),
+        ("Elm LLC", "The 3 Elm family", "The Lot 5 family"),
+        ("Elm Lane Holdings LLC", "The Elm Lane 3 fence", "The Lot 5 fence"),
+        ("Elm Lane Holdings LLC", "The Elm Lane holdings llc fence", "Lot 117 fence"),
+        ("Elm Lane Properties LLC", "Dues from Elm Lane Properties", "Dues from Lot 117"),
+        ("Elm Lane Realty Group", "Dues from Elm Lane Realty", "Dues from Lot 117"),
+        ("3 Elm Lane LLC", "Dues from 3 Elm Lane LLC", "Dues from Lot 117"),
+        ("3 Elm Lane LLC", "At 3 Elm Lane today", "At Lot 5 today"),
+    ],
+)
+def test_a_homes_address_and_a_company_named_after_its_street(lot, company, text, expected):
+    LotFactory(number=5, street_address="3 Elm Lane")
+    _named(make_member(lots=[lot]), company)
+    assert mask(text) == expected
+
+
+def test_an_owner_named_like_a_street_and_a_plain_word_is_never_shown(lot):
+    LotFactory(number=5, street_address="3 Elm Lane")
+    _named(make_member(lots=[lot]), "Elm Lane Properties")
+    assert mask("Dues from Elm Lane Properties") == "Dues from Lot 117"
+    assert mask("The Elm Lane Properties check") == "Lot 117 check"
+    assert mask("Elm Lane homes got mailboxes") == "Elm Lane homes got mailboxes"
+
+
+@pytest.mark.parametrize("name", ["Quill Holdings", "Quill"])
+def test_an_owners_company_that_is_also_a_vendor_stays_the_owners(lot, name):
+    from operations.models import Vendor
+
+    _named(make_member(lots=[lot]), "Quill Holdings LLC")
+    Vendor.objects.create(name=name)
+    Vendor.objects.create(name="Quill Construction Inc")  # another company
+    assert mask(f"{name} invoice") == "Lot 117 invoice"
+    assert mask("Quill Construction Inc mowed") == "Quill Construction Inc mowed"
+
+
+def _found(monkeypatch, board, query, *, more=False, rows=1, **result):
+    from types import SimpleNamespace
+
+    from core import search as portal_search
+
+    row = {"title": "Fence", "detail": "", "snippet": "", "url": "/", **result}
+    hidden = {"title": "Reyes", "detail": "", "snippet": "", "url": "/"}
+    group = SimpleNamespace(
+        area=SimpleNamespace(key="documents", label="Documents"),
+        more=more,
+        results=[*[SimpleNamespace(**row)] * rows, SimpleNamespace(**hidden)][:10],
+    )
+    monkeypatch.setattr(portal_search, "search", lambda user, q: [group])
+    return connector_reads.search(board, {"query": query})
+
+
+def test_a_word_only_in_a_cut_off_end_confirms_nothing(board, owner, monkeypatch):
+    out = _found(monkeypatch, board, "alexan", snippet="The gate was fixed by Morgan Alexan…")
+    assert out["items"] == []
+
+
+def test_more_in_never_hints_at_a_result_left_out(board, owner, monkeypatch):
+    out = _found(monkeypatch, board, "fence", more=True)
+    assert out["total"] == 1 and out["more_in"] == []
+    # Ten listed: the same answer, whether or not the page has an eleventh.
+    full = [_found(monkeypatch, board, "fence", more=more, rows=10) for more in (False, True)]
+    assert full[0] == full[1] and full[0]["more_in"] == ["Documents"]
