@@ -50,6 +50,12 @@ _LEFT_OUT = " [the record itself is left out]"
 _NEW = re.compile(
     r"\s*(?:[A-Z]{4,}:|LINE \d+:|psql:|pg_\w+:|==>|Traceback|\[|[\w.-]+ +\| |\d{4}-\d\d-\d\d[ T]\d)"
 )
+# "The password could not be changed": the cleaner hides all that follows the word, which would
+# hide the reason too. Only these endings, without a digit after them, are kept.
+_SAFE = re.compile(
+    r"\b(password)((?:'s)? (?:could not|authentication failed|was not|is not set)\b[^\d=:]*)$", re.I
+)
+_KEPT = "zqkeptwordqz"
 _COLOR = re.compile(r"\x1b?\[[0-9;]*m")
 _BYTES = re.compile(r"\b\d{10,}(?= ?(?:bytes?|B)\b)")
 _ASCII = str.maketrans(
@@ -72,12 +78,17 @@ def _no_server_address(match: re.Match) -> str:
     return token if plain else "[address]"
 
 
+def _is_cut(line: str) -> bool:
+    # One less: a space at the cut is gone.
+    width = len(line) in _CUT_WIDTHS or len(line) + 1 in _CUT_WIDTHS
+    return width or line.rstrip("\"' ").endswith("...")
+
+
 def _whole_end(line: str) -> str:
     """A line that was cut, without an end that may be half a name, an address or a number."""
-    ended = line.rstrip("\"' ")
-    cut = len(line) in _CUT_WIDTHS or len(line) + 1 in _CUT_WIDTHS  # a space at the cut is gone
-    if not cut and not ended.endswith("..."):
+    if not _is_cut(line):
         return line
+    ended = line.rstrip("\"' ")
     text = re.sub(r"\S*[\d@]\S*$", "", ended.rstrip("."))
     text = re.sub(r"[\d\s()./+-]*$", "", text)
     return names.current().trim_cut_end(text) + "..."
@@ -90,8 +101,8 @@ def _without_rows(lines: list[str]):
         found = _ROW.match(line)
         if rest and not found and not _NEW.match(line):
             if rest != "sql":
-                rest += line
-                rest = rest if _open(rest) else ""
+                rest = f"{rest}\n{line}"
+                rest = rest if _open(rest) and not _is_cut(line) else ""
             continue
         if not found:
             rest = ""
@@ -99,11 +110,15 @@ def _without_rows(lines: list[str]):
             continue
         label, place, row = found.groups()
         sql = label.endswith(("STATEMENT:", "QUERY:"))
-        rest = "sql" if sql else row if _open(row) else ""
+        # After a row that was cut, the next line is the script's own again.
+        rest = "sql" if sql else row if _open(row) and not _is_cut(line) else ""
         yield f"{label}{place or ''}{_LEFT_OUT}"
 
 
 def _open(row: str) -> bool:
+    """Does the row go on on the next line?"""
+    if row.lstrip().startswith("Failing row contains ("):
+        return not row.rstrip().endswith((")", ")."))
     return row.count("(") > row.count(")") or row.count('"') % 2 == 1
 
 
@@ -116,16 +131,16 @@ def _clean_line(line: str) -> str:
     line = _IP4.sub("[address]", _IP6_RUN.sub(_no_server_address, line))
     line = _BYTES.sub(lambda m: f"{int(m[0]):,}", line)  # a size is no phone number
     # Not cut here: a cut before the names are masked would leave half of one.
-    return clean_line(line, width=LINE_READ)
+    line = _SAFE.sub(lambda m: _KEPT + m[2], line)
+    return clean_line(line, width=LINE_READ).replace(_KEPT, "password")
 
 
 def clean_log(text: str, most: int | None = None) -> names.Shown:
     """``text`` as it may leave the portal: its last lines, where the error is."""
     most = most or _ct().MAX_TEXT
-    lines = [_whole_end(line) for line in _COLOR.sub("", text or "").splitlines()]
     # A line break written out ("\\n" in a printed message) is one too.
-    lines = _without_rows("\n".join(lines).replace("\\n", "\n").split("\n"))
-    text = "\n".join(_clean_line(line) for line in lines)
+    lines = _without_rows(_COLOR.sub("", text or "").replace("\\n", "\n").splitlines())
+    text = "\n".join(_clean_line(_whole_end(line)) for line in lines)
     text = names.mask(_hide_contacts(text)).strip()
     if len(text) > most:
         kept = text[-most:]
@@ -174,15 +189,14 @@ def _server_error(row) -> str:
     return _task_text(task) if task else ""
 
 
-def job_error(name: str, at: datetime.datetime, job_id: int | None = None) -> str:
+def job_error(name: str, at: datetime.datetime) -> str:
     """The class of error a job ended with at ``at`` and where in the code, from Error reports
     (kept a week). The message itself is never kept: it can hold personal data (D45). They are
     counted per hour, not per run, so what only may belong to this run says so."""
-    from core.failed_work import CUT_OFF_EVENT
     from core.log_clean import clean_line
     from core.models import IssueRecord
 
-    if job_id and _has_event(job_id, CUT_OFF_EVENT):
+    if _was_cut_off(name, at):
         return "It was cut off because the background worker stopped or restarted."
     near = datetime.timedelta(minutes=1)
     rows = (
@@ -202,11 +216,18 @@ def job_error(name: str, at: datetime.datetime, job_id: int | None = None) -> st
     return "Logged for this job around then: " + "; or ".join(list(found)[:3]) if found else ""
 
 
-def _has_event(job_id: int, kind: str) -> bool:
+def _was_cut_off(name: str, at: datetime.datetime) -> bool:
+    """Was a run of this job ended at ``at`` because its worker was gone? Asked by time: Failed
+    work already points at the run that took its place."""
+    from core.job_health import CUT_OFF_EVENT
+
+    near = datetime.timedelta(minutes=1)
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT 1 FROM procrastinate_events WHERE job_id = %s AND type::text = %s LIMIT 1",
-            [job_id, kind],
+            "SELECT 1 FROM procrastinate_events e JOIN procrastinate_jobs j ON j.id = e.job_id "
+            "WHERE e.type::text = %s AND e.at BETWEEN %s AND %s "
+            "AND right(j.task_name, length(%s) + 1) = '.' || %s LIMIT 1",
+            [CUT_OFF_EVENT, at - near, at + near, name, name],
         )
         return cur.fetchone() is not None
 
@@ -233,7 +254,7 @@ def _failed_work_error(user, row, technical: bool) -> tuple[str, str]:
     elif row.source == source.JOB:
         if not technical:
             return "", "Only a sysadmin sees a background job's error, under Error reports."
-        text = job_error(row.name, row.last_at, row.ref)
+        text = job_error(row.name, row.last_at)
     elif row.name in failed_work.REPORTS:
         return "", "The job itself finished: the title says what is left for a person."
     else:
@@ -302,7 +323,7 @@ def _next(out: dict, start: int, shown: int, total: int) -> dict:
 def server_tasks(user, arguments: dict) -> dict:
     """Task history: every server task, newest first, with its result; one task by its
     number with everything it printed."""
-    from core import browser_ops
+    from core import browser_ops, host_tasks
     from core.models import HostTask, UpdateStatus
     from core.server_task_views import HistoryRow
 
@@ -316,6 +337,10 @@ def server_tasks(user, arguments: dict) -> dict:
         state=HostTask.State.INPUT,
         approved_at__lt=now - datetime.timedelta(hours=browser_ops.INPUT_HOURS),
     )
+    stuck = Q(
+        state=HostTask.State.SEALING,
+        requested_at__lt=now - datetime.timedelta(minutes=host_tasks.SEALING_MINUTES),
+    )
     words, start = _about(arguments), _whole(arguments, "start", 0, 100_000) or 0
     failed_only = _bool(arguments, "failed_only", False)
     number = _whole(arguments, "number", 1, 2**31 - 1)
@@ -326,22 +351,26 @@ def server_tasks(user, arguments: dict) -> dict:
             raise ct.ToolError("There is no server task with that number.")
     if failed_only:
         ended = Q(state__in=(HostTask.State.FAILED, HostTask.State.REFUSED))
-        tasks = tasks.filter(ended | lapsed)
+        tasks = tasks.filter(ended | lapsed | stuck)
     if words:
         labels = {k: f"{HistoryRow(HostTask(kind=k)).label} {n}" for k, n in HostTask.Kind.choices}
         kinds = [k for k, v in labels.items() if all(w in v.casefold() for w in words)]
         tasks = tasks.filter(kind__in=kinds)
     total = tasks.count()
-    over = set(HostTask.objects.filter(lapsed).values_list("pk", flat=True))
+    over = dict.fromkeys(
+        HostTask.objects.filter(lapsed).values_list("pk", flat=True),
+        "Refused: nobody answered in time",
+    ) | dict.fromkeys(
+        HostTask.objects.filter(stuck).values_list("pk", flat=True),
+        "Failed: the background worker did not hand it to the server in time",
+    )
     rows = []
     for task in tasks[start : start + ct.MAX_ROWS]:
         shown = HistoryRow(task)
         row = {
             "number": task.pk,
             "task": names.Shown(shown.label),
-            "state": names.Shown(
-                "Refused: nobody answered in time" if task.pk in over else task.get_state_display()
-            ),
+            "state": names.Shown(over.get(task.pk) or task.get_state_display()),
             "asked_for_by": "A person"
             if task.requested_by_id or task.requested_by_user_id
             else "The portal",
@@ -356,10 +385,12 @@ def server_tasks(user, arguments: dict) -> dict:
     out = _page(rows, total, "server_tasks")
     out["page"] = ct._link(reverse("sysadmin_area", args=["history"]))
     update = UpdateStatus.objects.first()
-    if update is not None and update.state_changed_at:  # installs are kept apart from the tasks
+    # Installs are kept apart from the tasks. "idle" is one that was called off, or none yet.
+    if update is not None and update.state_changed_at and update.state != "idle":
         out["last_portal_update"] = {
             "state": names.Shown(update.state),
             "at": ct._when(update.state_changed_at),
+            "planned_for": ct._when(update.scheduled_for),
             "result": clean_log(update.message),
         }
     return _next(out, start, len(rows), total)
@@ -414,7 +445,10 @@ def job_runs(user, arguments: dict) -> dict:
     runs = WorkerJob.objects.filter(finished_at__gte=since).order_by("-finished_at", "-pk")
     counts = WorkerDay.objects.filter(day__gte=first).order_by("-day", "task")
     if failed_only:
-        runs, counts = runs.exclude(status="succeeded"), counts.filter(failed__gt=0)
+        runs = runs.exclude(status="succeeded")
+        counts = counts.filter(
+            task__in=list(counts.filter(failed__gt=0).values_list("task", flat=True))
+        )
     if words:
         runs = runs.filter(task__in=[t for t in _tasks(WorkerJob) if fits(t)])
         counts = counts.filter(task__in=[t for t in _tasks(WorkerDay) if fits(t)])
@@ -430,10 +464,13 @@ def job_runs(user, arguments: dict) -> dict:
             "finished": ct._when(run.finished_at),
         }
         if run.status == "failed" and technical:
-            row["error"] = clean_log(job_error(run.task, run.finished_at, run.job_id))
+            row["error"] = clean_log(job_error(run.task, run.finished_at))
+            if not row["error"]:
+                row["no_error_because"] = "Errors are kept for a week, and not every one is caught."
         rows.append(row)
     out["scheduled_runs"] = _by_job(counts)
     if words:
+        out["scheduled_runs_by_day_total"] = counts.count()
         out["scheduled_runs_by_day"] = [
             {
                 "day": ct._when(c.day),

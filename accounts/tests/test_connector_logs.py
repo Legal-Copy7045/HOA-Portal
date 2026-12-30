@@ -381,7 +381,7 @@ def owners():
         ("DataError('no such column\\nDETAIL: (Someone Unknown)')", "Someone"),
         ("[31mDETAIL:  Key (name)=(Someone Unknown) exists.", "Someone"),
         ('ERROR:  invalid input syntax for type date: "Someone Unknown"', "Someone"),
-        ("Letter for Mr. Nez could not be made.", "Nez"),
+        ("DETAIL:  Failing row contains (3, 1) call\nSomeone Unknown\n2) wait, null).", "Someone"),
         ("y " * 93 + "165 Imaginary", "Imaginary"),  # cut at a space
         ("x" * 10 + " y" * 87 + " Thaddeus Quillf", "Quillf"),  # the server's 200 characters
     ],
@@ -400,7 +400,7 @@ def owners():
         "row-in-a-printed-message",
         "row-after-a-color",
         "value-on-the-error-line",
-        "accents-dropped-last-name",
+        "row-with-a-numbered-list",
         "cut-at-a-space",
         "cut-at-the-servers-width",
     ],
@@ -419,6 +419,37 @@ def test_ordinary_lines_keep_their_words(board):
         "The clean-up did not finish...\nFreed 1,234,567,890 bytes.\n"
         "DETAIL: [the record itself is left out]\nNext step."
     )
+
+
+def test_a_cut_row_hides_nothing_that_the_script_says_next(board):
+    row = 'CONTEXT:  COPY community_person, line 3: "3 Someone Unkn..."'
+    wide = "DETAIL:  Failing row contains (3, " + "x " * 83
+    assert len(wide) == 200
+    for line in (row, wide):
+        text = connector_logs.clean_log(f"{line}\nNOT put back: restore the safety backup.")
+        assert "Someone" not in text and "x x" not in text
+        assert text.endswith("\nNOT put back: restore the safety backup.")
+
+
+def test_an_error_about_a_password_keeps_its_reason_but_never_a_password(board):
+    said = "ERROR: the owner role's password could not be changed; nothing changed."
+    assert connector_logs.clean_log(said) == said
+    for text in (
+        "password: hunter",
+        "password hunter",
+        "the password is hunter",
+        "password=hunter",
+    ):
+        assert "hunter" not in connector_logs.clean_log(text)
+    assert "h4nter" not in connector_logs.clean_log("the password was not h4nter")
+
+
+def test_a_name_with_an_accent_hides_no_ordinary_word(board):
+    _named(make_member(lots=[LotFactory(number=12)]), "Mar\u00eda Pe\u00f1a")
+    text = "The pea gravel patio of Mara Pea was asked for."
+    assert connector_logs.clean_log(text) == "The pea gravel patio of Lot 12 was asked for."
+    assert connector_logs.clean_log("Letter for Mr. Pea failed.") == "Letter for Lot 12 failed."
+    assert connector_logs.clean_log("Request: pea gravel patio") == "Request: pea gravel patio"
 
 
 def test_a_name_across_the_cleaners_width_is_masked_and_the_end_stays(board, owners):
@@ -495,6 +526,8 @@ def test_a_request_nobody_answered_reads_as_over_and_stays_as_it_is(board):
     assert row["state"] == "Refused: nobody answered in time"
     task.refresh_from_db()
     assert task.state == HostTask.State.APPROVAL
+    HostTask.objects.filter(pk=task.pk).update(state=HostTask.State.SEALING)
+    assert _call(board, "server_tasks")["items"][0]["state"].startswith("Failed:")
 
 
 def test_server_tasks_say_how_the_last_portal_update_went(board):
@@ -516,7 +549,8 @@ def test_a_job_cut_off_by_a_restart_says_so():
             "INSERT INTO procrastinate_events (job_id, type) VALUES (%s, %s)",
             [job_id, failed_work.CUT_OFF_EVENT],
         )
-    row = _row(source=Source.JOB, name="poll_bounces", ref=job_id)
+    # Failed work points at the run that took its place by now.
+    row = _row(source=Source.JOB, name="poll_bounces", ref=job_id + 1, ago=0)
     _job_problem(row)
     item = _only(make_member(board=True, roles=[Role.SYSADMIN]))
     assert item["error"].startswith("It was cut off")
@@ -536,16 +570,25 @@ def test_job_runs_list_what_ran_and_what_failed(board, both):
     _ran(ago=20)
     day = timezone.localdate() - datetime.timedelta(days=1)
     WorkerDay.objects.create(day=day, task="late_fees", runs=1, failed=0)
+    before = day - datetime.timedelta(days=1)
+    for on, bad in ((day, 0), (before, 1)):
+        WorkerDay.objects.create(day=on, task="autopay", runs=2, failed=bad)
     out = _call(board, "job_runs")
     assert out["total"] == 3 and out["scheduled"] and out["many_times_a_day"]
     assert "canceled" in {r["outcome"] for r in out["items"]}
-    assert out["scheduled_runs"][0]["runs"] == 1 and "scheduled_runs_by_day" not in out
+    assert {r["runs"] for r in out["scheduled_runs"]} == {
+        1,
+        4,
+    } and "scheduled_runs_by_day" not in out
     assert len(out["scheduled"]) == len(job_times.rows()) > 50
     assert _call(board, "job_runs", days=30)["total"] == 4
     mine = _call(board, "job_runs", about="late fees")
     assert mine["total"] == 0 and len(mine["scheduled_runs_by_day"]) == 1
     only = _call(board, "job_runs", failed_only=True)
-    assert only["total"] == 2 and only["scheduled_runs"] == []
+    assert only["total"] == 2 and len(only["scheduled_runs"]) == 1
+    twice = only["scheduled_runs"][0]
+    assert (twice["days_it_ran"], twice["runs"], twice["failed"]) == (2, 4, 1)
+    assert twice["failed_on"] == [before.isoformat()]
     assert all("error" not in r for r in only["items"])
     row = _row(source=Source.JOB, name="poll_bounces", last_at=failed.finished_at)
     _job_problem(row)

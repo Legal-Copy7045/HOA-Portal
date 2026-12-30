@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "00168d9bac592f9b6458ccf49335691fabfa714e",
- "reviewed_at": "2026-12-30 01:04 UTC",
+ "reviewed_commit": "272613713137a40631732117c94c785d38f3db9e",
+ "reviewed_at": "2026-12-30 09:05 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 6,
  "findings": [
   {
    "id": "SIR-001",
@@ -353,6 +353,375 @@
    "line": 619,
    "outcome": "fixed",
    "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1404",
+   "severity": "low",
+   "title": "A job's failure can come with the error of a different failure of the same kind of job",
+   "file": "accounts/connector_failed_work.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1405",
+   "severity": "low",
+   "title": "The hourly secret-ballot job never gets its error: its name is stored cleaned as 'sweep_secret [hidden]'",
+   "file": "accounts/connector_failed_work.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1406",
+   "severity": "low",
+   "title": "A closed page-run row shows the error of a later failure",
+   "file": "accounts/connector_failed_work.py",
+   "line": 107,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1407",
+   "severity": "low",
+   "title": "A job that only ran late is reported as failed once, with an error withheld",
+   "file": "accounts/connector_failed_work.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1408",
+   "severity": "low",
+   "title": "For noticed problems (REPORTS), the number of homes or mailings is given as the number of failures",
+   "file": "accounts/connector_failed_work.py",
+   "line": 137,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1409",
+   "severity": "low",
+   "title": "Error lines are cut at 300 characters before names are masked, so half a name or phone number gets out",
+   "file": "accounts/connector_failed_work.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1410",
+   "severity": "low",
+   "title": "Names with accents lose their accented letters before the name mask and are then not recognized",
+   "file": "accounts/connector_failed_work.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "info",
+   "title": "Clock times with fractions of a second become '[address]'",
+   "file": "accounts/connector_failed_work.py",
+   "line": 25,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "info",
+   "title": "The total stops counting finished items at 50",
+   "file": "accounts/connector_failed_work.py",
+   "line": 154,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1411",
+   "severity": "medium",
+   "title": "An owner's name with an accent is not masked in the error text",
+   "file": "accounts/connector_failed_work.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1412",
+   "severity": "medium",
+   "title": "Names, addresses, emails and phone numbers that the server cut short are not masked",
+   "file": "accounts/connector_failed_work.py",
+   "line": 47,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The message of a failed portal update loses its end after 300 characters",
+   "file": "accounts/connector_failed_work.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "An IPv4 address written in IPv6 form keeps three of its four numbers",
+   "file": "accounts/connector_failed_work.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The error of a failed server task is always given twice",
+   "file": "accounts/connector_failed_work.py",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "A board member gets the error of page work that the portal would not show them",
+   "file": "accounts/connector_failed_work.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "job_runs silently leaves out 9 of the 59 scheduled jobs",
+   "file": "accounts/connector_logs.py",
+   "line": 329,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "last_run_started gives the planned time, not when the job started",
+   "file": "accounts/connector_logs.py",
+   "line": 316,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1413",
+   "severity": "low",
+   "title": "error_reports with hours=1 can cover only a minute or two",
+   "file": "accounts/connector_logs.py",
+   "line": 445,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1414",
+   "severity": "low",
+   "title": "server_tasks promises the portal's updates, but they are not in it",
+   "file": "accounts/connector_tools.py",
+   "line": 643,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "low",
+   "title": "A failed health check is told as 'last failed' at the time it began",
+   "file": "accounts/connector_logs.py",
+   "line": 213,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "low",
+   "title": "failed_work sends board members to a tool that refuses them",
+   "file": "accounts/connector_logs.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "A job cut off by a restart gets another run's error, or none",
+   "file": "accounts/connector_logs.py",
+   "line": 157,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-708",
+   "severity": "low",
+   "title": "The counts per day stop at 50 rows with no way to read on",
+   "file": "accounts/connector_logs.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-709",
+   "severity": "low",
+   "title": "A request that has lapsed still reads 'Waiting for a board member'",
+   "file": "accounts/connector_logs.py",
+   "line": 278,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-710",
+   "severity": "low",
+   "title": "Only the first line of a database row that has line breaks is left out",
+   "file": "accounts/connector_logs.py",
+   "line": 74,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-711",
+   "severity": "info",
+   "title": "many_times_a_day can't be found by the name failed jobs go by",
+   "file": "accounts/connector_logs.py",
+   "line": 327,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-712",
+   "severity": "info",
+   "title": "A line that ends in '...' loses its last word even when nothing was cut",
+   "file": "accounts/connector_logs.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "A database row that has a line break, or stands after an escaped one, still reaches Claude",
+   "file": "accounts/connector_logs.py",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1415",
+   "severity": "low",
+   "title": "An update log line cut at a space hides that it was cut, so half a home address stays",
+   "file": "accounts/connector_logs.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A last name with an accent stays, without its accented letters, when it stands alone in server output",
+   "file": "accounts/connector_names.py",
+   "line": 379,
+   "outcome": "fixed",
+   "note": "Hidden as part of the whole name and after Mr. or Mrs.; quite alone it stays, or pea would be hidden for Pe\u00f1a. In the review as accepted"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "info",
+   "title": "Sizes in bytes read as '[phone]'",
+   "file": "accounts/connector_logs.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The accent-less form of a name masks ordinary words: with an owner called Pe\u00f1a, 'pea gravel' becomes that owner's lot",
+   "file": "accounts/connector_names.py",
+   "line": 379,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "After a database row that was cut, the server's own next lines are swallowed, 'NOT put back' included",
+   "file": "accounts/connector_logs.py",
+   "line": 102,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "A server error about a password or passphrase loses its reason",
+   "file": "accounts/connector_logs.py",
+   "line": 119,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "A row whose text holds a lone ')' reads as closed, so the row's next lines leave",
+   "file": "accounts/connector_logs.py",
+   "line": 107,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "Failed work says 'no error text' for a job a restart cut off, once the portal has run it again",
+   "file": "accounts/connector_logs.py",
+   "line": 236,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "job_runs with failed_only reports too few runs and days for the scheduled jobs",
+   "file": "accounts/connector_logs.py",
+   "line": 417,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "The per-day list of job runs stops at 200 rows without saying so",
+   "file": "accounts/connector_logs.py",
+   "line": 446,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "A failed run older than a week has an empty error and no reason",
+   "file": "accounts/connector_logs.py",
+   "line": 433,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-905",
+   "severity": "info",
+   "title": "A token hand-over that never happened is not read as over",
+   "file": "accounts/connector_logs.py",
+   "line": 312,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-906",
+   "severity": "info",
+   "title": "'Last portal update' can be a scheduled or canceled one",
+   "file": "accounts/connector_logs.py",
+   "line": 360,
+   "outcome": "fixed",
+   "note": "Fixed with a test before release"
   }
  ]
 }
