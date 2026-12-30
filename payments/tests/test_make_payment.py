@@ -67,8 +67,8 @@ def test_owner_sees_make_a_payment_with_three_options(client, aw):
     assert "<h3>Make a payment</h3>" in page
     for label, option in (
         ("Make a one-time payment", "pay"),
-        ("Set up monthly auto-pay", "monthly"),
-        ("Set up annual auto-pay", "annual"),
+        ("Set up monthly autopay", "monthly"),
+        ("Set up annual autopay", "annual"),
     ):
         assert label in page
         assert hub.option_url(aw["lot"].pk, option).replace("&", "&amp;") in page
@@ -335,7 +335,7 @@ def test_some_charges_can_still_be_chosen(client, aw):
     assert "Choose how to pay $50.00" in page
 
 
-# --- Monthly and annual auto-pay -------------------------------------------------------------
+# --- Monthly and annual autopay -------------------------------------------------------------
 
 
 def test_monthly_and_annual_set_up_from_my_account(client, aw):
@@ -381,8 +381,8 @@ def test_autopay_on_is_shown_instead_of_a_second_set_up(client, aw):
     enrol_monthly(client, aw, "card")
     _fresh(client, aw["owner"])
     page = _hub(client, lot, "monthly").content.decode()
-    assert "Monthly auto-pay: on (change or stop)" in page
-    assert "Set up monthly auto-pay" not in page and "Set up annual auto-pay" in page
+    assert "Monthly autopay: on (change or stop)" in page
+    assert "Set up monthly autopay" not in page and "Set up annual autopay" in page
     monthly = _section(page, "autopay-monthly")
     assert "Paying monthly from your Visa ending 4242" in monthly
     assert "Turn off automatic payments" in monthly
@@ -398,7 +398,7 @@ def test_autopay_on_is_shown_instead_of_a_second_set_up(client, aw):
     )
     assert response["Location"] == hub.option_url(lot.pk, "annual")
     page = _hub(client, lot, "annual").content.decode()
-    assert "Annual auto-pay: on (change or stop)" in page
+    assert "Annual autopay: on (change or stop)" in page
     assert "Paying once a year in June" in _section(page, "autopay-annual")
 
 

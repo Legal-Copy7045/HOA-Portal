@@ -2581,7 +2581,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
             if answer.mine is not None and answer.steps and asks_how:
-                # "How do I change my auto-pay?": the steps lead, their own records fold.
+                # "How do I change my autopay?": the steps lead, their own records fold.
                 answer.follow, answer.mine = answer.mine, None
                 answer.follow_label = assistant_mine.FOLLOW_LABELS.get(
                     intent, answer.follow.heading

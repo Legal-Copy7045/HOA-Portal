@@ -476,6 +476,46 @@ def test_a_letter_already_sent_keeps_the_file_that_went_out(client, board, signe
     assert esign.leave_out_sheets() == 0 and not SignedCopy.objects.exists()
 
 
+def test_a_send_that_failed_or_was_a_test_is_no_letter_sent(client, board, signer1):
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+
+    def happened(kind, **more) -> bool:
+        BoardLetterEvent.objects.create(letter=letter, kind=kind, actor=board, **more)
+        return esign._letter_sent(envelope)
+
+    assert not happened("mailed_service", live=False)  # test mode mails nothing
+    assert happened("sending")  # no answer yet: PostGrid may have it
+    assert not happened("not_sent")
+    assert happened("cancel_failed", provider_orders="letter_1")  # may still be mailed
+    assert not happened("canceled", provider_orders="letter_1")
+    assert happened("mailed_service", live=True)
+
+
+def test_the_copy_waits_for_a_letter_being_sent(client, board, signer1, monkeypatch):
+    """The letter's lock comes first, and whether it was sent is read once it is held."""
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    letter = BoardLetter.objects.create(created_by=board)
+    BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=envelope, actor=board)
+    order, lock = [], esign.lock
+
+    def emailed_meanwhile(*args):
+        order.append(args)
+        if args == (BoardLetter, letter.pk):
+            BoardLetterEvent.objects.create(letter=letter, kind="emailed", actor=board)
+        lock(*args)
+
+    monkeypatch.setattr(esign, "lock", emailed_meanwhile)
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    assert order[0] == (BoardLetter, letter.pk) and not SignedCopy.objects.exists()
+
+
 def test_the_page_promises_no_copy_that_is_not_coming(
     client,
     board,
@@ -529,3 +569,58 @@ def test_the_signings_page_says_where_a_typed_name_is(client, board, signer1, si
     # A name too long for its place goes on the sheet, and it says so already.
     monkeypatch.setattr(letter_sheet, "_name_fits", lambda s: False)
     assert "signature on the Signing Details sheet" in client.get(url).content.decode()
+
+
+def test_a_file_that_rules_the_copy_out_is_read_once(client, board, signer1, monkeypatch):
+    """#838: what the file said is remembered, and its page says it."""
+    envelope = finished(client, board, [signer1], before=True)
+    signed = SignedDocument.objects.get(envelope=envelope)
+    monkeypatch.setattr(esign_pdf, "signed_before", lambda original: True)
+    assert "within a day" in esign.why_sheet(signed)
+    assert esign.leave_out_sheets() == 0
+    assert "within a day" not in esign.why_sheet(signed)
+    assert "signed here before" in esign.why_sheet(signed)
+    monkeypatch.setattr(esign, "_read", lambda version: pytest.fail("read again"))
+    assert esign.leave_out_sheets() == 0
+
+
+def test_a_disposed_file_is_why_the_sheet_stays(client, board, signer1, monkeypatch):
+    envelope = finished(client, board, [signer1], before=True)
+    monkeypatch.setattr(documents, "disposed", lambda version: True)
+    with pytest.raises(esign.KeepsSheet):
+        esign.make_short_copy(envelope)
+    assert "disposed of" in esign.why_sheet(SignedDocument.objects.get(envelope=envelope))
+
+
+def test_a_copy_disposed_of_is_not_called_refused_by_the_scan(client, board, signer1, monkeypatch):
+    copy = esign.make_short_copy(finished(client, board, [signer1], before=True))
+    monkeypatch.setattr(documents, "disposed", lambda version: version.pk == copy.version_id)
+    assert "disposed of" in esign.why_sheet(copy.signed)
+
+
+def test_a_signature_placed_very_low_stays_above_the_foot(client, board, signer1):
+    """One placed before 0.225.0 at 24 points; the lowest place is 28 now."""
+    envelope = finished(client, board, [signer1])
+    st = esign.state(envelope)
+    slot = st.slots[0].slot
+    slot.spot_y = 24.0
+    [mark] = letter_sheet.typed_marks(st, esign._stamps(st))
+    assert mark[2] == 28.0 + 5
+    slot.spot_y = 300.0
+    [mark] = letter_sheet.typed_marks(st, [])
+    assert mark[2] == 305.0
+
+
+def test_both_send_pages_name_every_exception():
+    from pathlib import Path
+
+    place = Path("templates/documents/esign/place.html").read_text(encoding="utf-8")
+    form = Path("documents/esign_views.py").read_text(encoding="utf-8").replace('"\n        "', "")
+    for text in (place, form):
+        for words in (
+            "typed name too long for its place",
+            "very narrow page",
+            "signed here before",
+            "executive session",
+        ):
+            assert words in text, words

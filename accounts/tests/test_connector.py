@@ -140,14 +140,91 @@ def test_every_connector_address_is_404_while_the_board_has_it_off(client, board
         assert client.post(url, {}).status_code == 404, name
 
 
-def test_turning_it_on_needs_a_second_board_member(board):
+def test_one_board_member_turns_it_on_alone(client, board):
+    """Owner 2026-12-29: no second board member, no fresh check, outside setup mode too."""
+    from core import setup_mode
     from core.models import DelayedAction
 
-    proposal = features.set_feature(connector.FEATURE, True, actor=board)
-    assert proposal is not None
+    make_member(board=True)
+    assert not setup_mode.may_use_alone(board)
+    client.force_login(board)
+    response = client.post(
+        reverse("feature_settings"), {"feature": connector.FEATURE, "enabled": "on"}, follow=True
+    )
+    assert b"Claude connector (AI, board only) switched on." in response.content
+    assert features.enabled(connector.FEATURE) is True
+    assert not DelayedAction.objects.exists()
+
+
+def test_only_the_board_turns_it_on(client, board):
+    from community.models import Role
+
+    for person in (make_member(lots=[LotFactory()]), make_member(roles=[Role.SYSADMIN])):
+        client.force_login(person)
+        response = client.post(
+            reverse("feature_settings"), {"feature": connector.FEATURE, "enabled": "on"}
+        )
+        assert response.status_code == 403
     assert features.enabled(connector.FEATURE) is False
-    assert DelayedAction.objects.filter(kind="connector_turn_on").exists()
-    assert not DelayedAction.objects.filter(kind="feature_turn_on").exists()
+
+
+def _left_waiting(board):
+    """A request to turn it on, as 0.227.0 to 0.229.0 left it."""
+    from core.models import DelayedAction
+
+    return DelayedAction.objects.create(
+        kind="connector_turn_on",
+        payload={"feature": connector.FEATURE, "proposed_by": board.pk},
+        summary="Turn on Claude connector (AI, board only)",
+        proposed_by=board,
+        approvals_needed=1,
+        delay_hours=0,
+    )
+
+
+def test_a_request_left_from_before_can_still_be_agreed_to(board):
+    from core import delayed
+
+    other, action = make_member(board=True), _left_waiting(board)
+    assert [i.title for i in delayed.board_items(other)] == [action.summary]
+    assert delayed.agree(action, actor=other).state == delayed.APPLIED
+    assert features.enabled(connector.FEATURE) is True
+
+
+def test_a_request_left_from_before_can_be_canceled(board):
+    from core import delayed
+
+    action = _left_waiting(board)
+    assert delayed.cancel(action, actor=board).state == delayed.CANCELLED
+    assert features.enabled(connector.FEATURE) is False
+    assert features.set_feature(connector.FEATURE, True, actor=board) is None
+    assert features.enabled(connector.FEATURE) is True
+
+
+def test_a_request_left_from_before_ends_when_somebody_turns_it_on(board):
+    from core import delayed
+
+    other, action = make_member(board=True), _left_waiting(board)
+    read_before = next(a for a in delayed.open_actions() if a.pk == action.pk)
+    assert features.set_feature(connector.FEATURE, True, actor=board) is None
+    assert features.enabled(connector.FEATURE) is True
+    assert delayed.board_items(other) == []
+    st = delayed.state(action, list(action.events.all()))
+    assert (st.state, st.ended.by_id) == (delayed.APPLIED, board.pk)
+    with pytest.raises(delayed.DelayedError):
+        delayed.agree(action, actor=other)
+    assert delayed.settle(action, actor=board, note="Again") is False
+    assert delayed.settle(read_before, actor=board, note="Again") is False  # reads it afresh
+
+
+def test_a_request_canceled_at_the_same_moment_is_no_error(board, monkeypatch):
+    from core import delayed
+
+    action = _left_waiting(board)
+    seen_open = delayed.state(action)
+    delayed.cancel(action, actor=board)
+    monkeypatch.setattr(delayed, "state", lambda *args: seen_open)  # read just before
+    assert delayed.settle(action, actor=board, note="Turned on") is False
 
 
 # --- Metadata --------------------------------------------------------------------------
@@ -451,7 +528,7 @@ def test_an_expired_access_token_gets_401(client, board, on):
 def test_a_connection_ends_after_its_days_or_a_quiet_day(client, board, on):
     tokens = _tokens(client, board)[1]
     ConnectorGrant.objects.unscoped("t").update(
-        last_used_at=timezone.now() - timedelta(hours=connector.IDLE_HOURS + 1)
+        last_used_at=timezone.now() - timedelta(days=connector.IDLE_DAYS, hours=1)
     )
     assert _mcp(client, tokens["access_token"], "tools/list").status_code == 401
     assert (
@@ -593,7 +670,7 @@ def test_a_quiet_connection_is_not_listed_as_connected(client, board, on):
     _tokens(client, board)
     assert connector.connections_of(board)
     ConnectorGrant.objects.unscoped("t").update(
-        last_used_at=timezone.now() - timedelta(hours=connector.IDLE_HOURS + 1)
+        last_used_at=timezone.now() - timedelta(days=connector.IDLE_DAYS, hours=1)
     )
     assert connector.connections_of(board) == []
 
@@ -948,3 +1025,24 @@ def test_a_client_id_that_is_no_client_id_is_refused_and_counted(client, on, mon
     bad = {"grant_type": "refresh_token", "client_id": "hoa\x00"}
     answers = [client.post(reverse("oauth_token"), bad).status_code for _ in range(3)]
     assert answers[0] in (400, 401) and answers[-1] == 429
+
+
+# --- A nearly empty portal ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("tool", sorted(connector_tools.BY_NAME))
+def test_every_tool_answers_on_a_nearly_empty_portal(client, board, on, tool):
+    """A new portal: a board, no homes, no records (inspections failed there, 2026-12-29)."""
+    _client, tokens = _tokens(client, board)
+    one = {"arc_request": {"number": 1}, "meeting": {"number": 1}, "home": {"lot": 1}}
+    given = {"search": {"query": "fence"}, **one}.get(tool, {})
+    response = _mcp(
+        client, tokens["access_token"], "tools/call", {"name": tool, "arguments": given}
+    )
+    assert response.status_code == 200, response.content
+    result = response.json()["result"]
+    if tool in one:
+        assert result["isError"] is True  # there is no such record
+    else:
+        assert result["isError"] is False, result
+        json.dumps(result["structuredContent"])

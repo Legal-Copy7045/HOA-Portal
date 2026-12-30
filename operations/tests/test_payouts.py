@@ -750,3 +750,66 @@ def test_a_check_cleared_by_a_bank_line_has_the_banks_date(w):
     line = _bank_line(w, -30000, "4501", on=day)
     vc.mark_cleared(check, bank_transaction=line, actor=w["manager"])
     assert VendorCheckEvent.objects.get(check_record=check, kind="cleared").on == day
+
+
+def _marked_cleared(w, number="2101"):
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number=number, issued_on=TODAY, actor=w["manager"])
+    vc.mark_cleared(check, on=TODAY, actor=w["manager"])
+    return inv, check
+
+
+def test_a_check_marked_cleared_by_mistake_can_be_voided(client, w):
+    """0.229.0 (#830, FL1): the press proves nothing. The invoice waits for payment again and
+    the cleared record stays, with the void after it."""
+    inv, check = _marked_cleared(w)
+    with pytest.raises(PermissionDenied):
+        vc.void_check(check, reason="Wrong row", actor=w["manager"])
+    client.force_login(w["board2"])
+    (row,) = [r for r in vc.register() if r["check"].pk == check.pk]
+    assert row["status"] == "cleared" and row["can_void"]
+    url = reverse("vendor_check_action", args=[check.pk, "void"])
+    assert url in client.get(reverse("vendor_checks")).content.decode()
+    client.post(url, {"reason": "Pressed Cleared on the wrong row"})
+    assert vc.status(check) == "voided"
+    inv.refresh_from_db()
+    assert inv.state == "approved" and ops.paid_cents(inv) == 0
+    assert [e.kind for e in check.events.order_by("id")] == ["cleared", "voided"]
+    assert vc.outstanding_checks(TODAY) == [] and check.payment_id not in vc.cleared_by_hand(TODAY)
+    assert AuditEvent.objects.filter(action="vendor_check.voided").exists()
+    with pytest.raises(vc.VendorCheckError):
+        vc.void_check(check, reason="Again", actor=w["board2"])
+    with pytest.raises(vc.VendorCheckError):
+        vc.mark_cleared(check, on=TODAY, actor=w["manager"])
+    (row,) = [r for r in vc.register() if r["check"].pk == check.pk]
+    assert row["status"] == "voided" and not row["can_void"]
+
+
+def test_a_cleared_check_the_bank_paid_is_never_voided(w, monkeypatch):
+    _inv, check = _marked_cleared(w)
+    monkeypatch.setattr(vc, "_paid_by_bank", lambda checks: {c.payment_id for c in checks})
+    assert not vc.cleared_by_mistake([check])
+    with pytest.raises(vc.VendorCheckError, match="cleared by mistake"):
+        vc.void_check(check, reason="Wrong row", actor=w["board2"])
+
+
+def test_a_check_cleared_with_its_bank_line_is_never_voided(w):
+    from ledger.models import BankConnection, BankTransaction
+
+    inv = _approved_invoice(w)
+    (check,) = vc.issue([inv.pk], first_number="2102", issued_on=TODAY, actor=w["manager"])
+    bank = BankConnection.objects.create(
+        provider="file", display_name="Operating", created_by=w["board"]
+    )
+    line = BankTransaction.objects.create(
+        connection=bank,
+        bank_id="c2102",
+        source="csv",
+        posted_on=TODAY,
+        amount_cents=-check.amount_cents,
+        description="CHECK 2102",
+    )
+    vc.mark_cleared(check, on=TODAY, bank_transaction=line, actor=w["manager"])
+    assert not vc.cleared_by_mistake([check])
+    with pytest.raises(vc.VendorCheckError):
+        vc.void_check(check, reason="Wrong row", actor=w["board2"])

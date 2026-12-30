@@ -29,7 +29,7 @@
       {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{% for e in form.non_field_errors %}{{ e }} {% endfor %}</span></div>{% endif %}
       <div class="field{% if form.login.errors %} has-error{% endif %}">
         <label for="id_login">Email</label>
-        <input type="email" name="login" id="id_login" value="{{ form.login.value|default:'' }}" autocomplete="email" maxlength="320" required{% if form.login.errors %} aria-invalid="true" aria-describedby="id_login_errors"{% endif %}>
+        <input type="email" name="login" id="id_login" value="{{ form.login.value|default:'' }}" autocomplete="email{% if PASSKEY_LOGIN_ENABLED %} webauthn{% endif %}" maxlength="320" required{% if form.login.errors %} aria-invalid="true" aria-describedby="id_login_errors"{% endif %}>
         {% if form.login.errors %}<div id="id_login_errors" role="alert"><ul class="errorlist">{% for e in form.login.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
       </div>
       {{ redirect_field }}
@@ -78,5 +78,7 @@
   {% if PASSKEY_LOGIN_ENABLED %}
     {% include "mfa/webauthn/snippets/login_script.html" with button_id="passkey_login" %}
     <script src="{% static 'js/passkey-cancel.js' %}" data-url="{% url 'passkey_canceled' %}"></script>
+    {# D-PASSKEY-FIRST: the browser offers a passkey it holds under the email box. #}
+    <script src="{% static 'js/passkey-offer.js' %}"></script>
   {% endif %}
 {% endblock %}

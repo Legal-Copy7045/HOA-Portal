@@ -13,7 +13,7 @@ from django.utils.module_loading import import_string
 
 from core import approval_rules, features, policy
 from core.money import parse_cents
-from operations import standing, standing_start, standing_together
+from operations import standing, standing_runs, standing_start, standing_together
 from operations.models import ExpenseCategory, Vendor
 from operations.standing import SPECS, Limit, Spec, StandingError, State
 
@@ -121,19 +121,21 @@ def _one(st: State, user) -> dict:
     }
 
 
-def _entry(spec: Spec, states: list[State], user) -> dict:
+def _entry(spec: Spec, states: list[State], user, runs: dict) -> dict:
     mine = [s for s in states if s.approval.kind == spec.kind]
     if standing_start.held(spec):  # those it started end with the next run
         mine = [s for s in mine if not s.from_start]
     on = [_one(s, user) for s in mine if s.status == standing.IN_FORCE]
+    recent = import_string(spec.recent)() if spec.recent and on else []
     return {
         "spec": spec,
         "on": on,
+        "last": standing_runs.words(spec, recent, runs) if on else "",
         "waiting": [s for s in mine if s.status == standing.WAITING],
         "fields": _fields(spec, None),
         "not_ready": import_string(spec.not_ready)() if spec.not_ready else "",
         "waits": not on and standing_start.waits(spec),
-        "recent": import_string(spec.recent)() if spec.recent and on else [],
+        "recent": recent,
     }
 
 
@@ -217,6 +219,8 @@ def automations(request):
             messages.success(request, said)
         return redirect(reverse("automations") + (f"#{kind}" if kind else ""))
     states = standing.states()
+    runs = standing_runs.last_runs()
+    entries = [_entry(spec, states, request.user, runs) for spec in SPECS.values()]
     return render(
         request,
         "operations/automations.html",
@@ -226,7 +230,8 @@ def automations(request):
                 for s in states
                 if s.status == standing.WAITING
             ],
-            "entries": [_entry(spec, states, request.user) for spec in SPECS.values()],
+            "entries": entries,
+            "month_mail": standing_runs.month_mail({e["spec"].kind for e in entries if e["on"]}),
             "together": standing_together.open_work(),
             "elsewhere": _elsewhere(),
             "may_propose": policy.can(request.user, standing.PERMISSION),

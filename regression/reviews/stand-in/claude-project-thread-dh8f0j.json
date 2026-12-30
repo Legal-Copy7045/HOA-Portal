@@ -1,0 +1,214 @@
+{
+ "branch": "claude/project-thread-dh8f0j",
+ "reviewed_commit": "d7ac25cfe6c01555d1c7952705577f1b6713d2ee",
+ "reviewed_at": "2026-12-29 23:56 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "The update brings back Claude connections that had already run out after 24 quiet hours",
+   "file": "accounts/migrations/0028_connector_renewal.py",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A member who already connected again is still told to renew the old connection",
+   "file": "accounts/connector_renew.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The new renewal check is missing from the fresh-check registry, so a guard test fails",
+   "file": "accounts/connector_renew.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "The reminder, the page and 'Renewed for 30 days. Claude keeps working' ignore the 7-day quiet limit",
+   "file": "accounts/connector_renew.py",
+   "line": 51,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The update brings back connections that had already ended after a quiet day",
+   "file": "accounts/migrations/0028_connector_renewal.py",
+   "line": 16,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before the first push"
+   ],
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "The 'connection has ended' words tell people to do steps the portal refuses",
+   "file": "accounts/connector.py",
+   "line": 65,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Fixed before the first push"
+   ],
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Switching on from the setup guide and agreeing to an old request take the same two locks in opposite order",
+   "file": "core/features.py",
+   "line": 1436,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The operations manual still says when each connection ends 'at the latest'",
+   "file": "docs/manual/operations.md",
+   "line": 21,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "The new manual check and most new tests have no committed check ID",
+   "file": "regression/manual.yaml",
+   "line": 2840,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Turning the connector on while someone agrees to the old request can fail with a server error",
+   "file": "core/delayed.py",
+   "line": 571,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The My items entry still ignores the 7-day quiet limit",
+   "file": "core/my_items.py",
+   "line": 2539,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "The role map's list of fresh checks does not mention renewing a Claude connection",
+   "file": "core/role_map.py",
+   "line": 735,
+   "outcome": "fixed",
+   "note": "Fixed before the first push"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "low",
+   "title": "Renewing an ended connection shows a technical text instead of the message",
+   "file": "accounts/connector_views.py",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "Fixed with a test before CI"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "low",
+   "title": "Turning the connector on while someone cancels the old request can still fail with a server error",
+   "file": "core/delayed.py",
+   "line": 572,
+   "outcome": "fixed",
+   "note": "Fixed with a test before CI"
+  },
+  {
+   "id": "SIR-831",
+   "severity": "medium",
+   "title": "A home's address stays in the text when another street's name comes just before it",
+   "file": "accounts/connector_names.py",
+   "line": 457,
+   "outcome": "fixed",
+   "note": "A number that a street name follows belongs to that address; a declined match is read again from after its street. Tests: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-931",
+   "severity": "low",
+   "title": "\"Miss a day\" or \"miss a bill\" now reads as an owner's lot number",
+   "file": "accounts/connector_names.py",
+   "line": 492,
+   "outcome": "fixed",
+   "note": "The initial after a title takes a capital. Test: test_miss_as_a_verb_is_no_title"
+  },
+  {
+   "id": "SIR-932",
+   "severity": "low",
+   "title": "A count or a date after a street name becomes another home's lot number",
+   "file": "accounts/connector_names.py",
+   "line": 608,
+   "outcome": "fixed",
+   "note": "After a comma and before a word, the number may be a count: it reads 'an address' and names no home"
+  },
+  {
+   "id": "SIR-933",
+   "severity": "info",
+   "title": "The how-to says without exception that Claude gets no owners' names or home addresses",
+   "file": "community/howto_files/3-board.txt",
+   "line": 658,
+   "outcome": "fixed",
+   "note": "The how-to says Claude gets lot numbers in place of names and addresses"
+  },
+  {
+   "id": "SIR-841",
+   "severity": "medium",
+   "title": "A home address with its number behind gets out, or names the wrong home, when another street follows it",
+   "file": "accounts/connector_names.py",
+   "line": 460,
+   "outcome": "fixed",
+   "note": "The code decides which street a number between two streets belongs to; when both have a home there, no lot is named. Tried on 5,625 pairs of addresses. Test: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-842",
+   "severity": "low",
+   "title": "The \"miss a day\" rule also stops masking after Mr., Mrs., Ms. and Dr. in lower case, and in file names",
+   "file": "accounts/connector_names.py",
+   "line": 584,
+   "outcome": "fixed",
+   "note": "Only the verb miss needs the capital. Test: test_miss_as_a_verb_is_no_title"
+  },
+  {
+   "id": "SIR-941",
+   "severity": "medium",
+   "title": "A house number behind its street is no longer masked when another known street follows it",
+   "file": "accounts/connector_names.py",
+   "line": 460,
+   "outcome": "fixed",
+   "note": "The code decides which street a number between two streets belongs to; when both have a home there, no lot is named. Tried on 5,625 pairs of addresses. Test: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-942",
+   "severity": "low",
+   "title": "A lower-case file name with a title and initial (mr_a_pool.pdf) is no longer masked",
+   "file": "accounts/connector_names.py",
+   "line": 585,
+   "outcome": "fixed",
+   "note": "Only the verb miss needs the capital. Test: test_miss_as_a_verb_is_no_title"
+  }
+ ]
+}

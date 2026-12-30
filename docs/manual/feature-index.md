@@ -68,7 +68,7 @@ Every feature, where it is, its optional-feature switch (Settings → Features, 
 | Help assistant (AI) | off | Gemini key (Keys and connections); a second board member to switch on |
 | The helper's holiday and season looks | on | |
 | The helper's night cap | on | |
-| Claude connector (AI, board only) | off | A second board member to switch on; each board member connects from their own Claude connector page |
+| Claude connector (AI, board only) | off | One board member switches it on; each board member connects from their own Claude connector page |
 
 A switched-off feature leaves the menu and its pages answer "not found"; its records are kept.
 
@@ -86,7 +86,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
 | Yearly summary per home (0.91.0, D202): one year on screen or as a PDF, the owner's own time only; the whole year with each owner marked for the board | HM → My home → My account → Yearly summary; BM → Finance → Owner accounts → a home → Yearly summary | core | owners, household members, former owners (their own time); board, manager, auditor (whole year) | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
 | One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, household members | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
-| Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, household members; board reviews | same |
+| Automatic payments | My account → Make a payment → monthly or annual autopay | Automatic payments | owners, household members; board reviews | same |
 | Home change requests (ARC) | HM → My home → Home change requests (ARC) | core | owners | [arc](arc.md) |
 | Violation notices for my home | HM → My home → Violation notices | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
 | My requests, Ask the board (private to you unless you check Share with my household), Ask for records, board meeting topics; the conversation is the one place for messages | HM → My home → My requests | core / Records requests | owners, household members, tenants | [owners](owners.md#requests) |
@@ -111,7 +111,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Community projects | HM → Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
 | Our community (coming up, have your say, board and committees, neighbor directory count, places to book, projects, announcements; home button; was also About the community, 0.89.0) | Home → Our community; HM → Community → Our community | core (each card follows its page's feature) | community (cards by each page's permission) | [owners](owners.md#our-community) |
 | Board and committees (board members' offices, photos and directory-shared contacts), Neighbor directory (FAQ: a Help tile) | HM → Community → Our community → its cards; Help → Frequently asked questions | FAQ / core / Neighbor directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
-| Lot map (our own drawing of the site plan: address, lot number, current owners' names, hidden ones only for the board, manager and auditor; email and phone only for directory-listed owners; street names set by the board, 0.92.0) | Neighbor directory → Lot map; Settings → Lot map; setup wizard → Homes and owners | Lot map | community (directory: owners, board, manager); street names: board | [owners](owners.md#our-community) |
+| Lot map (our own drawing of the site plan: address, lot number, current owners' names, hidden ones only for the board, manager and auditor; email and phone only for directory-listed owners; street names set by the board, 0.92.0) | Neighbor directory → Lot map; Settings → Lot map; Setup guide → Homes and owners | Lot map | community (directory: owners, board, manager); street names: board | [owners](owners.md#our-community) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | HM → Community → Vendor reviews; BM → Publish & decide → Publish & decide overview → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
 | Volunteering (take turns at a shared job: pick, back out, swap, mark done with a photo; shifts on a set date; a list to ask when help is needed; the committee runs it; volunteer terms) | HM → Community → Volunteer; BM → Property & vendors → Volunteering | Volunteering | owners, household members, tenants volunteer; the activity's committee and the board run it; manager and auditor read | [owners](owners.md#volunteering-d-volunteer) |

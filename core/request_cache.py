@@ -12,7 +12,8 @@ for that request (a context variable set by ``RequestCacheMiddleware``), so
   stored is the same for every reader, or its key names the home, record or
   login it belongs to; a person's roles stay on their own login object
   (core.policy.roles_for);
-* only pages being read (GET and HEAD) remember anything: a form sent
+* only pages being read (GET and HEAD) and a Claude connector question (``reading``)
+  remember anything: a form sent
   (POST), where a service checks a rule or the security level before acting,
   always reads the database;
 * outside a request (the worker, management commands, tests calling a
@@ -26,6 +27,7 @@ a page read that writes so calls ``forget_all()`` afterwards.
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 from collections.abc import Callable
 
@@ -91,6 +93,20 @@ def forget_all(*args, sender=None, **kwargs) -> None:
         store.clear()
         if kept:
             store[_PINNED] = kept
+
+
+@contextlib.contextmanager
+def reading():
+    """Remember values for a read that doesn't come as GET: a Claude connector question
+    (accounts.connector_tools.call), which only ever reads. Never around anything that acts."""
+    if _store.get() is not None:
+        yield
+        return
+    token = _store.set({})
+    try:
+        yield
+    finally:
+        _store.reset(token)
 
 
 def active() -> bool:

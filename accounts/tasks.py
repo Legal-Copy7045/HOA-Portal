@@ -100,3 +100,16 @@ def owner_setup_reminders(timestamp: int) -> int:
     if environment.paused("owner_setup_reminders"):  # the test box, or after a restore
         return 0
     return owner_setup.remind_stalled()
+
+
+@schedule.local("52 10 * * *")  # daily 10:52 community time
+@app.task(queue="maintenance", queueing_lock="connector_reminders", lock="connector_reminders")
+def connector_reminders(timestamp: int) -> int:
+    """One email to a board member whose Claude connection, still in use, ends within days
+    (D-CONNECTOR, owner 2026-12-29); paused on the test box."""
+    from accounts import connector_renew
+    from core import environment
+
+    if environment.paused("connector_reminders"):
+        return 0
+    return connector_renew.send_reminders()

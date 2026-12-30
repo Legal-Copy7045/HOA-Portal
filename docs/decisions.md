@@ -6267,11 +6267,27 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **Owner's request** (2026-12-21): "is there a benefit to building a MCP capability so that you can help me manage the HOA?", then "yes please, and make sure it's secure", and after the plan: "Build them both, full set of capabilities as you outlined." (the board connector in four stages and a sysadmin-only diagnostics scope).
 
-**What** (release A): the portal is its own OAuth 2.1 authorization server and MCP resource server (MCP specification 2026-07-28). Feature `claude_connector` (off by default; a second board member turns it on, approval rule `connector.turn_on`; one board member switches it off, which ends every connection). Board seat holders only (`connector.use`). A pre-registered public client per member, made on their own page with a fresh check; PKCE S256; redirect only to Claude's own callbacks; consent with a fresh passkey or authenticator check; 15-minute audience-bound access tokens; rotating refresh tokens (reuse ends the connection); 7-day connections, 24 hours idle. Tools: `board_needs`, `my_items`, `calendar`, each the same as a page and its permission. Every call audited by tool name and count only; the board is emailed on each new connection. Later releases add the remaining reads and the System administration area (B), drafts that open pre-filled portal forms under the unchanged Approval rules (C, D) and the sysadmin diagnostics scope (E).
+**What** (release A): the portal is its own OAuth 2.1 authorization server and MCP resource server (MCP specification 2026-07-28). Feature `claude_connector` (off by default; a second board member turns it on, approval rule `connector.turn_on` (one board member since 0.230.0, below); one board member switches it off, which ends every connection). Board seat holders only (`connector.use`). A pre-registered public client per member, made on their own page with a fresh check; PKCE S256; redirect only to Claude's own callbacks; consent with a fresh passkey or authenticator check; 15-minute audience-bound access tokens; rotating refresh tokens (reuse ends the connection); 7-day connections, 24 hours idle. Tools: `board_needs`, `my_items`, `calendar`, each the same as a page and its permission. Every call audited by tool name and count only; the board is emailed on each new connection. Later releases add the remaining reads and the System administration area (B), drafts that open pre-filled portal forms under the unchanged Approval rules (C, D) and the sysadmin diagnostics scope (E).
 
 **Choices taken with the plan's recommendations** (the owner's standing rule, 2026-12-19): board members only (no manager, owners or tenants); 7 days and 24 hours idle; a second board member to turn on; owner names where the page shows them, never emails or phones; Anthropic-IP-only WAF rule; no Claude Code (localhost) redirect; build now, switch on in production after go-live. While it is on, the public privacy policy lists Claude under the services in use (0.182 rebuild).
 
 **Trade-offs**: owners' details a member asks about pass through Anthropic (board only, minimized fields, the member's own Claude privacy setting); the portal becomes an OAuth server (small surface: no dynamic registration, no secret, one redirect host, PKCE, tests for each refusal).
+
+**One board member turns it on** (owner, 2026-12-29: "claude connector needs to be able to be activated by one board member, especially in setup mode", then "build the ability to turn it on by one person, hold the full version for now."): the approval rule `connector.turn_on` is gone; any one board member switches the feature on, in setup mode and after it. Only board members can (`features.manage`). A request still waiting for a second member after the update isn't stuck: another member can agree or cancel it, and it ends by itself when anybody switches the connector on. **Trade-off**: one board member alone can now let the board's members send owners' details to Anthropic. What stays: each member connects only their own account, with a fresh passkey or authenticator check; the whole board is emailed at each new connection; Claude only reads; any board member switches it off, which ends every connection; the switch is audited by name. The drafting, reply and diagnostics stages (C, D, E) are on hold.
+
+**30 days, and a renewal** (owner, 2026-12-29: "yes, and include a warning or method to re-authenticate", to "I'd change it to 30 days, ending early only after 7 days without use"): connections last 30 days and end early after 7 days without a question. In the last 5 days the member gets one email and a My items entry, only while the connection works and is in use; **Renew for 30 days** on their Claude connector page asks for the passkey or authenticator check and moves the end date; nothing changes in Claude. An ended connection tells Claude so, with the steps to connect again. Connections open when 0.230.0 is installed get the 30 days counted from when they were made. **Trade-off**: whoever steals a member's Claude sign-in can read what that board account sees for up to 30 days instead of 7, or until the member disconnects; the connection still ends at once with the seat, a password change, a lost second factor, signing out everywhere or the feature switched off.
+
+**More to read** (owner, 2026-12-29: "can you update it to read what it needs to"): eight more reads, each the same as a board page and its permission: the financial statements, the budget against actual, the reserves, vendors with their insurance dates and license numbers, one meeting with its agenda, motions and the board's votes, votes, one home, and the governing rules with their values and citations. Not given: how an owner voted or how many have while a vote is open, contact, bank and tax details, minutes and closed-session notes (a link instead).
+
+## D-CONNECTOR-NAMES. Claude gets lot numbers, not owners' names or addresses (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): "Is there a way to strip out the names and addresses so Claude doesn't see them?", and on links: "you could say lot 117 and provide the link to lot 117's account".
+
+**How**: every connector tool gives "Lot N" in place of owners, co-owners, tenants, contacts and former owners and of home addresses, with a link to that home's page or record. In typed text, names and addresses the portal knows are replaced the same way, whatever the case, accents or spacing; a name two homes share becomes "an owner". Searching by a name or an address gives nothing and says why, the same for a known and an unknown name, so Claude can't learn which lot somebody lives at. Always on, with no setting. The whole answer is checked once more before it leaves.
+
+**What stays by name**: vendors and companies the association deals with, and board members for what they do on the board. As a homeowner a board member is a lot number. When one sat out a vote on their own matter, no voter is named: the missing name would say whose home it is.
+
+**Trade-off**: a misspelling, a nickname, somebody not on record, a house number without its street, or a name made of everyday words ("Rose", "Young") can still get through in typed text; replacing those too would garble ordinary sentences. The connector's page and the manual say so. A lot number is itself public with the county, so this keeps names out of Claude's records; it does not make the homes anonymous.
 
 ## D-LETTER-TRACK. Where a mailed board letter is (owner, 2026-12-29)
 
@@ -6283,6 +6299,34 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **Trade-off**: First-Class mail has no proof of delivery. "Delivered (most likely)" is PostGrid's estimate; only certified mail says who has it.
 
+## D-LAST-RAN. Automations says what each one did (owner's list, 2026-12-29)
+
+**How**: "Last ran" is read from the background jobs and each automation's own records, so nothing new is stored. An automation without a job of its own works when something comes in, and the page says so. A run that failed doesn't count as the last run; the sysadmins hear about it as before. This month's PostGrid mail of the three automations that mail is one line with the portal's estimate, counted only for what the portal sent by itself. There is still no shared limit: each automation keeps its own.
+
+**Also in 0.229.0**: on portal pages, emails and help the word is "autopay" (earlier records keep "auto-pay"). A copy without the certificate page that the file itself rules out is not offered again for 30 days, so nobody presses a button that can only refuse (the button went in 0.231.0, D-SIGNING-DETAILS).
+
+## D-YEAR-END-TRANSFER. An approved transfer to the reserve that was made another way (owner's list, 2026-12-29)
+
+**Problem**: the November transfer was settled only by one bank line of the exact amount within a month. Booked by hand first, made in two parts or made later, it stayed "on its way" for good, the reserve looked too full and the next sweep moved too little.
+
+**How**: the portal also takes a line already booked as a transfer, whenever it comes, as long as account and amount are right. A transfer made in parts or for another amount is settled on the Reserve page by a board member, who checks the lines or records why nothing more comes. After 30 days My items asks. The records are only added to. One board member does it, without a second approval, because no money moves.
+
+**What homes have not paid** of a reserve special assessment or a capital contribution is no money to move: the sweep and "operating is using the reserve's money" leave it out. The books still owe it to the reserve.
+
+## D-FIRST-YEAR-BUDGET. Months the portal knows nothing of are not compared (owner's list, 2026-12-29)
+
+Money for January to March 2027 is collected and spent outside the portal. "Budget so far" leaves those months out, on the owners' page and the board's, and says from which month it compares. An income line starts at the portal's first charge, or earlier if it has a figure of its own; spending starts as a whole. Months imported as history count on both sides, as before.
+
+## D-LEFTOVERS-1229. Smaller choices of 0.229.0 (owner's list, 2026-12-29)
+
+- **1099 figures** leave out a voided check and a payment taken back altogether, in whichever year each was dated. Costs booked straight from a bank line, with no invoice, are one line of the January checklist: the portal can't know who was paid.
+- **A check marked cleared by mistake** may be voided by a board member while no bank line or reconciled statement shows it was paid. The "cleared" record stays and the void is added to it.
+- **An expense credit holds a home's late fees and notices only when it would pay all the home owes** (narrows D-COLLECT-AUTO).
+- **A special assessment installment paid together with another charge** no longer counts as dues paid ahead, so a month skipped later gets its late fee.
+- **A home whose only login has an address known not to accept mail** gets the voting letter. This needs Bounced email to be on.
+- **Another transfer (to a spouse, a trust or an estate)** asks who keeps the home. Nobody loses access unless the board says that nobody who owns it today stays.
+- **The backup alarm** says which of three things is wrong: no backups, no copy away from the server, or a restore test that is due. The last two are told after a day and don't say that data could be lost now.
+
 ## D-SIGNING-DETAILS. Signed PDFs leave out the extra page by themselves (owner, 2026-12-29)
 
 **Owner's request** (2026-12-29), about the button "Make a copy without it" on a signing completed before D-ONE-SHEET-UPLOADS: "by default, will it make one page copies from now on?", then "I'd get rid of it, or make it "Include the Signing Details sheet" and reverse the logic."
@@ -6292,6 +6336,16 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 **The sheet still comes by itself** in the cases of D-ONE-SHEET-UPLOADS, and the signing's page says which one it is. It also stays when somebody filed a newer version on the signed document (that one stays current), when the signing's letter was already sent (its page keeps the file that went out), and while a sealed signing has no seal certificate to seal the copy with.
 
 **Trade-off**: the sheet is a file of its own, not a page added to the signed PDF on request. A second signed file with the sheet would have to be stored and known to Verify, for a page nobody needs in order to check the document.
+
+## D-PASSKEY-FIRST. The sign-in page offers a saved passkey first (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): "can the sign-in page identify if there's a passkey on the machine or in a PW manager and prompt for that first?" and "Make it as smooth as possible. If it doesn't make sense, don't change anything. Not everyone will use a passkey."
+
+**How**: a website is never told whether a passkey is there, but it can ask the browser to offer one itself. `static/js/passkey-offer.js` makes that request (WebAuthn conditional mediation, `autocomplete="email webauthn"`) as the page opens and puts the cursor in the email box, so the browser or password manager lists the passkeys it holds. Choosing one signs in, the same check as the button's. Without a passkey nothing opens by itself; Chrome shows one line, "Use passkey from another device", only when the box is clicked, and the page ends the request at the first letter typed so that it never covers "Email me a sign-in code".
+
+**Choices made**: the button stays, because it also reaches a passkey on a phone or a security key. No pop-up on arrival, and Chrome's "immediate" mode isn't used: it needs a click, works only in Chrome and leaves out passkeys on other devices. The box keeps `email` rather than `username`, so browsers go on offering saved addresses. A failure of the offer is silent and isn't counted in Sign-in insights, except that a passkey that was picked and can't be sent shows the button's own note.
+
+**Trade-off**: none in security. The request names no login and no key, so it says nothing about who has an account. Each visit to the page makes one more small request.
 
 ## D-VERIFY-REDESIGN. The Verify page, the certificate and the Signing Details sheet laid out anew (owner, 2026-12-29)
 

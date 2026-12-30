@@ -11,6 +11,113 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.233.0 — 2026-12-29
+
+The public Verify page, the certificate it offers and the Signing Details sheet have a clearer layout, and a signing's page shows the board how often the document was checked. Nothing needs to be done after installing.
+
+### Added
+
+- How often it was checked, on the page of a completed signing, for the board: the number of checks, when the last one was, how many copies did not match and how many certificates were downloaded. Checks made since the signing was completed count, those before this release too.
+- A second page in the certificate from the Verify page: when each person signed, and that they were shown the document and agreed to sign electronically. Certificates with more than eight signers have further pages.
+
+### Changed
+
+- The Verify page fits a computer screen without scrolling, with the signers' names side by side and their titles below. A PDF is checked as soon as it is chosen or dropped on the page.
+- A code alone is answered with "We found this document". "Your copy is genuine" appears only when the PDF itself matches.
+- When a PDF does not match the code typed before it, the page says so and still shows the document that has the code.
+- The Signing Details sheet shows each signer on one row with their signature, the time and how they confirmed it was them, then what they agreed to and how to check the file. Sheets of documents already signed stay as they are.
+
+### Removed
+
+- The Sign in button on the Verify page, which is meant for people without an account.
+
+## 0.232.0 — 2026-12-29
+
+Claude can now read the association's books, vendors, votes, one meeting, one home and the governing rules, and it gets lot numbers instead of owners' names and home addresses. Nothing needs to be done after installing. Connections stay as they are.
+
+### Added
+
+- More that board members can ask Claude about: the financial statements, the budget against actual, the reserves, vendors with their insurance dates and license numbers, one meeting with its agenda, motions and the board's votes, owners' votes, one home, and the governing rules with their values and citations. How an owner voted, contact details, bank and tax details stay out.
+- A direct link on every row about a home, to that home's own page or record.
+
+### Changed
+
+- Claude gets the lot number in place of the names of owners, tenants and former owners and of home addresses, also in text people typed. This is always on. Vendors keep their names, and board members keep theirs for what they do on the board. A misspelled name, a nickname, a name that is also an everyday word or somebody not on record can still get through; the Claude connector page says so.
+- Searching for a person or an address through Claude gives no result. Ask by lot number.
+
+## 0.231.0 — 2026-12-29
+
+Signed PDFs no longer end with an extra page, and the sign-in page offers a saved passkey first. Nothing needs to be done after installing: a document signed earlier gets a copy without the extra page within a day, or its page says why the page stays. Nobody signs again.
+
+### Added
+
+- Signing Details sheet (PDF), a download of its own on every completed signing: who signed, when and how. It was called the certificate page before.
+- A signing whose PDF still ends with the sheet says why on its page, for example that somebody signed without a place on the document's own pages.
+
+### Changed
+
+- The portal leaves the Signing Details sheet out of a signed PDF by itself whenever every signature has a place on the document's pages. The first signed file is kept, and Verify accepts both.
+- The sign-in page offers a saved passkey first: a browser or password manager that holds one for the portal shows it under the email box. Without a passkey, nothing opens by itself and the emailed code works as before.
+
+### Removed
+
+- The button Make a copy without it on a signing's page. The portal makes that copy by itself.
+
+## 0.230.0 — 2026-12-29
+
+The Claude connector is easier to keep connected: a connection lasts 30 days, and you renew it on your own page. Inspections work in Claude. Nothing needs to be done after installing: a connection that is in use now gets the 30 days.
+
+### Added
+
+- Renew for 30 days, on My profile, Claude connector. It asks for your passkey or authenticator app, and nothing changes in Claude.
+- An email and an entry in My items in the last 5 days before a connection ends, only while it is in use.
+
+### Changed
+
+- A connection to Claude lasts 30 days instead of 7. It ends sooner after 7 days without a question instead of 24 hours.
+- One board member can turn the Claude connector on, in setup mode and after it. A request still waiting for a second member ends when somebody turns it on.
+- When a connection has ended, Claude says so and how to connect again.
+
+### Fixed
+
+- Asking Claude about inspections no longer fails.
+- The photo step of the setup guide shows its picture in a full ring, and the count of features that are on matches the list.
+
+## 0.229.0 — 2026-12-29
+
+The small points left over from earlier reviews: the first year's budget, the year-end transfer to the reserve, 1099 figures, checks, late fees, home transfers and wording on board pages. Nothing needs to be done after installing.
+
+### Added
+
+- Automations says when each one last ran and whether it did anything, and what this month's PostGrid mail of statements, collection notices and standard notices came to together.
+- The transfer was made another way, or not made, on the Reserve page. A transfer to the reserve made in parts or for another amount is matched to its bank lines there, or closed with a reason. My items asks after 30 days.
+- Who keeps the home?, when a home is transferred without a sale, such as into the owner's own trust. Owners marked Stays keep their access, automatic payments and account.
+- A check marked Cleared by mistake can be voided by a board member, as long as the bank shows no payment of it.
+- The 1099 checklist names the payments booked straight from the bank without an invoice, so they are looked at in January.
+
+### Changed
+
+- In the first year, the budget so far starts with the portal's first charge instead of January, on the owners' page and the board's, and says so.
+- What homes have not paid yet of a special assessment for the reserve is no longer counted as money to transfer.
+- A waiting expense credit keeps a home out of late fees and collection notices only when it would pay everything the home owes.
+- The backup warning says which of three things is wrong: no backups, no copy away from the server, or a restore test that is due.
+- New folder and Publish an announcement are at the top of their pages, and a draft invoice shows its next step first.
+- The word is "autopay" everywhere. A meeting that is too soon for its notice shows the first day that works, and paper voting notices on My items name their vote.
+
+### Fixed
+
+- A home that paid a special assessment installment together with another charge now gets a late fee for the months it then skips.
+- A transfer to the reserve that somebody booked by hand first is found, so the reserve no longer looks fuller than it is.
+- A voided check and a payment taken back are left out of the 1099 figures in both years.
+- A home whose only login has an email address that doesn't work gets the voting letter by mail.
+- The number beside a chosen filter can be read in dark mode, and the account of a called-off sale no longer reads Active.
+
+### Maintenance
+
+- PostgreSQL, the file store and the test mail server are on their newest pinned images, and the build's cache action on version 6.
+- The shared build workflows are on project standard 1.7.1.
+- The nightly walk expects the fresh sign-in check on the sign-in email page and the page for where logins are kept.
+
 ## 0.228.0 — 2026-12-29
 
 A board letter sent through PostGrid now shows where it is: on its way, delivered or returned. Nothing needs to be done after installing; letters mailed in the last 60 days are followed too.

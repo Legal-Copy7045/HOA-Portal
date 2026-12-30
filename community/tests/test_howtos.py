@@ -69,6 +69,7 @@ def _screen_words() -> str:
 
 
 def test_every_button_a_step_names_is_on_a_screen():
+    from accounts.connector import CONNECTION_DAYS
     from governance.models import PacketVariant
     from payments import hub
 
@@ -79,6 +80,7 @@ def test_every_button_a_step_names_is_on_a_screen():
         f"\nBuild {PacketVariant.BOARD.label.lower()}\nBuild {PacketVariant.OWNER.label.lower()}"
     )
     words += "\nRecord my decisions for the board"  # core.workflow.for_board
+    words += f"\nRenew for {CONNECTION_DAYS} days"  # accounts/connector.html
     words += "\nDraft the notice"  # governance/meeting/_workspace.html: "a second" once sent
     missing = [
         f"{h.title}: {label}"
@@ -532,7 +534,7 @@ def test_the_ai_never_writes_a_step_or_names_a_guide_of_its_own(helper, monkeypa
 def test_their_own_records_fold_under_the_steps(helper, monkeypatch):
     _says(
         monkeypatch,
-        "Set up, change or stop auto-pay",
+        "Set up, change or stop autopay",
         intent="balance",
     )
     answer = assistant.ask("How do I set up automatic payments?", actor=helper.owner_a)
@@ -644,7 +646,7 @@ def test_several_tasks_show_every_guide_in_working_order(helper, monkeypatch, cl
 
 
 def test_two_ways_to_do_one_thing_are_not_numbered(helper, monkeypatch):
-    _says(monkeypatch, "Make a one-time payment", "Set up, change or stop auto-pay")
+    _says(monkeypatch, "Make a one-time payment", "Set up, change or stop autopay")
     answer = assistant.ask("How do I pay my dues?", actor=helper.owner_a)
     assert len(answer.steps) == 2 and not answer.in_parts
 
@@ -685,7 +687,7 @@ def test_payment_steps_wait_for_a_key_that_can_take_payments(switched_on, commun
     """My account hides those buttons without one (#571)."""
     from payments import services as payment_services
 
-    steps = {"Make a one-time payment", "Set up, change or stop auto-pay"}
+    steps = {"Make a one-time payment", "Set up, change or stop autopay"}
     assert steps <= _titles(community.owner_a, board_view=False)
     monkeypatch.setattr(payment_services, "online_payments_enabled", lambda request=None: False)
     without = _titles(community.owner_a, board_view=False)

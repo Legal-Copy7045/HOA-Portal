@@ -207,6 +207,7 @@ words: sale transfer new owner buyer closing sold ownership deed capital contrib
 1. Open [[Homes and owners]] (under Association) and open the home.
 2. Choose [[Start the transfer]] on the owners' sale request, or [[Transfer to new owner]].
 3. Enter the closing date, the new owners and how any capital contribution is paid.
+When the home moves to a spouse or into the owner's own trust, press [[Stays]] beside the owner who keeps it.
 4. Review it, choose which home documents go to the new owner, and record it.
 If the closing moves or falls through afterward, open the home and choose [[Change this sale]].
 You can't record the sale of your own home. Another board member does that.
@@ -649,10 +650,11 @@ Keep at least two board members who can sign in and two bank signers.
 for: connector.use
 page: connector_page
 feature: claude_connector
-words: claude anthropic ai assistant connector mcp connect chat phone client id disconnect
+words: claude anthropic ai assistant connector mcp connect chat phone client id disconnect renew expire end
 1. Open your profile and choose [[Claude connector]].
 2. Choose [[Get my client ID]] and confirm it's you with your passkey or authenticator app.
 3. In Claude, open Settings, then Connectors, and add a custom connector with the address and the client ID on the page.
 4. Claude opens the portal. Confirm it's you again and choose [[Allow]].
-5. To end it, open the same page and choose [[Disconnect]].
-Every board member is emailed when someone connects. Before you connect, switch off "Help improve Claude" in Claude's privacy settings.
+5. Ask by lot number: Claude gets lot numbers in place of owners' names and home addresses.
+6. To end it, open the same page and choose [[Disconnect]].
+A connection lasts up to 30 days, and ends sooner after 7 days without a question. In its last five days you get an email: open the same page and choose [[Renew for 30 days]]. Every board member is emailed when someone connects. Before you connect, switch off "Help improve Claude" in Claude's privacy settings.

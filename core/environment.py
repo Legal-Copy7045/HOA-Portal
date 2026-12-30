@@ -198,6 +198,11 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "accounts.tasks.invitation_last_days",
     ),
     Job(
+        "connector_reminders",
+        "Reminders to renew a Claude connection",
+        "accounts.tasks.connector_reminders",
+    ),
+    Job(
         "owner_comm_reminders",
         "Reminders to mail owner notices' paper letters",
         "comms.tasks.owner_comm_reminders",

@@ -103,6 +103,7 @@ class Spec:
     # (actor, action, request), with vendor= when it is per vendor: raises on an own matter
     refuse: str = ""
     recent: str = ""  # () -> [(when, words, url)], newest first
+    job: str = ""  # the scheduled job that does it; none: it works when something comes in
     # Whether the change from ``old`` to ``new`` limits lets the portal do more;
     # default: any limit higher, new or gone.
     # A function or its dotted name.

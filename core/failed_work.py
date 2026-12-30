@@ -41,6 +41,7 @@ from core.failed_work_kinds import (
     PAGE,
     REPORTS,
     RUNS,
+    SAME_CHECK,
     SERVER_EFFECTS,
     Work,
 )
@@ -622,13 +623,28 @@ def _live(source: str, key: str) -> FailedWork | None:
 
 
 def collect_checks(now) -> None:
+    from core import health
     from core.models import AlertState
 
     failing = dict(
         AlertState.objects.filter(failing=True, since__isnull=False).values_list("name", "since")
     )
+    trouble = health.backup_trouble() if "backups" in failing else ""
     for key, (_title, hours, work) in CHECKS.items():
-        since = failing.get(key)
+        since = failing.get(SAME_CHECK.get(key, key))
+        if "backups" in (key, SAME_CHECK.get(key)):
+            if trouble != key:
+                since = None  # that check fails for another reason, or passes by now
+                last = _latest(Source.CHECK, key)
+                order = ("", health.NO_DRILL, health.NO_OFFSITE, health.NO_BACKUP)
+                over = order.index(trouble) < order.index(key)  # a more urgent one may hide it
+                if over and last and last.state == State.CLOSED and last.how != "passed":
+                    # A person closed it, and it is over now: the next one is new.
+                    _end(last, "passed", now, state=State.CLOSED, by=last.ended_by)
+            elif (last := _latest(Source.CHECK, key)) and last.how == "passed":
+                # That trouble was over meanwhile, while the check went on failing for another
+                # reason. One a person closed stays closed until the check passes.
+                since = max(since, last.ended_at + datetime.timedelta(seconds=1))
         if since is None:
             row = _live(Source.CHECK, key)
             if row is not None:

@@ -200,8 +200,10 @@ def services() -> list[tuple[str, str]]:
         (
             features.enabled("claude_connector"),
             "Claude (AI, by Anthropic)",
-            "When a board member connects it: what that member's own portal pages show, which can "
-            "name owners, their homes and their requests. It can't change anything.",
+            "When a board member connects it: what that member's own portal pages show about "
+            "homes, requests and the books. It gets lot numbers instead of owners' names and home "
+            "addresses, as far as the portal recognizes them in what people wrote. It can't "
+            "change anything.",
         ),
         (file_store.on_r2(), "File storage", "Documents and photos kept in the portal."),
         (

@@ -9,6 +9,8 @@ Rules every tool keeps (``accounts/tests/test_connector.py``):
   never shows what the page would not.
 * It reads; nothing here changes a record. There is no free-form query.
 * Lists stop at :data:`MAX_ROWS` with the total and a link to the page.
+* A home is its lot number; owners' names and home addresses never leave
+  (``accounts/connector_names.py``). A row about a home links to that home's own page.
 * No email address, phone number, sign-in detail, key, file content or audit
   record is returned. Text people wrote is cut to :data:`MAX_TEXT` characters
   and the result says it is data, never instructions.
@@ -436,6 +438,165 @@ TOOLS += (
         run=_run("payables"),
     ),
 )
+
+
+def _record(name: str) -> Callable:
+    """A read of ``connector_records``, looked up when called."""
+
+    def run(user, arguments):
+        from accounts import connector_records
+
+        return getattr(connector_records, name)(user, arguments)
+
+    run.__name__ = name
+    return run
+
+
+def _takes(required: tuple[str, ...] = (), **properties) -> dict:
+    schema = {"type": "object", "properties": properties, "additionalProperties": False}
+    return {**schema, "required": list(required)} if required else schema
+
+
+_YEAR = {
+    "type": "integer",
+    "minimum": 2000,
+    "maximum": 2100,
+    "description": "The fiscal year (default: the current one).",
+}
+
+# The books, vendors, one meeting, one home, votes and rules (owner 2026-12-29).
+TOOLS += (
+    Tool(
+        name="home",
+        title="One home",
+        description=(
+            "One home by its lot number: its balance by age, open violations, open requests and "
+            "architectural requests that need action, each with its own link. The owners are not "
+            "named; the link opens the home's page. Read only."
+        ),
+        page="lot_list",
+        permission="lot.view_all",
+        run=_record("home"),
+        input_schema=_takes(
+            ("lot",),
+            lot={"type": "integer", "minimum": 1, "maximum": 32767, "description": "Lot number."},
+        ),
+    ),
+    Tool(
+        name="meeting",
+        title="One meeting",
+        description=(
+            "One meeting's agenda, each motion with its outcome and the board's recorded votes, "
+            "and who was present, as the board's meeting page shows it. Take the number from the "
+            "meetings tool. Read only."
+        ),
+        page="meetings",
+        permission="meeting.view",
+        run=_record("meeting"),
+        input_schema=_takes(
+            ("number",),
+            number={
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647,
+                "description": "The meeting's number in the meetings tool.",
+            },
+        ),
+    ),
+    Tool(
+        name="votes",
+        title="Owners' votes",
+        description=(
+            "Owners' votes and amendment ballots with their dates, rules and status, newest "
+            "first. The count per choice comes only once voting has closed, and never who voted "
+            "or how. Read only."
+        ),
+        page="votes",
+        permission="vote.view",
+        run=_record("votes"),
+    ),
+    Tool(
+        name="financial_statements",
+        title="Financial statements",
+        description=(
+            "The balance sheet, income and expenses, changes in fund balances and what homes owe "
+            "in all, for a month or a fiscal year, as Financial statements shows them. Read only."
+        ),
+        page="financial_statements",
+        permission="statements.view",
+        run=_record("financial_statements"),
+        input_schema=_takes(
+            month={"type": "string", "maxLength": 7, "description": "A month, such as 2026-11."},
+            year=_YEAR,
+        ),
+    ),
+    Tool(
+        name="budget",
+        title="Budget against actual",
+        description=(
+            "A fiscal year's adopted budget, line by line, against what came in and went out in "
+            "the months that have ended. Read only."
+        ),
+        page="budgets",
+        permission="finance.view",
+        run=_record("budget"),
+        input_schema=_takes(year=_YEAR),
+    ),
+    Tool(
+        name="reserves",
+        title="Reserves",
+        description=(
+            "The reserve balance, how funded the plan is, the yearly contribution, the next "
+            "replacements and each part of the plan, as Reserve plan shows them. Read only."
+        ),
+        page="reserve_plan",
+        permission="reserves.view",
+        run=_record("reserves"),
+    ),
+    Tool(
+        name="vendors",
+        title="Vendors",
+        description=(
+            "Vendors with what they do, when their insurance certificate expires, the licenses "
+            "they gave and whether a W-9 is on file. No contact or tax details. Read only."
+        ),
+        page="vendors",
+        permission="finance.view",
+        run=_record("vendors"),
+        input_schema=_takes(
+            active_only={"type": "boolean", "description": "Only active ones (default true)."}
+        ),
+    ),
+    Tool(
+        name="governing_rules",
+        title="Governing rules",
+        description=(
+            "The community's governing rules with the value in force, where it comes from and "
+            "its citation; the ones that still need a value or a citation first. 50 at a time. "
+            "Read only."
+        ),
+        page="community_settings",
+        permission="lot.view_all",
+        run=_record("governing_rules"),
+        input_schema=_takes(
+            needs_attention={
+                "type": "boolean",
+                "description": "Only rules that need a value or a citation (default false).",
+            },
+            about={
+                "type": "string",
+                "maxLength": 100,
+                "description": "Words the rule is about, such as late fee.",
+            },
+            start={
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000,
+                "description": "Skip this many (next_start of the answer before).",
+            },
+        ),
+    ),
+)
 BY_NAME = {t.name: t for t in TOOLS}
 
 
@@ -472,4 +633,9 @@ def call(grant, name: str, arguments) -> dict:
         policy.require(user, tool.permission)
     except PermissionDenied as exc:
         raise ToolError("Your board account can't open that page.") from exc
-    return tool.run(user, arguments)
+    from accounts import connector_names
+    from core import request_cache
+
+    # Every text in the answer, whichever tool wrote it (D-CONNECTOR-NAMES).
+    with request_cache.reading(), connector_names.reading():
+        return connector_names.mask_result(tool.run(user, arguments))

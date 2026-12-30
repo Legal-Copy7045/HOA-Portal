@@ -12,6 +12,7 @@ detail, key, file content or audit row. Text owners or others wrote is cut to
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections import Counter
 from itertools import zip_longest
@@ -19,6 +20,8 @@ from itertools import zip_longest
 from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
+
+from accounts import connector_names as names
 
 # Contact details never leave through a search snippet (D-CONNECTOR).
 # Each run of address characters is read once, and the whole run is hidden when it holds an
@@ -39,6 +42,8 @@ _PHONE = re.compile(
 )
 # Search areas left out: they are about people (Homes matches owners' names).
 SEARCH_LEFT_OUT = frozenset({"people", "directory", "lots"})
+# The portal's own pages and help, found by hidden words too; nobody types in them.
+NOT_RECORDS = frozenset({"pages", "help", "howtos"})
 
 
 def _ct():
@@ -54,19 +59,36 @@ def _hide_address(run: re.Match) -> str:
     return "[email]" + ("." if text.endswith(".") else "")
 
 
+def _hide_contacts(text: str) -> str:
+    return _PHONE.sub("[phone]", _RUN.sub(_hide_address, text))
+
+
 def _clean(value) -> str:
-    # Masked before it is cut, or a number at the cut end would leave only partly hidden.
-    text = "" if value is None else str(value)
-    return _ct()._text(_PHONE.sub("[phone]", _RUN.sub(_hide_address, text)))
+    # Masked before it is cut, or a number or a name at the cut end would leave only partly
+    # hidden. Addresses first: a name inside an email address goes with it.
+    text = names.mask(_hide_contacts("" if value is None else str(value)))
+    return names.Shown(_cut(text, _ct().MAX_TEXT))
+
+
+def _cut(text: str, size: int) -> str:
+    """Cut between two words: half of "Lot 12" is another home."""
+    if len(text) <= size:
+        return text
+    whole = text[: size - 1].rsplit(None, 1)[0] if " " in text[: size - 1] else ""
+    whole = re.sub(r"\bLot$", "", whole)
+    return whole.rstrip() + "…"
 
 
 def _clean_snippet(text: str) -> str:
-    """A search snippet is cut to length before it gets here, so an address or a number
-    at a cut end may be only a part, which the masks miss: that end is left out."""
+    """A search snippet is cut to length before it gets here, so an address, a number or a
+    name at a cut end may be only a part, which the masks miss: that end is left out."""
+    known = names.current()
     if text.startswith("…"):
         text = "…" + re.sub(r"^[\d\s()./+\u2010-\u2015-]*", "", text[1:])
+        text = "…" + known.trim_cut_start(text[1:])
     if text.endswith("…"):
-        text = re.sub(r"[\d\s()./+\u2010-\u2015-]*$", "", re.sub(r"\S*$", "", text[:-1])) + "…"
+        text = re.sub(r"[\d\s()./+\u2010-\u2015-]*$", "", re.sub(r"\S*$", "", text[:-1]))
+        text = known.trim_cut_end(text) + "…"
     return _clean(text)
 
 
@@ -145,13 +167,17 @@ def search(user, arguments: dict) -> dict:
     for group in portal_search.search(user, q):
         if group.area.key in SEARCH_LEFT_OUT:
             continue
-        if group.more:
-            more.append(group.area.label)
         rows: list[dict] = []
         found.append(rows)
         labels.append(group.area.label)
         recused = _recused_arc(user, group.results) if group.area.key == "arc" else set()
-        for result in group.results:
+        results = group.results
+        if group.area.key == "vendors":
+            results = _without_contacts(q, results)
+        kept = [r for r in results if group.area.key in NOT_RECORDS or _shows(q, r)]
+        if group.more and kept:
+            more.append(group.area.label)
+        for result in kept:
             if result.url in recused:
                 rows.append(
                     {
@@ -182,7 +208,44 @@ def search(user, arguments: dict) -> dict:
         for label, rows in zip(labels, found, strict=True)
         if len(rows) > shown[label] and label not in more
     ]
-    return _page(mixed, total, "search", query=q, more_in=more)
+    return _page(
+        mixed,
+        total,
+        "search",
+        query=names.Shown(q),  # as Claude sent it, or the mask would answer whose name it is
+        more_in=more,
+        left_out=NOT_BY_NAME,
+    )
+
+
+NOT_BY_NAME = (
+    "Owners' names and home addresses can't be searched for through Claude, so nothing is "
+    "listed for one, whether or not it is on record. Search for a word or a number, or open "
+    "a home by its lot number."
+)
+
+
+def _without_contacts(q: str, results) -> list:
+    """The vendors found, each with its services alone beside its name: the search page also
+    shows the contact person and the notes, where one may be named."""
+    from core.search import snippet
+    from operations.models import Vendor
+
+    ids = {r.url: int(m[1]) for r in results if (m := re.search(r"/(\d+)/$", r.url))}
+    services = dict(Vendor.objects.filter(pk__in=ids.values()).values_list("pk", "services"))
+    return [
+        dataclasses.replace(r, snippet=snippet(q, services.get(ids.get(r.url), "")))
+        for r in results
+    ]
+
+
+def _shows(q: str, result) -> bool:
+    """Only a result that shows ``q`` outside every name and address stays: "es fence" also
+    finds "Reyes fence", and the lot number beside it would say whose fence that is."""
+    text = "\n".join((result.title, getattr(result, "detail", "") or "", result.snippet or ""))
+    # An email address or a phone number that is never shown is never confirmed either.
+    text = _hide_contacts(text)
+    return q.casefold() in names.current().mask(text, instead="\u2026").casefold()
 
 
 # --- Architectural review ---------------------------------------------------------------------
@@ -191,7 +254,7 @@ def search(user, arguments: dict) -> dict:
 def arc_queue(user, arguments: dict) -> dict:
     """The review queue as Architectural review opens it: what needs action,
     soonest decision first."""
-    from arc import services, shown
+    from arc import services
     from arc.models import ArcRequest
 
     ct = _ct()
@@ -202,21 +265,25 @@ def arc_queue(user, arguments: dict) -> dict:
         .order_by(F("review_due_on").asc(nulls_last=True), "created_at")
     )
     total = rows.count()
-    items = []
-    for r in rows[: ct.MAX_ROWS]:
-        recused = services.is_recused(user, r)
-        item = {
-            "number": f"ARC-{r.pk}",
-            "home": r.lot.label,
-            "status": shown.label(r),
-            "decision_due": ct._when(shown.decision_due(r)),
-            "you_are_recused": recused,
-            "link": ct._link(reverse("arc_detail", args=[r.pk])),
-        }
-        if not recused:  # recused: number, home and status only, as arc_request
-            item.update(project=_clean(r.title), types=r.types_display)
-        items.append(item)
-    return _page(items, total, "arc_list")
+    return _page([arc_row(user, r) for r in rows[: ct.MAX_ROWS]], total, "arc_list")
+
+
+def arc_row(user, r) -> dict:
+    from arc import services, shown
+
+    ct = _ct()
+    recused = services.is_recused(user, r)
+    item = {
+        "number": f"ARC-{r.pk}",
+        "home": names.home(r.lot),
+        "status": shown.label(r),
+        "decision_due": ct._when(shown.decision_due(r)),
+        "you_are_recused": recused,
+        "link": ct._link(reverse("arc_detail", args=[r.pk])),
+    }
+    if not recused:  # recused: number, home and status only, as arc_request
+        item.update(project=_clean(r.title), types=r.types_display)
+    return item
 
 
 def arc_request(user, arguments: dict) -> dict:
@@ -236,7 +303,7 @@ def arc_request(user, arguments: dict) -> dict:
         raise ct.ToolError("There is no such request you may open.")
     out = {
         "number": f"ARC-{r.pk}",
-        "home": r.lot.label,
+        "home": names.home(r.lot),
         "status": shown.label(r),
         "link": ct._link(reverse("arc_detail", args=[r.pk])),
         "shown": 1,
@@ -269,11 +336,17 @@ def arc_request(user, arguments: dict) -> dict:
 
 
 def violations(user, arguments: dict) -> dict:
-    from compliance.models import Violation, ViolationState
-    from core import conflicts
-
     ct = _ct()
     open_only = _bool(arguments, "open_only", True)
+    rows = violation_rows(user, open_only)
+    total = rows.count()
+    items = [violation_row(user, v) for v in rows[: ct.MAX_ROWS]]
+    return _page(items, total, "violations", open_only=open_only)
+
+
+def violation_rows(user, open_only: bool = True):
+    from compliance.models import Violation, ViolationState
+
     rows = Violation.objects.for_user(user).select_related("lot")
     if open_only:
         rows = rows.exclude(
@@ -284,31 +357,37 @@ def violations(user, arguments: dict) -> dict:
                 ViolationState.CLOSED,
             )
         )
-    rows = rows.order_by(F("follow_up_on").asc(nulls_last=True), "-created_at")
-    total = rows.count()
-    items = [
-        {
-            "number": v.pk,
-            "home": v.lot.label,
-            "category": v.get_category_display(),
-            "status": v.get_state_display(),
-            "observed": ct._when(v.observed_on),
-            "cure_by": ct._when(v.cure_by),
-            # The board's own date, never shown to the member whose home it is (D65).
-            "follow_up": None if conflicts.own_matter(user, v) else ct._when(v.follow_up_on),
-            "description": _clean(v.description)[:500],
-            "link": ct._link(reverse("violation_detail", args=[v.pk])),
-        }
-        for v in rows[: ct.MAX_ROWS]
-    ]
-    return _page(items, total, "violations", open_only=open_only)
+    return rows.order_by(F("follow_up_on").asc(nulls_last=True), "-created_at")
+
+
+def violation_row(user, v) -> dict:
+    from core import conflicts
+
+    ct = _ct()
+    return {
+        "number": v.pk,
+        "home": names.home(v.lot),
+        "category": v.get_category_display(),
+        "status": v.get_state_display(),
+        "observed": ct._when(v.observed_on),
+        "cure_by": ct._when(v.cure_by),
+        # The board's own date, never shown to the member whose home it is (D65).
+        "follow_up": None if conflicts.own_matter(user, v) else ct._when(v.follow_up_on),
+        "description": names.Shown(_cut(_clean(v.description), 500)),
+        "link": ct._link(reverse("violation_detail", args=[v.pk])),
+    }
 
 
 def owner_requests(user, arguments: dict) -> dict:
+    ct = _ct()
+    rows = request_rows(user)
+    return _page([request_row(r) for r in rows[: ct.MAX_ROWS]], rows.count(), "requests")
+
+
+def request_rows(user):
     from operations.models import OPEN_REQUEST_STATES, OwnerRequest
 
-    ct = _ct()
-    rows = (
+    return (
         OwnerRequest.objects.for_user(user)
         .select_related("lot")
         .filter(state__in=OPEN_REQUEST_STATES)
@@ -319,27 +398,26 @@ def owner_requests(user, arguments: dict) -> dict:
             "created_at",
         )
     )
-    total = rows.count()
-    items = [
-        {
-            "number": r.pk,
-            "home": r.lot.label if r.lot_id else "",
-            "type": r.get_request_type_display(),
-            "subject": _clean(r.subject),
-            "status": r.get_state_display(),
-            "respond_by": ct._when(r.respond_by) if r.first_response_at is None else None,
-            "assigned": r.assignee_id is not None,
-            "answered": r.first_response_at is not None,
-            "link": ct._link(reverse("request_detail", args=[r.pk])),
-        }
-        for r in rows[: ct.MAX_ROWS]
-    ]
-    return _page(items, total, "requests")
+
+
+def request_row(r) -> dict:
+    ct = _ct()
+    return {
+        "number": r.pk,
+        "home": names.home(r.lot if r.lot_id else None),
+        "type": r.get_request_type_display(),
+        "subject": _clean(r.subject),
+        "status": r.get_state_display(),
+        "respond_by": ct._when(r.respond_by) if r.first_response_at is None else None,
+        "assigned": r.assignee_id is not None,
+        "answered": r.first_response_at is not None,
+        "link": ct._link(reverse("request_detail", args=[r.pk])),
+    }
 
 
 def inspections(user, arguments: dict) -> dict:
     from operations import inspections as svc
-    from operations.models import Reason
+    from operations.inspection_models import Reason
 
     ct = _ct()
     today = timezone.localdate()
@@ -388,6 +466,7 @@ def meetings(user, arguments: dict) -> dict:
     total = rows.count()
     items = [
         {
+            "number": m.pk,
             "title": _clean(m.title),
             "kind": m.get_kind_display(),
             "starts": ct._when(m.starts_at),
@@ -433,6 +512,7 @@ def elections(user, arguments: dict) -> dict:
 def delinquency(user, arguments: dict) -> dict:
     """Homes past due, as Collections lists them: what is open by age, then the
     former owners who still owe on an account closed at a sale."""
+    from core import conflicts
     from ledger import collection_policy as cp
     from ledger import former_owners, services
 
@@ -447,22 +527,28 @@ def delinquency(user, arguments: dict) -> dict:
     for lot, balance, a in rows:
         for b in services.BUCKETS:
             totals[b] += a[b]
+        # Nobody reads the board's next step about their own home here (D65).
+        line = None if conflicts.own_matter(user, lot) else lines.get(lot.pk)
         items.append(
             {
-                "home": lot.label,
+                "home": names.home(lot),
                 "balance": _dollars(balance),
                 "by_age": {label: _dollars(c) for label, c in services.aging_columns(a)},
+                "status": _clean(line.status) if line else "",
+                "next_step": _clean(line.next_label) if line else "",
+                "next_step_on": ct._when(line.due_on) if line else None,
                 "link": ct._link(reverse("lot_ledger", args=[lot.pk])),
             }
         )
     former = [
         {
-            "home_sold": row.lot.label,
+            "home_sold": names.home(row.lot),
             "account": row.account.number,
             "balance": _dollars(row.balance_cents),
             "past_due": _dollars(row.past_due_cents),
             "days_past_due": row.days_past_due,
             "status": _clean(former_owners.status_for(user, row)),
+            "link": ct._link(reverse("lot_ledger", args=[row.lot.pk])),
         }
         for row in former_owners.standings()
     ]

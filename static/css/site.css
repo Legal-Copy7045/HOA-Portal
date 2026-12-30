@@ -542,7 +542,7 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
    here, for every filter pill and tab with a count. */
 .filters a, .subnav a { gap: .4rem; white-space: nowrap; }
 .filters a > .badge, .filters a > .badge-count, .subnav a > .badge, .subnav a > .badge-count { flex: none; margin: 0; }
-.filters a[aria-current="true"] > .badge { background: var(--surface); color: var(--green-800); }
+.filters a[aria-current="true"] > .badge { background: var(--surface); color: var(--ink); }
 .subnav { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
 .subnav a { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .8rem; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .subnav a:hover { color: var(--ink); }

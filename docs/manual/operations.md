@@ -18,7 +18,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Claude connections (D-CONNECTOR)
 
-**Where:** System administration → **Claude connections** (sysadmins; shown while the board has the Claude connector on). Which board members have Claude connected, since when, their last question, how many calls and when each connection ends at the latest. **End this connection** stops it at once and emails the board member, who can connect again from their own page. To stop everyone, a board member switches the connector off on Features. The page shows names, dates and counts only, never what was asked.
+**Where:** System administration → **Claude connections** (sysadmins; shown while the board has the Claude connector on). Which board members have Claude connected, since when, their last question, how many calls and the latest day each connection ends unless its member renews it (7 days without a question ends it sooner). **End this connection** stops it at once and emails the board member, who can connect again from their own page. To stop everyone, a board member switches the connector off on Features. The page shows names, dates and counts only, never what was asked.
 
 ## Helper insights
 

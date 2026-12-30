@@ -1563,6 +1563,7 @@ _SPECS = [
     _spec("connector.client_made", "A board member made a Claude connector client ID", "replaced"),
     _spec("connector.approved", "A board member approved Claude's connection request", "scope"),
     _spec("connector.connected", "Claude connected to the portal for a board member", "scope"),
+    _spec("connector.renewed", "A board member renewed their Claude connection"),
     _spec("connector.disconnected", "A Claude connection ended", "reason"),
     _spec("connector.refused", "A Claude connector token request was refused", "step"),
     _spec(
@@ -3254,6 +3255,13 @@ _SPECS = [
         "sweep_id",
         "line_id",
         "expected_id",
+    ),
+    _spec(
+        "year_end.transfer_closed",
+        "Approved transfer recorded as not coming",
+        "sweep_id",
+        "expected_id",
+        "left_cents",
     ),
     # 0.48.0: a deposit without a reference matched to the owner it names.
     _spec(

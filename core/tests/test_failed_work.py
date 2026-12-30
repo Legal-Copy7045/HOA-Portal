@@ -762,3 +762,79 @@ def test_an_audit_export_that_was_not_built_ends_as_failed(monkeypatch):
     monkeypatch.setattr("ledger.books.audit_export.build", lambda e: SimpleNamespace(ok=False))
     with pytest.raises(RuntimeError, match="not built"):
         tasks.build_audit_export(1)
+
+
+@pytest.mark.parametrize(
+    ("trouble", "title", "hours"),
+    [
+        ("backups", "Backups are not being made", 2),
+        ("backups_offsite", "Backups are kept only on the portal's own server", 24),
+        ("backups_drill", "It is time to test that a backup can be restored", 24),
+    ],
+)
+def test_the_board_is_told_what_is_wrong_with_the_backups(
+    president, monkeypatch, trouble, title, hours
+):
+    """0.229.0 (#830): a restore test that is due never says that entries could be lost."""
+    monkeypatch.setattr("core.health.backup_trouble", lambda: trouble)
+    AlertState.objects.create(name="backups", failing=True, since=_ago())
+    failed_work.sweep(NOON + datetime.timedelta(hours=hours, minutes=-1))
+    assert not FailedWork.objects.exists()
+    failed_work.sweep(NOON + datetime.timedelta(hours=hours))
+    assert [i.title for i in failed_work.board_items(president)] == [title]
+
+
+def test_backups_that_start_again_leave_only_what_is_still_missing(president, monkeypatch):
+    AlertState.objects.create(name="backups", failing=True, since=_ago(days=2))
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups")
+    failed_work.sweep(NOON)
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups_offsite")
+    failed_work.sweep(NOON + datetime.timedelta(hours=1))
+    assert FailedWork.objects.get(key="backups").how == "passed"
+    titles = [i.title for i in failed_work.board_items(president)]
+    assert titles == ["Backups are kept only on the portal's own server"]
+
+
+def test_which_of_the_three_fails_the_backups_check(settings, monkeypatch):
+    from core import health, offsite
+
+    settings.DEPLOYMENT_STAGE = "production"
+    now = timezone.now()
+    assert health.backup_trouble() == health.NO_BACKUP
+    Heartbeat.objects.create(name="backup_local", at=now)
+    monkeypatch.setattr(offsite, "configured", lambda: False)
+    assert health.backup_trouble() == health.NO_OFFSITE
+    monkeypatch.setattr(offsite, "configured", lambda: True)
+    assert health.backup_trouble() == health.NO_OFFSITE  # set up, but no copy yet
+    Heartbeat.objects.create(name="backup_offsite", at=now)
+    assert health.backup_trouble() == health.NO_DRILL
+    Heartbeat.objects.create(name="restore_drill", at=now)
+    assert health.backup_trouble() == "" and health._backups()[0]
+
+
+def test_a_backup_trouble_a_person_closed_stays_closed(president, monkeypatch):
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups_drill")
+    AlertState.objects.create(name="backups", failing=True, since=_ago(days=2))
+    failed_work.sweep(NOON)
+    row = FailedWork.objects.get()
+    failed_work.close(president, row.pk)
+    failed_work.sweep(NOON + datetime.timedelta(days=3))
+    assert not failed_work.board_items(president) and FailedWork.objects.count() == 1
+    # A late backup only hides the drill that is still due: it stays closed.
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups")
+    failed_work.sweep(NOON + datetime.timedelta(days=4))
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups_drill")
+    failed_work.sweep(NOON + datetime.timedelta(days=6))
+    assert FailedWork.objects.filter(key="backups_drill").count() == 1
+
+
+def test_a_closed_backup_trouble_that_ended_and_came_back_is_told_again(president, monkeypatch):
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups")
+    AlertState.objects.create(name="backups", failing=True, since=_ago(days=2))
+    failed_work.sweep(NOON)
+    failed_work.close(president, FailedWork.objects.get(key="backups").pk)
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups_drill")
+    failed_work.sweep(NOON + datetime.timedelta(days=1))  # backups run again
+    monkeypatch.setattr("core.health.backup_trouble", lambda: "backups")
+    failed_work.sweep(NOON + datetime.timedelta(days=9))
+    assert FailedWork.objects.filter(key="backups").count() == 2

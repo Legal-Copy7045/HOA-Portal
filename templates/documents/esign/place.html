@@ -15,7 +15,7 @@
       <ol class="place-signers">{% for s in signers %}<li class="place-signer" data-place-signer="{{ s.person.pk }}" data-name="{{ s.person.display_name }}">
         <button type="button" class="place-pick" data-place-pick aria-pressed="false"><span class="place-number" aria-hidden="true">{{ forloop.counter }}</span><span>{{ s.person.display_name }}<span class="small muted" data-place-where>On the Signing Details sheet only</span></span></button>
         <button type="button" class="secondary small" data-place-toggle hidden>Put on this page</button></li>{% endfor %}</ol>
-      <p class="small muted">With a place for every signer, the signed PDF gets no extra page: the foot of each page says where to check it online. A signer without a place signs on a Signing Details sheet added at the end; a document that was signed here before gets one too.</p>
+      <p class="small muted">With a place for every signer, the signed PDF gets no extra page: the foot of each page says where to check it online. A signer without a place signs on a Signing Details sheet added at the end; so does a typed name too long for its place, a very narrow page, a document signed here before and one from an executive session.</p>
       <form method="post">{% csrf_token %}<input type="hidden" name="seen" value="{{ seen }}"><input type="hidden" name="places" value="{{ places }}" data-place-field>
         <div class="form-actions">{% if signers %}<button type="submit" name="action" value="send">Send</button>{% endif %}<button type="submit" name="action" value="discard" class="secondary" formnovalidate>Put away</button></div>
       </form>

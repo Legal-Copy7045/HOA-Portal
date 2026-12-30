@@ -453,6 +453,24 @@ def _current(lot, on) -> list[Ownership]:
         )
 
 
+def may_stay(lot, data: dict) -> list[Person]:
+    """Today's owners who could stay in "another transfer" (to a spouse or a trust) and are
+    not on the list of new owners yet; none for a sale. The portal treats everyone left out
+    as a seller, so the board answers for each of them (#830, S3)."""
+    if (data["sale"] or {}).get("kind") != "other":
+        return []
+    out = []
+    for o in _current(lot, _date(data)):
+        if o.person_id not in data["existing"] and o.person not in out:
+            out.append(o.person)
+    return out
+
+
+def stays(lot, data: dict) -> bool:
+    """Whether one of today's owners is among the new ones."""
+    return any(o.person_id in data["existing"] for o in _current(lot, _date(data)))
+
+
 def _existing(ids) -> list[Person]:
     with system_access("transfer: chosen people"):
         found = {p.pk: p for p in Person.objects.filter(pk__in=ids).select_related("user")}
@@ -806,7 +824,9 @@ def _check_follow_ups(actor, *, invites, choices, forwarding) -> None:
 
 
 def out_of_date(data: dict) -> None:
-    """The sale or the new owners changed: a review opened before can't confirm this."""
+    """The sale or the new owners changed: a review opened before can't confirm this, and
+    who stays is asked again."""
+    data.pop("nobody_stays", None)
     if data.get("token"):
         data["token"] = new_token()
 

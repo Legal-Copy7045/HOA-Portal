@@ -742,7 +742,7 @@ def test_a_claim_they_asked_to_have_credited_waits(due):
         actor=owner,
     )
     reimbursements.approve(claim, actor=due["board"])
-    assert claim_credit.waiting_accounts() == set()
+    assert claim_credit.waiting_accounts() == {}
     (home,) = claim_credit.homes(claim)
     claim_credit.ask(
         claim,

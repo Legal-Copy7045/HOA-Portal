@@ -561,6 +561,24 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
     return state(action)
 
 
+def settle(action, *, actor, request=None, note: str) -> bool:
+    """What an open action asks for was done another way: it ends as carried out, without
+    running it. False when it had already ended."""
+    from core.models import DelayedAction, DelayedActionEvent
+
+    try:
+        with transaction.atomic():
+            lock(DelayedAction, action.pk)
+            # Read again under the lock: a caller's action may hold the events of before it.
+            if not state(action, list(DelayedActionEvent.objects.filter(action=action))).is_open:
+                return False
+            _event(action, "applied", actor, note=note)
+            _audit("delayed.applied", actor, request, kind=action.kind, delayed_id=action.pk)
+    except IntegrityError:  # canceled at the same moment (one ending each, by constraint)
+        return False
+    return True
+
+
 def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
     """Carry the action out now (inside the caller's transaction)."""
     h = handler(action.kind) if _known(action.kind) else None

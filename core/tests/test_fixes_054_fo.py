@@ -199,6 +199,7 @@ def test_year_so_far_shows_its_working(client, board, monkeypatch):
         "source": insights.LIVE,
         "through": datetime.date(2026, 10, 1),
         "months_done": 10,
+        "counted_from": [],
         "totals": {
             "income": {"actual": 98000, "budget_ytd": 100000, "annual": 120000},
             "expense": {"actual": 45000, "budget_ytd": 40000, "annual": 48000},

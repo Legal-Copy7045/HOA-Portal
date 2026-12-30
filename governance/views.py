@@ -433,6 +433,7 @@ def render_meeting(
             if can_manage
             else [],
             "short_days": services.notice_shortfall_days(meeting) if can_manage else None,
+            "notice_fits_on": services.notice_fits_on(meeting) if can_manage else None,
             # "See the page owners see" (?view=owner) shows only what owners
             # get: the owner packet, never the board's (review M1, 0.69.0).
             "packets": _packets_for_view(request, user, meeting),

@@ -1,6 +1,6 @@
 """The One-time payment cards with the Cheapest first (owner, 2026-12-05);
 side by side on a wide screen and one above another on a phone since
-2026-12-15, like the auto-pay cards ("consistent across all 3 options").
+2026-12-15, like the autopay cards ("consistent across all 3 options").
 Fictional data; a fake stands in for Stripe."""
 
 import html
@@ -39,7 +39,7 @@ def test_the_cheapest_card_is_first_and_the_cards_sit_side_by_side(client, w):  
     page = _page(client, w["owner"], w["lot"])
     assert _order(page) == ["bank", "debit", "credit"]
     assert 'data-testid="cheapest"' in _first_card(page)
-    # Owner 2026-12-15: side by side like the auto-pay cards (one above another on a phone).
+    # Owner 2026-12-15: side by side like the autopay cards (one above another on a phone).
     assert '<div class="pay-methods grid grid-3 pay-cards" data-testid="pay-methods">' in page
 
 

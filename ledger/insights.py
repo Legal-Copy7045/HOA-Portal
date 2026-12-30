@@ -696,10 +696,24 @@ def _category_rows(
         for account, v in getattr(m, attr or kind).items():
             actual[account] += v
             by_month[account][i] += v
+    # As ``budget_progress``: no budget for the leading months the portal holds nothing of.
+    from ledger import go_live as go_live_dates
+
+    first = go_live_dates.first_charge_on() if fy_months else None
+
+    def empty(i, account):
+        if fy_months[i].source != LIVE:
+            return False
+        rows_ = [account] if kind == "income" else list(by_month)
+        return not any(by_month[a][i] for a in rows_ if a in by_month)
+
     rows = []
     for account in sorted(set(actual) | set(plan[kind])):
         planned = plan[kind].get(account, [0] * 12)
-        ytd = sum(planned[:done])
+        start = go_live_dates.months_not_kept(
+            [m.month for m in fy_months[:done]], first, lambda i, a=account: empty(i, a)
+        )
+        ytd = sum(planned[start:done])
         annual = sum(planned)
         a = actual.get(account, 0)
         if not annual and not a:
@@ -710,6 +724,7 @@ def _category_rows(
                 "actual": a,
                 "budget_ytd": ytd,
                 "annual": annual,
+                "start": start if annual else 0,
                 "planned": planned,
                 "months": by_month[account],
                 "status": status_for(kind, a, ytd, annual),
@@ -721,6 +736,17 @@ def _category_rows(
 
 
 FUND_LABELS = {"operating": "Operating fund", "reserve": "Reserve fund"}
+
+
+def left_out_note(groups: list[dict]) -> str:
+    """Said beside a table of ``fund_groups`` whose budget so far leaves the first months out
+    (``_category_rows``), else empty."""
+    if not any(r["start"] for g in groups for r in g["rows"]):
+        return ""
+    return (
+        "Months before the portal's first charge with nothing recorded are left out of the "
+        "budget so far."
+    )
 
 
 def fund_groups(
@@ -906,11 +932,11 @@ def owner_view(
     if spend:
         ctx["chart_spend"] = charts.budget_bars(
             spend[:10],
-            title=f"Spending by category, {fy}, against the year's budget"
+            title=f"Spending by category, {fy}, against the budget"
             if past
             else f"Spending by category, {fy} so far, against the budget",
             desc=(
-                f"Each bar is the spending of {fy}; the mark is the year's budget. "
+                f"Each bar is the spending of {fy}; the mark is the budget. "
                 if past
                 else "Each bar is spending so far this year; the mark is the budget for the "
                 "time of year. "
@@ -951,7 +977,9 @@ def owner_notes(ctx: dict) -> list[str]:
         pct = total_actual * 100 // total_ytd
         verdict = "on track" if pct <= 105 else "above plan"
         if past:
-            notes.append(f"Spending in {fy} was {pct}% of the year's budget: {verdict}.")
+            whole = total_ytd == sum(r["annual"] for r in spend)
+            of = "year's budget" if whole else "budget for the months the portal kept"
+            notes.append(f"Spending in {fy} was {pct}% of the {of}: {verdict}.")
         else:
             notes.append(
                 f"Spending so far in {fy} is {pct}% of the budget for the time of year: {verdict}."
@@ -1017,7 +1045,7 @@ def align_with_progress(ctx: dict, progress: dict) -> dict:
     changed in place and returned."""
     from ledger import charts
 
-    if not progress or not progress.get("ledger_months"):
+    if not progress or not (progress.get("ledger_months") or progress.get("counted_from")):
         return ctx
     if progress.get("fiscal_year") != ctx.get("fiscal_year"):
         return ctx
@@ -1058,7 +1086,7 @@ def align_with_progress(ctx: dict, progress: dict) -> dict:
     if spend:
         ctx["chart_spend"] = charts.budget_bars(
             spend[:10],
-            title=f"Spending by category, {fy}, against the year's budget"
+            title=f"Spending by category, {fy}, against the budget"
             if past
             else f"Spending by category, {fy} so far, against the budget",
             desc="Each bar is spending so far this year; the mark is the budget for the "
@@ -1071,6 +1099,20 @@ def align_with_progress(ctx: dict, progress: dict) -> dict:
 # --- Owners' Budget page: actual so far beside each line --------------------------------------
 
 
+def _counted_from(left_out: dict[str, int], months: list, n: int) -> list[dict]:
+    """[{what, day}]: from which month each group is compared, where that is not the year's
+    first (``budget_progress``), those from the same month together."""
+    names = {"income": "money in", "expense": "money out", "reserve": "the reserve contribution"}
+    by_start: dict[int, list[str]] = defaultdict(list)
+    for kind, name in names.items():
+        if kind in left_out:
+            by_start[left_out[kind]].append(name)
+    return [
+        {"what": " and ".join(what), "day": months[start] if start < n else None}
+        for start, what in sorted(by_start.items())
+    ]
+
+
 def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dict:
     """Each budget line of ``fiscal_year`` with its budget for the year, its
     budget and actual for the months that have ended (the last complete
@@ -1081,6 +1123,7 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
     books from go-live, the imported history before it (unaudited). Totals
     by category only: never a home."""
     from ledger import chart, reserve_due
+    from ledger import go_live as go_live_dates
     from ledger.books import periods, statements
     from ledger.books.statements import _budget_account
     from ledger.historic import budgets as historic_budgets
@@ -1176,24 +1219,52 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
     # 2026-12-02: never $0 where the ledger has figures): the portal
     # ledger's actuals for the adopted budget's lines (ledger.services.
     # budget_vs_actual, what the owners' summary read), so labelled.
-    ledger_months = []
     missing = [i for i, d in enumerate(year_months_) if d in done and d not in covered]
+    recorded: dict[int, set] = defaultdict(set)  # month -> the lines with a figure of their own
     if missing and live is not None:
         from ledger import services as ledger_services
 
         for row in ledger_services.budget_vs_actual(live)["rows"]:
-            added = sum(row["actual"][i] for i in missing if i < len(row["actual"]))
-            if added:
-                actual[line_key(row["line"])] += added
-        ledger_months = [year_months_[i] for i in missing]
+            for i in missing:
+                if i < len(row["actual"]) and row["actual"][i]:
+                    actual[line_key(row["line"])] += row["actual"][i]
+                    recorded[i].add(line_key(row["line"]))
+    # The months before the portal's first charge that it holds nothing of are left out of
+    # "Budget so far" too (#830): an income line by itself (bank interest says nothing about
+    # assessments), the spending and the reserve contribution as a whole.
+    first = go_live_dates.first_charge_on()
+    early = [d for d in live_days if first is not None and d < first.replace(day=1)]
+    for d in early:
+        kept = live_total(d, d)
+        if kept is None:
+            continue
+        lines = recorded[year_months_.index(d)]
+        lines |= {
+            read_by.get(chart.canonical(a), ("income", a)) for a, v in kept.income_op.items() if v
+        }
+        lines |= {("expense", a) for a, v in kept.expense_op.items() if v}
+        lines |= {("reserve", "reserve")} if kept.to_reserve else set()
     n = len(done)
+
+    def begins(key) -> int:
+        def empty(i):
+            if year_months_[i] in by_day:
+                return False
+            return not any(k == key if key[0] == "income" else k[0] == key[0] for k in recorded[i])
+
+        return go_live_dates.months_not_kept(done, first, empty)
+
+    left_out: dict[str, int] = {}
     groups: dict[str, list[dict]] = {"income": [], "expense": [], "reserve": []}
     for key in set(plan) | {k for k, v in actual.items() if v}:
         kind, account = key
         names, values = plan.get(key, ([account], [0] * 12))
-        annual, ytd, a = sum(values), sum(values[:n]), actual.get(key, 0)
+        start = begins(key)
+        annual, ytd, a = sum(values), sum(values[start:n]), actual.get(key, 0)
         if not annual and not a:
             continue
+        if start and annual:
+            left_out[kind] = max(start, left_out.get(kind, 0))
         status_kind = "income" if kind == "reserve" else kind
         groups[kind].append(
             {
@@ -1242,7 +1313,8 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         "source": source,
         "through": done[-1] if done else None,
         "months_done": n,
-        "full_year": n == 12,
+        "full_year": n == 12 and not left_out,
+        "counted_from": _counted_from(left_out, year_months_, n),
         "income": groups["income"],
         "expense": groups["expense"],
         "reserve": groups["reserve"],
@@ -1262,7 +1334,11 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         ],
         "sources": note,
         "basis_line": basis_line(note),
-        "ledger_months": ledger_months,
+        "ledger_months": [
+            year_months_[i]
+            for i in missing
+            if live is not None and (recorded.get(i) or i >= min(left_out.values(), default=0))
+        ],
         "unaudited": UNAUDITED,
     }
 
@@ -1291,6 +1367,8 @@ def board_view(today: datetime.date | None = None, *, fiscal_year: int | None = 
     # read as operating income); each group with its subtotal.
     ctx["expense_groups"] = fund_groups(fy_months, plan, done, "expense")
     ctx["income_groups"] = fund_groups(fy_months, plan, done, "income", one_off=one_off)
+    ctx["expense_left_out"] = left_out_note(ctx["expense_groups"])
+    ctx["income_left_out"] = left_out_note(ctx["income_groups"])
     ctx["seasonal_expense"] = [r for g in ctx["expense_groups"] for r in g["rows"]]
     ctx["seasonal_income"] = [r for g in ctx["income_groups"] for r in g["rows"]]
     # The tile's operating expenses and the Operating group reconcile:

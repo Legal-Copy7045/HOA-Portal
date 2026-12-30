@@ -85,6 +85,14 @@ def test_every_release_b_tool_names_a_real_page_and_a_board_permission():
         "elections",
         "delinquency",
         "payables",
+        "financial_statements",
+        "budget",
+        "reserves",
+        "vendors",
+        "meeting",
+        "votes",
+        "home",
+        "governing_rules",
     ):
         assert wanted in names, wanted
     for tool in connector_tools.TOOLS:
@@ -100,7 +108,7 @@ def test_violations_show_open_ones_with_a_link_and_no_contact_details(board):
     out = connector_reads.violations(board, {})
     assert out["total"] == 1
     row = out["items"][0]
-    assert row["home"] == lot.label
+    assert row["home"] == f"Lot {lot.number}"
     assert row["link"].startswith(BASE + "/")
     assert "555-867-5309" not in row["description"]
     assert "fence.owner@example.test" not in row["description"]
@@ -286,7 +294,7 @@ def test_a_connection_that_already_stopped_is_not_ended_by_the_sysadmin(
     _tokens(client, board)
     grant = ConnectorGrant.objects.unscoped("t").get(user=board)
     ConnectorGrant.objects.unscoped("t").update(
-        last_used_at=timezone.now() - datetime.timedelta(hours=connector.IDLE_HOURS + 1)
+        last_used_at=timezone.now() - datetime.timedelta(days=connector.IDLE_DAYS, hours=1)
     )
     sysadmin = make_member(roles=[Role.SYSADMIN])
     mailoutbox.clear()
@@ -323,7 +331,7 @@ def test_a_common_word_shows_every_area(board, monkeypatch):
             area=SimpleNamespace(key=label.lower(), label=label),
             more=False,
             results=[
-                SimpleNamespace(title=f"{label} {i}", detail="", snippet="", url="/")
+                SimpleNamespace(title=f"{label} fence {i}", detail="", snippet="", url="/")
                 for i in range(n)
             ],
         )
@@ -342,7 +350,7 @@ def test_past_due_names_the_former_owners_still_owing(board, monkeypatch):
     from ledger import former_owners
 
     row = SimpleNamespace(
-        lot=SimpleNamespace(label="12 Lakeview Drive"),
+        lot=LotFactory(street_address="12 Lakeview Drive"),
         account=SimpleNamespace(number="012-01"),
         balance_cents=12345,
         past_due_cents=12000,
@@ -411,7 +419,7 @@ def test_a_bankruptcy_is_never_shown_to_its_own_person(board, monkeypatch, own, 
     from ledger import former_owners
 
     row = SimpleNamespace(
-        lot=SimpleNamespace(label="12 Lakeview Drive"),
+        lot=LotFactory(street_address="12 Lakeview Drive"),
         account=SimpleNamespace(number="012-01"),
         balance_cents=12345,
         past_due_cents=12000,
@@ -534,3 +542,38 @@ def test_every_address_in_a_text_is_hidden():
     assert connector_reads._clean(text) == "Ask [email], or [email]."
     assert "@" not in connector_reads._clean("a@b.example+c@d.example")
     assert connector_reads._clean("Meet @ 7 at lot 12") == "Meet @ 7 at lot 12"
+
+
+def test_inspections_show_each_active_plan_with_its_next_and_last_round(board):
+    """The tool failed for everyone in 0.227.0 (a wrong import): nothing had called it."""
+    from operations.inspection_models import (
+        Inspection,
+        InspectionPlan,
+        InspectionState,
+        Reason,
+        Schedule,
+    )
+
+    today = timezone.localdate()
+    plan = InspectionPlan.objects.create(
+        title="Basin walk, call 555-867-5309",
+        schedule=Schedule.MONTHS,
+        every_months=1,
+        starts_on=today,
+        created_by=board,
+    )
+    InspectionPlan.objects.create(
+        title="Retired",
+        schedule=Schedule.ON_DEMAND,
+        active=False,
+        starts_on=today,
+        created_by=board,
+    )
+    Inspection.objects.create(plan=plan, state=InspectionState.FILED, filed_at=timezone.now())
+    Inspection.objects.create(plan=plan, reason=Reason.STORM, round_due=today)
+    out = connector_reads.inspections(board, {})
+    (row,) = out["items"]
+    assert "555-867-5309" not in row["plan"]
+    assert row["next_due"] == today.isoformat()
+    assert row["after_storm_due"] == [today.isoformat()]
+    assert row["last_filed"] is not None

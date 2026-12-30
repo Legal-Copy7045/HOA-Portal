@@ -208,7 +208,7 @@ While it is on:
 2. **Confirm it's you**: a passkey (or, without one, an authenticator app code) within the security level's window (5 minutes at High, 30 at Medium and Low). A password, an emailed code or a recovery code never counts.
 3. **Enter new values.** Fill in only what changes; blank secrets keep the saved ones. If you change a server, port, user name or region, you must type the secret again (a saved secret is never sent to a new place).
 4. **Test only** checks the values with the provider without saving (nothing is sent or charged). **Test and save** saves only when the test passes, unless you check "save anyway" (audited, the board told). Some services must pass (no save anyway).
-5. Keys are encrypted with the server's `CREDENTIALS_KEK`, never shown again, and never written to logs, the audit log, emails, exports or the setup wizard.
+5. Keys are encrypted with the server's `CREDENTIALS_KEK`, never shown again, and never written to logs, the audit log, emails, exports or the Setup guide.
 6. Every save is audited by name only and the board is emailed ("Key X was changed by Y").
 7. **Remove the values saved here** falls back to the server's `.env` value, if any.
 8. Limits: 10 saves and 30 tests an hour per sysadmin.
@@ -414,7 +414,7 @@ Keep both keys in the password manager too. Changing either marks the recovery k
 
 ### 5.6 Gemini: the key and the AI model
 
-**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the Annual Board Letter. A person confirms everything it reads (D103).
+**Reading documents (Gemini)** reads the governing documents for the Setup guide, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the Annual Board Letter. A person confirms everything it reads (D103).
 
 1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page. Once billing is on, a board member opens Finance → **Outside service costs** and presses **This key is on a paid Google plan**. Until then vendors' bills are not sent to Google and are entered by hand; bank statements, insurance pages, scanned documents and signed forms stop 14 days after the update that began asking, if the portal and its key were already in use then (My items and each page say until when); on a new portal, or once a key is saved or removed on Keys and connections, they wait at once. **It's on a free plan** stops them too. A new key asks again.
 2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.
@@ -823,7 +823,7 @@ Switching it on needs a second board member. Then: questions one person may ask 
 
 Feature: Claude connector (AI, board only), off by default.
 
-Switching it on needs a second board member. Then each board member may connect their own Claude account, from **My profile → Claude connector**, and ask about what the board's pages show. Claude only reads. Link: **Your Claude connector**. See [board.md](board.md#claude-connector-d-connector).
+One board member switches it on. Then each board member may connect their own Claude account, from **My profile → Claude connector**, and ask about what the board's pages show. Claude only reads. Link: **Your Claude connector**. See [board.md](board.md#claude-connector-d-connector).
 
 ### Step 42. Community guide
 
@@ -1189,7 +1189,8 @@ If the domain ever moves to another Cloudflare account or registrar:
 2. Turn DNSSEC off at the registrar page, and wait until the domain's registry no longer lists the DS record and then 24 hours more. In December 2026 the registry took almost three days, and Cloudflare's support had to help. Until the move is over, run the plan with the option that leaves DNSSEC alone.
 3. Accept the move only after comparing both accounts. There is no way back.
 4. Once the domain is active in the new account, add the sign-in locks, and then give each server the new account's tunnel token at its console.
-5. About three days later, check that the old nameservers are no longer in use (a lookup of the domain's nameservers shows only the new account's). Then turn DNSSEC back on.
+5. In the new account, open the domain's Web Analytics settings and turn off Cloudflare's automatic script. A new account adds it to every page; the portal's security policy blocks it, so visitors notice nothing, but the browser reports an error and the uptime check of the sign-in page fails. The setting can already read off while the script is still added: save it as off anyway, then open the portal's sign-in page, view its source and check that it has no `cloudflareinsights` script.
+6. About three days later, check that the old nameservers are no longer in use (a lookup of the domain's nameservers shows only the new account's). Then turn DNSSEC back on.
 
 Before the move, while both accounts list the domain, the plan stops and asks for the account's id. After the move it ignores the account the domain left.
 

@@ -35,6 +35,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
@@ -643,6 +644,14 @@ def _picture(event, height: float = 24.0):
     return SignatureBox(logo=logo, width=max(w, 40), height=max(h + 2, 16), line=False)
 
 
+def above_foot(y: float) -> float:
+    """A place chosen before 0.225.0 could be a little lower than the line each page's
+    foot leaves room for now."""
+    from documents.esign_place import FOOT
+
+    return max(y, FOOT)
+
+
 def _stamps(st) -> list:
     """(page, x, y, w, h, picture) for each signature given with a picture
     whose slot has a place on the original."""
@@ -659,6 +668,7 @@ def _stamps(st) -> list:
             logger.exception("esign.picture_unreadable", extra={"event_id": e.pk})
             continue
         page, x, y, w, h = s.slot.spot
+        y = above_foot(y)
         # Printed at the pen scale, resting on the spot's foot at its left.
         pw, ph = signature_art.printed_size(logo, w, h)
         # The box is never under PlacedImage's 4 points a side (a flat
@@ -1622,8 +1632,10 @@ def why_sheet(signed: SignedDocument) -> str:
 
     envelope = signed.envelope
     st = state(envelope)
-    if short_copy(signed) is not None:
-        why = "the malware scan refused the copy without it"
+    gone = "the stored file was disposed of under the retention schedule"
+    if (short := short_copy(signed)) is not None:
+        refused = "the malware scan refused the copy without it"
+        why = gone if services.disposed(short.version) else refused
     elif any(s.slot.spot is None for s in st.slots):
         why = "somebody signed without a place on the document's own pages"
     elif letter_sheet.written_here(envelope):
@@ -1633,13 +1645,15 @@ def why_sheet(signed: SignedDocument) -> str:
     elif not letter_sheet.signs_on_pages(envelope, st):
         why = "a typed name is too long for its place on the page"
     elif services.disposed(envelope.version) or services.disposed(signed.version):
-        why = "the stored file was disposed of under the retention schedule"
+        why = gone
     elif _newer_version(signed):
         why = "the library has a newer version of this document, which stays the current one"
     elif _letter_sent(envelope):
         why = "the letter was sent with it"
     elif signed.sealed and esign_seal.configured() is None:
         why = "it is sealed, and the portal has no document seal certificate to seal a copy with"
+    elif cache.get(_refused_key(signed)):
+        why = "the document was signed here before or a page is too narrow for the line at its foot"
     else:
         return (
             "The Signing Details sheet stays when the document was signed here before or a page "
@@ -1657,6 +1671,11 @@ class KeepsSheet(EsignError):
 
 
 TRY_AGAIN = "The copy could not be made now. Try again later."
+REFUSED_FOR = 30 * 24 * 3600  # seconds a file's own "no" is remembered: the original never changes
+
+
+def _refused_key(signed: SignedDocument) -> str:
+    return f"esign:keeps-certificate:{signed.pk}"
 
 
 def _newer_version(signed: SignedDocument) -> bool:
@@ -1671,16 +1690,32 @@ def _newer_version(signed: SignedDocument) -> bool:
     return current != signed.version_id
 
 
-def _letter_sent(envelope: SignatureEnvelope) -> bool:
-    """Whether this signing's letter was sent: its page keeps the file that went out."""
+def _letter_ids(envelope: SignatureEnvelope) -> set[int]:
+    """The board letters this signing was made for or turned into."""
     from documents.models import BoardLetterEvent
     from documents.models import BoardLetterEventKind as Kind
 
-    letters = BoardLetterEvent.objects.filter(kind=Kind.SENT, envelope=envelope)
-    went = (Kind.SENDING, Kind.MAILED_SERVICE, Kind.MAILED_HAND, Kind.EMAILED, Kind.EMAILED_HAND)
-    return BoardLetterEvent.objects.filter(
-        kind__in=went, letter__in=letters.values("letter")
-    ).exists()
+    sent = BoardLetterEvent.objects.filter(kind=Kind.SENT, envelope=envelope)
+    return set(sent.values_list("letter_id", flat=True))
+
+
+def _letter_sent(envelope: SignatureEnvelope) -> bool:
+    """Whether this signing's letter was sent, or PostGrid may still mail a piece of it:
+    its page keeps the file that went out. A send that failed, or was only a test,
+    mailed nothing."""
+    from documents import board_letters
+    from documents.models import BoardLetter
+    from documents.models import BoardLetterEventKind as Kind
+
+    went = (Kind.MAILED_HAND, Kind.EMAILED, Kind.EMAILED_HAND)
+    for letter in BoardLetter.objects.filter(pk__in=_letter_ids(envelope)):
+        events = list(letter.events.all())
+        st = board_letters.LetterState(letter, None, "", events=events)
+        if st.unanswered or st.uncanceled:
+            return True
+        if any(e.kind in went or (e.kind == Kind.MAILED_SERVICE and e.live) for e in events):
+            return True
+    return False
 
 
 def _keeps_certificate(signed: SignedDocument) -> bool:
@@ -1723,7 +1758,7 @@ def leave_out_sheets() -> int:
     ).select_related("envelope", "envelope__version", "version")
     for signed in waiting:
         try:
-            if _keeps_certificate(signed):
+            if _keeps_certificate(signed) or cache.get(_refused_key(signed)):
                 continue
             # Read before anything is locked: that can take seconds.
             envelope = signed.envelope
@@ -1731,6 +1766,7 @@ def leave_out_sheets() -> int:
             if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
                 raise RuntimeError("the stored original no longer matches its fingerprint")
             if not letter_sheet.pages_only(envelope, state(envelope), original):
+                cache.set(_refused_key(signed), True, REFUSED_FOR)
                 continue
             make_short_copy(envelope)
             done += 1
@@ -1748,8 +1784,12 @@ def leave_out_sheets() -> int:
 
 def _short_copy(envelope: SignatureEnvelope) -> SignedCopy:
     from documents import esign_pdf, esign_seal, letter_sheet, services
-    from documents.models import LegalHold
+    from documents.models import BoardLetter, LegalHold
 
+    # A letter being sent finishes first, and then keeps the file that went out. Letters
+    # before envelopes, the order ``board_letters`` takes them in.
+    for letter_id in sorted(_letter_ids(envelope)):
+        lock(BoardLetter, letter_id)
     # One after the other with a disposal under the retention schedule: it either
     # sees this copy, and leaves the first file, or is done before this looks.
     lock(LegalHold, 0)

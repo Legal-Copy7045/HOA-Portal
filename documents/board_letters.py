@@ -1823,6 +1823,7 @@ def mail_by_service(
     by_word = _refuse_unseen(st, compared=address_compared)
     from documents import esign_pdf
 
+    file = st.final.version  # read once: ``final`` looks for a newer copy each time
     sheet = mail_copy(st)
     pages = esign_pdf.page_count(sheet.pdf, limit=None)
     double_sided = pages > 1 and print_mail.double_sided_default()
@@ -1840,6 +1841,8 @@ def mail_by_service(
         now = state(letter)
         if now.status not in MAILABLE:
             raise LetterError("This letter was marked meanwhile.")
+        if now.final.version != file:  # its copy was filed after the file was read
+            raise LetterError("The signed letter's file changed just now. Send it again.")
         _refuse_wrong_address(st.version, address_seen=address_seen)  # as it is now
         problem = _settle_uncanceled(letter, now, actor=actor, request=request)
         if problem is None and live:

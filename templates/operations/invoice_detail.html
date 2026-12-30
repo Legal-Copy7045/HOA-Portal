@@ -12,6 +12,7 @@
     <div class="amount-big">{{ obj.amount_cents|cents }}</div>
   </div>
   {% workflow_stages obj %}
+  {% if obj.state == "draft" %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
   {% if w9_warning %}<div class="alert warning" role="status" data-testid="invoice-w9-warning">{% icon "alert" %}<div>{{ w9_warning }} {% if user|can:"vendor.onboarding_invite" %}{% feature_on "vendor_onboarding_vendor" as vo_on %}{% if vo_on %}<a href="{% url 'vendor_onboarding_vendor' obj.vendor_id %}#w9">Request W-9</a>{% else %}<a href="{% url 'vendor_detail' obj.vendor_id %}">Vendor record</a>{% endif %}{% endif %}</div></div>{% endif %}
   <div class="split">
     <div>
@@ -59,7 +60,7 @@
       {% if authorized %}<section class="card" data-testid="invoice-authorized"><p class="small">{% icon "check" %} {% if authorized.row.person %}{% actor_label authorized.row.person %} authorized this cost on {{ authorized.row.at|date:"M j, Y" }} (estimated then at {{ authorized.row.estimated_cents|cents }}).{% else %}Authorized on {{ authorized.row.at|date:"M j, Y" }} by the board's {% if user|can:"community.manage_rules" %}<a href="{% url 'automations' %}#{{ authorized.row.standing.kind }}">automation</a>{% else %}automation{% endif %}, set up by {% for u in authorized.state.behind %}{% if not forloop.first %} and {% endif %}{{ u|person_name }}{% endfor %}{% if authorized.state.resolution %} ({{ authorized.state.resolution }}){% endif %}.{% endif %}{% if obj.state == "pending_approval" %} It is approved as soon as the board approves {{ obj.vendor.name }}.{% else %} Nobody has to approve it again.{% endif %}</p></section>{% endif %}
       {% if charged and charged.difference_cents %}<section class="card" data-testid="invoice-charged"><p class="small">{% icon "wallet" %} Entered at {{ charged.estimated_cents|cents }}. The bank charged {{ charged.charged_cents|cents }} for it on {{ charged.on|date:"M j, Y" }}, {{ charged.off_cents|cents }} {% if charged.difference_cents > 0 %}more. The difference is an invoice of its own on the same expense line{% else %}less, so it was entered again for that amount{% endif %}.</p></section>{% endif %}
       {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap, total or period, or with a spending warning or one confirmed on its bill, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
-      <details class="panel" data-testid="invoice-more"{% if not can_approve %} open{% endif %}><summary>More: in the books{% if actions %}, other steps{% endif %}</summary><div class="panel-body">
+      <details class="panel" data-testid="invoice-more"{% if not can_approve %} open{% endif %}><summary>More: in the books{% if actions and obj.state != "draft" %}, other steps{% endif %}</summary><div class="panel-body">
       <section data-testid="invoice-books" aria-labelledby="invoice-books-h">
         <h2 id="invoice-books-h">In the books</h2>
         <p class="small">{{ obj.get_fund_display }}{% if obj.covers_from %} · covers {{ obj.covers_months }} month{{ obj.covers_months|pluralize }} from {{ obj.covers_from|date:"F Y" }} (spread evenly on the accrual basis; prepaid until then){% endif %}.</p>
@@ -69,7 +70,7 @@
         {% if fund_hint %}<p class="alert warning small" data-testid="fund-hint">{% icon "alert" %}<span>{{ fund_hint }}</span></p>{% endif %}
         {% if can_books and not can_approve %}<form method="post" action="{% url 'invoice_action' obj.pk 'books' %}" class="form-grid">{% csrf_token %}{{ books_form }}<div class="form-actions"><button type="submit" class="secondary small">Save fund and period</button></div></form>{% endif %}
       </section>
-      {% include "partials/workflow.html" with obj=obj no_history=True %}
+      {% if obj.state != "draft" %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       </div></details>
       {% include "partials/workflow.html" with obj=obj actions=None blocked_steps=None %}
     </div>

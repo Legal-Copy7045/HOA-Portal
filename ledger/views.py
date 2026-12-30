@@ -286,7 +286,7 @@ def _autopay_short(lot_id: int, short: dict | None, a: dict) -> dict | None:
     }
 
 
-# Auto-pay set-up and changes need only the signed-in session (D168
+# Autopay set-up and changes need only the signed-in session (D168
 # withdrew D46's password or passkey re-check).
 @login_required
 def my_account(request):
@@ -407,7 +407,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["autopay_installments"] = a["autopay_paying"] and autopay_pays_installments(lot.pk)
         autopay_mark_upcoming(lot.pk, a["upcoming"], on=a["autopay_paying"])
         # How to pay an installment autopay does not pay (owner 2026-12-10):
-        # Pay now, or include special assessments in monthly auto-pay.
+        # Pay now, or include special assessments in monthly autopay.
         a["pay_now_url"] = (
             hub.option_url(lot.pk, hub.PAY)
             if a["can_pay_online"] and not a["first_charge"]  # SIR-603: nothing taken yet

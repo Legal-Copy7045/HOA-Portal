@@ -11,21 +11,25 @@
     <ul class="plain-list">
       {% for c in connections %}
       <li>
-        <span>Connected {{ c.created_at|date:"M j, g:i A" }} · {% if c.last_used_at > c.created_at %}last question {{ c.last_used_at|date:"M j, g:i A" }}{% else %}no question yet{% endif %} · {{ c.calls }} call{{ c.calls|pluralize }} · ends {{ c.expires_at|date:"M j, g:i A" }} at the latest</span>
+        <span>Connected {{ c.created_at|date:"M j, g:i A" }} · {% if c.last_used_at > c.created_at %}last question {{ c.last_used_at|date:"M j, g:i A" }}{% else %}no question yet{% endif %} · {{ c.calls }} call{{ c.calls|pluralize }} · ends {{ c.expires_at|date:"M j, g:i A" }} unless you renew it</span>
+        <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="renew"><input type="hidden" name="grant" value="{{ c.pk }}"><button type="submit">Renew for {{ connection_days }} days</button></form>
         <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="disconnect"><input type="hidden" name="grant" value="{{ c.pk }}"><button type="submit" class="secondary">Disconnect</button></form>
       </li>
       {% endfor %}
     </ul>
+    <p class="small muted">Renewing asks you to confirm it's you with your passkey or authenticator app. Nothing changes in Claude. You get an email and a reminder in My items {{ renew_days }} days before a connection ends.</p>
   </section>
   {% endif %}
   <section class="card" aria-labelledby="what-h">
     <h2 id="what-h">What it does</h2>
-    <p>Connect Claude, Anthropic's AI assistant, and ask it about the portal from any Claude chat, including on your phone: what needs the board this week, your own items, the calendar, architectural requests, violations, owner requests, inspections, meetings, elections, homes past due and unpaid vendor bills.</p>
+    <p>Connect Claude, Anthropic's AI assistant, and ask it about the portal from any Claude chat, including on your phone: what needs the board this week, your own items, the calendar, architectural requests, violations, owner requests, inspections, meetings and their votes, elections, homes past due, unpaid vendor bills, the financial statements, the budget and reserves, vendors' insurance, one home, and the governing rules.</p>
     <ul>
       <li>Claude reads only what your own pages show you. It can't approve, send, pay, vote or change anything.</li>
-      <li>Owners' details Claude reads go to Anthropic. Before you connect, switch off "Help improve Claude" in Claude's privacy settings, and use your own Claude account.</li>
+      <li>Claude gets lot numbers instead of owners' names and home addresses, with a link to the home's own page. Names and addresses the portal knows are also taken out of what people typed. A misspelled name, a nickname, a name that is also an everyday word (Rose, Young), a house number without its street, or somebody not on record can still get through. Vendors keep their names, and so do board members for what they do on the board.</li>
+      <li>Ask by lot number: a search for a name or an address on record finds nothing.</li>
+      <li>What Claude reads goes to Anthropic. Before you connect, switch off "Help improve Claude" in Claude's privacy settings, and use your own Claude account.</li>
       <li>Keep this connector in its own Claude project, without your email connected, so text an owner wrote can't steer Claude into sending anything.</li>
-      <li>A connection lasts {{ connection_days }} days at most, or until {{ idle_hours }} hours pass without a question. The board is emailed when you connect, and every question is recorded by tool name only.</li>
+      <li>A connection lasts {{ connection_days }} days, and you can renew it here before it ends. It ends sooner after {{ idle_days }} days without a question. The board is emailed when you connect, and every question is recorded by tool name only.</li>
     </ul>
   </section>
   {% if not refusal %}

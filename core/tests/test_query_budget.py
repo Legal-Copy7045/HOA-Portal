@@ -159,6 +159,8 @@ pytestmark = pytest.mark.django_db
 # Part 40 (#592): manager pages +1, My items asks which quotes wait, for one whose file was
 # refused (the board's pages asked already).
 BUDGETS = {
+    # 0.229.0 +1 on board pages that draw My items: whether an approved transfer to the
+    # reserve is still waiting for the bank (one query).
     # 0.220.0 +1 on board and manager pages that draw My items: the letters the board
     # is asked to mail itself (a denial with no email, a seller's notice never emailed)
     # are read once (one query when there are none).
@@ -203,11 +205,11 @@ BUDGETS = {
     (
         "board",
         "my_items",
-    ): 206,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.220.0 +1
+    ): 207,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.220.0 +1
     (
         "board",
         "my_account",
-    ): 235,  # see history above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3; #682 +1
+    ): 236,  # see history above BUDGETS; 0.88.0 +3; 0.108.0 +1; D-LETTERS +1; 0.176.0 +3; #682 +1
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,
@@ -215,18 +217,18 @@ BUDGETS = {
     (
         "board",
         "finance_overview",
-    ): 256,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.155.0 +2
+    ): 257,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.155.0 +2
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
     (
         "board",
         "people",
-    ): 218,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.220.0 +1
+    ): 219,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.220.0 +1
     (
         "board",
         "my_lot",
         # 0.179.6 +1: papers of one's own matter (#606).
-    ): 221,  # see history above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS); D-LETTERS +1; #682 +1
+    ): 222,  # see history above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS); D-LETTERS +1; #682 +1
     # Part 40 (#592): every manager page +1, My items asks which quotes wait.
     ("manager", "home"): 122,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 85,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5; 0.220.0 +1
@@ -244,15 +246,15 @@ BUDGETS = {
     (
         "board",
         "lot_list",
-    ): 210,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
+    ): 211,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
     (
         "board",
         "paper_mail",
-    ): 222,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS); D-LETTERS +1
+    ): 223,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS); D-LETTERS +1
     (
         "board",
         "print_mail_choice",
-    ): 208,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.201.0 +2
+    ): 209,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; D-LETTERS +1; 0.201.0 +2
     # See history note above BUDGETS; 0.88.0 +4; 0.108.0 +1; 0.121.0 +2 (F17:
     # which accounts have a job of their own, read once per page).
     ("board", "chart_of_accounts"): 246,  # D-LETTERS +1
@@ -262,7 +264,7 @@ BUDGETS = {
     (
         "board",
         "board_agenda",
-    ): 245,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
+    ): 246,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
     # 0.179.6 +1 (board and manager): papers of one's own private items (#606).
     # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
     # Jan 31) is due and the page asks once whether it was raised this cycle.
@@ -274,7 +276,7 @@ BUDGETS = {
     (
         "board",
         "work_orders",
-    ): 209,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
+    ): 210,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1; D-LETTERS +1
     ("manager", "lot_list"): 89,  # new budget in 0.56.0: 68; 0.88.0 +5; 0.220.0 +1
     ("manager", "paper_mail"): 101,  # 0.89.0: measured 92, lowered from 104; D-STATEMENT-AUTO +1
     (
@@ -291,15 +293,15 @@ BUDGETS = {
     (
         "board",
         "collections",
-    ): 212,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1; D-LETTERS +1
+    ): 213,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1; D-LETTERS +1
     (
         "board",
         "opening_statements",
-    ): 218,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
+    ): 219,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
     (
         "board",
         "double_payments",
-    ): 206,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
+    ): 207,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
     (
         "manager",
         "opening_statements",
@@ -310,13 +312,13 @@ BUDGETS = {
     (
         "board",
         "our_community",
-    ): 217,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2; 0.177.0 +1
+    ): 218,  # 0.81.0 review; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1; 0.141.0 +1; 0.144.0 +2; 0.177.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 61,  # 57 measured with fixed data; 0.191.0 +1 (#682)
     (
         "board",
         "board_and_committees",
-    ): 211,  # 187 measured with fixed data; D-LETTERS +1; 0.220.0 +1
+    ): 212,  # 187 measured with fixed data; D-LETTERS +1; 0.220.0 +1
 }
 
 

@@ -716,7 +716,7 @@ THRESHOLD_RULES = {
 # security-root actions, within the security level's one window (5 minutes
 # at High, 30 at Medium and Low, the board may set 1-30). Everything else
 # (approvals that need a second person, signing, publishing, voting,
-# auto-pay, routine server tasks) needs only the signed-in session; sign-in
+# autopay, routine server tasks) needs only the signed-in session; sign-in
 # itself always needs strong authentication. Each entry names the actions
 # behind a policy action that ask; core/tests/test_fresh_registry.py checks
 # this list against core.fresh_mfa.REGISTRY and the code.
@@ -732,8 +732,8 @@ FRESH_MFA_ACTIONS = {
     "of the next release on a test system (routine tasks never ask)",
     # D178: opening mail may send what waited to the whole community.
     "mail_hold.open": "opening mail to the community and choosing which held messages are sent",
-    "connector.use": "making a Claude connector client ID and allowing Claude to read the "
-    "portal as oneself (D-CONNECTOR)",
+    "connector.use": "making a Claude connector client ID, and allowing Claude to read the "
+    "portal as oneself or renewing that (D-CONNECTOR)",
     "records_retention.manage": "proposing or confirming a disposal of records",
     "vendor.w9_dispose": "proposing or confirming the disposal of a W-9",
     "security.change_level": "proposing or agreeing to lower the security level",

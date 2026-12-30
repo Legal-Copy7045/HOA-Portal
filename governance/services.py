@@ -390,6 +390,12 @@ def notice_shortfall_days(meeting: Meeting, sent_at=None) -> int | None:
     return max(0, required - given) or None
 
 
+def notice_fits_on(meeting: Meeting) -> datetime.date | None:
+    """The first day this meeting could be held with its full notice sent today."""
+    required, _citation = required_notice(meeting)
+    return None if required is None else timezone.localdate() + datetime.timedelta(days=required)
+
+
 def portal_join_url(meeting: Meeting) -> str:
     """The portal's join page for the meeting (owner 2026-12-16): what
     notices, calendar files and invitations link to instead of the video
