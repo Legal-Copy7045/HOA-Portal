@@ -818,7 +818,8 @@ TOOLS += (
             },
             failed_only={
                 "type": "boolean",
-                "description": "Only what failed or was refused (default false).",
+                "description": "Only actions recorded as failed or denied (default false); "
+                "a server task that failed is in server_tasks.",
             },
             days=_DAYS,
             to=_TO,

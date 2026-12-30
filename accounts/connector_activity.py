@@ -5,8 +5,8 @@ Activity log. Each the same as its page and its permission, read only.
 Every row first goes through what the page itself hides from this viewer (a matter they are
 recused from, an item they can't open, a private agenda item). Then names, home addresses and
 email addresses are left out (D-CONNECTOR-NAMES): a home is its lot number, and only a board
-member's use of board powers keeps the name. Who voted, stood for the board, answered a
-survey, a neighbor's project or an invitation, or wrote a vendor review is never told.
+member's use of board powers keeps the name. Who voted, was nominated, answered a survey
+or wrote a vendor review is never told.
 """
 
 from __future__ import annotations
@@ -50,24 +50,29 @@ SECRET_ACTIONS = frozenset(
         "vendor_review.reported",
         "vendor_review.photo_added",
         "vendor_review.photo_removed",
-        "arc.signoff_answered",
-        "arc.signoff_objection_marked",
-        "event.rsvp_answered",
-        "event.rsvp_household_saved",
         "meeting.proxy_granted",
         "meeting.proxy_revoked",
     )
 )
-# A sysadmin's every request is a row with the name of its page: theirs as an owner are secret too.
+# A sysadmin's every request is a row with the name of its page: the pages an owner votes, stands
+# for the board or answers a survey on are secret too.
 _ANSWER_PAGES = re.compile(
-    r"vot|ballot|cast|elect|amend|nomin|candidate|proxy|survey|consent|review|signoff|rsvp|acknowledg",
-    re.I,
+    r"^(?:amendment_(?:ballot$|cast|copy|photo|paper_mailed)|ballot_link|votes?$|voting$"
+    r"|vote_(?:detail|action)$|elections?$|election_(?:detail|action)$|nomination_decide|proxy_"
+    r"|surveys?$|survey_(?:detail|action)$|vendor_review_(?:mine|write|edit|photo|report)$"
+    r"|vendor_review_photo_(?:add|remove)$)"
 )
+# Board areas' actions that an owner takes: the login is their home's, not the board's.
+AS_AN_OWNER = frozenset(("agenda.topic_requested",))
 PRIVATE = "someone (answers stay private)"
 SECRET_MAIL = frozenset(("vote_cast", "vote_reminder"))
-# Mail that goes only to those who voted, haven't yet, stand for the board, or wrote a review.
+# Mail only those get who voted, haven't yet, were nominated or wrote a review, by the portal's
+# own subjects (governance.elections, .services, .window, .amendment_copies; vendor_reviews).
 _ANSWERED = re.compile(
-    r"\b(?:ballot|has voted|you voted|vote by|vendor review|your review|nominat\w*|candidate)\b",
+    r"your ballot as recorded|your home has voted|\bvote by \w|your board nomination"
+    r"|you've been nominated for|(?:accepted|declined) your nomination"
+    r"|withdrew from the election|nominations now close"
+    r"|\byour review of .+ was |a photo on your review",
     re.I,
 )
 # Work only the board or its sysadmins do: a board member is named for it, as in the minutes.
@@ -241,6 +246,18 @@ def _subject(row) -> str:
     return names.Shown(re.sub(r"\bLot \d+\b", names.AN_OWNER, text)) if _is_answer(row) else text
 
 
+def _has(text: str, words: list[str]) -> bool:
+    """Every word is in it; a number only whole, and after "lot" only as that home."""
+    wanted = re.sub(r"\blot #?(\d+)\b", r"lot\\ \1", " ".join(words))
+    for word in re.split(r"(?<!\\) ", wanted):
+        plain = word.replace("\\ ", " ")
+        start = r"(?<!\d)" if plain[0].isdigit() else r"\b" if " " in plain else ""
+        end = r"(?!\d)" if plain[-1].isdigit() else ""
+        if not re.search(start + re.escape(plain) + end, text):
+            return False
+    return True
+
+
 def messages_sent(user, arguments: dict) -> dict:
     """Every email and letter handed to a mail service, newest first, with what the service
     reported back. The text of an email is never kept."""
@@ -279,7 +296,7 @@ def messages_sent(user, arguments: dict) -> dict:
             text = " ".join(
                 [*(str(shown[k]) for k in ("what", "about", "subject", "status")), *to]
             ).casefold()
-            if not all(w in text for w in words):
+            if not _has(text, words):
                 continue
         found.append(shown)
     rows = found[start : start + ct.MAX_ROWS]
@@ -407,6 +424,9 @@ def _record(event, known: _Known, in_role: bool) -> str:
 def _details(event, known: _Known, in_role: bool) -> dict:
     """The row's details: numbers of homes and people as the home or the role, texts cleaned."""
     out = {}
+    # Never a board member's name beside a home: it would tell where they live.
+    kinds = {_kind(str(key)) for key in event.metadata or {}}
+    in_role = in_role and "lot" not in kinds and event.target_type != "community.lot"
     for key, value in (event.metadata or {}).items():
         key = str(key)
         if key.endswith("_hash") or value in (None, "", [], {}):
@@ -419,7 +439,8 @@ def _details(event, known: _Known, in_role: bool) -> dict:
             shown = [known.one(kind, n, in_role) for n in found[:MAX_RECIPIENTS]]
             name = re.sub(r"_ids?$", "", key).replace("lot", "home")
             more = len(found) - MAX_RECIPIENTS
-            out[name] = ", ".join(dict.fromkeys(shown)) + (f" and {more} more" if more > 0 else "")
+            text = ", ".join(dict.fromkeys(shown)) + (f" and {more} more" if more > 0 else "")
+            out[name] = names.Shown(text)
         elif isinstance(value, (bool, int, float)):
             out[key] = value
         else:
@@ -477,7 +498,7 @@ def activity(user, arguments: dict) -> dict:
         elif _is_secret(e):
             row["who"] = names.Shown(PRIVATE)
         else:
-            in_role = area in BOARD_AREAS
+            in_role = area in BOARD_AREAS and e.action not in AS_AN_OWNER
             row |= {
                 "who": names.Shown(_who(e, user, in_role)),
                 "record": _record(e, known, in_role),

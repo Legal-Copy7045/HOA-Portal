@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 
 import pytest
 from django.db import connection
@@ -149,32 +150,61 @@ def test_a_letter_names_its_home_by_lot(board, owner, sent):
     assert row["by"] == "letter" and row["to"] == ["Lot 117"]
 
 
-@pytest.mark.parametrize(
-    ("key", "subject"),
-    [
-        ("vote_cast:1", ""),
-        ("vote_reminder:1", "A reminder"),
-        ("", "[Lakeview] Your ballot as recorded: Fences"),
-        ("", "[Lakeview] Your home has voted in Fences"),
-        ("", "[Lakeview] Your review of a vendor was published"),
-        ("", "[Lakeview] Morgan Reyes accepted your nomination"),
-        ("", "[Lakeview] You've been nominated for the board of Lakeview"),
-    ],
-)
-def test_mail_only_voters_get_never_says_which_home(board, owner, sent, key, subject):
-    sent.append(
-        _send(
-            about="Ballot received",
-            about_key=key,
-            subject=subject,
-            by="Morgan Reyes",  # sent by the voter's own ballot
-            to="Morgan Reyes",
-            recipients=[{"name": "Morgan Reyes", "address": ADDRESS}],
+ONLY_VOTERS_GET = [
+    ("vote_cast:1", ""),
+    ("vote_reminder:1", "A reminder"),
+    ("", "[Lakeview] Your ballot as recorded: Fences"),
+    ("", "[Lakeview] Your home has voted in Fences"),
+    ("", "[Lakeview] Your review of Hillcrest Mowing was approved"),
+    ("", "[Lakeview] A photo on your review was declined"),
+    ("", "[Lakeview] Morgan Reyes withdrew from the election"),
+    ("", "[Lakeview] Vote by March 3: Fences"),
+    ("", "[Lakeview] Nominations now close March 3"),
+    ("", "[Lakeview] Morgan Reyes accepted your nomination"),
+    ("", "[Lakeview] You've been nominated for the board of Lakeview"),
+]
+
+
+def test_mail_only_voters_get_never_says_which_home(board, owner, sent):
+    for key, subject in ONLY_VOTERS_GET:
+        sent.append(
+            _send(
+                about="Ballot received",
+                about_key=key,
+                subject=subject,
+                by="Morgan Reyes",  # sent by the voter's own ballot
+                to="Morgan Reyes",
+                recipients=[{"name": "Morgan Reyes", "address": ADDRESS}],
+            )
         )
-    )
     out = _call(board, "messages_sent")
-    assert out["items"][0]["to"] == ["an owner"] and "117" not in json.dumps(out)
+    assert len(out["items"]) == len(ONLY_VOTERS_GET)
+    for row in out["items"]:
+        assert row["to"] == ["an owner"] and row["sent_by"] == connector_activity.PRIVATE
+        assert "117" not in json.dumps(row)
     assert _call(board, "messages_sent", about="lot 117")["total"] == 0
+
+
+def test_ordinary_mail_keeps_its_home(board, owner, sent):
+    for subject in (
+        "Hillcrest Mowing sent in its vendor form for your review",
+        "New survey: Candidate forum and ballot box colors",
+        "Voting is open: Fences",
+        "Architectural request #1: neighbor objection",
+    ):
+        to = [{"name": "Morgan Reyes", "address": ADDRESS}]
+        sent.append(_send(subject=subject, recipients=to))
+    assert [r["to"] for r in _call(board, "messages_sent")["items"]] == [["Lot 117"]] * 4
+
+
+def test_a_home_is_found_by_its_whole_number(board, sent):
+    for number in (1, 12, 112):
+        sent.append(_send(channel="mail", to=f"Lot {number}", about="Request #12"))
+    for about, homes in (("lot 1", ["Lot 1"]), ("Lot 12 request", ["Lot 12"]), ("lot 3", [])):
+        rows = _call(board, "messages_sent", about=about)["items"]
+        assert [r["to"][0] for r in rows] == homes
+    assert _call(board, "messages_sent", about="request (12")["total"] == 0
+    assert _call(board, "messages_sent", about="12")["total"] == 3
 
 
 def test_what_the_page_withholds_stays_withheld_and_is_never_found(board, sent, monkeypatch):
@@ -299,22 +329,16 @@ def test_an_owner_is_their_home_wherever_the_row_names_them(board, owner):
         assert hidden not in text
 
 
-@pytest.mark.parametrize("action", sorted(connector_activity.SECRET_ACTIONS | {"sysadmin.request"}))
-def test_who_answered_is_never_told(board, owner, action):
-    _event(
-        action,
-        owner,
-        target=owner.person,
-        metadata={
-            "person_id": owner.person.pk,
-            "choice": "against",
-            "position": "objected",
-            "view": "amendment_cast",
-        },
-    )
-    row = _items(board)[0]
-    assert set(row) == {"at", "area", "action", "outcome", "who"}
-    assert row["who"] == connector_activity.PRIVATE
+def test_who_answered_is_never_told(board, owner):
+    actions = sorted(connector_activity.SECRET_ACTIONS | {"sysadmin.request"})
+    details = {"person_id": owner.person.pk, "choice": "against", "view": "amendment_cast"}
+    for action in actions:
+        _event(action, owner, target=owner.person, metadata=details)
+    rows = _items(board)[: len(actions)]
+    assert sorted(r["action"] for r in rows) == actions
+    for row in rows:
+        assert set(row) == {"at", "area", "action", "outcome", "who"}
+        assert row["who"] == connector_activity.PRIVATE
 
 
 def test_a_real_ballot_leaves_no_home_in_either_log(board, owner, sent):
@@ -334,8 +358,47 @@ def test_what_the_board_did_with_a_vote_is_told(board):
 
 
 def test_a_sysadmins_other_pages_are_told(board):
-    _event("sysadmin.request", board, metadata={"view": "features", "method": "POST"})
-    assert _items(board)[0]["details"] == {"view": "features", "method": "POST"}
+    for view in ("features", "system_update_review", "sysadmin_nominate"):
+        _event("sysadmin.request", board, metadata={"view": view, "method": "POST"})
+        assert _items(board)[0]["details"] == {"view": view, "method": "POST"}
+
+
+def test_every_page_an_owner_answers_on_is_secret():
+    """A new page of votes, elections, amendments, surveys or vendor reviews is sorted here."""
+    from django.urls import get_resolver
+
+    pages = {n for n in get_resolver().reverse_dict if isinstance(n, str)}
+    area = re.compile(r"^(vot|ballot|amendment|election|nomination|proxy|survey|vendor_review)")
+    boards_own = {
+        "amendment_add", "amendment_as_amended", "amendment_ballot_edit", "amendment_booklet",
+        "amendment_certify", "amendment_edit", "amendment_instrument", "amendment_new",
+        "amendment_open", "amendment_paper_file", "amendment_paper_scan", "amendment_recorded",
+        "amendment_remove", "amendment_sections", "amendment_signed", "amendment_teller",
+        "election_document_file", "election_documents", "election_who_voted_csv",
+        "survey_document_file", "survey_documents", "survey_export", "survey_question_action",
+        "survey_results", "vendor_review_action", "vendor_review_decide", "vendor_review_merge",
+        "vendor_review_merge_undo", "vendor_review_moderation", "vendor_review_photo_decide",
+        "vendor_review_suggest", "vendor_review_trade", "vendor_review_vendor",
+        "vendor_review_vendor_edit", "vendor_reviews", "vote_certify", "vote_document_file",
+        "vote_documents", "vote_reviewer", "vote_who_voted_csv", "voting_manage",
+    }  # fmt: skip
+    found = {n for n in pages if area.match(n)}
+    assert {n for n in found if not connector_activity._ANSWER_PAGES.search(n)} == boards_own
+
+
+def test_a_topic_asked_for_as_an_owner_names_nobody(board):
+    other = _named(make_member(board=True), "Thaddeus Okonkwo")
+    _event("agenda.topic_requested", other)
+    assert _items(board)[0]["who"] == "a board member"
+
+
+def test_a_name_never_stands_beside_the_home(board):
+    lot = LotFactory(number=44)
+    other = _named(make_member(board=True, lots=[lot]), "Thaddeus Okonkwo")
+    _event("seat.proposed", board, metadata={"person_id": other.person.pk})
+    assert _items(board)[0]["details"] == {"person": "Thaddeus Okonkwo"}
+    _event("welcome.letter_sent", board, metadata={"person_id": other.person.pk, "lot_id": lot.pk})
+    assert _items(board)[0]["details"] == {"person": "a board member", "home": "Lot 44"}
 
 
 def test_several_people_in_one_detail(board, owner):
@@ -404,6 +467,9 @@ def test_an_action_that_records_an_answer_is_secret():
         "community_guide.exported",
         "setup.scan_line_checked",
         "comms.held_mail_decided",
+        # Told by lot number, as the board's own pages do.
+        "arc.signoff_answered",
+        "event.rsvp_answered",
     }
     answers = {
         name
