@@ -431,6 +431,18 @@ def test_a_cut_row_hides_nothing_that_the_script_says_next(board):
         assert text.endswith("\nNOT put back: restore the safety backup.")
 
 
+def test_a_row_goes_on_past_a_bracket_and_a_cut_address_goes(board):
+    for inside in ("[Someone Unknown]", "(1, called (no answer)\nSomeone Unknown"):
+        said = (
+            f"DETAIL:  Failing row contains (3, note\n{inside}\nis ill, null).\nERROR: it stopped."
+        )
+        text = connector_logs.clean_log(said)
+        assert "Someone" not in text and "ill" not in text and text.endswith("ERROR: it stopped.")
+    cut = ("Fetching the copy " * 11)[:-30].ljust(168, "a") + " https://user:orchidflowerexamp"
+    assert len(cut) == 199
+    assert "orchid" not in connector_logs.clean_log(cut)
+
+
 def test_an_error_about_a_password_keeps_its_reason_but_never_a_password(board):
     said = "ERROR: the owner role's password could not be changed; nothing changed."
     assert connector_logs.clean_log(said) == said
@@ -439,6 +451,9 @@ def test_an_error_about_a_password_keeps_its_reason_but_never_a_password(board):
         "password hunter",
         "the password is hunter",
         "password=hunter",
+        "the password was not hunter",
+        "the password could not be hunter",
+        "the password was not changed hunter",
     ):
         assert "hunter" not in connector_logs.clean_log(text)
     assert "h4nter" not in connector_logs.clean_log("the password was not h4nter")
@@ -618,8 +633,11 @@ def test_server_events_come_newest_first_and_can_be_narrowed(both):
     ]
     assert out["next_page"] is None and "total" not in out
     assert len(_call(both, "server_events", about="backups")["items"]) == 1
-    with pytest.raises(connector_tools.ToolError):
-        _call(both, "server_events", about="everything")
+    for bad in ("everything", [], {}):
+        with pytest.raises(connector_tools.ToolError):
+            _call(both, "server_events", about=bad)
+    ops_timeline.record(OpsEventKind.JOBS, "Email to Tamsin Okonkwo failed", state="problem")
+    assert _call(both, "server_events")["items"][0]["what"] == "Email to a board member failed"
 
 
 def test_server_health_puts_what_fails_first(both, monkeypatch):

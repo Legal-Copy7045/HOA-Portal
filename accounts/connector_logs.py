@@ -48,12 +48,16 @@ _VALUE = re.compile(r"(invalid input (?:syntax|value) for [^:]+:|value too long 
 _LEFT_OUT = " [the record itself is left out]"
 # What starts something new after such a row.
 _NEW = re.compile(
-    r"\s*(?:[A-Z]{4,}:|LINE \d+:|psql:|pg_\w+:|==>|Traceback|\[|[\w.-]+ +\| |\d{4}-\d\d-\d\d[ T]\d)"
+    r"\s*(?:[A-Z]{4,}:|LINE \d+:|psql:|pg_\w+:|==>|Traceback|"
+    r"\[\d{4}-|\[[A-Z]{4,}\]|[\w.-]+ +\| |\d{4}-\d\d-\d\d[ T]\d)"
 )
 # "The password could not be changed": the cleaner hides all that follows the word, which would
-# hide the reason too. Only these endings, without a digit after them, are kept.
+# hide the reason too. Only these whole messages are kept.
 _SAFE = re.compile(
-    r"\b(password)((?:'s)? (?:could not|authentication failed|was not|is not set)\b[^\d=:]*)$", re.I
+    r"\b(password)((?:'s)? (?:could not be (?:changed|read|checked|saved|set|reset)"
+    r"|was not (?:changed|accepted|saved|found)|is not set|is missing in \.env"
+    r"|authentication failed(?: for user \"?hoa\w*\"?)?)(?:; nothing changed)?\.?)$",
+    re.I,
 )
 _KEPT = "zqkeptwordqz"
 _COLOR = re.compile(r"\x1b?\[[0-9;]*m")
@@ -89,7 +93,8 @@ def _whole_end(line: str) -> str:
     if not _is_cut(line):
         return line
     ended = line.rstrip("\"' ")
-    text = re.sub(r"\S*[\d@]\S*$", "", ended.rstrip("."))
+    # Half a web address can hold a sign-in name and a password, without the "@" after them.
+    text = re.sub(r"\S*(?:[\d@]|://)\S*$", "", ended.rstrip("."))
     text = re.sub(r"[\d\s()./+-]*$", "", text)
     return names.current().trim_cut_end(text) + "..."
 
@@ -118,7 +123,7 @@ def _without_rows(lines: list[str]):
 def _open(row: str) -> bool:
     """Does the row go on on the next line?"""
     if row.lstrip().startswith("Failing row contains ("):
-        return not row.rstrip().endswith((")", ")."))
+        return not row.rstrip().endswith(").")  # the database's own end of a row
     return row.count("(") > row.count(")") or row.count('"') % 2 == 1
 
 
@@ -530,7 +535,7 @@ def server_events(user, arguments: dict) -> dict:
 
     ct = _ct()
     kind = arguments.get("about")
-    if kind is not None and kind not in timeline.FILTER_KEYS:
+    if kind is not None and (not isinstance(kind, str) or kind not in timeline.FILTER_KEYS):
         raise ct.ToolError("about must be one of: " + ", ".join(sorted(timeline.FILTER_KEYS)))
     page = _whole(arguments, "page", 1, 1000) or 1
     found, more = timeline.entries(kind, page=page)
