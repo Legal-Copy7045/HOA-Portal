@@ -28,6 +28,7 @@ MAX_LOG = 8_000  # characters of one task's output, when that one task is asked 
 MAX_DAYS = 30
 DAY_ROWS = 200
 MAX_HOURS = 168  # error reports are kept a week
+RUN_ROWS = 20  # single runs with what each said
 
 # --- Cleaning -----------------------------------------------------------------------------------
 
@@ -487,13 +488,43 @@ def job_runs(user, arguments: dict) -> dict:
             }
             for c in counts[:DAY_ROWS]
         ]
+    out.update(_each_run(words, fits, since, failed_only, technical, arguments))
     out["how_it_is_kept"] = (
         "Scheduled jobs that ran fine are counted per day once the day is over, so today's are "
         "not in yet; give about for each day of one job. Work started from a page and every "
-        "failure is listed run by run."
+        "failure is listed run by run. each_run has how long a run took and its result: kept for "
+        "30 days, 2 for jobs that run many times a day and went well; those come only with about."
     )
     out["activity_log"] = ct._page_url("activity_log")
     return _next(_page(rows, total, "scheduled_jobs", **out), start, len(rows), total)
+
+
+def _each_run(words, fits, since, failed_only: bool, technical: bool, arguments: dict) -> dict:
+    """Each run as the portal kept it (D-JOB-LOG): how long it took, its
+    result and, for those who see the Error reports, what it logged."""
+    from core import job_log
+    from core.models import JobRun
+
+    ct, start = _ct(), _whole(arguments, "each_run_start", 0, 100_000) or 0
+    named = [t for t in _tasks(JobRun) if fits(t)] if words else None
+    runs = job_log.runs(named).filter(started_at__gte=since)
+    if failed_only:
+        runs = runs.exclude(outcome=JobRun.Outcome.DONE)
+    rows = [
+        {
+            "job": names.Shown(run.what),
+            "started": ct._when(run.started_at),
+            "took_seconds": run.seconds,
+            "outcome": names.Shown(run.get_outcome_display()),
+            "try": run.tries,
+            "result": names.Shown(", ".join(clean_log(run.said).splitlines())),
+            **({"logged": clean_log(run.events)} if technical else {}),
+        }
+        for run in runs[start : start + RUN_ROWS]
+    ]
+    total = runs.count()
+    after = start + RUN_ROWS if start + RUN_ROWS < total else None
+    return {"each_run": rows, "each_run_total": total, "each_run_next_start": after}
 
 
 def _by_job(counts) -> list[dict]:

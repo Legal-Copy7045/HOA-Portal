@@ -1,0 +1,7 @@
+{% if runs %}<ul class="list">{% for run in runs %}
+  <li data-testid="job-run"><div class="grow">{% if not one %}<div class="title">{{ run.what }}</div>{% endif %}
+    <div class="small">{{ run.started_at|date:"M j, g:i A" }}{% if run.took %}, took {{ run.took }}{% endif %}{% if run.tries > 1 %}, try {{ run.tries }}{% endif %}</div>
+    {% if run.said %}<div class="small muted">Result: {{ run.result }}</div>{% endif %}
+    {% if technical and run.events %}<div class="small muted">{{ run.events|linebreaksbr }}</div>{% endif %}</div>
+    <span class="badge tone-{% if run.outcome == "done" %}success{% elif run.outcome == "failed" %}danger{% else %}warning{% endif %}">{{ run.get_outcome_display }}</span></li>{% endfor %}
+</ul>{% else %}<p class="small muted">No run is kept yet. Each one is kept for 30 days.</p>{% endif %}

@@ -11,6 +11,21 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.237.0 — 2026-12-30
+
+The portal keeps why its background worker stopped, how long each job took and what came of it, so that "why" has an answer later. Nothing needs to be done after installing.
+
+### Added
+
+- Scheduled jobs and restarts lists the latest runs: when each started, how long it took, how it ended and its result. A sysadmin also sees what the run logged and the kind of error. A job's own page lists its last runs.
+- When the background worker starts again, the event timeline says why the last one ended: an update, a restart, the server going down, a job that hung, an error, or no word at all, which most often means it ran out of memory.
+- The Claude connector reads both, so a board member can ask "how long did the bank feed take last night?" or, as a sysadmin too, "why did the worker restart?".
+
+### Security
+
+- Passwords, keys, names, home addresses and contact details are taken out before a job's result is stored. An error gives its kind only, never its message.
+- Runs are kept for 30 days, and for 2 days when the job runs all day long and went well.
+
 ## 0.236.0 — 2026-12-30
 
 Board members can ask Claude whether an email or letter arrived, and who changed something. Nothing needs to be done after installing.

@@ -678,8 +678,9 @@ TOOLS += (
         description=(
             "The jobs the portal runs by itself: when each was last due and runs next, every "
             "single run of work started from a page and every failure with its outcome and tries, "
-            "and how often each scheduled job ran per day. A board member who is also a sysadmin "
-            "gets the error's class and place in the code. Read only."
+            "how often each scheduled job ran per day, and per run how long it took and its "
+            "result (give about for one job). A board member who is also a sysadmin gets the "
+            "error's class and place in the code and what the run logged. Read only."
         ),
         page="scheduled_jobs",
         permission="system.view_tasks",
@@ -694,6 +695,12 @@ TOOLS += (
             },
             failed_only=_FAILED_ONLY,
             start=_START,
+            each_run_start={
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Skip this many of each_run (its each_run_next_start before).",
+            },
         ),
     ),
     Tool(

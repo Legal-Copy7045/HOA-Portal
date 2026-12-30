@@ -19,7 +19,7 @@ from audit.models import AuditEvent, WorkerDay, WorkerJob
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import background, browser_ops, failed_work, job_times, policy
-from core.models import BackgroundRun, FailedWork, HostTask, IssueRecord, UpdateStatus
+from core.models import BackgroundRun, FailedWork, HostTask, IssueRecord, JobRun, UpdateStatus
 
 pytestmark = pytest.mark.django_db
 
@@ -614,11 +614,45 @@ def test_job_runs_list_what_ran_and_what_failed(board, both):
     ]
 
 
+def _kept_run(task="late_fees", outcome="done", ago=0, **kw):
+    started = timezone.now() - datetime.timedelta(days=ago)
+    return JobRun.objects.create(task=task, outcome=outcome, started_at=started, **kw)
+
+
+def test_job_runs_say_how_long_each_took_and_what_came_of_it(board, both):
+    from core import job_log
+
+    often = sorted(job_log.often())[0]
+    _named(make_member(lots=[LotFactory(number=9)]), "Tamsin Okonkwo")
+    _kept_run(seconds=4.2, said="told Tamsin Okonkwo", events="late_fees.posted count=3")
+    _kept_run(outcome="failed", ago=1, seconds=1, tries=2, events="Ended with ValueError")
+    _kept_run(outcome="cut_off", ago=20)
+    _kept_run(task=often, seconds=0.1, said="0")
+    out = _call(board, "job_runs")
+    first = out["each_run"][0]
+    assert out["each_run_total"] == 2 and out["each_run_next_start"] is None
+    assert (first["took_seconds"], first["outcome"], first["try"]) == (4.2, "Done", 1)
+    assert first["result"].startswith("told ") and "Okonkwo" not in json.dumps(out)
+    assert "count=3" not in json.dumps(out) and "ValueError" not in json.dumps(out)
+    logged = [r["logged"] for r in _call(both, "job_runs")["each_run"]]
+    assert logged == ["late_fees.posted count=3", "Ended with ValueError"]
+    assert _call(board, "job_runs", about=often)["each_run"][0]["result"] == "0"
+    assert _call(board, "job_runs", about="late fees", days=30)["each_run_total"] == 3
+    bad = _call(board, "job_runs", failed_only=True, days=30)["each_run"]
+    assert [r["outcome"] for r in bad] == ["Failed", "Cut off"]
+    assert bad[1]["took_seconds"] is None
+    for _ in range(20):
+        _kept_run(seconds=1)
+    assert _call(board, "job_runs")["each_run_next_start"] == 20
+    assert len(_call(board, "job_runs", each_run_start=20)["each_run"]) == 2
+
+
 def test_single_runs_need_the_activity_logs_permission(board, monkeypatch):
     _ran()
     monkeypatch.setitem(policy.PERMISSIONS, "audit.view_activity", frozenset({policy.AUDITOR}))
     out = _call(board, "job_runs")
     assert out["items"] == [] and out["scheduled"] and "activity log" in out["runs_left_out"]
+    assert "each_run" not in out
 
 
 def test_server_events_come_newest_first_and_can_be_narrowed(both):
