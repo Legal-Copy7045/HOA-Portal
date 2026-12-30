@@ -613,6 +613,41 @@ def test_two_streets_with_one_name_never_mix_up_their_homes(lot):
     assert mask("At 165 Imaginary Orchard today") == f"At {AN_ADDRESS} today"  # which one?
     assert mask("At 167 Imaginary Orchard today") == "At Lot 119 today"
     assert mask("At 167 Imaginary Orchard Way today") == f"At {AN_ADDRESS} today"
+    assert mask("Imaginary Orchard Way 167") == AN_ADDRESS
+    LotFactory(number=120, street_address="165A Imaginary Orchard Way")
+    assert mask("Imaginary Orchard Lane 165A") == "Lot 118"
+
+
+@pytest.mark.parametrize(
+    "company",
+    ["Elm Lane Holdings LLC", "Elm Lane 14 Trust", "Elm Lane 2020 LLC", "Elm Lane L.L.C."],
+)
+def test_an_owner_named_after_a_street_is_never_shown(lot, company):
+    LotFactory(number=5, street_address="3 Elm Lane")
+    _named(make_member(lots=[lot]), company)
+    assert mask(f"Dues from {company} are late").startswith("Dues from Lot 117")
+    assert "Lot 5" not in mask(f"Invoice 3 {company} is late")
+    for text in ("Elm Lane homes got mailboxes", "The Elm Lane family picnic", "The Elm Lane gate"):
+        assert mask(text) == text  # the street's, nobody's name
+
+
+def test_an_owner_named_like_a_street_and_a_plain_word_is_never_shown(lot):
+    LotFactory(number=5, street_address="3 Elm Lane")
+    _named(make_member(lots=[lot]), "Elm Lane Properties")
+    assert mask("Dues from Elm Lane Properties") == "Dues from Lot 117"
+    assert mask("The Elm Lane Properties check") == "Lot 117 check"
+    assert mask("Elm Lane homes got mailboxes") == "Elm Lane homes got mailboxes"
+
+
+@pytest.mark.parametrize("name", ["Quill Holdings", "Quill"])
+def test_an_owners_company_that_is_also_a_vendor_stays_the_owners(lot, name):
+    from operations.models import Vendor
+
+    _named(make_member(lots=[lot]), "Quill Holdings LLC")
+    Vendor.objects.create(name=name)
+    Vendor.objects.create(name="Quill Construction Inc")  # another company
+    assert mask(f"{name} invoice") == "Lot 117 invoice"
+    assert mask("Quill Construction Inc mowed") == "Quill Construction Inc mowed"
 
 
 def _found(monkeypatch, board, query, *, more=False, **result):
