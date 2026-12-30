@@ -224,7 +224,7 @@ def _practice_payment_page(request, p):
 
 
 def _practice_pay_act(request, action, p):
-    """Continue with a card picked opens the stand-in payment page; finishing there goes on
+    """Set up on a card opens the stand-in payment page; finishing there goes on
     to the next step, as the return from the real page does. None where the step has
     nothing to pick: it is passed like any other. Nothing is started or saved."""
     if not _practice_context(request, wiz.PAY, p)["cards"]:
@@ -631,14 +631,15 @@ def _first_charge_words(*, autopay: bool = True) -> str:
     return f"{go_live.autopay_words()} Pay earlier months the way you do today."
 
 
-PICK_A_WAY = "Pick how to pay, or press Skip for now."
+PICK_A_WAY = "Press Set up on the way you'd like to pay, or Skip for now."
 
 
 def _act_pay(request, action):
-    """Continue with a card picked opens the secure payment page (owner 2026-12-30: "it just
-    let me pick an option and continue on"); with none picked it says so and stays, so
-    nobody passes this step believing payments are set up. Skip for now always passes. The
-    step is recorded when the payment page returns (``payments.views._wizard_back``)."""
+    """Set up on a card opens the secure payment page. The step's own Continue is grayed out
+    while there is a payment to set up, and refused here too, so nobody passes the step
+    believing payments are set up (owner 2026-12-30: "it just let me pick an option and
+    continue on"). Skip for now always passes. The step is recorded when the payment page
+    returns (``payments.views._wizard_back``)."""
     if action != "next":
         return None
     context = _pay_context(request)

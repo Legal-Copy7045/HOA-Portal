@@ -605,11 +605,6 @@ details.signin-password[open] > summary strong::after { transform: translateY(2p
 .wizard-pay-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; align-items: stretch; margin: .75rem 0; }
 .wizard-pay-card { position: relative; display: flex; flex-direction: column; gap: .3rem; border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem .8rem .8rem; text-align: center; }
 .wizard-pay-card.cheapest { border-color: var(--green-700); }
-label.wizard-pay-card { cursor: pointer; }
-.wizard-pay-card .wizard-option-title:has(input) { display: flex; align-items: center; justify-content: center; gap: .4rem; }
-.wizard-pay-card input[type=radio] { margin: 0; flex: none; }
-label.wizard-pay-card.cheapest { border-color: var(--line); }
-label.wizard-pay-card:has(input:checked) { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700); background: var(--row-hover); }
 .wizard-pay-card .value { font-size: 1.3rem; font-weight: 700; }
 .wizard-pay-card button[type=submit] { margin-top: auto; }
 .wizard-cheapest { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--green-700); color: #fff; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border-radius: 99px; white-space: nowrap; }

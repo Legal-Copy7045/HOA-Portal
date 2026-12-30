@@ -6383,10 +6383,10 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 **Trade-off**: each try removes 31 copies at most, so a task cut off part way can remove up to 62, and its one-line result counts only the second try's. Only copies outside the retention counts are ever due, and those counts, the `KEEP` marks and legal holds are read again for the second try.
 
-## D-SETUP-PAY. Continue on the Paying step opens the payment page (owner, 2026-12-30)
+## D-SETUP-PAY. The Paying step isn't passed by mistake (owner, 2026-12-30)
 
 **What happened**: signing up as a new owner after a sale, the owner reported that the step "just let me pick an option and continue on" and never opened the payment page. The step said "Pick how" over three cards, but only a Set up button inside each card opened the payment page: tapping a card did nothing, and Continue moved on with nothing set up and no word about it.
 
-**Decided**: the cards are the choice, as on "How should we reach you?", and Continue with one picked opens the secure payment page. Nothing is picked beforehand. Until one is picked, Continue is grayed out and can't be pressed (owner, the same day: "it's too easy to hit it and not set up a payment"); without scripts the page says to pick one and stays. Skip for now asks first, in the portal's own box with a warning triangle and Go back as the main button ("Skip setting up a payment?"), then passes. A payment page that cannot open keeps the owner on the step with the reason, no longer on My account. The step counts as passed when the payment page returns, as before. My account's cards keep their own Set up buttons: there is no Continue beside them.
+**Decided**: each card keeps its Set up button, which opens the secure payment page. While there is a payment to set up, the step's Continue is grayed out and can't be pressed (owner, the same day: "it's too easy to hit it and not set up a payment"); choosing with radio buttons was built and set aside ("you can keep the Setup button on each option - it's clearer than the radio button"). Skip for now asks first, in the portal's own box with a warning triangle and Go back as the main button ("Skip setting up a payment?"), then passes. A payment page that cannot open keeps the owner on the step with the reason, no longer on My account. The step counts as passed when the payment page returns, as before.
 
 **Practice runs** show a stand-in page where the payment page would open, and their last screen marks Paying as done only when it was set up there.

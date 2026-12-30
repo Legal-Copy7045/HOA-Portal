@@ -321,7 +321,7 @@ def test_the_paying_step_never_unmasks_an_amount_or_who_pays(client, owner):
     with mock.patch.dict(views._STEP_CONTEXT, {"pay": lambda request: ctx}):
         response = client.get(reverse("owner_setup_step", args=["pay"]))
     assert "$987.65" in _page(response)
-    assert {"Bank account"} <= _safe(response, MORGAN, HOME, *amounts)
+    assert {"Bank account", "Set up"} <= _safe(response, MORGAN, HOME, *amounts)
     ctx = {**base, "covered": {"who": "Casey", "kind": "bank account"}}
     with mock.patch.dict(views._STEP_CONTEXT, {"pay": lambda request: ctx}):
         response = client.get(reverse("owner_setup_step", args=["pay"]))

@@ -929,20 +929,6 @@ portalMoneyPreview();
     box.addEventListener("change", sync);
     sync();
   }); });
-  // <fieldset data-gate-pick>: they stay disabled until one of its choices is picked
-  // (Continue on the setup steps' Paying step, D-SETUP-PAY). Again on pageshow: Back can
-  // bring a pick back without a change event.
-  portalContent.on(function (root) { portalContent.each(root, "fieldset[data-gate-pick]", "gatePick", function (set) {
-    var form = set.form;
-    if (!form) return;
-    function sync() {
-      var picked = Boolean(set.querySelector("input[type=radio]:checked"));
-      Array.prototype.forEach.call(form.querySelectorAll("button[data-gated]"), function (b) { b.disabled = !picked; });
-    }
-    set.addEventListener("change", sync);
-    window.addEventListener("pageshow", sync);
-    sync();
-  }); });
 })();
 
 // Finance review U4: ticked amounts added up as you tick.

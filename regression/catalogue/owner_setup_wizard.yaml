@@ -20,7 +20,7 @@
   since: "0.142.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_owner_setup\\.py"]
-- feature: "Paying step (D-SETUP-PAY): the cost cards are picked and Continue opens the secure payment page; grayed out until one is picked; Skip for now asks first; a payment page that cannot open keeps the owner on the step; practice runs show a stand-in for the payment page"
+- feature: "Paying step (D-SETUP-PAY): Set up on a cost card opens the secure payment page; Continue is grayed out while there is a payment to set up; Skip for now asks first; a payment page that cannot open keeps the owner on the step; practice runs show a stand-in for the payment page"
   since: "0.238.0"
   docs: docs/decisions.md
   match: ["^unit:payments/tests/test_wizard_paying\\.py", "^unit:community/tests/test_owner_setup\\.py::test_(a_practice_set_up|a_practice_without|the_practice_payment)"]

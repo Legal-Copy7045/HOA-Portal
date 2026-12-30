@@ -60,11 +60,9 @@ def _passed(user):
 
 
 @pytest.mark.parametrize("method", ["us_bank_account", "card"])
-def test_continue_with_a_card_picked_opens_the_payment_page_and_comes_back(
-    client, aw, buyer, method
-):
+def test_set_up_on_a_card_opens_the_payment_page_and_comes_back(client, aw, buyer, method):
     page = client.get(_pay()).content.decode()
-    assert page.count('type="radio" name="method"') == 3
+    assert page.count('type="submit" name="method"') == 3
     response = _send(client, method=method)
     assert response.status_code == 200
     assert 'href="https://checkout.stripe.com/' in response.content.decode()
@@ -77,11 +75,11 @@ def test_continue_with_a_card_picked_opens_the_payment_page_and_comes_back(
     assert _passed(buyer)
 
 
-def test_continue_with_nothing_picked_says_so_and_stays(client, buyer):
+def test_continue_without_a_set_up_is_refused_and_stays(client, buyer):
     for data in ({}, {"method": "cash"}):
         response = _send(client, **data)
         assert response["Location"] == _pay()
-        assert "Pick how to pay, or press Skip for now." in client.get(_pay()).content.decode()
+        assert "or Skip for now." in client.get(_pay()).content.decode()
     assert _passed(buyer) is None and not _setups()
     assert client.post(_pay(), {"action": "skip"})["Location"] == reverse(
         "owner_setup_step", args=["done"]
@@ -117,8 +115,6 @@ const fs = require("fs"), { chromium } = require("playwright");
   const off = () => tab.$$eval("#wizard-next button", (all) =>
     all.map((b) => [b.value, b.disabled]));
   const before = await off();
-  await tab.click("[data-testid=wizard-pay-debit] .value");
-  const after = await off();
   const skip = async (answer) => {
     await tab.click("[data-testid=wizard-skip]");
     const box = tab.getByTestId("ask");
@@ -130,13 +126,17 @@ const fs = require("fs"), { chromium } = require("playwright");
     return { words, icon, main, sent: sent.filter((d) => /action=skip/.test(d || "")).length };
   };
   const stay = await skip("ask-no"), go = await skip("ask-yes");
+  await tab.goto("http://portal.test/welcome/setup/pay/");
+  await tab.click("[data-testid=wizard-pay-debit] button");
+  await tab.waitForTimeout(300);
+  const setUp = sent.pop();
   await browser.close();
-  console.log(JSON.stringify({ before, after, stay, go }));
+  console.log(JSON.stringify({ before, stay, go, setUp }));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
 
-def test_continue_is_grayed_out_until_a_card_is_picked_and_skip_asks(client, buyer):
+def test_continue_is_grayed_out_and_skip_asks(client, buyer):
     """Owner 2026-12-30: "Continue should be unclickable and grayed out because it's too easy
     to hit it and not set up a payment". Skip for now stays the way past."""
     node = _playwright()
@@ -153,8 +153,8 @@ def test_continue_is_grayed_out_until_a_card_is_picked_and_skip_asks(client, buy
     )
     assert run.returncode == 0, run.stderr
     said = json.loads(run.stdout)
-    assert said["before"] == [["next", True], ["skip", False], ["next", True]]
-    assert said["after"] == [["next", False], ["skip", False], ["next", False]]
+    assert said["before"] == [["skip", False], ["next", True]]
+    assert "action=next" in said["setUp"] and "method=card" in said["setUp"]
     # "if people click skip can we pop a warning (in the correct UI)", with a triangle.
     assert "Skip setting up a payment?" in said["stay"]["words"]
     assert said["stay"]["icon"] == 1 and said["stay"]["main"] == "Go back"
@@ -169,5 +169,8 @@ def test_skipping_asks_only_while_there_is_something_to_set_up(client, buyer, mo
         owner_setup, "household_autopay", lambda u, lot: {"who": "Casey", "kind": "card"}
     )
     page = client.get(_pay()).content.decode()
-    assert "Skip setting up a payment?" not in page and "data-gate-pick" not in page
+    assert (
+        "Skip setting up a payment?" not in page
+        and " disabled" not in page.split("wizard-foot")[1].split("</form>")[0]
+    )
     assert client.post(_pay(), {"action": "next"})["Location"].endswith("/done/")
