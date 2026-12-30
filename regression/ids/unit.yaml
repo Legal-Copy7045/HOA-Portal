@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66814
+# highest issued: UNIT-66817
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30815,3 +30815,6 @@ UNIT-66811: "accounts/tests/test_passkey_offer_browser.py::test_the_offer_never_
 UNIT-66812: "documents/tests/test_one_page_uploads.py::test_nobody_asks_for_a_copy_on_the_page"
 UNIT-66813: "documents/tests/test_one_page_uploads.py::test_a_letter_made_from_the_signing_meanwhile_stops_the_copy"
 UNIT-66814: "documents/tests/test_one_page_uploads.py::test_no_copy_is_made_while_the_portal_holds_after_a_restore"
+UNIT-66815: "documents/tests/test_one_page_uploads.py::test_approved_minutes_stay_approved_when_the_portal_makes_the_copy"
+UNIT-66816: "documents/tests/test_one_page_uploads.py::test_a_packet_made_before_the_copy_still_holds_the_document"
+UNIT-66817: "documents/tests/test_one_page_uploads.py::test_signed_minutes_of_an_executive_session_tell_nothing_and_keep_the_sheet"
