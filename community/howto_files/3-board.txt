@@ -656,6 +656,6 @@ words: claude anthropic ai assistant connector mcp connect chat phone client id 
 3. In Claude, open Settings, then Connectors, and add a custom connector with the address and the client ID on the page.
 4. Claude opens the portal. Confirm it's you again and choose [[Allow]].
 5. Ask by lot number: Claude gets lot numbers in place of owners' names and home addresses.
-6. Ask why something failed or didn't happen: Claude reads the portal's logs. To run it again, open the Failed work page yourself.
+6. Ask why something failed or didn't happen: Claude reads the portal's logs, what was sent and who changed what. To run something again, open the Failed work page yourself.
 7. To end it, open the same page and choose [[Disconnect]].
 A connection lasts up to 30 days, and ends sooner after 7 days without a question. In its last five days you get an email: open the same page and choose [[Renew for 30 days]]. Every board member is emailed when someone connects. Before you connect, switch off "Help improve Claude" in Claude's privacy settings.

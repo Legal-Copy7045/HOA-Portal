@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "272613713137a40631732117c94c785d38f3db9e",
- "reviewed_at": "2026-12-30 09:05 UTC",
+ "reviewed_commit": "aade131f2e483dd90e695a443c3d47e8e686bd5d",
+ "reviewed_at": "2026-12-30 10:15 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 6,
+ "passes": 4,
  "findings": [
   {
    "id": "SIR-001",
@@ -722,6 +722,240 @@
    "line": 360,
    "outcome": "fixed",
    "note": "Fixed with a test before release"
+  },
+  {
+   "id": "SIR-1416",
+   "severity": "medium",
+   "title": "messages_sent names the home that voted in 'sent_by'",
+   "file": "accounts/connector_activity.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1417",
+   "severity": "low",
+   "title": "Nomination emails tell who nominated whom and who accepted, declined or withdrew",
+   "file": "accounts/connector_activity.py",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1418",
+   "severity": "low",
+   "title": "Owners' answers outside SECRET_AREAS are told with their home: neighbor acknowledgments, event answers, proxies",
+   "file": "accounts/connector_activity.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "The promise was made exact: these answers are board work told by lot number, as the documents say; the rest fixed"
+  },
+  {
+   "id": "SIR-1419",
+   "severity": "low",
+   "title": "Details that hold several people are shown blank",
+   "file": "accounts/connector_activity.py",
+   "line": 218,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1420",
+   "severity": "medium",
+   "title": "messages_sent names the voting home in sent_by on 'Ballot received' emails",
+   "file": "accounts/connector_activity.py",
+   "line": 159,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1421",
+   "severity": "medium",
+   "title": "sysadmin.request rows show that a sysadmin's home voted or answered",
+   "file": "accounts/connector_activity.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1422",
+   "severity": "medium",
+   "title": "'Unsigned message' is promised private, but no real row carries the flag",
+   "file": "accounts/connector_activity.py",
+   "line": 368,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1423",
+   "severity": "medium",
+   "title": "Board and portal work on votes, elections, surveys and vendor reviews is answered as 'someone (answers stay private)'",
+   "file": "accounts/connector_activity.py",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1424",
+   "severity": "low",
+   "title": "A written consent's row still says what was chosen",
+   "file": "accounts/connector_activity.py",
+   "line": 305,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1425",
+   "severity": "medium",
+   "title": "person_ids with more than one person becomes an empty 'person'",
+   "file": "accounts/connector_activity.py",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1426",
+   "severity": "low",
+   "title": "Person and login numbers under other keys are given as bare numbers",
+   "file": "accounts/connector_activity.py",
+   "line": 206,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1427",
+   "severity": "low",
+   "title": "BOARD_AREAS leaves out most of the board's own work and lists areas that don't exist",
+   "file": "accounts/connector_activity.py",
+   "line": 35,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1428",
+   "severity": "low",
+   "title": "A short search word brings the connector.call rows back, and they shift the pages",
+   "file": "accounts/connector_activity.py",
+   "line": 344,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1429",
+   "severity": "medium",
+   "title": "A candidate who withdraws is named with the home that nominated them",
+   "file": "accounts/connector_activity.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1430",
+   "severity": "medium",
+   "title": "A neighbor who objects to a project is named as the sender of the objection email",
+   "file": "accounts/connector_activity.py",
+   "line": 214,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1431",
+   "severity": "medium",
+   "title": "The 'went to the committee' email names the neighbors who did not answer",
+   "file": "accounts/connector_activity.py",
+   "line": 68,
+   "outcome": "fixed",
+   "note": "The promise was made exact: these answers are board work told by lot number, as the documents say; the rest fixed"
+  },
+  {
+   "id": "SIR-1432",
+   "severity": "medium",
+   "title": "RSVP emails name the homes that answered or are going",
+   "file": "accounts/connector_activity.py",
+   "line": 69,
+   "outcome": "fixed",
+   "note": "The promise was made exact: these answers are board work told by lot number, as the documents say; the rest fixed"
+  },
+  {
+   "id": "SIR-1433",
+   "severity": "low",
+   "title": "Answers to a bring-list ask or a call for help are told by home",
+   "file": "accounts/connector_activity.py",
+   "line": 31,
+   "outcome": "fixed",
+   "note": "The promise was made exact: these answers are board work told by lot number, as the documents say; the rest fixed"
+  },
+  {
+   "id": "SIR-1434",
+   "severity": "low",
+   "title": "A board member in a row's details loses the name: 'who was given a seat or role' is never answered",
+   "file": "accounts/connector_activity.py",
+   "line": 422,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1435",
+   "severity": "medium",
+   "title": "A candidate's withdrawal email tells Claude which home stood for the board",
+   "file": "accounts/connector_activity.py",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1436",
+   "severity": "medium",
+   "title": "A board member asking for a meeting topic as an owner is named",
+   "file": "accounts/connector_activity.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1437",
+   "severity": "low",
+   "title": "'your review' hides ordinary vendor mail",
+   "file": "accounts/connector_activity.py",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1438",
+   "severity": "low",
+   "title": "'candidate' and 'ballot' in any typed subject hide which homes a message reached",
+   "file": "accounts/connector_activity.py",
+   "line": 70,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1439",
+   "severity": "low",
+   "title": "A sysadmin's ordinary page requests are called private answers",
+   "file": "accounts/connector_activity.py",
+   "line": 63,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1440",
+   "severity": "low",
+   "title": "Searching 'Lot 1' also returns Lots 10 to 19 and any row with a 1",
+   "file": "accounts/connector_activity.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1441",
+   "severity": "low",
+   "title": "failed_only leaves out refusals and failed server tasks recorded as successes",
+   "file": "accounts/connector_activity.py",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "The tool's description now says exactly what failed_only finds"
   }
  ]
 }
