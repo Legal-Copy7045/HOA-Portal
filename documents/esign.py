@@ -1644,6 +1644,18 @@ def short_copy(signed: SignedDocument | None) -> SignedCopy | None:
     return SignedCopy.objects.filter(signed=signed).select_related("version").first()
 
 
+def first_signed(version_id: int | None):
+    """The first signed file, when ``version_id`` is its copy without the Signing Details
+    sheet (a query of version ids, empty otherwise). The copy is the portal's own work, so
+    what was approved, agreed or packed with the first file still stands."""
+    return SignedCopy.objects.filter(version_id=version_id).values("signed__version_id")
+
+
+def is_copy_of(version_id: int | None, first_id: int | None) -> bool:
+    """Whether ``version_id`` is the portal's own copy of the signed file ``first_id``."""
+    return first_signed(version_id).filter(signed__version_id=first_id).exists()
+
+
 def why_sheet(signed: SignedDocument) -> str:
     """Why the signed PDF people get still ends with the Signing Details sheet, in one
     line for the pages (owner 2026-12-29). The file is not read for it: that can

@@ -220,9 +220,13 @@ def _executive(envelope) -> bool:
     """A document of an executive session: its title and signers are never told to someone
     who only has the code. The file itself still verifies: whoever holds it has read them
     (catch-up #466 SEC-003)."""
-    from documents.models import executive_session_document_ids
+    from documents.models import SignedDocument, executive_session_document_ids
 
-    return envelope.version.document_id in executive_session_document_ids()
+    ids = executive_session_document_ids()
+    if envelope.version.document_id in ids:
+        return True
+    # The signed file, not the one sent for signature, may be what the meeting holds.
+    return SignedDocument.objects.filter(envelope=envelope, document_id__in=ids).exists()
 
 
 def check_code(code: str, *, request=None) -> Answer:
