@@ -169,7 +169,11 @@ def _practice_context(request, step, p) -> dict:
         }
     if step == wiz.PAY:
         can_autopay = autopay_on(request)
-        covered = {"who": "Casey", "kind": "bank account"} if kind == "covered" else None
+        covered = None
+        if p.get("paying"):  # set up earlier in this run: covered, as in real use
+            covered = {"who": "", "kind": _PAY_METHODS[p["paying"]]}
+        elif kind == "covered":
+            covered = {"who": "Casey", "kind": "bank account"}
         return {
             "lot": {"pk": 0, "label": PRACTICE_HOME},
             "covered": covered,
@@ -178,6 +182,7 @@ def _practice_context(request, step, p) -> dict:
             "show_costs": _costs_shown(),
             "online": online_payments_enabled(request),
             "no_checks_line": _no_checks_line(request),
+            "check_line": _check_line(request),
             "grace": "",
         }
     ctx = _helper_context(request)
@@ -195,13 +200,56 @@ def _practice_context(request, step, p) -> dict:
 _PRACTICE_SAYS = {
     "invite": "Practice: in real use, Casey gets an email to activate their own account.",
     "ask_board": "Practice: in real use, this goes to the board to check the records.",
-    "set_up": "Practice: in real use, this opens the secure payment page for bank or card "
-    "details, then comes back here.",
     "verify_text": "Practice: in real use, this turns urgent texts on.",
 }
 
 
+# What each card on the Paying step sends, and the kind of method it is.
+_PAY_METHODS = {"us_bank_account": "bank account", "card": "card"}
+
+
+def _practice_payment_page(request, p):
+    """What stands in for the secure payment page in a practice run (owner 2026-12-30:
+    "it just let me pick an option and continue on"): a run used to come straight back to
+    the step, as if owners never reach the payment page."""
+    return render(
+        request,
+        "community/owner_setup/practice_payment.html",
+        {
+            "method": request.GET["paying"],
+            "kind": _PAY_METHODS[request.GET["paying"]],
+            "practice_run": p.get("run", ""),
+            **_practice_tag(request, p),
+        },
+    )
+
+
+def _practice_pay_act(request, action, p):
+    """Set up on a card opens the stand-in payment page; finishing there goes on
+    to the next step, as the return from the real page does. None where the step has
+    nothing to pick: it is passed like any other. Nothing is started or saved."""
+    if not _practice_context(request, wiz.PAY, p)["cards"]:
+        return None
+    here = reverse("owner_setup_step", args=[wiz.PAY])
+    method = request.POST.get("method", "")
+    if method not in _PAY_METHODS:
+        messages.error(request, PICK_A_WAY)
+        return redirect(here)
+    if action == "next":
+        return redirect(f"{here}?paying={method}")
+    p["paying"] = method
+    p["note"] = "Practice: in real use, automatic payments would now be set up."
+    if wiz.PAY not in p["done"]:
+        p["done"].append(wiz.PAY)
+    _save_practice(request, p)
+    return redirect("owner_setup_step", step=wiz.next_step(wiz.PAY, request))
+
+
 def _practice_act(request, step, action, p):
+    if step == wiz.PAY and action in ("next", "paid"):
+        response = _practice_pay_act(request, action, p)
+        if response is not None:
+            return response
     if action in _PRACTICE_SAYS:
         if action == "invite":
             p["invited"] = True
@@ -278,6 +326,8 @@ def owner_setup_step(request, step):
             return _done(request, practice=p)
         if request.method == "POST":
             return _practice_act(request, step, request.POST.get("action", ""), p)
+        if step == wiz.PAY and request.GET.get("paying") in _PAY_METHODS:
+            return _practice_payment_page(request, p)
     else:
         wiz.progress(request.user, create=True)
     if step == wiz.DONE:
@@ -537,6 +587,7 @@ def _pay_context(request) -> dict:
         "show_costs": _costs_shown(),
         "online": online_payments_enabled(request),
         "no_checks_line": _no_checks_line(request),
+        "check_line": _check_line(request),
         "grace": _grace_words(lot),
         # G3 (owner 2026-12-21): the first automatic payment's date while the
         # portal's first charge is still ahead.
@@ -552,6 +603,19 @@ def _no_checks_line(request) -> bool:
     from payments.services import checks_accepted
 
     return not checks_accepted(request) and go_live.before_first_charge() is None
+
+
+def _check_line(request) -> str:
+    """Where an owner who pays by check goes instead, with the board's check fee when one is
+    set (owner 2026-12-30), or "": never while checks are not accepted or the portal's first
+    charge is still ahead (My account shows no check address then either)."""
+    from ledger import go_live
+    from payments.services import check_fee_words, checks_accepted
+
+    if not checks_accepted(request) or go_live.before_first_charge() is not None:
+        return ""
+    lead = "Paying by check? Press Skip for now. My account shows where to mail it. "
+    return (lead + check_fee_words()).strip()
 
 
 def _costs_shown() -> bool:
@@ -582,8 +646,26 @@ def _first_charge_words(*, autopay: bool = True) -> str:
     return f"{go_live.autopay_words()} Pay earlier months the way you do today."
 
 
+PICK_A_WAY = "Press Set up on the way you'd like to pay, or Skip for now."
+
+
 def _act_pay(request, action):
-    return None
+    """Set up on a card opens the secure payment page. The step's own Continue is grayed out
+    while there is a payment to set up, and refused here too, so nobody passes the step
+    believing payments are set up (owner 2026-12-30: "it just let me pick an option and
+    continue on"). Skip for now always passes. The step is recorded when the payment page
+    returns (``payments.views._wizard_back``)."""
+    if action != "next":
+        return None
+    context = _pay_context(request)
+    if not context["cards"]:  # nothing to pick: covered, or no automatic payments here
+        return None
+    if request.POST.get("method") not in _PAY_METHODS:
+        messages.error(request, PICK_A_WAY)
+        return redirect("owner_setup_step", step=wiz.PAY)
+    from payments.views import autopay_start
+
+    return autopay_start(request, context["lot"].pk)
 
 
 # --- Step 4: your helper -------------------------------------------------------------------
@@ -644,6 +726,7 @@ def _done(request, practice=None):
         # Owner 2026-12-21 ("There needs to be an ability to pay"): Set up payments right here
         # while automatic payments can be set up and aren't, whatever the Paying step said.
         pay_url = "" if pay_set else checklist.payment_url(request.user, request)
+        pay_offered = bool(pay_url)
     else:
         from types import SimpleNamespace
 
@@ -652,8 +735,12 @@ def _done(request, practice=None):
             home_at=wiz.HOME in done, reach_at=wiz.REACH in done, pay_at=wiz.PAY in done
         )
         reach = {"chosen": practice.get("delivery", ""), "texts_on": False}
-        pay_set = row.pay_at
+        # As in real use, passing or skipping Paying is not payments set up.
+        from payments.services import autopay_on
+
+        pay_set = bool(practice.get("paying")) or practice["s"] == "covered"
         pay_url = ""
+        pay_offered = autopay_on(request)
     helper = None
     if wiz.helpers_ready(request):
         from django.utils.safestring import mark_safe
@@ -681,6 +768,7 @@ def _done(request, practice=None):
             "pay_url": pay_url,
             # Owner 2026-12-30: never "You're all set" while something here is left to do.
             "all_done": bool(reach["chosen"]) and (pay_set or not (pay_url or practice)),
+            "pay_offered": pay_offered,
             **(_practice_tag(request, practice) if practice else {}),
         },
     )

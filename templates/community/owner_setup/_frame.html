@@ -21,8 +21,8 @@
     {% block step_fields %}{% endblock %}
     <div class="wizard-actions">
       {% if back %}<a class="btn secondary" href="{% url 'owner_setup_step' back %}"{% clarity_unmask %}>Back</a>{% endif %}
-      <button type="submit" name="action" value="skip" class="link" formnovalidate data-testid="wizard-skip"{% clarity_unmask %}>Skip for now</button>
-      <button type="submit" name="action" value="next" data-testid="wizard-continue"{% clarity_unmask %}>{% block next_label %}Continue{% endblock %}</button>
+      <button type="submit" name="action" value="skip" class="link" formnovalidate data-testid="wizard-skip"{% block skip_attrs %}{% endblock %}{% clarity_unmask %}>Skip for now</button>
+      <button type="submit" name="action" value="next" data-testid="wizard-continue"{% block next_attrs %}{% endblock %}{% clarity_unmask %}>{% block next_label %}Continue{% endblock %}</button>
     </div>
   </form>
   {% endif %}

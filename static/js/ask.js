@@ -8,7 +8,8 @@
 // answered(true) runs only when the person presses the button that names the
 // action; Cancel, Escape or leaving answers false. ``word`` (SEND) must be typed
 // before that button works. ``also`` ("Save as draft") is a third button, answered
-// with "also". ``simple`` is a message with one OK button. Every
+// with "also". ``simple`` is a message with one OK button. ``caution`` (an icon's
+// address in the sprite) shows it beside the question and makes ``no`` the main button. Every
 // word is set with textContent, never as HTML. Without <dialog> the browser's own
 // box asks instead, so nothing goes out unasked.
 (function () {
@@ -44,13 +45,22 @@
     var id = "ask-" + (count += 1);
     var back = document.activeElement;
     var done = false;
-    var box = el("dialog", "ask" + (q.danger ? " ask-danger" : "") + (q.word ? " ask-send" : ""));
+    var box = el("dialog", "ask" + (q.danger ? " ask-danger" : "") + (q.caution ? " ask-caution" : "") + (q.word ? " ask-send" : ""));
     box.setAttribute("aria-labelledby", id + "-title");
     box.setAttribute("aria-describedby", id + "-about");
     box.setAttribute("data-testid", "ask");
     var title = el("h2", "ask-title", q.title);
     title.id = id + "-title";
     title.tabIndex = -1;
+    if (q.caution) {
+      var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      svg.setAttribute("class", "icon");
+      svg.setAttribute("aria-hidden", "true");
+      use.setAttribute("href", q.caution);
+      svg.appendChild(use);
+      title.insertBefore(svg, title.firstChild);
+    }
     var about = el("div", "ask-about");
     about.id = id + "-about";
     if (q.facts && q.facts.length) {
@@ -85,12 +95,12 @@
       box.appendChild(field);
     }
     var actions = el("div", "ask-actions");
-    var no = q.simple ? null : button("secondary", q.no || "Cancel", "ask-no");
-    var yes = button(q.danger ? "danger ask-yes" : "primary ask-yes", q.yes || (q.simple ? "OK" : "Yes"), "ask-yes");
+    var no = q.simple ? null : button(q.caution ? "primary" : "secondary", q.no || "Cancel", "ask-no");
+    var yes = button(q.danger ? "danger ask-yes" : (q.caution ? "secondary" : "primary") + " ask-yes", q.yes || (q.simple ? "OK" : "Yes"), "ask-yes");
     if (no) actions.appendChild(no);
     var also = q.also ? button("secondary", q.also, "ask-also") : null;
     if (also) actions.appendChild(also);
-    actions.appendChild(yes);
+    if (q.caution && no) actions.insertBefore(yes, no); else actions.appendChild(yes); // the main button last
     box.appendChild(actions);
 
     var armed = false;
