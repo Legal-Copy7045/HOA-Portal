@@ -120,7 +120,7 @@ def _hide_value(match: re.Match) -> str:
     return f"{match.group(1)}{HIDDEN}{_CUT if more else ''}"
 
 
-def clean_line(line: str) -> str:
+def clean_line(line: str, width: int = LINE_WIDTH) -> str:
     """One line as it may leave the server."""
     if len(line) > LINE_READ:
         # A web address at the cut can't be judged: one whose "@" was cut
@@ -140,7 +140,7 @@ def clean_line(line: str) -> str:
     line = _IPV4.sub(HIDDEN, line)
     line = _HEX_RUN.sub(HIDDEN, line)
     line = _B64_RUN.sub(_b64, line)
-    return line[:LINE_WIDTH].rstrip()
+    return line[:width].rstrip()
 
 
 # --- cleaner end ---

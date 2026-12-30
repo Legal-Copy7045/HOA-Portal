@@ -963,13 +963,14 @@ FEATURES.append(
         "claude_connector",
         "Claude connector (AI, board only)",
         "Board members may connect Claude (Anthropic's AI assistant) to the portal and ask it "
-        "what needs the board, their own items, the calendar, architectural requests, violations,"
-        " owner requests, inspections, meetings, votes, elections, homes past due, vendors, "
-        "vendor bills, the books and the governing rules, from any Claude chat. Claude reads only "
-        "what that board member's pages show, gets lot numbers instead of owners' names and home "
-        "addresses, and can't change anything. Each member connects with a fresh passkey or "
-        "authenticator check; connections last 30 days and can be renewed. One board "
-        "member turns it on or off; switching it off ends every connection.",
+        "what needs the board, their own items, the calendar, architectural requests, "
+        "violations, owner requests, inspections, meetings, votes, elections, homes past due, "
+        "vendors, vendor bills, the books, the governing rules and the portal's logs, "
+        "from any Claude chat. Claude reads only what that board member's pages show, gets lot "
+        "numbers instead of owners' names and home addresses, and can't change anything. Each "
+        "member connects with a fresh passkey or authenticator check; connections last 30 days "
+        "and can be renewed. One board member turns it on or off; switching it off ends every "
+        "connection.",
         {
             "connector_page",
             "connector_admin",

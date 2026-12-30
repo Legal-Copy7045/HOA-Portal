@@ -919,6 +919,13 @@ class Shown:
     url: str
     how: str
 
+    @property
+    def failures(self) -> int:
+        """How often it failed. A job that only ran late never did, a health check goes on
+        failing, and what a job reported (``REPORTS``) counts homes or mailings."""
+        counts = self.row.how != "late" and self.row.source != Source.CHECK
+        return self.row.count if counts else 0
+
 
 def _page_url(work: Work, names: set[str]) -> str:
     if not work.page or work.page not in names:

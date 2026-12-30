@@ -11,6 +11,27 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.235.0 — 2026-12-30
+
+Board members can ask Claude why something failed or didn't happen: the Claude connector reads the portal's own logs. Nothing needs to be done after installing.
+
+### Added
+
+- The Claude connector reads the Failed work list: what failed, when, how many times, what it means, what to do and the error message.
+- It reads when each of the portal's jobs was last due and runs next, every run started from a page and every failure, and how often the scheduled ones ran each day.
+- It reads every server task with its result and what it printed, such as backups, removing old backups and restarts, the ones that worked too, and the last portal update.
+- For a board member who is also a sysadmin, it reads the server's events, the health checks and the error reports.
+
+### Changed
+
+- The Failed work page tells the whole board how many times something failed, no longer only sysadmins.
+
+### Security
+
+- Everything stays read only: pressing Run it again stays with a person.
+- Passwords, keys, names, home addresses, contact details, server addresses and rows quoted by the database are taken out before Claude gets a log's text.
+- Each log needs a board seat and the permission of its own page.
+
 ## 0.234.1 — 2026-12-30
 
 "Remove old backups" works with Cloudflare's storage and says what went wrong when it can't finish. Nothing needs to be done after installing.
