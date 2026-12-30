@@ -325,6 +325,17 @@ QUICK += (
 _QUICK = tuple((intent, re.compile(pattern)) for intent, pattern in QUICK)
 
 
+def quick_for(user, question: str) -> str | None:
+    """``quick_intent``, but an address must be one of the community's: "What's going on at 7
+    tonight?" asks about no home."""
+    from community import assistant_board
+
+    kind = quick_intent(question)
+    if kind != "home" or assistant_board.says_lot(question):
+        return kind
+    return kind if assistant_board.homes_named(user, question) else None
+
+
 def quick_intent(question: str) -> str | None:
     """The intent of a short, clear question about the person's own records, or None."""
     q = (question or "").lower().replace("\u2019", "'")
@@ -400,10 +411,38 @@ def no_home(user, intent: str) -> Mine | None:
     return Mine(intent, "Your account", [Line(NO_HOME)])
 
 
-def board_first(user, intent: str, request) -> Mine | None:
-    """A board question asked in Homeowner Mode by someone with a Board Mode: where to ask it."""
-    from core import navigation
+# What a board answer needs: its page's permission and the page (its feature switch).
+BOARD_NEEDS = {
+    "arc_queue": ("arc.view_all", "arc_list"),
+    "past_due": ("finance.view", "collections"),
+    "unpaid_bills": ("finance.view", "payables_aging"),
+    "home": ("lot.view_all", "lot_list"),
+    "violations": ("violation.view_all", "violations"),
+    "owner_requests": ("request.manage", "requests"),
+    "vendor_insurance": ("finance.view", "vendors"),
+    "inspections": ("inspection.view", "inspections"),
+}
+# Every page whose switch decides what an answer shows: a carried conversation goes when one is
+# turned off (assistant_views._access).
+PAGES = tuple(
+    sorted(
+        {page for _permission, page in BOARD_NEEDS.values()}
+        | {"announcements", "budgets", "calendar", "lot_ledger", "meetings", "owner_budget"}
+        | {"reserve_plan", "resolutions", "voting"}
+    )
+)
 
+
+def board_first(user, intent: str, request) -> Mine | None:
+    """A board question asked in Homeowner Mode by someone whose Board Mode answers it: where
+    to ask it."""
+    from core import features, navigation
+
+    permission, page = BOARD_NEEDS.get(intent, ("", ""))
+    if not permission or not policy.can(user, permission):
+        return None
+    if not features.url_name_enabled(page, request):
+        return None
     groups = policy.roles_for(user).groups
     if request is None or intent not in BOARD_INTENTS or not navigation.has_toggle(groups):
         return None
@@ -958,11 +997,26 @@ def _board(user, request) -> Mine | None:
     return out
 
 
+# What the board's view of these adds (executive sessions, motions, the board's target) isn't
+# for everyone in the member's home either.
+_TWO_VIEWS = ("next_meeting", "events", "decisions", "funds", "budget_status")
+
+
 def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     """The portal's own answer for ``intent``, or None when it doesn't apply to
     this person here (no permission, or a board question in the homeowner
-    view)."""
-    board = board_side(user, request)
+    view). Only reads, so each setting is read once, as on a page (D-SPEED-SHARED)."""
+    from core import request_cache
+
+    with request_cache.reading():
+        board = board_side(user, request)
+        out = _answer(intent, user, request, question, board)
+    if out is not None and board and intent in _TWO_VIEWS:
+        out.board = True
+    return out
+
+
+def _answer(intent: str, user, request, question: str, board: bool) -> Mine | None:
     if intent == "balance":
         return _balance(user, request)
     if intent == "statement":

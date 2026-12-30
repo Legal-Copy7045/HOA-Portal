@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_POST
 
-from community import assistant, assistant_insights, howtos
+from community import assistant, assistant_insights, assistant_mine, howtos
 from core import policy
 
 SESSION_KEY = "assistant_asked"
@@ -60,7 +60,8 @@ def _answer_text(answer) -> str:
     lines += [f"Source: {q.label}" for q in answer.sources]
     for mine in (answer.mine, answer.budget):
         if mine is not None:
-            lines.append(mine.heading)
+            # A home's own heading is its address.
+            lines.append("One home" if mine.intent == "home" else mine.heading)
             lines += [BOARD_FIGURES] if mine.board else [line.text for line in mine.lines]
     if answer.near:
         lines.append("Not found. The closest steps: " + "; ".join(s.title for s in answer.near))
@@ -239,7 +240,7 @@ CARRY_FEATURES = (
     "votes",
     "elections",
     "surveys",
-)
+)  # and the switches of assistant_mine.PAGES
 
 
 def _stable(value):
@@ -270,6 +271,7 @@ def _access(request) -> str:
         tuple(howtos.may_take(request.user)),
         # The steps of a how-to go with its switch too (D-ASSISTANT-HOWTO).
         tuple(features.enabled(key, request) for key in (*CARRY_FEATURES, *howtos.switches())),
+        tuple(features.url_name_enabled(p, request) for p in assistant_mine.PAGES),
         # Nor steps to pay once no payment can be taken (no usable key).
         online_payments_enabled(request),
         _stable(navigation.mode_flips(request)),

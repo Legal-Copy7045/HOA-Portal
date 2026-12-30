@@ -11,8 +11,10 @@ The board's own lists are in ``assistant_board``.
 from __future__ import annotations
 
 import datetime
+import itertools
 import re
 
+from django.db.models import Q
 from django.utils import timezone
 
 from community.assistant_mine import (
@@ -29,6 +31,7 @@ from community.assistant_mine import (
 )
 from core import features, policy
 
+MINUTES = 3  # approved minutes listed in an answer
 NO_HOME_YET = "I don't see a home in your name today."
 
 
@@ -118,15 +121,17 @@ def my_violations(user, request, question: str = "") -> Mine | None:
     rows = Violation.scope_for_owner(Violation.objects.for_user(user), roles).filter(
         lot_id__in=roles.account_lot_ids
     )
-    rows = services.rows_as_read(user, rows.order_by("-created_at"))
+    rows = services.rows_as_read(user, rows.select_related("lot").order_by("-created_at"))
     open_ones = [v for v in rows if v.state in OPEN_STATES]
     for v in open_ones[:MAX_LINES]:
-        words = f"{v.get_category_display()}: {v.get_state_display()}"
+        where = f"{v.lot.street_address}: " if len(roles.account_lot_ids) > 1 else ""
+        words = f"{where}{v.get_category_display()}: {v.get_state_display()}"
         if v.cure_by:
             words += f", to fix by {_day(v.cure_by)}"
         out.lines.append(Line(words, _url("violation_detail", v.pk, request=request)))
     if not open_ones:
-        out.lines.append(Line("No, there's no open violation notice for your home."))
+        homes = "homes" if len(roles.account_lot_ids) > 1 else "home"
+        out.lines.append(Line(f"There's no open violation notice for your {homes}."))
     more(out, len(open_ones), MAX_LINES, "on the Violations page")
     closed = len(rows) - len(open_ones)
     if closed:
@@ -151,7 +156,8 @@ def my_payments(user, request, question: str = "") -> Mine | None:
         if since is None:
             continue
         where = f"{lot.street_address}: " if len(lots) > 1 else ""
-        for p in bank_status.processing(user, lot.pk, since):
+        coming = list(bank_status.processing(user, lot.pk, since))
+        for p in coming:
             out.lines.append(
                 Line(
                     f"{where}{_money(p['base_cents'])} started {_day(p['started'])}: still on its "
@@ -163,14 +169,16 @@ def my_payments(user, request, question: str = "") -> Mine | None:
         paid = [e for e in entries if e.kind in (EntryKind.PAYMENT, EntryKind.REFUND)]
         for e in reversed(paid[-MAX_LINES:]):
             amount = _money(abs(e.amount_cents))
-            if e.kind == EntryKind.REFUND:
+            if e.kind == EntryKind.REFUND and e.pk in undone:
+                words = f"The {amount} refund of {_day(e.posted_on)} was canceled"
+            elif e.kind == EntryKind.REFUND:
                 words = f"{amount} was refunded on {_day(e.posted_on)}"
             elif e.pk in undone:
                 words = f"{amount} on {_day(e.posted_on)} was taken back, so it doesn't count"
             else:
                 words = f"{amount} was received on {_day(e.posted_on)}"
             out.lines.append(Line(f"{where}{words}."))
-        if not paid:
+        if not paid and not coming:
             out.lines.append(Line(f"{where}I don't see a payment on your account yet."))
         info = payments.payment_method_summary(user, lot)
         if info and info["autopay"] == "paused":
@@ -265,6 +273,7 @@ def announcements(user, request, question: str = "") -> Mine | None:
     if not policy.can(user, "announcement.view") or not on("announcements", request):
         return None
     rows = Announcement.objects.for_user(user).filter(taken_down=False, corrected_by=None)
+    rows = rows.filter(Q(expires_at=None) | Q(expires_at__gt=timezone.now()))
     out = Mine("announcements", "The latest announcements")
     for a in rows.order_by("-published_at", "-pk")[:MAX_LINES]:
         out.lines.append(
@@ -274,7 +283,7 @@ def announcements(user, request, question: str = "") -> Mine | None:
             )
         )
     if not out.lines:
-        out.lines.append(Line("No announcement has been published yet."))
+        out.lines.append(Line("No announcement is current right now."))
     out.link = _link("Open Announcements", "announcements", request)
     return out
 
@@ -285,7 +294,7 @@ def decisions(user, request, question: str = "", *, board: bool = False) -> Mine
     from community import assistant_board
     from documents.models import Document
     from governance import services
-    from governance.models import MeetingKind
+    from governance.models import Meeting, MeetingKind
 
     today = timezone.localdate()
     span = past_days(question, today)
@@ -296,26 +305,27 @@ def decisions(user, request, question: str = "", *, board: bool = False) -> Mine
         rows = services.in_force(services.visible_resolutions(user))
         if span:
             rows = rows.filter(adopted_on__gte=span[0], adopted_on__lte=span[1])
+        total = rows.count()
         for r in rows.order_by("-adopted_on", "-number")[:MAX_LINES]:
             url = _url("resolutions", request=request) + f"#res-{r.pk}"
             words = f"Resolution {r.number}, {r.title} (adopted {_day(r.adopted_on)})"
             out.lines.append(Line(words, url))
+        more(out, total, MAX_LINES, "on Resolutions and policies")
         out.link = _link("Open Resolutions and policies", "resolutions", request)
     if policy.can(user, "meeting.view") and on("meetings", request):
         may_read = True
-        approved = [
-            p["meeting"]
-            for p in services.past_meetings(user, timezone.now(), limit=30)
-            if p["approval"] is not None
-            and p["meeting"].kind != MeetingKind.EXECUTIVE
-            and (span is None or span[0] <= timezone.localdate(p["meeting"].starts_at) <= span[1])
-        ][:3]
+        held = Meeting.objects.for_user(user).filter(starts_at__lt=timezone.now())
+        held = held.exclude(kind=MeetingKind.EXECUTIVE).exclude(minutes_document=None)
+        if span:
+            held = held.filter(starts_at__date__gte=span[0], starts_at__date__lte=span[1])
+        done = (m for m in held.order_by("-starts_at") if services.minutes_approval(m) is not None)
+        approved = list(itertools.islice(done, MINUTES + 1))
         readable = set(
             Document.objects.for_user(user)
             .filter(pk__in=[m.minutes_document_id for m in approved])
             .values_list("pk", flat=True)
         )
-        for m in approved:
+        for m in approved[:MINUTES]:
             if m.minutes_document_id in readable:
                 out.lines.append(
                     Line(
@@ -323,13 +333,13 @@ def decisions(user, request, question: str = "", *, board: bool = False) -> Mine
                         _url("document_detail", m.minutes_document_id, request=request),
                     )
                 )
+        if len(approved) > MINUTES:
+            out.lines.append(Line("Older minutes are on Meetings."))
         out.link = out.link or _link("Open Meetings", "meetings", request)
     if not may_read:
         return None
     if board:
-        own = assistant_board.last_motions(user, request, span)
-        out.board = bool(own)
-        out.lines += own
+        out.lines += assistant_board.last_motions(user, request, span)
     if not out.lines:
         when = f" {span[2]}" if span else " yet"
         out.lines.append(Line(f"I don't see a resolution or approved minutes{when}."))
@@ -433,8 +443,23 @@ def budget(user, request, question: str = "", *, board: bool = False) -> Mine | 
             )
         )
     if not over:
-        out.lines.append(Line("No spending line is over its budget for the time of year."))
+        out.lines.append(
+            Line("No spending line is more than 5% over its budget for the time of year.")
+        )
     more(out, len(over), MAX_LINES, "over, on the budget's page")
+    unplanned = sum(r["actual"] for r in progress["expense"] if not r["in_budget"])
+    if unplanned > 0:
+        out.lines.append(Line(f"Spent on things the budget has no line for: {_money(unplanned)}."))
+    for c in progress["counted_from"]:
+        out.lines.append(
+            Line(
+                f"The portal's own figures for {c['what']} begin in {c['day']:%B %Y}; the months "
+                "before it are left out of the budget so far too."
+                if c["day"]
+                else f"The portal's own figures for {c['what']} haven't begun yet, so nothing is "
+                "compared with the budget so far."
+            )
+        )
     if progress["basis_line"]:
         out.lines.append(Line(progress["basis_line"]))
     return out

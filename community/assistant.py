@@ -216,7 +216,7 @@ PHONE = re.compile(
 # Also "lot-12", "Lot12", "unit 7b", "lots 12-14", "the house numbered 22" (release 0.132.0
 # review SEC-004).
 LOT = re.compile(
-    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    r"\b(lots?|plots?|homes?|houses?|units?|propert(?:y|ies))(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
     r"\s*\d{1,4}[a-z]?(?:\s*(?:,|and|&|or|-|\u2013|to|through)\s*\d{1,4}[a-z]?)*\b",
     re.I,
 )
@@ -257,7 +257,7 @@ _NOT_A_LOT_AFTER = (
 )
 _LIST_SEP = r"\s*(?:,|and|&|or|-|\u2013|to|through)\s*"
 LOT_WORDS = re.compile(
-    r"\b(lots?|plots?|homes?|houses?|units?)(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
+    r"\b(lots?|plots?|homes?|houses?|units?|propert(?:y|ies))(?![a-z])(?:\s*(?:is|was|=|:|-|no\.?|numbered|number|#))*"
     rf"\s*{_ANY_NUMBER}(?:{_LIST_SEP}{_ANY_NUMBER})*\b",
     re.I,
 )
@@ -306,7 +306,7 @@ def _lot_words(m: re.Match) -> str:
 
 # "the twelfth lot", "the second house on the left" (review SIR-008).
 ORDINAL_LOT = re.compile(
-    rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?))\b",
+    rf"\b(?:(?:{_TENS})[\s-]*)?(?:{_ORDINALS})(\s+(?:lots?|plots?|homes?|houses?|units?|propert(?:y|ies)))\b",
     re.I,
 )
 LABELLED_NUMBER_WORDS = re.compile(
@@ -2437,7 +2437,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A daft question (D-ACORN-DAFT): the helper's own playful line, no AI, no question used,
         # nothing recorded.
         return Answer("playful", summary=playful)
-    quick = None if documents else assistant_mine.quick_intent(raw)
+    quick = None if documents else assistant_mine.quick_for(actor, raw)
     if quick:
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
@@ -2650,7 +2650,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # An own-account question the documents say nothing about (most often "See more from
         # the governing documents" under a quick answer): the portal's answer stands, and it is
         # never counted as a gap the guide could fill (owner 2026-12-21).
-        kind = assistant_mine.quick_intent(raw)
+        kind = assistant_mine.quick_for(actor, raw)
         if kind:
             mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.instead(
                 actor, kind, request

@@ -434,6 +434,7 @@ def test_the_budget_so_far_names_the_lines_over_it(owner, board):
         "groups": [{"title": "Money out", "total": row, "rows": [row]}],
         "expense": [row],
         "basis_line": "",
+        "counted_from": [],
     }
     features.set_feature("owner_budget", True, actor=SYSTEM)
     with mock.patch("ledger.insights.budget_progress", return_value=progress):
@@ -441,6 +442,36 @@ def test_the_budget_so_far_names_the_lines_over_it(owner, board):
             text = _text(_get("budget_status", user))
             assert "Mowing, $900.00 against $500.00" in text and "through October" in text
     assert "nothing to compare" in _text(_get("budget_status", owner))
+
+
+def test_the_budget_answer_names_spending_without_a_line_and_months_left_out(owner):
+    def row(actual, in_budget):
+        return {
+            "label": "Mowing",
+            "over": False,
+            "in_budget": in_budget,
+            "actual": actual,
+            "budget_ytd": 50000,
+            "annual": 60000,
+        }
+
+    progress = {
+        "source": "live",
+        "months_done": 10,
+        "through": datetime.date(2026, 10, 1),
+        "groups": [],
+        "expense": [row(51000, True), row(7000, False)],
+        "basis_line": "",
+        "counted_from": [
+            {"what": "money out", "day": datetime.date(2026, 7, 1)},
+            {"what": "money in", "day": None},
+        ],
+    }
+    features.set_feature("owner_budget", True, actor=SYSTEM)
+    with mock.patch("ledger.insights.budget_progress", return_value=progress):
+        text = _text(_get("budget_status", owner))
+    assert "more than 5% over" in text and "no line for: $70.00" in text
+    assert "money out begin in July 2026" in text and "money in haven't begun" in text
 
 
 # --- The board's ---
@@ -476,7 +507,7 @@ def test_past_due_homes_with_the_biggest_first(board, lot, owner):
     make_member(lots=[paid_up])
     got = _get("past_due", board)
     text = _text(got)
-    assert "2 homes, $310.00" in text and "Quiet Court" not in text
+    assert "2 homes with something open over 30 days, $310.00" in text and "Quiet Court" not in text
     assert text.index("165 Orchard Way: $300.00") < text.index("9 Orchard Way: $10.00")
     assert got.lines[1].url == reverse("lot_ledger", args=[lot.pk])
 
@@ -616,6 +647,202 @@ def test_the_page_draws_the_answer_and_keeps_the_boards_figures_to_itself(client
     with mock.patch("core.navigation.current_mode", return_value="home"):
         page = client.post(reverse("assistant_ask"), {"question": "Which homes are past due?"})
     assert "Board Mode" in page.content.decode() and "$300" not in page.content.decode()
+
+
+def test_one_homes_heading_never_goes_into_a_request(board, lot):
+    from community import assistant_views
+
+    got = assistant.Answer("mine", mine=_get("home", board, "lot 912"))
+    text = assistant_views._answer_text(got)
+    assert "One home" in text and "912" not in text and "Orchard" not in text
+
+
+@pytest.mark.parametrize("intent", ["events", "next_meeting", "decisions", "funds"])
+def test_what_the_boards_view_adds_never_goes_into_a_request(intent, board):
+    assert _get(intent, board).board
+    home = _get(intent, board, mode="home")
+    assert home is None or not home.board
+
+
+def test_an_executive_session_is_never_in_a_request(board):
+    from community import assistant_views
+    from governance.models import Meeting
+
+    Meeting.objects.create(
+        title="A hearing",
+        kind="executive",
+        starts_at=timezone.now() + datetime.timedelta(days=1),
+        created_by=board,
+    )
+    for intent in ("events", "next_meeting"):
+        got = _get(intent, board)
+        assert "A hearing" in _text(got)
+        assert "A hearing" not in assistant_views._answer_text(assistant.Answer("mine", mine=got))
+        assert "A hearing" not in _text(_get(intent, board, mode="home"))
+
+
+@pytest.mark.parametrize("word", ["lot", "Lot #", "home", "house", "property", "unit", "lot no. "])
+def test_every_wording_that_names_a_home_is_taken_out_before_the_ai(board, lot, word):
+    question = f"What does {word} 912 have open?"
+    assert "912" not in assistant.scrub(question)
+    assert assistant_board.homes_named(board, question) == [lot]
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["What's going on at 7 tonight?", "What's open on 25 december?", "What's going on at 9 am"],
+)
+def test_a_time_or_a_date_is_no_address(question, board, lot, owner):
+    assert assistant_mine.quick_for(board, question) is None
+    assert assistant_mine.quick_for(owner, question) is None
+    assert assistant_mine.quick_for(board, "What's going on at 165 orchard way?") == "home"
+    assert assistant_mine.quick_for(board, "What does lot 77 have open?") == "home"
+
+
+def test_a_whole_address_tells_two_streets_apart(board):
+    court = LotFactory(number=921, street_address="12 Oak Court")
+    lane = LotFactory(number=922, street_address="12 Oak Lane")
+    assert assistant_board.homes_named(board, "What does 12 Oak Court have open?") == [court]
+    assert assistant_board.homes_named(board, "what does 12 oak lane owe") == [lane]
+    assert len(assistant_board.homes_named(board, "what does 12 oak owe")) == 2
+
+
+def test_what_an_earlier_account_owes_is_said_beside_the_current_owners(board, lot, owner):
+    from community import services
+
+    _charge(lot, 30000, days=40)
+    buyer = make_member()
+    services.transfer_lot(
+        lot, new_owners=[buyer.person], transfer_date=timezone.localdate(), actor=SYSTEM
+    )
+    text = _text(_get("home", board, "lot 912"))
+    assert "current owners owe nothing" in text
+    assert "$300.00 is still owed on an earlier account" in text
+
+
+def test_the_inspection_due_first_comes_first_and_an_overdue_one_says_so(board):
+    from operations import inspections
+
+    today = timezone.localdate()
+    plans = [SimpleNamespace(pk=n, title=f"Plan {n}") for n in range(1, 8)]
+    days = {1: 40, 2: 30, 3: None, 4: 20, 5: 0, 6: 10, 7: -5}
+
+    def next_round(plan, _today=None):
+        return None if days[plan.pk] is None else today + datetime.timedelta(days=days[plan.pk])
+
+    with (
+        mock.patch.object(inspections, "plans_for") as rows,
+        mock.patch.object(inspections, "due_list", return_value=[]),
+        mock.patch.object(inspections, "last_filed", return_value=None),
+        mock.patch.object(inspections, "next_round", next_round),
+    ):
+        rows.return_value.filter.return_value.order_by.return_value = plans
+        got = _get("inspections", board)
+    assert got.lines[0].text.startswith("Plan 7: overdue since")
+    assert got.lines[1].text.startswith("Plan 5: due today")
+    assert "Plan 3" not in _text(got) and "2 more" in _text(got)
+
+
+def test_a_canceled_refund_is_never_said_to_have_been_paid(owner, lot):
+    from ledger.models import LedgerEntry
+
+    day = timezone.localdate()
+    paid = ledger.record_payment(lot=lot, amount_cents=9000, received_on=day, actor=SYSTEM)
+    refund = LedgerEntry.objects.create(
+        lot=lot,
+        account_id=paid.account_id,
+        kind="refund",
+        amount_cents=5000,
+        description="Refund",
+        posted_on=day,
+    )
+    assert "$50.00 was refunded" in _text(_get("my_payments", owner))
+    ledger.reverse_entry(refund, reason="Check voided", actor=SYSTEM)
+    text = _text(_get("my_payments", owner))
+    assert "was refunded" not in text and "$50.00 refund of" in text and "was canceled" in text
+
+
+def test_with_two_homes_each_notice_names_its_home(lot):
+    second = LotFactory(number=914, street_address="9 Birch Lane")
+    owner = make_member(lots=[lot, second])
+    assert "for your homes" in _text(_get("my_violations", owner))
+    _violation(second)
+    assert _get("my_violations", owner).lines[0].text.startswith("9 Birch Lane: ")
+
+
+def test_a_first_payment_on_its_way_isnt_called_missing(owner, lot):
+    row = {"base_cents": 4200, "started": timezone.now()}
+    with mock.patch("payments.bank_status.processing", return_value=[row]):
+        assert "don't see a payment" not in _text(_get("my_payments", owner))
+
+
+def test_an_announcement_that_ended_is_left_out(owner):
+    from comms.models import Announcement
+
+    Announcement.objects.create(
+        title="Water off Tuesday",
+        body="b",
+        published_by=make_member(board=True),
+        expires_at=timezone.now() - datetime.timedelta(hours=1),
+    )
+    assert "Water off" not in _text(_get("announcements", owner))
+
+
+def test_switching_modes_is_offered_only_for_an_answer_that_waits_there(board, lot):
+    request = _request(board, "home")
+    assert "Board Mode" in assistant_mine.board_first(board, "past_due", request).lines[0].text
+    features.set_feature("inspections", False, actor=SYSTEM)
+    assert assistant_mine.board_first(board, "inspections", request) is None
+    assert assistant_mine.board_first(board, "waiting", request) is None
+
+
+def test_a_carried_conversation_knows_every_page_an_answer_reads():
+    """Turn a page off and the cards that show it go too."""
+    import inspect
+    import re
+
+    from community import assistant_lookups
+
+    used = set()
+    for module in (assistant_board, assistant_lookups):
+        source = inspect.getsource(module)
+        used |= set(re.findall(r"\bon\(\s*\"(\w+)\"", source))
+        used |= set(re.findall(r"_link\(\"[^\"]+\", \"(\w+)\"", source))
+        used |= set(re.findall(r"part\(\s*\"(\w+)\"", source))
+    assert len(used) > 12
+    assert {features.BY_URL.get(u) for u in used} - {None} <= {
+        features.BY_URL.get(p) for p in assistant_mine.PAGES
+    }
+
+
+def test_a_question_about_one_home_is_no_gap_in_the_guide():
+    from community import community_guide
+
+    for question in ("What does lot 12 have open?", "What does 165 Orchard Way owe?"):
+        kept = community_guide._REMOVED_HOME.sub("lot 1", assistant.scrub(question))
+        assert assistant_mine.quick_intent(kept) == "home"
+
+
+def test_past_due_reads_no_more_for_each_home(board):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    def reads():
+        with CaptureQueriesContext(
+            connection,
+        ) as seen:
+            _get("past_due", board)
+        return len(seen)
+
+    lots = [LotFactory(number=940 + n) for n in range(10)]
+    for lot in lots[:2]:
+        make_member(lots=[lot])
+        _charge(lot, days=70)
+    few = reads()
+    for lot in lots[2:]:
+        make_member(lots=[lot])
+        _charge(lot, days=70)
+    assert reads() - few <= 8 * 6, "a home's own reads only, never the settings again"
 
 
 # --- The FAQ ---

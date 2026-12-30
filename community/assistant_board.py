@@ -42,11 +42,13 @@ def past_due(user, request, question: str = "") -> Mine | None:
     out = Mine("past_due", "Homes past due", board=True)
     if rows:
         homes = f"{len(rows)} home{'s' if len(rows) != 1 else ''}"
+        homes += "" if policy_on else " with something open over 30 days"
         total = _money(sum(owed for _lot, owed, _a in rows))
         out.lines.append(Line(f"{homes}, {total} open in all."))
     for lot, owed, _aging in rows[:MAX_LINES]:
-        # Nobody reads the board's next step about their own home (D65).
-        t = None if conflicts.own_matter(user, lot) else lines.get(lot.pk)
+        # Nobody reads the board's next step about their own home (D65), nor why it is on
+        # hold, the sole board member included.
+        t = None if conflicts.is_own(user, lot) else lines.get(lot.pk)
         words = f"{lot.label}: {_money(owed)}"
         out.lines.append(
             Line(
@@ -197,10 +199,18 @@ def inspections(user, request, question: str = "") -> Mine | None:
     storm = {
         d.plan.pk for d in svc.due_list(plans, today, window=False) if d.reason == Reason.STORM
     }
+    # What is due first, whatever its title.
+    rounds = [(plan, svc.next_round(plan, today)) for plan in plans]
+    rounds.sort(key=lambda r: (r[0].pk not in storm, r[1] or datetime.date.max))
     out = Mine("inspections", "Inspections", board=True)
-    for plan in plans[:MAX_LINES]:
-        upcoming, last = svc.next_round(plan, today), svc.last_filed(plan)
-        words = f"next {_day(upcoming)}" if upcoming else "none scheduled"
+    for plan, upcoming in rounds[:MAX_LINES]:
+        last = svc.last_filed(plan)
+        if upcoming is None:
+            words = "none scheduled"
+        elif upcoming < today:
+            words = f"overdue since {_day(upcoming)}"
+        else:
+            words = "due today" if upcoming == today else f"next {_day(upcoming)}"
         words += f", last filed {_day(last.filed_at)}" if last is not None else ", none filed yet"
         if plan.pk in storm:
             words = f"due now after heavy rain, {words}"
@@ -234,13 +244,19 @@ def last_motions(user, request, span=None) -> list[Line]:
     draft = agenda.minutes_draft(meeting, viewer=user)
     decided = [r for r in (*draft["public"], *draft["without_meeting"]) if r["decision"]]
     when = _day(meeting.starts_at)
-    out = [
-        Line(
-            f"{r['item'].title}: {r['decision']['outcome']} ({when})",
-            _url("agenda_item", r["item"].pk, request=request),
+    consents = {r["item"].pk for r in draft["without_meeting"]}
+    out = []
+    for r in decided[:MAX_LINES]:
+        item, on_day = r["item"], when
+        if item.pk in consents:  # agreed in writing before the meeting: its own day
+            result = agenda.latest_decision(item).result
+            on_day = f"by written consent, {_day(result.decided_at)}"
+        out.append(
+            Line(
+                f"{item.title}: {r['decision']['outcome']} ({on_day})",
+                _url("agenda_item", item.pk, request=request),
+            )
         )
-        for r in decided[:MAX_LINES]
-    ]
     left = len(decided) - len(out) + len(draft["private"])
     if left:
         out.append(
@@ -259,6 +275,10 @@ _HOUSE = re.compile(r"\b(?:home|house|property|unit)\s*(?:#|no\.?|number)?\s*(\d
 _WORD = re.compile(r"[a-z0-9]+")
 
 
+def says_lot(question: str) -> bool:
+    return bool(_LOT.search(question))
+
+
 def homes_named(user, question: str) -> list:
     """The homes a question names: "lot 12", or an address by its house number and the first
     word of its street. "House 12" alone may be either, so both are found."""
@@ -271,14 +291,16 @@ def homes_named(user, question: str) -> list:
     said = _WORD.findall(question.lower())
     pairs = set(itertools.pairwise(said))
     found = [
-        lot
+        (lot, words)
         for lot in lots
         if len(words := _WORD.findall(lot.street_address.lower())) > 1
         and (words[0], words[1]) in pairs
         and words[0].isdigit()
     ]
+    # "12 Oak Court" beside "12 Oak Lane": the one whose whole address was typed.
+    whole = [f for f in found if " ".join(f[1]) in " ".join(said)]
     if found:
-        return sorted_homes(found)
+        return sorted_homes([lot for lot, _words in whole or found])
     either = {int(n) for n in _HOUSE.findall(question)}
     return sorted_homes(
         [
@@ -317,7 +339,8 @@ def home(user, request, question: str = "") -> Mine | None:
     names = sorted({o.person.display_name for o in owners})
     out.lines.append(Line(f"Owners: {', '.join(names)}." if names else "No owner is on record."))
     if policy.can(user, "finance.view") and on("lot_ledger", request):
-        out.lines.append(Line(_account(lot), _url("lot_ledger", lot.pk, request=request)))
+        ledger = _url("lot_ledger", lot.pk, request=request)
+        out.lines += [Line(words, ledger) for words in _account(lot)]
 
     def part(page: str, permission: str, rows, one, many: str, nothing: str) -> None:
         if not policy.can(user, permission) or not on(page, request):
@@ -335,7 +358,7 @@ def home(user, request, question: str = "") -> Mine | None:
         "violation.view_all",
         lambda: violation_rows(user).filter(lot=lot),
         lambda v: Line(f"Violation: {_violation(v)}", _violation_url(v, request)),
-        "open violations",
+        "on the Violations page",
         "No open violation.",
     )
     part(
@@ -343,7 +366,7 @@ def home(user, request, question: str = "") -> Mine | None:
         "request.manage",
         lambda: request_rows(user).filter(lot=lot),
         lambda r: Line(f"Request: {_request(r)}", _request_url(r, request)),
-        "open requests",
+        "on Requests",
         "No open request.",
     )
 
@@ -365,28 +388,38 @@ def home(user, request, question: str = "") -> Mine | None:
             .order_by("created_at")
         ),
         one_arc,
-        "architectural requests",
+        "in the architectural queue",
         "No architectural request in progress.",
     )
     return out
 
 
-def _account(lot) -> str:
+def _account(lot) -> list[str]:
+    """What the home's current owners owe, and what an earlier account of it still does: the
+    home's own page shows the two together."""
     from ledger import services
     from payments import opening_hold
 
     balance = services.balance(lot.pk, account=services.CURRENT)
     if balance > 0:
         due = services.amount_due(lot.pk)
-        words = f"Owes {_money(balance)}"
+        words = f"The current owners owe {_money(balance)}"
         if due.due_on and due.amount_cents:
             words += f", {'overdue since' if due.past_due else 'due by'} {_day(due.due_on)}"
-        return f"{words}."
-    if balance < 0:
-        return f"{_money(-balance)} in credit."
-    if opening_hold.balance_unknown(lot.pk):
-        return "Nothing is owed through the portal; older balances aren't loaded yet."
-    return "Nothing is owed."
+        out = [f"{words}."]
+    elif balance < 0:
+        out = [f"The current owners are {_money(-balance)} in credit."]
+    elif opening_hold.balance_unknown(lot.pk):
+        out = [
+            "The current owners owe nothing through the portal; older balances aren't loaded yet."
+        ]
+    else:
+        out = ["The current owners owe nothing."]
+    earlier = services.balance(lot.pk) - balance
+    if earlier:
+        what = "still owed" if earlier > 0 else "in credit"
+        out.append(f"{_money(abs(earlier))} is {what} on an earlier account of this home.")
+    return out
 
 
 ANSWERS = {
