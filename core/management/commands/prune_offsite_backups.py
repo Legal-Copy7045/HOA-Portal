@@ -3,6 +3,7 @@ the server's agent for "Remove old backups". The bucket's lock (D31) may refuse
 a deletion; that is counted and left, never worked around."""
 
 from django.core.management.base import BaseCommand
+from django.db import connection
 
 from core import backup_points, backup_schedule, offsite
 
@@ -15,10 +16,12 @@ class Command(BaseCommand):
     help = "Remove off-site backups beyond the retention counts (the lock may refuse some)."
 
     def handle(self, *args, **opts):
-        if not offsite.configured():
-            self.stdout.write("Off-site: not set up, nothing to remove.")
-            return
         try:
+            # A database that doesn't answer reads as "not set up" below: fail here instead.
+            connection.ensure_connection()
+            if not offsite.configured():
+                self.stdout.write("Off-site: not set up, nothing to remove.")
+                return
             with offsite.same_storage():
                 self._remove()
         except Exception as exc:

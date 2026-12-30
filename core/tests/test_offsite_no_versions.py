@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 from django.core.management import call_command
+from django.db.backends.base.base import BaseDatabaseWrapper
+from django.db.utils import OperationalError
 
 from core import backup_schedule, offsite
 from core.tests.script_env import script_env
@@ -169,6 +171,19 @@ def test_a_hold_made_during_the_wait_stops_the_second_try(tmp_path):
     assert "a HOLD file exists" in done.stdout
 
 
+def test_a_database_that_does_not_answer_is_not_taken_for_not_set_up(monkeypatch):
+    def down(self):
+        raise OperationalError("a private detail")
+
+    monkeypatch.setattr(BaseDatabaseWrapper, "ensure_connection", down)
+    out = io.StringIO()
+    with pytest.raises(OperationalError):
+        call_command("prune_offsite_backups", stdout=out, skip_checks=True)
+    assert out.getvalue().startswith("ERROR: the off-site clean-up failed (OperationalError).")
+    assert "not set up" not in out.getvalue()
+
+
+@pytest.mark.django_db
 def test_an_unforeseen_failure_is_named_by_its_kind(monkeypatch):
     monkeypatch.setattr(offsite, "configured", lambda: True)
     monkeypatch.setattr(offsite, "same_storage", contextlib.nullcontext)

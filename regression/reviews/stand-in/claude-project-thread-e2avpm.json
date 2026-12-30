@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-e2avpm",
- "reviewed_commit": "5c225f5c4a9fdc968256b34c3fee46599e72f32e",
- "reviewed_at": "2026-12-30 08:48 UTC",
+ "reviewed_commit": "6adc7b151f56257c0fbfc5271e5cafbfd82fe296",
+ "reviewed_at": "2026-12-30 08:52 UTC",
  "reviewer": "release-security-review",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -31,7 +31,7 @@
    "file": "infra/poc/host-tasks.sh",
    "line": 552,
    "outcome": "fixed",
-   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+   "note": "a finished run is not repeated; for one cut off part way the limit is documented (SIR-602)"
   },
   {
    "id": "BUG-004",
@@ -106,6 +106,24 @@
    "line": 113,
    "outcome": "fixed",
    "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "A database that does not answer is reported as 'Off-site: not set up' and the task succeeds",
+   "file": "core/management/commands/prune_offsite_backups.py",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "the database is asked first, inside the try, with a test"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "info",
+   "title": "After a retry the task's result still leaves out what the first try removed",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "documented in D-OFFSITE-NO-VERSIONS"
   }
  ]
 }

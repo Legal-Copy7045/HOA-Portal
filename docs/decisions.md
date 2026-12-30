@@ -6379,4 +6379,4 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 **How**: a delete by version that the store does not know is made again by name (`core/offsite.py`). The lock's refusal is counted and is no failure, so a surplus copy is asked for each night until its lock ends. The command prints its `Off-site:` line last, so `infra/poc/prune-backups.sh` takes a run that printed it as finished, whatever its exit code. With neither that line nor an `ERROR:` line it was cut off: the script looks for a `HOLD` file again, tries once more after 30 seconds, and names the exit code when that fails too.
 
-**Trade-off**: each try removes 31 copies at most, so a task cut off part way can remove up to 62. Only copies outside the retention counts are ever due, and those counts, the `KEEP` marks and legal holds are read again for the second try.
+**Trade-off**: each try removes 31 copies at most, so a task cut off part way can remove up to 62, and its one-line result counts only the second try's. Only copies outside the retention counts are ever due, and those counts, the `KEEP` marks and legal holds are read again for the second try.
