@@ -409,11 +409,14 @@ def _decision(d: dict | None) -> dict | None:
 def votes(user, arguments: dict) -> dict:
     """Owners' votes and amendment ballots with dates and rules; the count per choice only
     once voting has closed (D61), and never who voted or how."""
+    from core import policy
     from governance import amendments
     from governance.models import Vote
 
     some = _ct().MAX_ROWS
     owners = Vote.objects.filter(amendment__isnull=True).order_by("-created_at")
+    if not policy.can(user, "vote.manage"):  # as on the Voting page
+        owners = owners.exclude(status="draft")
     ballots = amendments.visible_ballots(user).order_by("-created_at")
     rows = [(v.created_at, _vote_row, v) for v in owners[:some]]
     rows += [(b.created_at, _ballot_row, b) for b in ballots[:some]]

@@ -79,7 +79,7 @@ def _cut(text: str, size: int) -> str:
     return whole.rstrip() + "…"
 
 
-def _clean_snippet(text: str) -> str:
+def _whole_words(text: str) -> str:
     """A search snippet is cut to length before it gets here, so an address, a number or a
     name at a cut end may be only a part, which the masks miss: that end is left out."""
     known = names.current()
@@ -89,7 +89,11 @@ def _clean_snippet(text: str) -> str:
     if text.endswith("…"):
         text = re.sub(r"[\d\s()./+\u2010-\u2015-]*$", "", re.sub(r"\S*$", "", text[:-1]))
         text = known.trim_cut_end(text) + "…"
-    return _clean(text)
+    return text
+
+
+def _clean_snippet(text: str) -> str:
+    return _clean(_whole_words(text))
 
 
 def _page(rows: list, total: int, page: str, **extra) -> dict:
@@ -175,7 +179,8 @@ def search(user, arguments: dict) -> dict:
         if group.area.key == "vendors":
             results = _without_contacts(q, results)
         kept = [r for r in results if group.area.key in NOT_RECORDS or _shows(q, r)]
-        if group.more and kept:
+        # A dropped result never shows here either: more of them could be all there is.
+        if group.more and kept and len(kept) == len(results):
             more.append(group.area.label)
         for result in kept:
             if result.url in recused:
@@ -242,7 +247,8 @@ def _without_contacts(q: str, results) -> list:
 def _shows(q: str, result) -> bool:
     """Only a result that shows ``q`` outside every name and address stays: "es fence" also
     finds "Reyes fence", and the lot number beside it would say whose fence that is."""
-    text = "\n".join((result.title, getattr(result, "detail", "") or "", result.snippet or ""))
+    snippet = _whole_words(result.snippet or "")
+    text = "\n".join((result.title, getattr(result, "detail", "") or "", snippet))
     # An email address or a phone number that is never shown is never confirmed either.
     text = _hide_contacts(text)
     return q.casefold() in names.current().mask(text, instead="\u2026").casefold()
