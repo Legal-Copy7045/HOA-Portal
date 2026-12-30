@@ -1241,7 +1241,7 @@ def gaps(today=None, limit: int = 20, since=None) -> list[Gap]:
             continue
         # A question about the asker's own account ("When is my next payment") is the portal's
         # to answer from their records, never the guide's (owner 2026-12-21).
-        if assistant_mine.quick_intent(text) in assistant_mine.ACCOUNT_ONLY:
+        if assistant_mine.quick_intent(text) in assistant_mine.FROM_RECORDS:
             continue
         words = set(words_of(text))
         if not words:

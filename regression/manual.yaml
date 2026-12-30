@@ -2849,3 +2849,7 @@
   check: "Signed out, open the sign-in page on an iPhone (Safari, iCloud Passwords), an Android phone and a computer with a password manager that holds a passkey for the portal: the passkey is offered when the page opens or the Email box is tapped, and choosing it signs in. In a browser without a passkey nothing opens by itself, saved email addresses are still suggested, and Email me a sign-in code works as before (MAN-1800, D-PASSKEY-FIRST)."
   steps: "Test site or live site; one login with a passkey saved on each device; a second browser profile without any."
   last: "not done yet"
+- key: "the helper's live lookups"
+  check: "With the real Gemini, on a phone and a computer. As an owner ask, in your own words: whether you have a violation, whether your last payment went through, what you still need to do, what's happening this weekend, when voting closes, how much is in reserves and what the board decided last month. As a board member in Board Mode ask: which homes are past due, what bills are unpaid, what lot N has open, whether you are over budget and whose insurance is ending. Each answer matches the page its button opens. In Homeowner Mode the board questions say to switch to Board Mode (MAN-1810, D-ASSISTANT-LOOKUPS)."
+  steps: "Test site or live site with the help assistant on; an owner login and a board login."
+  last: "not done yet"

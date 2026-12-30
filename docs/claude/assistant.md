@@ -57,6 +57,31 @@ reviews ("not a recommendation from the association"). Board view: ARC requests 
 progress (recused ones left out) and My items waiting. The assistant never performs an
 action (owner 2026-12-17): it answers and links to the page where the person acts.
 
+### More live lookups (D-ASSISTANT-LOOKUPS, owner 2026-12-29, 0.234.0)
+
+`community/assistant_lookups.py` (own and community records) and `community/assistant_board.py`
+(the board's lists), both reached only through `assistant_mine.answer`. Each function mirrors one
+page: its permission, its feature switch (`features.url_name_enabled`), its scoping and its
+recusal; closed page, no answer (None).
+
+- Own: `my_violations` (notices sent, own time, current homes), `my_payments` (received, taken
+  back, refunded, bank payments on their way, a paused autopay), `waiting` in the homeowner view
+  (My items' home side), closed requests when the question asks for them.
+- Community: `events` (with the days named: this weekend, next month), `open_votes` (never a
+  draft, a count or a choice), `announcements`, `decisions` (resolutions in force, approved
+  minutes; the board's view adds the last board meeting's public motions and only counts private
+  items), `funds` and `budget_status` (owners: exactly the parts of Budget and money switched on).
+- Board view only: `past_due`, `unpaid_bills`, `home`, `violations`, `owner_requests`,
+  `vendor_insurance` (ended, ends within 60 days, or none on file), `inspections`.
+- `home` reads the lot number or address from the question as typed (`ask` passes `raw`); the AI
+  gets the scrubbed question, so it never sees which home. No match, or two, asks which.
+- A board list is `Mine.board`: `_answer_text` puts `BOARD_FIGURES` in place of its lines in a
+  conversation sent to the board, since others of the member's home can read that request.
+- In Homeowner Mode a board question answers "I answer that in Board Mode" (`board_first`).
+- The published FAQ is in the library (source `community`, kind `faq`) while its page is on.
+- A new kind of question: `INTENTS` and `ai.ASSISTANT_INTENTS` (same order), the prompt's list,
+  `QUICK`, `acorn_lines` (whose records), and a test of who may not read it.
+
 ## Limits
 
 `assistant.per_day` (10, up to 1,000), `assistant.per_month` (60, up to 10,000) per person; 0 means

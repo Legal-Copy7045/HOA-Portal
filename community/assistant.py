@@ -639,10 +639,37 @@ def _community_passages() -> list[dict]:
     from community import community_guide
 
     try:
-        return community_guide.passages()
+        return [*community_guide.passages(), *_faq_passages()]
     except Exception:  # a guide that can't be read is left out, never the whole library
         log.warning("assistant community guide unreadable")
         return []
+
+
+FAQ_LABEL = "FAQ: "
+
+
+def _faq_passages() -> list[dict]:
+    """The published questions and answers of the FAQ page (D-ASSISTANT-LOOKUPS), while that
+    page is on; each links to the page with its own answer open."""
+    from urllib.parse import urlencode
+
+    from comms.models import FaqEntry
+    from core import features
+
+    if not features.enabled("faq"):
+        return []
+    page = reverse("faq")
+    return [
+        {
+            "source": "community",
+            "kind": "faq",
+            "title": "Frequently asked questions",
+            "label": f"{FAQ_LABEL}{e.question}"[:200],
+            "url": f"{page}?{urlencode({'q': ' '.join(e.question.split())[:60].strip()})}",
+            "text": f"{e.question}\n{e.answer}",
+        }
+        for e in FaqEntry.objects.filter(published=True).order_by("category", "sort_order", "pk")
+    ]
 
 
 def _help_passage(topic, url: str, heading: str, text: str) -> dict:
@@ -1726,6 +1753,8 @@ class Answer:
             return "See who does it"
         if any(q.source == "document" for q in self.quotes):
             return "See more from the governing documents"
+        if any(q.label.startswith(FAQ_LABEL) for q in self.quotes):
+            return "See more from the FAQ"
         if any(q.source == "community" for q in self.quotes):
             return "See more from the Community guide"
         if self.guided and not self.quotes:
@@ -2413,8 +2442,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
         # usual way, so the answer is the same as before, only quicker.
-        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.no_home(
-            actor, quick
+        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.instead(
+            actor, quick, request
         )
         if mine is not None:
             _record_question(
@@ -2572,11 +2601,12 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             # come from the person's own records and never go to the AI.
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
-                mine = assistant_mine.answer(intent, actor, request, clean)
+                # As typed: the portal reads the lot number the AI was never sent.
+                mine = assistant_mine.answer(intent, actor, request, raw)
                 if mine is None and (answer.outcome != "answered" or answer.guided):
                     # An account question from a login with no home's account: said plainly,
                     # and never counted as a gap the guide could fill (owner 2026-12-21).
-                    mine = assistant_mine.no_home(actor, intent)
+                    mine = assistant_mine.instead(actor, intent, request)
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
@@ -2596,7 +2626,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 if related in assistant_mine.FOLLOW_LABELS:
                     # Their open requests only ("Your open ARCs", owner 2026-12-19).
                     key = "my_open_arc" if related == "my_arc" else related
-                    follow = assistant_mine.answer(key, actor, request, clean)
+                    follow = assistant_mine.answer(key, actor, request, raw)
                     if follow is not None:
                         answer.follow = follow
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
@@ -2622,8 +2652,8 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # never counted as a gap the guide could fill (owner 2026-12-21).
         kind = assistant_mine.quick_intent(raw)
         if kind:
-            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.no_home(
-                actor, kind
+            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.instead(
+                actor, kind, request
             )
             if mine is not None:
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False

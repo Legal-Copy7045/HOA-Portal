@@ -61,7 +61,7 @@ def _answer_text(answer) -> str:
     for mine in (answer.mine, answer.budget):
         if mine is not None:
             lines.append(mine.heading)
-            lines += [line.text for line in mine.lines]
+            lines += [BOARD_FIGURES] if mine.board else [line.text for line in mine.lines]
     if answer.near:
         lines.append("Not found. The closest steps: " + "; ".join(s.title for s in answer.near))
     if answer.board_mode:
@@ -69,6 +69,10 @@ def _answer_text(answer) -> str:
     if not lines:
         lines.append("Not found in the Help guide or the community's documents.")
     return "\n".join(lines)[:1500]
+
+
+# In place of the board's own figures in a conversation sent as a request (D-ASSISTANT-LOOKUPS).
+BOARD_FIGURES = "(The board's own figures, not copied here.)"
 
 
 def _remember(request, question, answer) -> int | None:
@@ -225,7 +229,17 @@ CARRY_SCOPE_KEY = "assistant_convo_scope"
 CARRY_KEEP = 6
 CARRY_MAX = 60_000  # characters in all
 # Feature switches whose cards a carried conversation can hold (catch-up #268).
-CARRY_FEATURES = ("vendor_reviews", "owner_budget")
+CARRY_FEATURES = (
+    "vendor_reviews",
+    "owner_budget",
+    # D-ASSISTANT-LOOKUPS
+    "owner_finance_dashboard",
+    "finance_insights",
+    "reserves",
+    "votes",
+    "elections",
+    "surveys",
+)
 
 
 def _stable(value):
