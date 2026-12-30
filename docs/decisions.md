@@ -6353,7 +6353,7 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 **Verify page**: a wide, short card. A code alone is answered in blue, "We found this document": it proves that the document exists, not that the copy is unchanged, so green is kept for a file that matches. The file added next is sent with the code (a hidden field in the form, never an address), so a copy that does not match still shows the document of its code. That shows nothing the code alone would not. The code of an executive session's document adds nothing to a wrong file. The Sign in button is gone: the page is for people without an account.
 
-**Certificate**: two pages in one download (more with over eight signers). The public page now also says how many pages the document has; the second page of the certificate says when each person signed, that they were shown this document and that they agreed to sign electronically. Still left out: signature pictures, email and network addresses, how a signer signed in, who sent it for signing, and fingerprints.
+**Certificate**: two pages in one download (more with over eight signers). The public page now also says how many pages the document has; the signing details behind the certificate say when each person signed, that they were shown this document and that they agreed to sign electronically. Still left out: signature pictures, email and network addresses, how a signer signed in, who sent it for signing, and fingerprints.
 
 **Signing Details sheet**: for the board and the signers, with everything it had before. Drawn by `documents/signing_sheet.py`; files already signed keep the sheet they have.
 
