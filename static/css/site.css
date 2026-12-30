@@ -607,6 +607,7 @@ details.signin-password[open] > summary strong::after { transform: translateY(2p
 .wizard-pay-card.cheapest { border-color: var(--green-700); }
 .wizard-pay-card .value { font-size: 1.3rem; font-weight: 700; }
 .wizard-pay-card button[type=submit] { margin-top: auto; }
+.wizard-pay-card .hoa-cost { margin: .1rem -.55rem 0; font-size: .8rem; color: var(--muted); }
 .wizard-cheapest { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--green-700); color: #fff; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border-radius: 99px; white-space: nowrap; }
 @media (max-width: 560px) { .wizard-pay-cards { grid-template-columns: 1fr; gap: 1rem; } }
 .wizard-covered { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--success-line); background: var(--success-bg); border-radius: var(--radius); padding: .8rem .9rem; margin: .5rem 0 1rem; }

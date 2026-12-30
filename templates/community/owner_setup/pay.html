@@ -20,8 +20,8 @@
           <div class="wizard-option-title"{% clarity_unmask %}>{{ o.set_up_with|capfirst }}</div>
           <div class="value">{{ o.total_cents|cents }}</div>
           <div class="small muted">{% if o.fee_cents %}includes {{ o.fee_cents|cents }} surcharge{% else %}no extra charge{% endif %}, each month</div>
-          {% if show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ o.hoa_cost_cents|cents }}</strong> a month</div>{% endif %}
           <button type="submit" name="method" value="{{ o.stripe_method }}"{% clarity_unmask %}>Set up</button>
+          {% if show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ o.hoa_cost_cents|cents }}</strong> a month</div>{% endif %}
         </div>{% endfor %}
       </div>
       <p class="small muted">You'll enter your bank or card details on a secure payment page, then come back here. The portal never sees them.</p>

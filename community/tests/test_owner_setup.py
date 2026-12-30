@@ -418,6 +418,8 @@ def test_the_paying_cards_show_the_hoa_costs_when_the_board_shows_them(client, o
     monkeypatch.setattr(costs, "shown", lambda: True)
     page = client.get(reverse("owner_setup_step", args=["pay"])).content.decode()
     assert 'data-testid="hoa-cost"' in page and "$0.32" in page
+    # Under the Set up button (owner 2026-12-30: "keep it small under the Set up button").
+    assert page.index(">Set up</button>") < page.index('data-testid="hoa-cost"')
     assert 'name="from_wizard" value="1"' in page
 
 
