@@ -1809,12 +1809,15 @@ def _short_copy(envelope: SignatureEnvelope) -> SignedCopy:
 
     # A letter being sent finishes first, and then keeps the file that went out. Letters
     # before envelopes, the order ``board_letters`` takes them in.
-    for letter_id in sorted(_letter_ids(envelope)):
+    letters = _letter_ids(envelope)
+    for letter_id in sorted(letters):
         lock(BoardLetter, letter_id)
     # One after the other with a disposal under the retention schedule: it either
     # sees this copy, and leaves the first file, or is done before this looks.
     lock(LegalHold, 0)
     envelope = _locked(envelope)
+    if _letter_ids(envelope) != letters:  # a letter was made from it meanwhile, not locked here
+        raise EsignError(TRY_AGAIN)
     signed = SignedDocument.objects.filter(envelope=envelope).first()
     if signed is None:
         raise EsignError("This has not been signed by everyone yet.")

@@ -516,6 +516,40 @@ def test_the_copy_waits_for_a_letter_being_sent(client, board, signer1, monkeypa
     assert order[0] == (BoardLetter, letter.pk) and not SignedCopy.objects.exists()
 
 
+def test_a_letter_made_from_the_signing_meanwhile_stops_the_copy(
+    client, board, signer1, monkeypatch
+):
+    from documents.models import BoardLetter, BoardLetterEvent
+
+    envelope = finished(client, board, [signer1], before=True)
+    locked = esign._locked
+
+    def made_meanwhile(which):
+        letter = BoardLetter.objects.create(created_by=board)
+        BoardLetterEvent.objects.create(letter=letter, kind="sent", envelope=which, actor=board)
+        return locked(which)
+
+    with monkeypatch.context() as m:
+        m.setattr(esign, "_locked", made_meanwhile)
+        with pytest.raises(esign.EsignError, match="Try again later"):
+            esign.make_short_copy(envelope)
+    assert not SignedCopy.objects.exists()
+    assert esign.leave_out_sheets() == 1  # the next run makes it
+
+
+def test_no_copy_is_made_while_the_portal_holds_after_a_restore(
+    client, board, signer1, monkeypatch
+):
+    """The backup may miss a letter that was sent since."""
+    from core import restored
+    from documents import tasks
+
+    finished(client, board, [signer1], before=True)
+    monkeypatch.setattr(restored, "holding", lambda: True)
+    tasks.esign_daily(timestamp=0)
+    assert not SignedCopy.objects.exists()
+
+
 def test_the_page_promises_no_copy_that_is_not_coming(
     client,
     board,
