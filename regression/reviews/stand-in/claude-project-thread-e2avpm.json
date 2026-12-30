@@ -1,0 +1,111 @@
+{
+ "branch": "claude/project-thread-e2avpm",
+ "reviewed_commit": "5c225f5c4a9fdc968256b34c3fee46599e72f32e",
+ "reviewed_at": "2026-12-30 08:48 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "The retry can remove 62 off-site backups in one task, past the limit of 31",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 103,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A HOLD file made during the wait before the retry is ignored",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 111,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "After a retry the task's result leaves out what the first attempt removed",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 552,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "A crash the command does not expect is reported as 'cut off twice', and its real error is hidden from the summary",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 108,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "info",
+   "title": "The exit-137 message is cut off mid-word in the task's result",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 117,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The new retry of the off-site clean-up skips the HOLD check and doubles the 31-per-run limit",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "backup.sh removes server backups older than 400 days even under a HOLD file or a legal hold",
+   "file": "infra/poc/backup.sh",
+   "line": 238,
+   "outcome": "catch-up",
+   "note": "older than this release; needs a legal hold lasting over 400 days",
+   "issue": "#838"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The pin move's 72-hour wait is adjustable down to 0, but the claim and a code comment call it a minimum",
+   "file": "core/approval_rules.py",
+   "line": 2081,
+   "outcome": "catch-up",
+   "note": "older than this release; wording of a claim and comments only",
+   "issue": "#838"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "The retry lets one run remove up to 62 off-site backups, twice the stated limit of 31",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "A HOLD file made while the clean-up waits to try again is ignored",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 120,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "An unexpected error in the off-site clean-up is reported as 'cut off twice'",
+   "file": "infra/poc/prune-backups.sh",
+   "line": 113,
+   "outcome": "fixed",
+   "note": "in the commit after the review: a finished run is not repeated, HOLD is checked before each try, unforeseen errors are named, the limit is documented"
+  }
+ ]
+}

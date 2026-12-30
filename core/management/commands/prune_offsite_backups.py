@@ -18,16 +18,23 @@ class Command(BaseCommand):
         if not offsite.configured():
             self.stdout.write("Off-site: not set up, nothing to remove.")
             return
-        with offsite.same_storage():
-            self._remove()
+        try:
+            with offsite.same_storage():
+                self._remove()
+        except Exception as exc:
+            # Named by its kind only; the details follow in the task's output.
+            self.stdout.write(self._failed("the off-site clean-up failed", type(exc).__name__))
+            raise
 
     def _stop(self, what, exc):
         """The first line that begins so is what the task's result shows (infra/poc/host-tasks.sh);
         prune-backups.sh adds no words of its own to it, and doesn't try again."""
-        self.stdout.write(
-            f"ERROR: {what} ({exc}). No backup is lost; it runs again after the next backup."
-        )
+        self.stdout.write(self._failed(what, exc))
         raise SystemExit(1) from exc
+
+    @staticmethod
+    def _failed(what, why):
+        return f"ERROR: {what} ({why}). No backup is lost; it runs again after the next backup."
 
     def _remove(self):
         try:

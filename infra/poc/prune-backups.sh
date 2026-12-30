@@ -97,29 +97,34 @@ fi
 
 # Set up on Keys and connections or, as before, in .env: the portal knows, and the command
 # says so when it isn't. A portal that can't answer fails the task instead of passing as that.
-# A failure the command knows of is told in its own "ERROR:" line. Without one it was cut off
-# (the worker restarted or ran out of memory), even if its result is already there: it is
-# tried once more, since what is gone by then is simply not listed again.
+# A failure is told in the command's own "ERROR:" line. Its "Off-site:" line comes last, when
+# everything is done, so an exit code after that changes nothing. With neither it was cut off
+# (the worker restarted or ran out of memory) and is tried once more: what is gone by then is
+# simply not listed again. A HOLD file made in the meantime counts.
 prune_offsite() {
   local try rc out why
   for try in 1 2; do
+    if [ -e "$BACKUP_ROOT/HOLD" ]; then
+      echo "Off-site: a HOLD file exists in $BACKUP_ROOT, nothing more removed."
+      return 0
+    fi
     rc=0
     out="$("${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups 2>&1)" || rc=$?
     printf '%s\n' "$out"
     [ "$rc" -ne 0 ] || return 0
     ! grep -q '^ERROR: ' <<<"$out" || return 1
+    if grep -q '^Off-site: ' <<<"$out"; then
+      echo "(The off-site clean-up had finished; the background worker then ended with exit $rc.)"
+      return 0
+    fi
     [ "$try" -eq 1 ] || break
     echo "The off-site clean-up was cut off (exit $rc). Trying once more."
     sleep "${PRUNE_RETRY_SECONDS:-30}"
   done
   why="the background worker did not finish it"
-  [ "$rc" -ne 137 ] || why="the server stopped it, most likely because the background worker's memory ran out or it restarted"
-  echo "ERROR: the off-site clean-up was cut off twice (exit $rc): $why. No backup is lost; it runs again after the next backup." >&2
+  [ "$rc" -ne 137 ] || why="the background worker's memory ran out or it restarted"
+  echo "ERROR: the off-site clean-up was cut off twice (exit $rc): $why. No backup is lost; it runs again after the next one." >&2
   return 1
 }
-if [ -e "$BACKUP_ROOT/HOLD" ]; then
-  echo "Off-site: a HOLD file exists in $BACKUP_ROOT, nothing removed."
-else
-  prune_offsite || exit 1
-fi
+prune_offsite || exit 1
 "${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true

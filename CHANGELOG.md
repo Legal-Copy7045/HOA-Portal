@@ -18,7 +18,7 @@ is described in `docs/claude/development.md` (Release notes).
 ### Fixed
 
 - Old off-site backups are removed from Cloudflare R2 once its lock lets them go. The portal asked for a version of each file, which Cloudflare refuses, so the clean-up would have failed whenever a copy was due for removal. A copy the lock still keeps is counted and left, as before.
-- When the off-site clean-up is cut off, for example because the background worker restarts, the server tries it once more after half a minute.
+- A clean-up that had finished is no longer reported as failed when the background worker stops right after it. One that is cut off earlier is tried once more after half a minute.
 - A clean-up that fails names the storage's own answer or the exit code. It no longer says that the storage did not answer when it did.
 
 ## 0.234.0 — 2026-12-30

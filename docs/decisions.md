@@ -6377,6 +6377,6 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 **A second fault, found on the way**: R2 has no versions, but names one when asked about an object, and refuses any request that names one ("NotImplemented"). `offsite._delete` passed that name on, so the first copy due for removal would have stopped the job every night. Reproduced against a stand-in, not against R2 itself.
 
-**How**: a delete by version that the store does not know is made again by name (`core/offsite.py`). The lock's refusal is counted and is no failure, so a surplus copy is asked for each night until its lock ends. `infra/poc/prune-backups.sh` tries once more after 30 seconds when the command ended without an `ERROR:` line of its own, and names the exit code when that fails too.
+**How**: a delete by version that the store does not know is made again by name (`core/offsite.py`). The lock's refusal is counted and is no failure, so a surplus copy is asked for each night until its lock ends. The command prints its `Off-site:` line last, so `infra/poc/prune-backups.sh` takes a run that printed it as finished, whatever its exit code. With neither that line nor an `ERROR:` line it was cut off: the script looks for a `HOLD` file again, tries once more after 30 seconds, and names the exit code when that fails too.
 
-**Trade-off**: a run cut off after its work was done is repeated. That is safe, because what is gone is not listed again and one run removes 31 copies at most.
+**Trade-off**: each try removes 31 copies at most, so a task cut off part way can remove up to 62. Only copies outside the retention counts are ever due, and those counts, the `KEEP` marks and legal holds are read again for the second try.

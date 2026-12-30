@@ -3,6 +3,8 @@ names one for each object (Cloudflare R2), and says what really went wrong when 
 
 from __future__ import annotations
 
+import contextlib
+import io
 import shutil
 import subprocess  # nosec B404 - runs the repository's own scripts
 from pathlib import Path
@@ -11,6 +13,7 @@ import pytest
 from django.core.management import call_command
 
 from core import backup_schedule, offsite
+from core.tests.script_env import script_env
 from core.tests.test_offsite_prune_lock import _Refusal
 
 STAMP = "2026-11-01T0230Z"
@@ -108,7 +111,7 @@ def test_a_list_that_cannot_be_read_is_named(monkeypatch, capsys):
 # --- The server's side (infra/poc/prune-backups.sh) -------------------------------------------
 
 
-def _clean_up(tmp_path, answers):
+def _clean_up(tmp_path, answers, first=""):
     """Run the script; the off-site command answers with each (exit code, words) in turn."""
     app = tmp_path / "app"
     poc = app / "infra" / "poc"
@@ -121,6 +124,8 @@ def _clean_up(tmp_path, answers):
         (tmp_path / f"answer{n}").write_text(
             f"echo {words!r}\nexit {code}\n" if words else f"exit {code}\n"
         )
+    if first:
+        (tmp_path / "answer1").write_text(first + (tmp_path / "answer1").read_text())
     asked = tmp_path / "asked"
     docker = (
         f'case "$*" in *prune_offsite_backups*) echo x >>"{asked}"; '
@@ -133,11 +138,13 @@ def _clean_up(tmp_path, answers):
         [shutil.which("bash"), str(poc / "prune-backups.sh")],
         capture_output=True,
         text=True,
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "HOA_BACKUP_DIR": str(tmp_path / "backups"),
-            "PRUNE_RETRY_SECONDS": "0",
-        },
+        env=script_env(
+            {
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "HOA_BACKUP_DIR": str(tmp_path / "backups"),
+                "PRUNE_RETRY_SECONDS": "0",
+            }
+        ),
         timeout=3 * 3600,
     )
     return done, asked.read_text().count("x")
@@ -146,9 +153,39 @@ def _clean_up(tmp_path, answers):
 RESULT = "Off-site: 9 backups, 0 removed, 0 kept by the lock."
 
 
+def test_a_clean_up_that_had_finished_is_no_failure(tmp_path):
+    """The live failure of 2026-12-30: the result was there, and then a silent exit code.
+    Tried again, it could remove a second night's worth in one task."""
+    done, asked = _clean_up(tmp_path, [(137, RESULT)])
+    assert done.returncode == 0 and asked == 1
+    assert RESULT in done.stdout and "had finished" in done.stdout
+    assert "ERROR" not in done.stdout + done.stderr
+
+
+def test_a_hold_made_during_the_wait_stops_the_second_try(tmp_path):
+    hold = f'touch "{tmp_path}/backups/HOLD"\n'
+    done, asked = _clean_up(tmp_path, [(137, "")], first=hold)
+    assert done.returncode == 0 and asked == 1
+    assert "a HOLD file exists" in done.stdout
+
+
+def test_an_unforeseen_failure_is_named_by_its_kind(monkeypatch):
+    monkeypatch.setattr(offsite, "configured", lambda: True)
+    monkeypatch.setattr(offsite, "same_storage", contextlib.nullcontext)
+
+    def broken():
+        raise ValueError("a private detail")
+
+    monkeypatch.setattr(offsite, "listed", broken)
+    out = io.StringIO()
+    with pytest.raises(ValueError):
+        call_command("prune_offsite_backups", stdout=out)
+    assert out.getvalue().startswith("ERROR: the off-site clean-up failed (ValueError).")
+    assert "private" not in out.getvalue()
+
+
 def test_a_clean_up_cut_off_once_is_tried_again(tmp_path):
-    """The live failure of 2026-12-30: the result was there, and then a silent exit code."""
-    done, asked = _clean_up(tmp_path, [(137, RESULT), (0, RESULT)])
+    done, asked = _clean_up(tmp_path, [(137, ""), (0, RESULT)])
     assert done.returncode == 0 and asked == 2
     assert "was cut off (exit 137). Trying once more." in done.stdout
     assert "ERROR" not in done.stdout + done.stderr
@@ -162,6 +199,7 @@ def test_a_clean_up_cut_off_twice_says_so_with_the_code(tmp_path, code, words):
     done, asked = _clean_up(tmp_path, [(code, ""), (code, "")])
     assert done.returncode == 1 and asked == 2
     assert f"cut off twice (exit {code})" in done.stderr and words in done.stderr
+    assert len(done.stderr.strip()) <= 200  # what the task's one line shows
     assert "stopped at line" not in done.stderr
 
 
