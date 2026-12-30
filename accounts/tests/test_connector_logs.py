@@ -454,6 +454,7 @@ def test_an_error_about_a_password_keeps_its_reason_but_never_a_password(board):
         "the password was not hunter",
         "the password could not be hunter",
         "the password was not changed hunter",
+        "password authentication failed for user hoahunter",
     ):
         assert "hunter" not in connector_logs.clean_log(text)
     assert "h4nter" not in connector_logs.clean_log("the password was not h4nter")

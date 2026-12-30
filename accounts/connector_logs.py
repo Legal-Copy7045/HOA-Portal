@@ -55,8 +55,8 @@ _NEW = re.compile(
 # hide the reason too. Only these whole messages are kept.
 _SAFE = re.compile(
     r"\b(password)((?:'s)? (?:could not be (?:changed|read|checked|saved|set|reset)"
-    r"|was not (?:changed|accepted|saved|found)|is not set|is missing in \.env"
-    r"|authentication failed(?: for user \"?hoa\w*\"?)?)(?:; nothing changed)?\.?)$",
+    r"|was not (?:changed|accepted|saved|found)|is not set|is missing in [.]env"
+    r"|authentication failed(?: for user \"?hoa(?:_app|_owner)?\"?)?)(?:; nothing changed)?\.?)$",
     re.I,
 )
 _KEPT = "zqkeptwordqz"
