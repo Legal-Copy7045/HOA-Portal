@@ -1,0 +1,4 @@
+# The off-site clean-up on a store without versions, and one that is cut off (D-OFFSITE-NO-VERSIONS).
+- feature: "Remove old backups works on a store without versions (Cloudflare R2), counts what the lock keeps as no failure, tries a cut-off off-site clean-up once more and names what went wrong"
+  since: "0.234.1"
+  match: ["^unit:core/tests/test_offsite_no_versions\\.py::"]

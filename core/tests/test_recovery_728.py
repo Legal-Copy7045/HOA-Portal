@@ -192,14 +192,15 @@ def test_a_clean_up_that_cannot_reach_the_storage_says_so(tmp_path):
     text = (POC / "prune-backups.sh").read_text()
     part = text[text.index("# Set up on Keys and connections") : text.index("backup_inventory")]
     part = part[: part.rindex('"${COMPOSE[@]}"')]
-    _program(tmp_path / "bin", "docker", 'echo "Off-site list not read: x"\nexit 1\n')
+    _program(tmp_path / "bin", "docker", 'echo "ERROR: not checked (x)"\nexit 1\n')
     done = _bash(
         f"set -euo pipefail\ntrap 'echo stopped at line' ERR\nCOMPOSE=(docker)\n"
         f"BACKUP_ROOT={tmp_path}\n{part}",
         tmp_path / "bin",
     )
     assert done.returncode == 1 and "stopped at line" not in done.stdout + done.stderr
-    assert "the off-site storage or the portal did not answer" in done.stderr
+    assert done.stdout.count("ERROR: not checked (x)") == 1  # told once, not tried again
+    assert "ERROR" not in done.stderr
 
 
 def test_a_restore_on_a_new_server_names_the_step_that_is_left():
