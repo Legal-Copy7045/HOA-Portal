@@ -20,6 +20,10 @@
   since: "0.142.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_owner_setup\\.py"]
+- feature: "Paying step (D-SETUP-PAY): the cost cards are picked and Continue opens the secure payment page; none picked is said, never passed over; a payment page that cannot open keeps the owner on the step; practice runs show a stand-in for the payment page"
+  since: "0.238.0"
+  docs: docs/decisions.md
+  match: ["^unit:payments/tests/test_wizard_paying\\.py", "^unit:community/tests/test_owner_setup\\.py::test_(a_practice_set_up|a_practice_without|the_practice_payment)"]
 - feature: "Pay codes on statements (D-PAY-CODE): a new unguessable code and QR on each statement copy printed for mailing (a batch or one home's statement on its own, mailed by hand or the print-and-mail service's copy; never downloads, previews, notices or reprints) for a home where no owner has signed up (0.149.0: homes with a login get the usual Pay online code); the pay page at /pay/, a small Pay here link at the foot of sign-in; the code only lets you pay; pay the home's amount due without signing in (street address and amount only, no typed amount, no saved bank); rate limited; a sale ends the code; Activate my account emails the invitation to owners without a login who have an email on file"
   since: "0.146.0"
   docs: docs/decisions.md

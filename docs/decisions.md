@@ -6382,3 +6382,11 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 **How**: a delete by version that the store does not know is made again by name (`core/offsite.py`). The lock's refusal is counted and is no failure, so a surplus copy is asked for each night until its lock ends. The command prints its `Off-site:` line last, so `infra/poc/prune-backups.sh` takes a run that printed it as finished, whatever its exit code. With neither that line nor an `ERROR:` line it was cut off: the script looks for a `HOLD` file again, tries once more after 30 seconds, and names the exit code when that fails too.
 
 **Trade-off**: each try removes 31 copies at most, so a task cut off part way can remove up to 62, and its one-line result counts only the second try's. Only copies outside the retention counts are ever due, and those counts, the `KEEP` marks and legal holds are read again for the second try.
+
+## D-SETUP-PAY. Continue on the Paying step opens the payment page (owner, 2026-12-30)
+
+**What happened**: signing up as a new owner after a sale, the owner reported that the step "just let me pick an option and continue on" and never opened the payment page. The step said "Pick how" over three cards, but only a Set up button inside each card opened the payment page: tapping a card did nothing, and Continue moved on with nothing set up and no word about it.
+
+**Decided**: the cards are the choice, as on "How should we reach you?", and Continue with one picked opens the secure payment page. Nothing is picked beforehand. Continue with none picked says so and stays; Skip for now always passes. A payment page that cannot open keeps the owner on the step with the reason, no longer on My account. The step counts as passed when the payment page returns, as before. My account's cards keep their own Set up buttons: there is no Continue beside them.
+
+**Practice runs** show a stand-in page where the payment page would open, and their last screen marks Paying as done only when it was set up there.

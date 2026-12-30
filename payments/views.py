@@ -726,6 +726,14 @@ def autopay_start(request, lot_id):
             request=request,
         )
     except auto.AutopayError as exc:
+        from community import owner_setup
+
+        if request.POST.get("from_wizard") == "1" and owner_setup.may_use(request.user):
+            # Never dropped out of the setup steps half way (owner 2026-12-30).
+            messages.error(
+                request, f"{exc} You can press Skip for now and set this up later on My account."
+            )
+            return redirect("owner_setup_step", step=owner_setup.PAY)
         messages.error(request, str(exc))
         return redirect(_autopay_back(request, lot))
     _mark_wizard_start(request, lot, setup_id)
