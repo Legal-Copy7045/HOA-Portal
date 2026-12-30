@@ -182,13 +182,32 @@ FROM_BOARD_PAGE = (
 )
 
 
-ACCOUNT_INTENTS = ("balance", "statement", "payment_method", "next_payment")
+ACCOUNT_INTENTS = ("balance", "statement", "payment_method", "next_payment", "my_payments")
+# Money owed and notices: the plain line, never a cheerful one.
+PLAIN_INTENTS = ("my_violations", "past_due", "violations", "home")
+# The community's or the board's records, not the person's own (D-ASSISTANT-LOOKUPS).
+COMMUNITY_INTENTS = (
+    "events",
+    "open_votes",
+    "announcements",
+    "decisions",
+    "funds",
+    "past_due",
+    "unpaid_bills",
+    "home",
+    "violations",
+    "owner_requests",
+    "vendor_insurance",
+    "inspections",
+)
 
 
 def found(intent: str) -> str:
     """Acorn's line before the person's own figures for ``intent``."""
     if intent in ACCOUNT_INTENTS:
         return secrets.choice(FOUND_ACCOUNT)
+    if intent in PLAIN_INTENTS:
+        return FOUND_RECORDS[0]
     return secrets.choice(FOUND_RECORDS)
 
 
@@ -196,7 +215,9 @@ def source(intent: str) -> str:
     """Acorn's line under the portal's own figures for ``intent`` (community.assistant_mine)."""
     if intent in ACCOUNT_INTENTS:
         return secrets.choice(FROM_ACCOUNT)
-    if intent == "budget":
+    if intent in COMMUNITY_INTENTS:
+        return secrets.choice(FROM_RECORDS[1:])
+    if intent in ("budget", "budget_status"):
         return secrets.choice(FROM_BUDGET)
     if intent == "board":
         return secrets.choice(FROM_BOARD_PAGE)

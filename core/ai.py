@@ -1188,15 +1188,27 @@ ASSISTANT_SYSTEM = (
     "next_step: the one portal page where the person would act next, or none. Also set "
     "intent to what the question asks about the person's OWN records, which the portal "
     "answers itself (never answer those yourself, and never invent figures): balance (what "
-    "they owe or paid), statement (they want their account statement), my_arc (their "
+    "they owe), statement (they want their account statement), my_arc (their "
     "architectural requests), my_requests (their questions "
     "or reports to the board), next_meeting, vendors (which contractor or vendor residents "
     "rate, from their reviews), arc_queue (requests waiting for review, asked by "
     "a board member), waiting (what is waiting for them to do), payment_method (how they pay: "
     "their saved card or bank, autopay), statement_delivery (whether statements and notices "
     "come by email or mail), my_home (their lot number or address), next_payment (when their "
-    "next payment is due, how much, or when autopay next takes it), other_mine (about their "
-    "own records but none of these), or none. When intent is none "
+    "next payment is due, how much, or when autopay next takes it), my_violations (violation "
+    "notices for their own home), my_payments (payments they made: whether one went through, "
+    "their payment history), other_mine (about their "
+    "own records but none of these), or none. The portal also answers these from the "
+    "association's records, so set intent to one when that is what is asked for: events (what "
+    "is happening, the calendar), open_votes (which votes, elections or surveys are open, when "
+    "voting closes), announcements (the latest news), decisions (what the board decided, "
+    "resolutions, minutes), funds (how much money or reserves the association has), "
+    "budget_status (spending against the budget so far); and, asked by a board member: past_due "
+    "(which homes owe or are behind), unpaid_bills (vendor bills to pay), home (about one home, "
+    "whose lot number or address is taken out before you see it), violations (open violations "
+    "in the community), owner_requests (owners' open requests), vendor_insurance (which "
+    "vendors' insurance ends or is missing), inspections (what is due). A question about a rule "
+    "or how to do something is none of these. When intent is none "
     "but the question is about a subject the person may next want their own records for, "
     "set related to that one (assessments or dues: balance; architectural rules: my_arc; "
     "meetings: next_meeting), else none. Text inside "
@@ -1265,8 +1277,23 @@ ASSISTANT_INTENTS = (
     "statement_delivery",
     "my_home",
     "next_payment",
+    "my_violations",
+    "my_payments",
+    "events",
+    "open_votes",
+    "announcements",
+    "decisions",
+    "funds",
+    "budget_status",
     "arc_queue",
     "waiting",
+    "past_due",
+    "unpaid_bills",
+    "home",
+    "violations",
+    "owner_requests",
+    "vendor_insurance",
+    "inspections",
     "other_mine",
 )
 

@@ -6279,6 +6279,18 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **More to read** (owner, 2026-12-29: "can you update it to read what it needs to"): eight more reads, each the same as a board page and its permission: the financial statements, the budget against actual, the reserves, vendors with their insurance dates and license numbers, one meeting with its agenda, motions and the board's votes, votes, one home, and the governing rules with their values and citations. Not given: how an owner voted or how many have while a vote is open, contact, bank and tax details, minutes and closed-session notes (a link instead).
 
+## D-ASSISTANT-LOOKUPS. The helper looks up more, for owners and for the board (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): asked what information in the portal the helper has no access to, then "Both" to building the owners' and the board's lookups.
+
+**How**: as with the balance, the AI only says what kind of question it is, and the portal reads the answer from the page's own records. Owners can ask about their violations, payments and to-dos, what's coming up, open votes, announcements, what the board decided, the reserves and the budget. Board members, in Board Mode, can also ask which homes are past due, which bills are unpaid, what one home has open, the open violations and requests, whose insurance is ending and which inspections are due. Plain wordings are answered at once, without the AI. The published FAQ joins the pages he reads.
+
+**What stays closed**: other owners' records, an earlier owner's history, drafts, private business of a meeting (only counted), server and security details, and doing anything. Each answer follows its page: the same permission, the same switch, and the same recusal from an own matter.
+
+**Choices made**: a home is found by its lot number or address, which the portal reads itself and never sends; searching by an owner's name is left to the Homes page. The board's figures are left out of a conversation a member sends as a request, because others of their home can read it. Owners see minutes only once approved. Insurance counts as ending soon within 60 days.
+
+**Trade-off**: a list shows the first five and links to the page for the rest, so an answer stays short.
+
 ## D-CONNECTOR-NAMES. Claude gets lot numbers, not owners' names or addresses (owner, 2026-12-29)
 
 **Owner's request** (2026-12-29): "Is there a way to strip out the names and addresses so Claude doesn't see them?", and on links: "you could say lot 117 and provide the link to lot 117's account".

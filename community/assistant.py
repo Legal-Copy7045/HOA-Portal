@@ -353,6 +353,17 @@ _BIG_HOUSE_NUMBER = (
 # A period only in a known abbreviation, so a sentence end is never crossed ("3 cars. Drive";
 # stand-in SIR-513, SIR-519).
 _NAME_WORD = r"(?:(?:St|Mt|Ft)\.|[A-Za-z][A-Za-z'\u2019-]*)"
+# "What does property 12 owe?", "properties 12 and 13", but not "on my property 6 feet tall",
+# "the Property 10 days" or "my property 3 dogs".
+PROPERTY_NUMBER = re.compile(
+    r"\b(propert(?:y|ies))\s*(?:(?:number|no\.?|#|:)\s*)?"
+    r"\d{1,4}[a-z]?(?:\s*(?:,\s*(?:and|or)|,|and|&|or|-|\u2013|to|through)\s*\d{1,4}[a-z]?)*\b"
+    r"(?![\s-]*(?:\(\w+\)\s*)?(?:feet|foot|ft|inch(?:es)?|yards?|miles?|acres?|square|years?|months?|"
+    r"weeks?|(?:business |calendar )?days?|hours?|minutes?|times?|percent|stor(?:y|ies)|dogs?|"
+    r"cats?|pets?|cars?|trees?|people|kids|sheds?|homes?|houses?|lots?|units?|bedrooms?)\b|"
+    r"\s*%|\.\d)",
+    re.I,
+)
 HASH_NUMBER = re.compile(r"#\s*\d+")
 SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
 MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
@@ -459,7 +470,7 @@ def scrub(text: str, register=None) -> str:
     for street in streets:
         # The number in digits or in words, in any case ("twelve oak court"; SIR-955).
         text = re.sub(
-            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})\s+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
+            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})[\s,.:/()\u2013\u2014-]+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
             REMOVED,
             text,
             flags=re.I,
@@ -546,6 +557,7 @@ def scrub(text: str, register=None) -> str:
     # written as a name, with a capital (Aikido 2026-12-17, PR 211).
     for word in common:
         text = re.sub(rf"\b{re.escape(word.capitalize())}(?:'s)?\b", REMOVED, text)
+    text = PROPERTY_NUMBER.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT_WORDS.sub(_lot_words, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
@@ -639,10 +651,37 @@ def _community_passages() -> list[dict]:
     from community import community_guide
 
     try:
-        return community_guide.passages()
+        return [*community_guide.passages(), *_faq_passages()]
     except Exception:  # a guide that can't be read is left out, never the whole library
         log.warning("assistant community guide unreadable")
         return []
+
+
+FAQ_LABEL = "FAQ: "
+
+
+def _faq_passages() -> list[dict]:
+    """The published questions and answers of the FAQ page (D-ASSISTANT-LOOKUPS), while that
+    page is on; each links to the page with its own answer open."""
+    from urllib.parse import urlencode
+
+    from comms.models import FaqEntry
+    from core import features
+
+    if not features.enabled("faq"):
+        return []
+    page = reverse("faq")
+    return [
+        {
+            "source": "community",
+            "kind": "faq",
+            "title": "Frequently asked questions",
+            "label": f"{FAQ_LABEL}{e.question}"[:200],
+            "url": f"{page}?{urlencode({'q': ' '.join(e.question.split())[:60].strip()})}",
+            "text": f"{e.question}\n{e.answer}",
+        }
+        for e in FaqEntry.objects.filter(published=True).order_by("category", "sort_order", "pk")
+    ]
 
 
 def _help_passage(topic, url: str, heading: str, text: str) -> dict:
@@ -1726,6 +1765,8 @@ class Answer:
             return "See who does it"
         if any(q.source == "document" for q in self.quotes):
             return "See more from the governing documents"
+        if any(q.label.startswith(FAQ_LABEL) for q in self.quotes):
+            return "See more from the FAQ"
         if any(q.source == "community" for q in self.quotes):
             return "See more from the Community guide"
         if self.guided and not self.quotes:
@@ -2408,13 +2449,13 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A daft question (D-ACORN-DAFT): the helper's own playful line, no AI, no question used,
         # nothing recorded.
         return Answer("playful", summary=playful)
-    quick = None if documents else assistant_mine.quick_intent(raw)
+    quick = None if documents else assistant_mine.quick_for(actor, raw)
     if quick:
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
         # usual way, so the answer is the same as before, only quicker.
-        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.no_home(
-            actor, quick
+        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.instead(
+            actor, quick, request
         )
         if mine is not None:
             _record_question(
@@ -2572,11 +2613,12 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             # come from the person's own records and never go to the AI.
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
-                mine = assistant_mine.answer(intent, actor, request, clean)
+                # As typed: the portal reads the lot number the AI was never sent.
+                mine = assistant_mine.answer(intent, actor, request, raw)
                 if mine is None and (answer.outcome != "answered" or answer.guided):
                     # An account question from a login with no home's account: said plainly,
                     # and never counted as a gap the guide could fill (owner 2026-12-21).
-                    mine = assistant_mine.no_home(actor, intent)
+                    mine = assistant_mine.instead(actor, intent, request)
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine
@@ -2596,7 +2638,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 if related in assistant_mine.FOLLOW_LABELS:
                     # Their open requests only ("Your open ARCs", owner 2026-12-19).
                     key = "my_open_arc" if related == "my_arc" else related
-                    follow = assistant_mine.answer(key, actor, request, clean)
+                    follow = assistant_mine.answer(key, actor, request, raw)
                     if follow is not None:
                         answer.follow = follow
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
@@ -2620,10 +2662,10 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # An own-account question the documents say nothing about (most often "See more from
         # the governing documents" under a quick answer): the portal's answer stands, and it is
         # never counted as a gap the guide could fill (owner 2026-12-21).
-        kind = assistant_mine.quick_intent(raw)
+        kind = assistant_mine.quick_for(actor, raw)
         if kind:
-            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.no_home(
-                actor, kind
+            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.instead(
+                actor, kind, request
             )
             if mine is not None:
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False

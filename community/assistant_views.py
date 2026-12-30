@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_POST
 
-from community import assistant, assistant_insights, howtos
+from community import assistant, assistant_insights, assistant_mine, howtos
 from core import policy
 
 SESSION_KEY = "assistant_asked"
@@ -60,8 +60,9 @@ def _answer_text(answer) -> str:
     lines += [f"Source: {q.label}" for q in answer.sources]
     for mine in (answer.mine, answer.budget):
         if mine is not None:
-            lines.append(mine.heading)
-            lines += [line.text for line in mine.lines]
+            # A home's own heading is its address.
+            lines.append("One home" if mine.intent == "home" else mine.heading)
+            lines += [BOARD_FIGURES] if mine.board else [line.text for line in mine.lines]
     if answer.near:
         lines.append("Not found. The closest steps: " + "; ".join(s.title for s in answer.near))
     if answer.board_mode:
@@ -69,6 +70,10 @@ def _answer_text(answer) -> str:
     if not lines:
         lines.append("Not found in the Help guide or the community's documents.")
     return "\n".join(lines)[:1500]
+
+
+# In place of the board's own figures in a conversation sent as a request (D-ASSISTANT-LOOKUPS).
+BOARD_FIGURES = "(What the portal showed isn't copied here.)"
 
 
 def _remember(request, question, answer) -> int | None:
@@ -225,7 +230,17 @@ CARRY_SCOPE_KEY = "assistant_convo_scope"
 CARRY_KEEP = 6
 CARRY_MAX = 60_000  # characters in all
 # Feature switches whose cards a carried conversation can hold (catch-up #268).
-CARRY_FEATURES = ("vendor_reviews", "owner_budget")
+CARRY_FEATURES = (
+    "vendor_reviews",
+    "owner_budget",
+    # D-ASSISTANT-LOOKUPS
+    "owner_finance_dashboard",
+    "finance_insights",
+    "reserves",
+    "votes",
+    "elections",
+    "surveys",
+)  # and the switches of assistant_mine.PAGES
 
 
 def _stable(value):
@@ -256,6 +271,7 @@ def _access(request) -> str:
         tuple(howtos.may_take(request.user)),
         # The steps of a how-to go with its switch too (D-ASSISTANT-HOWTO).
         tuple(features.enabled(key, request) for key in (*CARRY_FEATURES, *howtos.switches())),
+        tuple(features.url_name_enabled(p, request) for p in assistant_mine.PAGES),
         # Nor steps to pay once no payment can be taken (no usable key).
         online_payments_enabled(request),
         _stable(navigation.mode_flips(request)),

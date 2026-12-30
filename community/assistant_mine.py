@@ -37,8 +37,28 @@ OWNER_INTENTS = (
     "my_home",
     # Owner 2026-12-18: "I just asked 'when is my next payment' and it couldn't answer".
     "next_payment",
+    # D-ASSISTANT-LOOKUPS (owner 2026-12-29: "Both"): community.assistant_lookups.
+    "my_violations",
+    "my_payments",
+    "events",
+    "open_votes",
+    "announcements",
+    "decisions",
+    "funds",
+    "budget_status",
 )
-BOARD_INTENTS = ("arc_queue", "waiting")
+BOARD_INTENTS = (
+    "arc_queue",
+    "waiting",  # the homeowner view answers it too, from that side's to-dos
+    # The board's own lists (D-ASSISTANT-LOOKUPS): community.assistant_board.
+    "past_due",
+    "unpaid_bills",
+    "home",
+    "violations",
+    "owner_requests",
+    "vendor_insurance",
+    "inspections",
+)
 # About the person's own records, but nothing above: said plainly, never another card.
 OTHER_MINE = "other_mine"
 INTENTS = ("none", *OWNER_INTENTS, *BOARD_INTENTS, OTHER_MINE)
@@ -47,7 +67,12 @@ INTENTS = ("none", *OWNER_INTENTS, *BOARD_INTENTS, OTHER_MINE)
 # even when no passage matched (otherwise nothing is sent at all).
 PERSONAL = re.compile(
     r"\b(my|mine|me|i|i'm|im|we|our|ours|owe|balance|status|waiting|queue|pending|next|"
-    r"recommend\w*|vendors?|contractors?|reviews?|rated|rating)\b",
+    r"recommend\w*|vendors?|contractors?|reviews?|rated|rating|"
+    # The live lookups' own words (D-ASSISTANT-LOOKUPS).
+    r"violations?|payments?|paid|unpaid|overdue|late|behind|delinquent|bills?|invoices?|insurance|"
+    r"inspections?|requests?|events?|happening|calendar|weekend|votes?|voting|elections?|"
+    r"surveys?|announcements?|news|decide[ds]?|decisions?|resolutions?|minutes|budget|reserves?|"
+    r"funds?|lot)\b",
     re.I,
 )
 MAX_LINES = 5
@@ -67,6 +92,13 @@ FOLLOW_LABELS = {
     "statement_delivery": "See how your statements reach you",
     "my_home": "See your home's details",
     "next_payment": "See when your next payment is due",
+    "my_violations": "See your violation notices",
+    "my_payments": "See your latest payments",
+    "events": "See what's coming up",
+    "open_votes": "See the open votes",
+    "decisions": "See what the board decided",
+    "funds": "See the association's money",
+    "budget_status": "See this year's budget so far",
 }
 # Clear questions about the person's own records, answered straight from the portal with no
 # AI call (D-ASSISTANT-QUICK, owner 2026-12-18: "is there an improvement we can make to make
@@ -151,7 +183,157 @@ QUICK += (
         r"(?:pay|take (?:it|the money|money)|charge me|run))",
     ),
 )
+# D-ASSISTANT-LOOKUPS (owner 2026-12-29). The lot number or address of a board question is read
+# by the portal here: it is taken out before any question goes to the AI.
+_DAYS = (
+    r"(?: (?:today|tonight|tomorrow|this week|next week|this weekend|next weekend|"
+    r"this month|next month|coming up|soon))?"
+)
+_PAST = (
+    r"(?: (?:last month|this month|last year|this year|recently|lately|"
+    r"at (?:the|its) last meeting))?"
+)
+_MY_HOME = r"(?: (?:on|for|against) (?:my|our) (?:home|house|lot|property|account))?"
+_LATE = r"(?:past due|behind|late|overdue|delinquent)"
+_ONE_HOME = (
+    r"(?:lot (?:number |no\.? ?|# ?)?\d{1,5}|\d{1,5} [a-z][a-z' ]{2,40}?)"  # "165 orchard way"
+)
+QUICK += (
+    (
+        "my_violations",
+        r"(?:do (?:i|we) have (?:any |an? )?(?:open |outstanding |current )?violations?"
+        r"(?: notices?)?" + _MY_HOME + r"|(?:what are |show me |see )?(?:my|our) "
+        r"(?:open |outstanding |current )?violations?(?: notices?)?"
+        r"|(?:is|are) there (?:a |any )(?:open )?violations? (?:on|for|against) (?:my|our) "
+        r"(?:home|house|lot|property|account))",
+    ),
+    (
+        "my_payments",
+        r"(?:did my (?:last |latest |most recent |autopay )?payment (?:go through|post|arrive|"
+        r"clear|come through|get there)"
+        r"|(?:did you (?:get|receive)|have you (?:got|gotten|received)) my "
+        r"(?:last |latest )?payment"
+        r"|(?:was|has) my (?:last |latest )?payment (?:been )?(?:received|posted|processed)"
+        r"|(?:what(?:'s| is| was) |when was |show me )?my (?:last|latest|most recent) payments?"
+        r"|(?:show me |see )?my (?:recent payments|payments|payment history))",
+    ),
+    (
+        "waiting",
+        r"(?:what do i (?:still )?(?:need|have) to do|what needs doing"
+        r"|what(?:'s| is) waiting (?:for|on) me|(?:is )?(?:there )?anything waiting (?:for|on) me"
+        r"|(?:do i have |is there )?anything (?:i need |for me )?to do"
+        r"|what(?:'s| is) on my (?:to-?do )?list|my (?:to-?dos?|to-?do list|items))",
+    ),
+    (
+        "events",
+        r"(?:(?:what(?:'s| is)|is anything|anything|is there anything) (?:happening|going on)"
+        r"(?: in the (?:community|neighborhood))?"
+        + _DAYS
+        + r"|what(?:'s| is) on the calendar"
+        + _DAYS
+        + r"|what(?:'s| is) coming up|(?:any |what |are there any |what are the |the )?"
+        r"(?:upcoming |next )?(?:community )?events(?: are(?: there)?)?" + _DAYS + r")",
+    ),
+    (
+        "open_votes",
+        r"(?:when does (?:the )?(?:voting|vote|election|survey) (?:close|end)"
+        r"|(?:is there|are there) (?:an? |any )(?:open )?(?:votes?|elections?|surveys?)"
+        r"(?: open| going on)?(?: right now| now)?"
+        r"|is voting open(?: now| right now)?|what can i vote on(?: now| right now)?"
+        r"|(?:any )?open (?:votes|elections|surveys))",
+    ),
+    (
+        "announcements",
+        r"(?:(?:what are |show me |see )?(?:the )?(?:latest|recent|new|newest|last) "
+        r"(?:announcements?|news)|(?:is there )?any (?:new )?(?:news|announcements)"
+        r"|announcements)",
+    ),
+    (
+        "decisions",
+        r"(?:what (?:did|has) the board (?:decided?|approved?|voted? on|passed|pass)"
+        + _PAST
+        + r"|what was decided"
+        + _PAST
+        + r"|(?:the )?(?:latest|recent|newest|last) (?:board )?"
+        r"(?:decisions?|resolutions?))",
+    ),
+    (
+        "funds",
+        r"(?:how much (?:money )?(?:is|do we have|does the (?:hoa|association) have) in "
+        r"(?:the |our )?(?:reserves?|reserve fund|reserve account|bank|operating (?:fund|account))"
+        r"|what(?:'s| is) (?:in )?(?:the |our )?(?:reserves?(?: fund)?(?: balance)?)"
+        r"|how much money does the (?:hoa|association) have)",
+    ),
+    (
+        "budget_status",
+        r"(?:(?:are we|is the (?:hoa|association)) (?:over|under|on|within) (?:the )?budget"
+        r"(?: this year| so far)*|how(?:'s| is) (?:the|our) budget(?: doing| looking)?"
+        r"(?: this year| so far)*|how are we doing (?:against|on) (?:the|our) budget)",
+    ),
+    (
+        "past_due",
+        r"(?:(?:which|what|how many) (?:homes?|houses?|lots?|owners?|accounts?) (?:are|is) "
+        + _LATE
+        + r"(?: right now| now| on (?:their )?(?:dues|assessments|payments))?"
+        r"|who(?:'s| is) " + _LATE + r"(?: on (?:their )?(?:dues|assessments|payments))?"
+        r"|who (?:owes(?: us| the (?:hoa|association))?(?: money)?|hasn't paid"
+        r"(?: (?:their )?(?:dues|assessments?))?)"
+        r"|(?:show me )?(?:the )?(?:past due|delinquent|overdue) (?:homes|accounts|owners))",
+    ),
+    (
+        "unpaid_bills",
+        r"(?:(?:what|which) (?:vendor )?(?:bills|invoices) (?:are|do we have) (?:still )?"
+        r"(?:unpaid|open|due|outstanding|to pay|to be paid)"
+        r"|(?:show me )?(?:the |our )?(?:unpaid|open|outstanding) (?:vendor )?(?:bills|invoices)"
+        r"|what do we owe (?:our |the )?vendors)",
+    ),
+    (
+        "violations",
+        r"(?:(?:what|which|how many) violations are (?:open|there)|(?:are there )?(?:any )?"
+        r"(?:show me )?(?:the |all )?open violations|which homes have (?:open )?violations)",
+    ),
+    (
+        "owner_requests",
+        r"(?:(?:what|which|how many) (?:owner )?requests are (?:open|waiting|unanswered)"
+        r"|(?:show me )?(?:the |all )?open (?:owner )?requests"
+        r"|(?:which|what) (?:owner )?requests (?:need|still need) an answer)",
+    ),
+    (
+        "vendor_insurance",
+        r"(?:(?:whose|which vendors?(?:'s|')?) insurance (?:is |has |has been |is about to )?"
+        r"(?:expir(?:ing|ed|es?)|ended|lapsed|run out|out of date)(?: soon)?"
+        r"|(?:show me )?(?:the )?vendors?'? insurance)",
+    ),
+    (
+        "inspections",
+        r"(?:when(?:'s| is) the next inspection(?: due)?"
+        r"|(?:what|which) inspections are (?:due|coming up|next)|(?:the )?upcoming inspections)",
+    ),
+    (
+        "home",
+        r"(?:(?:show me |tell me about |look up |open )?lot (?:number |no\.? ?|# ?)?\d{1,5}"
+        r"|what(?:'s| is) (?:open|going on) (?:on|for|at|with) "
+        + _ONE_HOME
+        + r"|(?:what|how much|does|do) (?:does |do )?"
+        + _ONE_HOME
+        + r" (?:have open|owe(?: us)?"
+        r"|owe anything|have any(?: open)? (?:violations|requests))"
+        r"|is " + _ONE_HOME + r" (?:" + _LATE + r"|paid up|current)"
+        r"|who (?:owns|lives (?:at|in|on)) " + _ONE_HOME + r")",
+    ),
+)
 _QUICK = tuple((intent, re.compile(pattern)) for intent, pattern in QUICK)
+
+
+def quick_for(user, question: str) -> str | None:
+    """``quick_intent``, but an address must be one of the community's: "What's going on at 7
+    tonight?" asks about no home."""
+    from community import assistant_board
+
+    kind = quick_intent(question)
+    if kind != "home" or assistant_board.says_lot(question):
+        return kind
+    return kind if assistant_board.homes_named(user, question) else None
 
 
 def quick_intent(question: str) -> str | None:
@@ -193,6 +375,9 @@ class Mine:
     heading: str
     lines: list[Line] = field(default_factory=list)
     link: tuple[str, str] | None = None  # (label, url)
+    # The board's own figures, about other homes: never copied into a request the member sends
+    # from the conversation, which others of their home may read (D-ASSISTANT-LOOKUPS).
+    board: bool = False
 
 
 # Questions only a home's account can answer (owner 2026-12-21: "When is my next payment" from a
@@ -204,6 +389,11 @@ ACCOUNT_ONLY = (
     "statement_delivery",
     "my_home",
     "next_payment",
+    "my_payments",
+)
+# Questions the portal's own records answer (or don't), never a gap the Community guide fills.
+FROM_RECORDS = frozenset(
+    {*ACCOUNT_ONLY, *OWNER_INTENTS[OWNER_INTENTS.index("my_violations") :], *BOARD_INTENTS}
 )
 NO_HOME = (
     "This login isn't on any home's account, so there's no balance, statement or payment for "
@@ -219,6 +409,53 @@ def no_home(user, intent: str) -> Mine | None:
     if intent not in ACCOUNT_ONLY or policy.can(user, "ledger.view_own"):
         return None
     return Mine(intent, "Your account", [Line(NO_HOME)])
+
+
+# What a board answer needs: its page's permission and the page (its feature switch).
+BOARD_NEEDS = {
+    "arc_queue": ("arc.view_all", "arc_list"),
+    "past_due": ("finance.view", "collections"),
+    "unpaid_bills": ("finance.view", "payables_aging"),
+    "home": ("lot.view_all", "lot_list"),
+    "violations": ("violation.view_all", "violations"),
+    "owner_requests": ("request.manage", "requests"),
+    "vendor_insurance": ("finance.view", "vendors"),
+    "inspections": ("inspection.view", "inspections"),
+}
+# Every page whose switch decides what an answer shows: a carried conversation goes when one is
+# turned off (assistant_views._access).
+PAGES = tuple(
+    sorted(
+        {page for _permission, page in BOARD_NEEDS.values()}
+        | {"announcements", "budgets", "calendar", "lot_ledger", "meetings", "owner_budget"}
+        | {"reserve_plan", "resolutions", "voting"}
+    )
+)
+
+
+def board_first(user, intent: str, request) -> Mine | None:
+    """A board question asked in Homeowner Mode by someone whose Board Mode answers it: where
+    to ask it."""
+    from core import features, navigation
+
+    permission, page = BOARD_NEEDS.get(intent, ("", ""))
+    if not permission or not policy.can(user, permission):
+        return None
+    if not features.url_name_enabled(page, request):
+        return None
+    groups = policy.roles_for(user).groups
+    if request is None or intent not in BOARD_INTENTS or not navigation.has_toggle(groups):
+        return None
+    if board_side(user, request):
+        return None
+    mode = f"{navigation.mode_name(groups)} Mode"
+    words = f"I answer that in {mode}. Switch to it at the top of the page or menu and ask again."
+    return Mine(intent, f"A question for {mode}", [Line(words)])
+
+
+def instead(user, intent: str, request) -> Mine | None:
+    """What to say when ``answer`` has nothing for this person here, or None."""
+    return no_home(user, intent) or board_first(user, intent, request)
 
 
 def personal(question: str) -> bool:
@@ -471,22 +708,29 @@ def _my_arc(user, request, open_only: bool = False) -> Mine | None:
     return out
 
 
-def _my_requests(user, request) -> Mine | None:
+ASKS_CLOSED = re.compile(r"\b(?:closed|answered|past|old|older|earlier|previous|all)\b", re.I)
+
+
+def _my_requests(user, request, question: str = "") -> Mine | None:
     from operations.models import OPEN_REQUEST_STATES, OwnerRequest
 
     if not policy.can(user, "request.submit"):
         return None
     roles = _current_roles(user)
+    asked = {w.lower() for w in ASKS_CLOSED.findall(question)}
+    if re.search(r"\bopen\b", question, re.I):
+        asked.discard("all")  # "all my open requests"
+    every = bool(asked)
     rows = list(
         OwnerRequest.objects.for_user(user)
         .filter(
             lot_id__in=roles.account_lot_ids,
             requested_by_id=roles.filer_user_id,
-            state__in=OPEN_REQUEST_STATES,
+            **({} if every else {"state__in": OPEN_REQUEST_STATES}),
         )
         .order_by("-created_at")[: MAX_LINES + 1]
     )
-    out = Mine("my_requests", "Your open requests")
+    out = Mine("my_requests", "Your requests" if every else "Your open requests")
     for r in rows[:MAX_LINES]:
         out.lines.append(
             Line(
@@ -495,7 +739,14 @@ def _my_requests(user, request) -> Mine | None:
             )
         )
     if not rows:
-        out.lines.append(Line("You don't have any open requests right now."))
+        none = (
+            "You haven't sent any requests."
+            if every
+            else "You don't have any open requests right now."
+        )
+        out.lines.append(Line(none))
+    elif len(rows) > MAX_LINES:
+        out.lines.append(Line("More are on the Requests page."))
     out.link = _link("Open Requests", "requests", request)
     return out
 
@@ -705,7 +956,7 @@ def _arc_queue(user, request) -> Mine | None:
         for r in ArcRequest.objects.for_user(user).filter(state__in=OPEN_ARC).order_by("created_at")
         if not r.conflict_of_interest(user)  # recused: not this member's to read about here
     ]
-    out = Mine("arc_queue", "Architectural requests in progress")
+    out = Mine("arc_queue", "Architectural requests in progress", board=True)
     for r in rows[:MAX_LINES]:
         out.lines.append(_arc_line(r, request))
     if not rows:
@@ -722,7 +973,7 @@ def _waiting(user, request) -> Mine | None:
     if request is None:
         return None
     items = my_items.on_side(my_items.items_for_request(request), my_items.BOARD_SIDE)
-    out = Mine("waiting", "Waiting for you")
+    out = Mine("waiting", "Waiting for you", board=True)
     for i in items[:MAX_LINES]:
         out.lines.append(Line(f"{i.title}: {i.detail}" if i.detail else i.title, i.url))
     if not items:
@@ -749,11 +1000,36 @@ def _board(user, request) -> Mine | None:
     return out
 
 
+# What the board's view of these adds (executive sessions, motions, the board's target) isn't
+# for everyone in the member's home either.
+_TWO_VIEWS = (
+    *("next_meeting", "events", "decisions", "funds", "budget_status"),
+    *("announcements", "open_votes"),  # the board's own ones are listed in either mode
+)
+
+
 def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     """The portal's own answer for ``intent``, or None when it doesn't apply to
     this person here (no permission, or a board question in the homeowner
-    view)."""
-    board = board_side(user, request)
+    view). Only reads, so each setting is read once, as on a page (D-SPEED-SHARED)."""
+    from core import request_cache
+
+    with request_cache.reading():
+        board = board_side(user, request)
+        out = _answer(intent, user, request, question, board)
+    if out is not None and intent in _TWO_VIEWS and (board or _has_two_sides(user)):
+        out.board = True
+    return out
+
+
+def _has_two_sides(user) -> bool:
+    from core import navigation
+
+    roles = policy.roles_for(user)
+    return navigation.has_toggle(roles.groups) or bool(roles.committee_ids)
+
+
+def _answer(intent: str, user, request, question: str, board: bool) -> Mine | None:
     if intent == "balance":
         return _balance(user, request)
     if intent == "statement":
@@ -775,11 +1051,25 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     if intent == "my_open_arc":
         return _my_arc(user, request, open_only=True)
     if intent == "my_requests":
-        return _my_requests(user, request)
+        return _my_requests(user, request, question)
     if intent == "next_meeting":
         return _next_meeting(user, request, board=board, question=question)
-    if intent in BOARD_INTENTS and board:
-        return _arc_queue(user, request) if intent == "arc_queue" else _waiting(user, request)
+    from community import assistant_board, assistant_lookups
+
+    if intent == "waiting" and not board:
+        return assistant_lookups.to_do(user, request)
+    if intent in BOARD_INTENTS:
+        if not board:
+            return None
+        if intent == "arc_queue":
+            return _arc_queue(user, request)
+        if intent == "waiting":
+            return _waiting(user, request)
+        return assistant_board.ANSWERS[intent](user, request, question)
+    if intent in assistant_lookups.TWO_VIEWS:
+        return assistant_lookups.TWO_VIEWS[intent](user, request, question, board=board)
+    if intent in assistant_lookups.ANSWERS:
+        return assistant_lookups.ANSWERS[intent](user, request, question)
     return None
 
 

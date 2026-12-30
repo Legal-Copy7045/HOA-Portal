@@ -160,3 +160,7 @@
   since: "0.146.0"
   docs: docs/claude/assistant.md
   match: ["^unit:community/tests/test_acorn_approval\\.py::", "^manual:acorn says approval is needed"]
+- feature: "More live lookups (D-ASSISTANT-LOOKUPS, owner 2026-12-29): owners ask about their violations, payments, to-dos and closed requests, events, open votes, announcements, board decisions, the reserves and the budget; the board in Board Mode also about homes past due, unpaid bills, one home by lot number or address, open violations and requests, vendors' insurance and inspections; each answer follows its page's permission, switch and recusal, no figure or lot number goes to the AI, and the board's figures stay out of a conversation sent as a request; the published FAQ is in the library"
+  since: "0.234.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:community/tests/test_assistant_lookups\\.py::", "^manual:the helper's live lookups"]

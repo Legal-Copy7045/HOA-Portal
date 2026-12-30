@@ -205,3 +205,21 @@
 - {ask: "What do I do when a home is sold?", expect: "How to: Handle the sale of a home from start to finish", by: board}
 - {ask: "How do I fix a mistake on an invoice?", expect: "How to: Cancel or correct an invoice", by: board}
 - {ask: "How do I compare the test portal with the live one?", expect: "How to: Compare the live portal with the test portal", by: board}
+# Live lookups (D-ASSISTANT-LOOKUPS, owner 2026-12-29).
+- {ask: "Do I have a violation?", expect: mine, quick: my_violations}
+- {ask: "Did my last payment go through?", expect: mine, quick: my_payments}
+- {ask: "What do I still need to do?", expect: mine, quick: waiting}
+- {ask: "What's happening this weekend?", expect: mine, quick: events}
+- {ask: "When does voting close?", expect: mine, quick: open_votes}
+- {ask: "How much is in reserves?", expect: mine, quick: funds}
+- {ask: "What did the board decide last month?", expect: mine, quick: decisions}
+- {ask: "What are the latest announcements?", expect: mine, quick: announcements}
+- {ask: "Are we over budget?", expect: mine, quick: budget_status}
+# Asked in Board Mode; an owner gets none of these.
+- {ask: "Which homes are past due?", expect: mine, quick: past_due}
+- {ask: "What bills are unpaid?", expect: mine, quick: unpaid_bills}
+- {ask: "What does lot 12 have open?", expect: mine, quick: home}
+- {ask: "Which violations are open?", expect: mine, quick: violations}
+- {ask: "What requests are open?", expect: mine, quick: owner_requests}
+- {ask: "Whose insurance is expiring?", expect: mine, quick: vendor_insurance}
+- {ask: "When is the next inspection?", expect: mine, quick: inspections}

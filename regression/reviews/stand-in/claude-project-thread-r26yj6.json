@@ -1,0 +1,353 @@
+{
+ "branch": "claude/project-thread-r26yj6",
+ "reviewed_commit": "8dea20bd6dbe900f6fa736feeb979afc4fbf9d46",
+ "reviewed_at": "2026-12-30 05:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "\"property 12\" is read as a home by the new lookup, but its lot number is not taken out before the question goes to the AI",
+   "file": "community/assistant_board.py",
+   "line": 258,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "Board-view events and funds are not marked as board answers, so executive sessions and the reserve target are copied into a request",
+   "file": "community/assistant_lookups.py",
+   "line": 228,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The one-home answer's heading puts the address and lot number into the conversation sent as a request",
+   "file": "community/assistant_board.py",
+   "line": 313,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "A refund that was itself reversed is still reported as refunded",
+   "file": "community/assistant_lookups.py",
+   "line": 166,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "Questions with a number in them are taken for a question about one home",
+   "file": "community/assistant_mine.py",
+   "line": 198,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "A refund that was voided or reversed is still reported as refunded",
+   "file": "community/assistant_lookups.py",
+   "line": 166,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "An overdue inspection is announced as the 'next' one, with a past date",
+   "file": "community/assistant_board.py",
+   "line": 203,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "'When is the next inspection?' lists plans by title, so the soonest or overdue one can be left out",
+   "file": "community/assistant_board.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The balance given for a home differs from the Home account page it links to",
+   "file": "community/assistant_board.py",
+   "line": 378,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "medium",
+   "title": "The sole board member is told why their own home is on hold",
+   "file": "community/assistant_board.py",
+   "line": 49,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "medium",
+   "title": "'No spending line is over its budget' is said while lines are over it",
+   "file": "community/assistant_lookups.py",
+   "line": 427,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "medium",
+   "title": "Answers are read in a POST with no read cache, so 'past due' runs many queries for each home",
+   "file": "community/assistant_board.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "The amount 'planned through <month>' ignores that early months are left out",
+   "file": "community/assistant_lookups.py",
+   "line": 424,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A decision made by written consent is shown with the meeting's date",
+   "file": "community/assistant_board.py",
+   "line": 239,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Resolutions and minutes are cut off without saying so",
+   "file": "community/assistant_lookups.py",
+   "line": 299,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Expired announcements are listed as the latest news without a mark",
+   "file": "community/assistant_lookups.py",
+   "line": 272,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "With two homes the notices don't say which home, and the empty answer starts with 'No,'",
+   "file": "community/assistant_lookups.py",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "A first bank payment on its way is followed by 'I don't see a payment on your account yet'",
+   "file": "community/assistant_lookups.py",
+   "line": 174,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "'1 more open violations.'",
+   "file": "community/assistant_board.py",
+   "line": 331,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "A full address can't tell two streets with the same first word apart",
+   "file": "community/assistant_board.py",
+   "line": 305,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "Without a collection policy the answer doesn't say it lists only homes over 30 days",
+   "file": "community/assistant_board.py",
+   "line": 46,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "low",
+   "title": "An ARC member or system administrator is told to switch modes for an answer they will not get",
+   "file": "community/assistant_mine.py",
+   "line": 403,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-519",
+   "severity": "low",
+   "title": "A carried conversation keeps showing cards of a feature that was switched off",
+   "file": "community/assistant_views.py",
+   "line": 236,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-520",
+   "severity": "low",
+   "title": "A question about one home can still land on the board's list of gaps to fill",
+   "file": "community/assistant_mine.py",
+   "line": 384,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-521",
+   "severity": "low",
+   "title": "The owners' manual still says only a few questions are answered while the AI is down",
+   "file": "docs/manual/owners.md",
+   "line": 193,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "Adding 'property' takes ordinary measurements and time limits out of questions and document passages",
+   "file": "community/assistant.py",
+   "line": 357,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Board-only announcements, events and committee surveys are still copied into a request sent from the conversation",
+   "file": "community/assistant_mine.py",
+   "line": 1017,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "Several earlier accounts are netted into one figure, and money on no owner's account is called an earlier account's",
+   "file": "community/assistant_board.py",
+   "line": 437,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "Spending on a budget line planned at $0 is neither 'over' nor 'without a line'",
+   "file": "community/assistant_lookups.py",
+   "line": 450,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "An address typed with a comma or a dash is read as a home, but its house number still goes to the AI",
+   "file": "community/assistant_board.py",
+   "line": 291,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "The new comma and dash forms take section numbers, dates and measurements out of questions and document passages",
+   "file": "community/assistant.py",
+   "line": 476,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "'property' lists, 'property12' and numbers in words still go to the AI",
+   "file": "community/assistant.py",
+   "line": 360,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "An address typed with a comma or a dash is read as a home, but its house number still goes to the AI",
+   "file": "community/assistant.py",
+   "line": 469,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "'house 165 Orchard Court' still answers about 165 Orchard Way, or about lot 165",
+   "file": "community/assistant_board.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-708",
+   "severity": "low",
+   "title": "'My open and closed requests' now lists only the open ones",
+   "file": "community/assistant_mine.py",
+   "line": 720,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A home whose address on the register includes its town is not found when its street address is typed in full",
+   "file": "community/assistant_board.py",
+   "line": 303,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "'house 165 on Orchard Way' no longer finds the home",
+   "file": "community/assistant_board.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  }
+ ]
+}

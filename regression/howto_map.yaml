@@ -168,3 +168,4 @@ features:
   claude_connector.yaml@0.230.0: ["Connect Claude to the portal"]
   owner_setup_wizard.yaml@0.231.0: nothing_to_do
   claude_connector.yaml@0.232.0: ["Connect Claude to the portal"]
+  help_assistant.yaml@0.234.0: nothing_to_do
