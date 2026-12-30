@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "cec8d0b4148d2f08ea286113981455f566775f0e",
- "reviewed_at": "2026-12-30 00:40 UTC",
+ "reviewed_commit": "09e16725c67edf77c5a1bcc85d608117dd50c1ea",
+ "reviewed_at": "2026-12-30 00:51 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -254,6 +254,60 @@
    "line": 339,
    "outcome": "fixed",
    "note": "A vendor called as an owner's company without its last words is no kept name. Test: test_an_owners_company_that_is_also_a_vendor_stays_the_owners"
+  },
+  {
+   "id": "SIR-1204",
+   "severity": "medium",
+   "title": "A real home address before 'co-owner', 'partners' or 'family' now reads as another owner's lot",
+   "file": "accounts/connector_names.py",
+   "line": 641,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1205",
+   "severity": "low",
+   "title": "An owner's company 'Elm Lane Properties LLC' is shown when the text leaves out 'LLC'",
+   "file": "accounts/connector_names.py",
+   "line": 635,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "medium",
+   "title": "A home address before 'homes' or 'family' names another owner's lot and leaves the house number",
+   "file": "accounts/connector_names.py",
+   "line": 649,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "medium",
+   "title": "'The Elm Lane 3' keeps the home address when an owner's company is named after the street",
+   "file": "accounts/connector_names.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1303",
+   "severity": "low",
+   "title": "An owner's company named after a street is shown when only its LLC is left out",
+   "file": "accounts/connector_names.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1304",
+   "severity": "low",
+   "title": "An owner's company named after a numbered address becomes the lot of that address",
+   "file": "accounts/connector_names.py",
+   "line": 648,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
   }
  ]
 }
