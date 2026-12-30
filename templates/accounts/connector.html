@@ -22,12 +22,12 @@
   {% endif %}
   <section class="card" aria-labelledby="what-h">
     <h2 id="what-h">What it does</h2>
-    <p>Connect Claude, Anthropic's AI assistant, and ask it about the portal from any Claude chat, including on your phone: what needs the board this week, your own items, the calendar, architectural requests, violations, owner requests, inspections, meetings and their votes, elections, homes past due, unpaid vendor bills, the financial statements, the budget and reserves, vendors' insurance, one home, the governing rules, and the portal's failed work.</p>
+    <p>Connect Claude, Anthropic's AI assistant, and ask it about the portal from any Claude chat, including on your phone: what needs the board this week, your own items, the calendar, architectural requests, violations, owner requests, inspections, meetings and their votes, elections, homes past due, unpaid vendor bills, the financial statements, the budget and reserves, vendors' insurance, one home, the governing rules, and the portal's own logs, to find out why something happened or didn't.</p>
     <ul>
       <li>Claude reads only what your own pages show you. It can't approve, send, pay, vote or change anything.</li>
       <li>Claude gets lot numbers instead of owners' names and home addresses, with a link to the home's own page. Names and addresses the portal knows are also taken out of what people typed. A misspelled name, a nickname, a name that is also an everyday word (Rose, Young), a house number without its street, or somebody not on record can still get through. Vendors keep their names, and so do board members for what they do on the board.</li>
       <li>Ask by lot number: a search for a name or an address on record finds nothing.</li>
-      <li>For failed work Claude also gets the error message, with passwords, keys, names and addresses taken out. Run it again stays a button on the Failed work page.</li>
+      <li>From the logs Claude gets what failed or ran, when, and what the server wrote, with passwords, keys, names and addresses taken out. Server events, health checks and error reports are only for a board member who is also a sysadmin. Run it again stays a button on the Failed work page.</li>
       <li>What Claude reads goes to Anthropic. Before you connect, switch off "Help improve Claude" in Claude's privacy settings, and use your own Claude account.</li>
       <li>Keep this connector in its own Claude project, without your email connected, so text an owner wrote can't steer Claude into sending anything.</li>
       <li>A connection lasts {{ connection_days }} days, and you can renew it here before it ends. It ends sooner after {{ idle_days }} days without a question. The board is emailed when you connect, and every question is recorded by tool name only.</li>

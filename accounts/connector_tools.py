@@ -440,10 +440,30 @@ TOOLS += (
 )
 
 
-def _failed_work(user, arguments):
-    from accounts import connector_failed_work
+_ABOUT = {
+    "type": "string",
+    "maxLength": 100,
+    "description": "Words in its name, such as backup or statement.",
+}
+_FAILED_ONLY = {"type": "boolean", "description": "Only what failed (default false)."}
+_START = {
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 100000,
+    "description": "Skip this many (next_start of the answer before).",
+}
 
-    return connector_failed_work.failed_work(user, arguments)
+
+def _log(name: str) -> Callable:
+    """A read of ``connector_logs``, looked up when called."""
+
+    def run(user, arguments):
+        from accounts import connector_logs
+
+        return getattr(connector_logs, name)(user, arguments)
+
+    run.__name__ = name
+    return run
 
 
 def _record(name: str) -> Callable:
@@ -614,7 +634,113 @@ TOOLS += (
         ),
         page="failed_work",
         permission="failed_work.handle",
-        run=_failed_work,
+        run=_log("failed_work"),
+    ),
+    Tool(
+        name="server_tasks",
+        title="Server tasks",
+        description=(
+            "Every server task, newest first: backups, removing old backups, updates, restarts, "
+            "restore drills and more, with its state, times and result, the ones that worked "
+            "too. Give a task's number to read what it printed, which usually says why. 50 at a "
+            "time. Read only: no task is started from here."
+        ),
+        page="server_tasks",
+        permission="system.view_tasks",
+        run=_log("server_tasks"),
+        input_schema=_takes(
+            number={
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647,
+                "description": "One task's number, for everything it printed.",
+            },
+            about=_ABOUT,
+            failed_only=_FAILED_ONLY,
+            start=_START,
+        ),
+    ),
+    Tool(
+        name="job_runs",
+        title="Background jobs",
+        description=(
+            "The jobs the portal runs by itself: when each last ran and runs next, every single "
+            "run of work started from a page and every failure with its outcome and tries, and "
+            "how often each scheduled job ran per day. A board member who is also a sysadmin "
+            "gets the error's class and place in the code. Read only."
+        ),
+        page="scheduled_jobs",
+        permission="system.view_tasks",
+        run=_log("job_runs"),
+        input_schema=_takes(
+            about=_ABOUT,
+            days={
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30,
+                "description": "How many days back, today included (default 7).",
+            },
+            failed_only=_FAILED_ONLY,
+            start=_START,
+        ),
+    ),
+    Tool(
+        name="server_events",
+        title="Server events",
+        description=(
+            "What happened to the portal as a system in the last 90 days, newest first: health "
+            "checks that failed and recovered, alerts sent, backups, updates, new server errors "
+            "and finished server tasks. For a board member who is also a sysadmin. Read only."
+        ),
+        page="ops_timeline",
+        permission="system.view_status",
+        run=_log("server_events"),
+        input_schema=_takes(
+            about={
+                "type": "string",
+                "maxLength": 20,
+                "description": "One sort only, such as backups, jobs, email, errors or tasks.",
+            },
+            page={
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000,
+                "description": "The page to read (next_page of the answer before).",
+            },
+        ),
+    ),
+    Tool(
+        name="server_health",
+        title="Health checks",
+        description=(
+            "The health checks of System status as they are right now, failing ones first, each "
+            "with what it found, and the release that runs. For a board member who is also a "
+            "sysadmin. Read only."
+        ),
+        page="system_status",
+        permission="system.view_status",
+        run=_log("server_health"),
+    ),
+    Tool(
+        name="error_reports",
+        title="Error reports",
+        description=(
+            "Server errors, logged problems and failed jobs of the last day (or up to a week), "
+            "counted by sort, with the class of error and where in the code. Never the message "
+            "itself, a person or an address: the portal doesn't keep those. For a board member "
+            "who is also a sysadmin. Read only."
+        ),
+        page="error_reports",
+        permission="system.view_status",
+        run=_log("error_reports"),
+        input_schema=_takes(
+            hours={
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 168,
+                "description": "How many hours back (default 24).",
+            },
+        ),
     ),
 )
 BY_NAME = {t.name: t for t in TOOLS}

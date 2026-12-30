@@ -373,6 +373,10 @@ class Names:
         others.add(re.sub(_PARTICLES, lambda m: re.sub(r"\s", "", m[0]), text))
         for other in others - {text}:
             self._add(other, label, alone)
+        # The server's own output drops letters with an accent: "José Núñez" is "Jos Nez" there.
+        bare = _fold((name or "").encode("ascii", "ignore").decode())
+        if not (name or "").isascii() and len(_words(bare)) > 1:
+            self._add(bare, label, False)
 
     def _add(self, text: str, label: str, alone: bool) -> None:
         words = _words(text)

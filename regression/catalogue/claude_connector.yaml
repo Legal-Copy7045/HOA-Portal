@@ -39,7 +39,7 @@
   docs: docs/claude/security.md
   since: "0.232.0"
   match: ["^unit:accounts/tests/test_connector_records\\.py::"]
-- feature: "Claude connector reads Failed work: what failed, when, how often, what to do and the error message without passwords, keys, names or addresses; board members who may open the page only, a job's error only for a sysadmin among them; it runs nothing"
+- feature: "Claude connector reads the portal's logs: Failed work with its error, the runs of jobs, server tasks with what they printed, and for a board member who is also a sysadmin the server's events, health checks and error reports; without passwords, keys, names, addresses or the database's rows, also where a line was cut; each with its page's permission; it runs nothing"
   docs: docs/claude/security.md
   since: "0.235.0"
-  match: ["^unit:accounts/tests/test_connector_failed_work\\.py::", "^manual:claude connector answers"]
+  match: ["^unit:accounts/tests/test_connector_logs\\.py::", "^manual:claude connector answers"]

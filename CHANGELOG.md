@@ -13,16 +13,24 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.235.0 — 2026-12-30
 
-Board members can ask Claude what the portal could not finish and why. Nothing needs to be done after installing.
+Board members can ask Claude why something failed or didn't happen: the Claude connector reads the portal's own logs. Nothing needs to be done after installing.
 
 ### Added
 
-- The Claude connector reads the Failed work list: what failed, when, how many times, what it means, what to do and the error message. Pressing Run it again stays with a person on the Failed work page.
+- The Claude connector reads the Failed work list: what failed, when, how many times, what it means, what to do and the error message.
+- It reads when each of the portal's jobs last ran and runs next, every run started from a page and every failure, and how often the scheduled ones ran each day.
+- It reads every server task with its result and what it printed, such as backups, removing old backups, updates and restarts, the ones that worked too.
+- For a board member who is also a sysadmin, it reads the server's events, the health checks and the error reports.
+
+### Changed
+
+- The Failed work page tells the whole board how many times something failed, no longer only sysadmins.
 
 ### Security
 
-- Passwords, keys, names, home addresses, contact details and server addresses are taken out of the error message before Claude gets it.
-- Only board members who can open the Failed work page get the list. The error of a background job goes only to a board member who is also a sysadmin, as on the Error reports page.
+- Everything stays read only: pressing Run it again stays with a person.
+- Passwords, keys, names, home addresses, contact details, server addresses and rows quoted by the database are taken out before Claude gets a log's text.
+- Each log needs a board seat and the permission of its own page.
 
 ## 0.234.0 — 2026-12-30
 
