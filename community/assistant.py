@@ -359,9 +359,9 @@ PROPERTY_NUMBER = re.compile(
     r"\b(propert(?:y|ies))\s*(?:(?:number|no\.?|#|:)\s*)?"
     r"\d{1,4}[a-z]?(?:\s*(?:,|and|&|or)\s*\d{1,4}[a-z]?)*\b"
     r"(?![\s-]*(?:\(\w+\)\s*)?(?:feet|foot|ft|inch(?:es)?|yards?|miles?|acres?|square|years?|months?|"
-    r"weeks?|(?:business |calendar )?days?|hours?|minutes?|times?|percent|stor(?:y|ies)|dogs?|cats?|"
-    r"pets?|cars?|trees?|people|kids|sheds?|"
-    r"homes?|houses?|lots?|units?|bedrooms?)\b|\s*%|\.\d)",
+    r"weeks?|(?:business |calendar )?days?|hours?|minutes?|times?|percent|stor(?:y|ies)|dogs?|"
+    r"cats?|pets?|cars?|trees?|people|kids|sheds?|homes?|houses?|lots?|units?|bedrooms?)\b|"
+    r"\s*%|\.\d)",
     re.I,
 )
 HASH_NUMBER = re.compile(r"#\s*\d+")
