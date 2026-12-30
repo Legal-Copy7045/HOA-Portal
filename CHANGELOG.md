@@ -21,6 +21,10 @@ The portal keeps why its background worker stopped, how long each job took and w
 - When the background worker starts again, the event timeline says why the last one ended: an update, a restart, the server going down, a job that hung, an error, or no word at all, which most often means it ran out of memory.
 - The Claude connector reads both, so a board member can ask "how long did the bank feed take last night?" or, as a sysadmin too, "why did the worker restart?".
 
+### Fixed
+
+- The Claude connector no longer tells which home added a photo to a vendor review, or that a sysadmin withdrew their own review.
+
 ### Security
 
 - Passwords, keys, names, home addresses and contact details are taken out before a job's result is stored. An error gives its kind only, never its message.

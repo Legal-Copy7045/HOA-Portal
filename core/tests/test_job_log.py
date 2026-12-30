@@ -88,7 +88,7 @@ def test_a_result_loses_keys_and_people_before_it_is_stored():
     member = make_member(lots=[LotFactory(number=12)])
     _named(member, "Tamsin Okonkwo")
     words = "Told Tamsin Okonkwo at tamsin@example.com, SMTP_PASS=hunter2x"
-    _run(lambda: {"note": words, words: 1, "password": "orchid\nflower22", "sent": 2})
+    _run(lambda: {"note": words, words: 1, "password": "orchid\nflower22", "sent": 2})  # nosec B105
     said = JobRun.objects.get().said
     assert said.startswith("note: Told ") and said.endswith("sent: 2")
     for secret in ("Okonkwo", "tamsin@", "hunter2x", "orchid", "flower"):
@@ -146,9 +146,22 @@ def test_a_job_whose_connection_was_lost_is_kept_all_the_same():
         if len(tried) == 1:
             raise OperationalError
 
-    with mock.patch.object(job_log, "connection", mock.Mock(in_atomic_block=False)) as conn:
+    gone = mock.Mock(in_atomic_block=False, **{"is_usable.return_value": False})
+    with mock.patch.object(job_log, "connection", gone):
         job_log._write(work)
-    assert len(tried) == 2 and conn.close.called
+    assert len(tried) == 2 and gone.close.called
+
+
+def test_a_connection_that_lives_is_never_closed():
+    """The hourly look at failed work holds its lock on it."""
+    live = mock.Mock(in_atomic_block=False, **{"is_usable.return_value": True})
+    work = mock.Mock(side_effect=OperationalError)
+    with (
+        mock.patch.object(job_log, "connection", live),
+        pytest.raises(OperationalError),
+    ):
+        job_log._write(work)
+    assert work.call_count == 1 and not live.close.called
 
 
 def test_install_goes_inside_what_is_there_once():

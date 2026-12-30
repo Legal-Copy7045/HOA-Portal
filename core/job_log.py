@@ -110,8 +110,8 @@ def _write(work) -> None:
         with transaction.atomic():
             work()
     except DatabaseError:
-        if connection.in_atomic_block:
-            raise
+        if connection.in_atomic_block or connection.is_usable():
+            raise  # a live connection stays: the hourly look at failed work holds a lock on it
         connection.close()
         with transaction.atomic():
             work()

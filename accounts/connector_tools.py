@@ -810,8 +810,9 @@ TOOLS += (
         description=(
             "The record of who changed what: every action by a person, the portal's background "
             "work or a server command, newest first, with its outcome, the record it was about "
-            "and its details. Owners are given by their home, and who voted or answered a survey "
-            "is never told. For the jobs themselves use job_runs. Read only."
+            "and its details. Owners are given by their home, and who voted in an owners' "
+            "vote or answered a survey is never told. For the jobs themselves use job_runs. Read "
+            "only."
         ),
         page="activity_log",
         permission="audit.view_activity",
