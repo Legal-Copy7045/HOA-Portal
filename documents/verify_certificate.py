@@ -164,8 +164,8 @@ def _details(page, chunk, ref, completed, pages, signatures, accent) -> None:
     half = (right - left - 24) / 2
     page.paragraph(left, 128, "Electronic signatures", LAWS, half, accent)
     check = (
-        f"Add your PDF at {pdf.portal_address()}/verify with the code above. The page says "
-        "whether it is exactly the document that was signed."
+        f"Add the signed PDF, not this certificate, at {pdf.portal_address()}/verify with "
+        "the code above. The page says whether it is exactly the document that was signed."
     )
     if pages[1]:
         check += f" An earlier copy, with a Signing Details sheet at its end, has {pages[1]} pages."

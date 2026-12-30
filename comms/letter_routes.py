@@ -125,7 +125,7 @@ GENERATORS: dict[str, tuple[str, str]] = {
     ),
     "core/report_pdf.py:_cover": (NOT_MAILED, "a report"),
     "core/report_pdf.py:render": (NOT_MAILED, "a report"),
-    "documents/esign.py:_certificate": (NOT_MAILED, "a signing certificate"),
+    "documents/signing_sheet.py:make": (NOT_MAILED, "the Signing Details sheet of a signing"),
     "documents/verify_certificate.py:make": (
         NOT_MAILED,
         "a certificate that whoever checks a signed document downloads from Verify (D-ONE-SHEET)",

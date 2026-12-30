@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-o1kvzo",
- "reviewed_commit": "0107f081e3c12367527b438e5abcf68b0a46165e",
- "reviewed_at": "2026-12-29 18:25 UTC",
+ "reviewed_commit": "5e7d9e6f9534c95cd81bc69242e46dc52fd70bc9",
+ "reviewed_at": "2026-12-30 00:17 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -77,6 +77,39 @@
    "file": "documents/signing_sheet.py",
    "line": 219,
    "outcome": "fixed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "The portal's own certificate of authenticity, checked on Verify, is called changed or not from here, and counted as a copy that did not match",
+   "file": "documents/public_verify.py",
+   "line": 313,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "medium",
+   "title": "The letter-route guard fails: esign._certificate is gone and signing_sheet.make is not listed",
+   "file": "comms/letter_routes.py",
+   "line": 128,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "A signed-in check of the unsigned original is left out of the count",
+   "file": "documents/public_verify.py",
+   "line": 237,
+   "outcome": "fixed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "info",
+   "title": "The sheet inside the signed PDF can give another completion minute than the certificate and the sheet downloaded later",
+   "file": "documents/esign.py",
+   "line": 1438,
+   "outcome": "not-real",
+   "note": "The sheet in the file is drawn seconds before it is sealed and filed; both times are right, as before this release."
   }
  ]
 }

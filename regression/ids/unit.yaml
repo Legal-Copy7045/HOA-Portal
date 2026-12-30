@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66850
+# highest issued: UNIT-66851
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30822,3 +30822,4 @@ UNIT-66847: "documents/tests/test_verify_redesign.py::test_checks_before_everyon
 UNIT-66848: "documents/tests/test_verify_redesign.py::test_the_signing_says_how_often_it_was_checked"
 UNIT-66849: "documents/tests/test_verify_redesign.py::test_the_public_page_never_says_how_often_a_document_was_checked"
 UNIT-66850: "documents/tests/test_verify_browser.py::test_a_code_then_a_copy_checked_in_a_real_browser"
+UNIT-66851: "documents/tests/test_verify_redesign.py::test_a_certificate_added_as_the_document_is_told_apart"

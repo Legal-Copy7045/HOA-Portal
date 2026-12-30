@@ -14,7 +14,7 @@
   {% elif answer.mismatch %}
     <div class="answer-band bad" role="status" data-testid="verify-mismatch"><span class="answer-mark">{% icon "alert" %}</span><div><strong>Your copy does not match</strong><span>This file is not the {% if answer.kind == "signing" %}signed {% endif %}document. It may have been changed, or saved again by another program.</span></div></div>
   {% elif answer.by == "file" %}
-    <div class="answer-band bad" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>We don't recognize this file</strong><span>It is not a signed document or certificate from here, or it was changed or saved again by another program. The code at its foot may show the document that was signed.</span></div></div>
+    <div class="answer-band bad" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>We don't recognize this file</strong><span>It is not a signed document from here, or it was changed or saved again by another program. A certificate from this page can't be checked here: add the signed PDF it is about. The code at its foot may show the document that was signed.</span></div></div>
   {% elif answer %}
     <div class="answer-band warn" role="status" data-testid="verify-no-match"><span class="answer-mark">{% icon "alert" %}</span><div><strong>No document has that code</strong><span>Check it against the foot of the page and try again.</span></div></div>
   {% elif error %}
@@ -32,7 +32,7 @@
     </section>
     {% if answer.signers %}<section class="answer-people"><h2>Signed by</h2><ul data-testid="verify-signed-by">{% for name, office in answer.signers %}<li><strong>{{ name }}</strong>{% if office %}<span>{{ office }}</span>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
     {% if answer.votes %}<section class="answer-people"><h2>{% if answer.kind == "minutes" %}Board members{% else %}Votes{% endif %}</h2><ul data-testid="verify-votes">{% for name, office, vote in answer.votes %}<li><strong>{{ name }}</strong><span>{{ office }}</span><span class="answer-vote">{{ vote }}</span></li>{% endfor %}</ul></section>{% endif %}
-    {% if answer.mismatch or answer.by == "code" %}<section class="answer-step"><h2 id="vfy-file-title">{% if answer.mismatch %}Try another copy{% else %}Check your copy{% endif %}</h2><p id="vfy-file-help">{% if answer.mismatch %}Use the PDF exactly as you received it, or ask the association for a new one.{% else %}Have the PDF? Add it and we compare it with the original. On paper, compare the details above.{% endif %}</p>{% include "documents/esign/_verify_file.html" with with_code=answer.ref %}</section>{% endif %}
+    {% if answer.mismatch or answer.by == "code" %}<section class="answer-step"><h2 id="vfy-file-title">{% if answer.mismatch %}Try another copy{% else %}Check your copy{% endif %}</h2><p id="vfy-file-help">{% if answer.mismatch %}Use the PDF exactly as you received it (the document itself, not its certificate), or ask the association for a new one.{% else %}Have the PDF? Add it and we compare it with the original. On paper, compare the details above.{% endif %}</p>{% include "documents/esign/_verify_file.html" with with_code=answer.ref %}</section>{% endif %}
   {% else %}
     {% if not answer and not error %}<p class="answer-lead">Have a letter or document signed by the association? Check here that it is real.</p>{% endif %}
     <div class="answer-ways">

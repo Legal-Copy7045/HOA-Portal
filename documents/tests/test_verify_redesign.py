@@ -250,15 +250,24 @@ def test_the_signing_says_how_often_it_was_checked(client, completed, board, sig
     _post(client, signed_bytes(completed) + b"\n%changed", completed.ref)
     client.post(reverse("public_certificate"), {"code": completed.ref})
     _check(client, signer1, signed_bytes(completed))
+    with completed.version.file.open("rb") as fh:
+        _check(client, signer1, fh.read())  # the file before anyone signed
     signed = SignedDocument.objects.get(envelope=completed)
     checks = pv.checks_of(signed)
-    assert (checks.outside, checks.inside, checks.mismatches) == (2, 1, 1)
-    assert checks.total == 4 and checks.certificates == 1
+    assert (checks.outside, checks.inside, checks.mismatches) == (2, 1, 2)
+    assert checks.total == 5 and checks.certificates == 1
     client.force_login(board)
     page = " ".join(client.get(url).content.decode().split())
-    assert "Checked on Verify <strong>4 times</strong>" in page
-    assert "2 without signing in, 1 signed in, 1 copy that did not match" in page
+    assert "Checked on Verify <strong>5 times</strong>" in page
+    assert "2 without signing in, 1 signed in, 2 copies that did not match" in page
     assert "Certificate downloaded 1 time." in page
+
+
+def test_a_certificate_added_as_the_document_is_told_apart(client, completed):  # noqa: F811
+    certificate = client.post(reverse("public_certificate"), {"code": completed.ref}).content
+    assert "not this certificate" in " ".join(_text(certificate))
+    assert "not its certificate" in _post(client, certificate, completed.ref)
+    assert "add the signed PDF it is about" in _post(client, certificate)
 
 
 def test_the_public_page_never_says_how_often_a_document_was_checked(client, completed):  # noqa: F811
