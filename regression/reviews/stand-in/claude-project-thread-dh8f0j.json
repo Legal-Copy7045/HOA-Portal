@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "09e16725c67edf77c5a1bcc85d608117dd50c1ea",
- "reviewed_at": "2026-12-30 00:51 UTC",
+ "reviewed_commit": "00168d9bac592f9b6458ccf49335691fabfa714e",
+ "reviewed_at": "2026-12-30 01:04 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -308,6 +308,51 @@
    "line": 648,
    "outcome": "fixed",
    "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1305",
+   "severity": "low",
+   "title": "An owner's company named after a street is shown when its L.L.C. is written with underscores, as in a file name",
+   "file": "accounts/connector_names.py",
+   "line": 632,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1306",
+   "severity": "low",
+   "title": "A company named after a home's address and recorded with 'L.L.C.' becomes that home's lot when the text says 'The ... LLC'",
+   "file": "accounts/connector_names.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1401",
+   "severity": "medium",
+   "title": "A home address stays in the text before a lower-case 'trust' when an owner's trust is named after the street",
+   "file": "accounts/connector_names.py",
+   "line": 676,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1402",
+   "severity": "low",
+   "title": "A home address before 'gardens' names another owner's lot and leaves the house number",
+   "file": "accounts/connector_names.py",
+   "line": 666,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1403",
+   "severity": "low",
+   "title": "'Elm Lane #3 oak trees' keeps the home address when Oak is also a street",
+   "file": "accounts/connector_names.py",
+   "line": 619,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
   }
  ]
 }
