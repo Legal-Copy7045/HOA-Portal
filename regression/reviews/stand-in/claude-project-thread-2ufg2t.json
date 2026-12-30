@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-2ufg2t",
- "reviewed_commit": "4c368ffa7c9e4070c29757b1b86b72027590dbb4",
- "reviewed_at": "2026-12-29 22:09 UTC",
+ "reviewed_commit": "90e97313c4ae015f499044b869d61e713d062dbf",
+ "reviewed_at": "2026-12-30 00:23 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -227,6 +227,16 @@
    "line": 1826,
    "outcome": "fixed",
    "note": "Fixed before release, with a test"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "info",
+   "title": "The hold after a restore puts the copy off only until payments are caught up, not until a missing letter is known",
+   "file": "documents/tasks.py",
+   "line": 87,
+   "outcome": "catch-up",
+   "note": "Accepted: the hold only delays it; the first file stays",
+   "issue": "#838"
   }
  ]
 }
