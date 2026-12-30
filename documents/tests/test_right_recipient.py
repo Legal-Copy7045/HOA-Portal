@@ -276,3 +276,26 @@ def test_the_same_address_typed_two_ways():
         "4 Oak Street\nAnytown, PA 19380", "4 OAK ST\nAnytown, PA 19380-1234"
     )
     assert not right_home.same_address("4 Oak St\nAnytown, PA 19380", "5 Oak St\nAnytown, PA 19380")
+
+
+def test_a_letter_whose_file_changed_while_it_was_prepared_is_not_sent(
+    w,  # noqa: F811
+    letter,
+    board,  # noqa: F811
+    monkeypatch,
+):
+    """The daily job files a copy without the Signing Details sheet: the paper and the
+    letter's page never show two different files."""
+    from types import SimpleNamespace
+
+    prepared = bl.mail_copy
+
+    def filed_meanwhile(st):
+        sheet = prepared(st)
+        monkeypatch.setattr(bl.LetterState, "final", SimpleNamespace(version=None))
+        return sheet
+
+    monkeypatch.setattr(bl, "mail_copy", filed_meanwhile)
+    with pytest.raises(bl.LetterError, match="file changed just now"):
+        bl.mail_by_service(letter, actor=board, mail_class=bl.FIRST_CLASS)
+    assert streets(w) == []

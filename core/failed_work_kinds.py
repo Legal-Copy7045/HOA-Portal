@@ -332,7 +332,10 @@ JOBS: dict[str, Work] = {
         "The list of records past their keeping period is not up to date.", "records_retention"
     ),
     "esign_daily": _again(
-        "People asked to sign were not reminded.", "signatures", people=True, urgent=True
+        "People asked to sign were not reminded, or a signed document was not finished.",
+        "signatures",
+        people=True,
+        urgent=True,
     ),
     "draw_signing_page": _covered(THE_PAGE),
     # --- Meetings and votes ---

@@ -39,6 +39,7 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -129,10 +130,6 @@ METHOD_FOR_FACTOR = {"webauthn": SignMethod.PASSKEY, "totp": SignMethod.AUTHENTI
 
 class EsignError(ValueError):
     """A step was refused; the message is safe to show."""
-
-
-class KeepsCertificate(EsignError):
-    """The file itself says that no copy without the certificate page can be made."""
 
 
 def _consent_lines(st) -> list[tuple[str, str]]:
@@ -454,7 +451,7 @@ def _actor_user(actor):
 SPOT_W, SPOT_H = 150.0, 24.0  # a stamped signature's box, in points (a pen signature's size)
 SPOT_EDGE, SPOT_FOOT = 54.0, 96.0  # side margin, and the box's foot above the page's edge
 SPOT_PRESETS = (
-    ("", "On the certificate page only"),
+    ("", "On the Signing Details sheet only"),
     ("last_left", "On the last page, bottom left (side by side)"),
     ("last_right", "On the last page, bottom right (side by side)"),
 )
@@ -475,7 +472,7 @@ def spots_for_preset(data: bytes, preset: str, count: int) -> list:
     if width > esign_pdf.MAX_SIDE or height > esign_pdf.MAX_SIDE:
         raise EsignError(
             "The last page is larger than 11 x 17 inches: put the signatures on the "
-            "certificate page only."
+            "Signing Details sheet only."
         )
     per_row = max(1, int((width - 2 * SPOT_EDGE + 10) // (SPOT_W + 10)))
     out = []
@@ -1409,14 +1406,14 @@ def _certificate(
     p = [
         # House style (0.58.0); every page already carries the signing footer.
         *letterhead(footer=False),
-        ("title", "Signing record" if record else "Certificate of completion"),
+        ("title", "Signing Details"),
         ("normal", f"**Signing {envelope.ref}** · {settings.SITE_NAME}"),
         # D-VERIFY-PUBLIC: anyone holding the file checks it without signing in.
         (
             "small",
             f"Check this document at {settings.PORTAL_BASE_URL}/verify/ with the code "
             f"{envelope.ref}, or by uploading "
-            + ("the signed PDF (not this record)." if record else "this file."),
+            + ("the signed PDF (not this sheet)." if record else "this file."),
         ),
         ("gap", ""),
         ("normal", "Document: " + plain(envelope.title)),
@@ -1487,7 +1484,7 @@ def _certificate(
             (
                 "small",
                 ("The signed PDF is sealed" if seal_sha else "The signed PDF is not sealed")
-                + f"; this record is not. Made from the portal's records on "
+                + f"; this sheet is not. Made from the portal's records on "
                 f"{long_date(timezone.localdate())}; names other than the signers' are as of "
                 "that day.",
             ),
@@ -1647,98 +1644,208 @@ def short_copy(signed: SignedDocument | None) -> SignedCopy | None:
     return SignedCopy.objects.filter(signed=signed).select_related("version").first()
 
 
-KEEPS_CERTIFICATE = (
-    "The certificate page has to stay on this one: a copy without it needs every signature to "
-    "print whole on the document's own pages, room for a line at the foot of each page, and a "
-    "document that was not signed here before."
-)
-GONE = (
-    "The certificate page has to stay on this one: a file the copy would be made from was "
-    "disposed of under the records retention schedule."
-)
-PRIVATE = (
-    "The certificate page has to stay on this one: the document belongs to an executive session, "
-    "so the public Verify page never says who signed it."
-)
-REFUSED_FOR = 24 * 3600  # seconds a file's own "no" is remembered
+def first_signed(version_id: int | None):
+    """The first signed file, when ``version_id`` is its copy without the Signing Details
+    sheet (a query of version ids, empty otherwise). The copy is the portal's own work, so
+    what was approved, agreed or packed with the first file still stands."""
+    return SignedCopy.objects.filter(version_id=version_id).values("signed__version_id")
+
+
+def is_copy_of(version_id: int | None, first_id: int | None) -> bool:
+    """Whether ``version_id`` is the portal's own copy of the signed file ``first_id``."""
+    return first_signed(version_id).filter(signed__version_id=first_id).exists()
+
+
+def why_sheet(signed: SignedDocument) -> str:
+    """Why the signed PDF people get still ends with the Signing Details sheet, in one
+    line for the pages (owner 2026-12-29). The file is not read for it: that can
+    take seconds."""
+    from documents import esign_seal, letter_sheet, services
+    from documents.public_verify import _executive
+
+    envelope = signed.envelope
+    st = state(envelope)
+    gone = "the stored file was disposed of under the retention schedule"
+    if (short := short_copy(signed)) is not None:
+        refused = "the malware scan refused the copy without it"
+        why = gone if services.disposed(short.version) else refused
+    elif any(s.slot.spot is None for s in st.slots):
+        why = "somebody signed without a place on the document's own pages"
+    elif letter_sheet.written_here(envelope):
+        why = "the letter itself has no room for when each person signed"
+    elif _executive(envelope):
+        why = "the online check doesn't say who signed a document of an executive session"
+    elif not letter_sheet.signs_on_pages(envelope, st):
+        why = "a typed name is too long for its place on the page"
+    elif services.disposed(envelope.version) or services.disposed(signed.version):
+        why = gone
+    elif _newer_version(signed):
+        why = "the library has a newer version of this document, which stays the current one"
+    elif _letter_sent(envelope):
+        why = "the letter was sent with it"
+    elif signed.sealed and esign_seal.configured() is None:
+        why = "it is sealed, and the portal has no document seal certificate to seal a copy with"
+    elif cache.get(_refused_key(signed)):
+        why = "the document was signed here before or a page is too narrow for the line at its foot"
+    else:
+        return (
+            "The Signing Details sheet stays when the document was signed here before or a page "
+            "is too narrow for the line at its foot. Otherwise a copy without it is made within "
+            "a day."
+        )
+    return f"It ends with the Signing Details sheet because {why}."
+
+
+class KeepsSheet(EsignError):
+    """No copy can be made without the Signing Details sheet."""
+
+    def __init__(self):
+        super().__init__("The Signing Details sheet has to stay on this one.")
+
+
 TRY_AGAIN = "The copy could not be made now. Try again later."
+REFUSED_FOR = 30 * 24 * 3600  # seconds a file's own "no" is remembered: the original never changes
 
 
 def _refused_key(signed: SignedDocument) -> str:
     return f"esign:keeps-certificate:{signed.pk}"
 
 
-def _keeps_certificate(signed: SignedDocument) -> str:
-    """Why no copy can be made without the certificate page, as far as is known
-    without reading the file; "" when one may."""
+def _newer_version(signed: SignedDocument) -> bool:
+    """Whether somebody filed another version on the signed document: a copy the
+    portal makes by itself never takes its place."""
+    with system_access("esign: the signed document's current version"):
+        current = (
+            Document.objects.filter(pk=signed.document_id)
+            .values_list("current_version_id", flat=True)
+            .first()
+        )
+    return current != signed.version_id
+
+
+def _letter_ids(envelope: SignatureEnvelope) -> set[int]:
+    """The board letters this signing was made for or turned into."""
+    from documents.models import BoardLetterEvent
+    from documents.models import BoardLetterEventKind as Kind
+
+    sent = BoardLetterEvent.objects.filter(kind=Kind.SENT, envelope=envelope)
+    return set(sent.values_list("letter_id", flat=True))
+
+
+def _letter_sent(envelope: SignatureEnvelope) -> bool:
+    """Whether this signing's letter was sent, or PostGrid may still mail a piece of it:
+    its page keeps the file that went out. A send that failed, or was only a test,
+    mailed nothing."""
+    from documents import board_letters
+    from documents.models import BoardLetter
+    from documents.models import BoardLetterEventKind as Kind
+
+    went = (Kind.MAILED_HAND, Kind.EMAILED, Kind.EMAILED_HAND)
+    for letter in BoardLetter.objects.filter(pk__in=_letter_ids(envelope)):
+        events = list(letter.events.all())
+        st = board_letters.LetterState(letter, None, "", events=events)
+        if st.unanswered or st.uncanceled:
+            return True
+        if any(e.kind in went or (e.kind == Kind.MAILED_SERVICE and e.live) for e in events):
+            return True
+    return False
+
+
+def _keeps_certificate(signed: SignedDocument) -> bool:
+    """Whether no copy can be made without the Signing Details sheet, as far as is
+    known without reading the file."""
     from documents import letter_sheet, services
-    from documents.public_verify import _executive
 
     envelope = signed.envelope
     st = state(envelope)
     if not has_certificate_page(signed) or any(s.slot.spot is None for s in st.slots):
-        return KEEPS_CERTIFICATE
+        return True
     if services.disposed(envelope.version) or services.disposed(signed.version):
-        return GONE
-    if _executive(envelope):
-        return PRIVATE
-    return "" if letter_sheet.signs_on_pages(envelope, st) else KEEPS_CERTIFICATE
+        return True
+    if _newer_version(signed) or _letter_sent(envelope):
+        return True
+    return not letter_sheet.signs_on_pages(envelope, st)
 
 
-def may_shorten(signed: SignedDocument | None) -> bool:
-    """Whether the signing's page offers a copy without the certificate page. The
-    file itself is read only when the copy is asked for: that can take seconds. When
-    the file then said no, it isn't offered again: the original never changes."""
-    if signed is None or short_copy(signed) is not None or cache.get(_refused_key(signed)):
-        return False
-    return not _keeps_certificate(signed)
-
-
-def make_short_copy(envelope: SignatureEnvelope, *, actor, request=None) -> SignedCopy:
-    """A copy of a completed signing without its certificate page
+def make_short_copy(envelope: SignatureEnvelope) -> SignedCopy:
+    """A copy of a completed signing without its Signing Details sheet
     (D-ONE-SHEET-UPLOADS), from the same original and the same signatures: nobody
     signs again. It is filed as the signed document's newest version; the first
-    signed file and its record stay, and Verify answers genuine for both."""
-    policy.require(actor, "esign.send")
-    if not may_open(actor, envelope):
-        raise EsignError("That signing is not open to you.")
-    try:
-        with removed_on_failure() as written, transaction.atomic():
-            transaction.on_commit(written.clear)
-            return _short_copy(envelope, actor=actor, request=request)
-    except KeepsCertificate:
-        # Remembered after the rollback: the cache may live in the same database.
-        cache.set(_refused_key(envelope.signed), True, REFUSED_FOR)
-        raise
-    except EsignError:
-        raise
-    except Exception as exc:  # the PDF, the seal or the file store; nothing is kept
-        logger.exception("esign.short_copy_failed", extra={"envelope_id": envelope.pk})
-        raise EsignError(TRY_AGAIN) from exc
+    signed file and its record stay, and Verify answers genuine for both. The
+    portal makes it by itself (``leave_out_sheets``, D-SIGNING-DETAILS)."""
+    with removed_on_failure() as written, transaction.atomic():
+        transaction.on_commit(written.clear)
+        return _short_copy(envelope)
 
 
-def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
+def leave_out_sheets() -> int:
+    """Sweep (D-SIGNING-DETAILS): signings completed with a Signing Details sheet they
+    don't need get their copy without it. One that keeps its sheet is left alone; one
+    that can't be made now (no seal certificate, a file still being scanned) is
+    looked at again the next day."""
+    from documents import letter_sheet
+
+    done = failed = 0
+    waiting = SignedDocument.objects.filter(
+        short__isnull=True, pages__gt=F("envelope__original_pages")
+    ).select_related("envelope", "envelope__version", "version")
+    for signed in waiting:
+        try:
+            if _keeps_certificate(signed) or cache.get(_refused_key(signed)):
+                continue
+            # Read before anything is locked: that can take seconds.
+            envelope = signed.envelope
+            original = _read(envelope.version)
+            if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
+                raise RuntimeError("the stored original no longer matches its fingerprint")
+            if not letter_sheet.pages_only(envelope, state(envelope), original):
+                cache.set(_refused_key(signed), True, REFUSED_FOR)
+                continue
+            make_short_copy(envelope)
+            done += 1
+        except KeepsSheet:
+            continue
+        except EsignError:
+            logger.warning("esign.short_copy_waits", extra={"envelope_id": signed.envelope_id})
+        except Exception:  # the PDF, the seal or the file store; nothing is kept
+            logger.exception("esign.short_copy_failed", extra={"envelope_id": signed.envelope_id})
+            failed += 1
+    if failed:  # run again for these only (D-FAILED-WORK)
+        raise RuntimeError(f"{failed} signed document(s) could not be copied without the sheet")
+    return done
+
+
+def _short_copy(envelope: SignatureEnvelope) -> SignedCopy:
     from documents import esign_pdf, esign_seal, letter_sheet, services
-    from documents.models import LegalHold
+    from documents.models import BoardLetter, LegalHold
 
+    # A letter being sent finishes first, and then keeps the file that went out. Letters
+    # before envelopes, the order ``board_letters`` takes them in.
+    letters = _letter_ids(envelope)
+    for letter_id in sorted(letters):
+        lock(BoardLetter, letter_id)
     # One after the other with a disposal under the retention schedule: it either
     # sees this copy, and leaves the first file, or is done before this looks.
     lock(LegalHold, 0)
     envelope = _locked(envelope)
+    if _letter_ids(envelope) != letters:  # a letter was made from it meanwhile, not locked here
+        raise EsignError(TRY_AGAIN)
     signed = SignedDocument.objects.filter(envelope=envelope).first()
     if signed is None:
         raise EsignError("This has not been signed by everyone yet.")
     existing = short_copy(signed)
     if existing is not None:
         return existing
-    if why := _keeps_certificate(signed):
-        raise EsignError(why)
+    with system_access("esign: the signed document, while its copy is filed"):
+        Document.objects.select_for_update(of=("self",)).get(pk=signed.document_id)
+    if _keeps_certificate(signed):
+        raise KeepsSheet()
     original = _read(envelope.version)
     if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
         raise EsignError("The stored original no longer matches its fingerprint.")
     st = state(envelope)
     if not letter_sheet.pages_only(envelope, st, original):
-        raise KeepsCertificate(KEEPS_CERTIFICATE)
+        raise KeepsSheet()
     stamps = _stamps(st)
     data = esign_pdf.build(
         original,
@@ -1754,7 +1861,7 @@ def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
     sealed = esign_seal.configured() is not None
     if sealed:
         data, seal_sha = esign_seal.seal(
-            data, reason=f"Signing {envelope.ref}: copy without the certificate page"
+            data, reason=f"Signing {envelope.ref}: copy without the Signing Details sheet"
         )
     elif signed.sealed:
         raise EsignError(
@@ -1764,9 +1871,8 @@ def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
     version = services._store_version(
         signed.document,
         SimpleUploadedFile(f"{envelope.ref}-signed.pdf", data, content_type="application/pdf"),
-        actor=actor,
-        note=f"Signing {envelope.ref}, without the certificate page",
-        request=request,
+        actor=SYSTEM,
+        note=f"Signing {envelope.ref}, without the Signing Details sheet",
     )
     if not services.downloadable(version):
         # Kept, it would take the first signed file's place while nobody can open it.
@@ -1778,12 +1884,10 @@ def _short_copy(envelope: SignatureEnvelope, *, actor, request) -> SignedCopy:
         pages=pages,
         sealed=sealed,
         seal_certificate_sha256=seal_sha,
-        created_by=actor,
+        created_by=envelope.created_by,
     )
     record_event(
         "esign.short_copy_made",
-        actor=actor,
-        request=request,
         target=envelope,
         metadata={
             "envelope_id": envelope.pk,
@@ -1813,7 +1917,7 @@ def signed_by_hash(digest: str):
 
 
 def record_pdf(signed: SignedDocument) -> bytes:
-    """The full signing record of a completed signing, made when asked for
+    """The Signing Details sheet of a completed signing, made when asked for
     from its append-only rows (D-ONE-SHEET: a board letter carries no
     certificate page)."""
     from core import pdf
@@ -1823,7 +1927,7 @@ def record_pdf(signed: SignedDocument) -> bytes:
         blocks = _certificate(
             envelope, state(envelope), signed.seal_certificate_sha256, record=True
         )
-    return pdf.render(blocks, title=f"Signing record {envelope.ref}")
+    return pdf.render(blocks, title=f"Signing Details {envelope.ref}")
 
 
 def complete_due() -> int:

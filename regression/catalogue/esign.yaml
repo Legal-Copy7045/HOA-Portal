@@ -15,7 +15,7 @@
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_esign\\.py::test_(records_are_append_only|audit_carries_ids_only)", "^unit:core/tests/test_append_only_coverage\\.py::"]
-- feature: "The signed PDF: original pages unchanged, a certificate of completion (ID, document and version, SHA-256 of the original, each signer's name, office, time, method, history, consent), the footer 'Signing <ID> · page x of n · fingerprint' on every page, filed in the library next to the original with its own SHA-256"
+- feature: "The signed PDF: original pages unchanged, a Signing Details sheet (ID, document and version, SHA-256 of the original, each signer's name, office, time, method, history, consent), the footer 'Signing <ID> · page x of n · fingerprint' on every page, filed in the library next to the original with its own SHA-256"
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:documents/tests/test_esign\\.py::test_parallel_flow_produces_the_signed_pdf", "^manual:signed pdf opened in a reader"]

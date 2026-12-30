@@ -844,6 +844,7 @@ def _minutes_approval(meeting):
     from governance.models import MinutesApproval
 
     with system_access("minutes approval status"):
+        from documents import esign
         from documents.models import Document
 
         current, sha256, note = (
@@ -853,7 +854,9 @@ def _minutes_approval(meeting):
         ) or (None, "", "")
     if current is None:
         return None
-    same = Q(version_id=current)
+    # The portal's own copy of signed minutes without the Signing Details sheet is the same
+    # minutes: nobody approves them again.
+    same = Q(version_id=current) | Q(version_id__in=esign.first_signed(current))
     if note == REPUBLISHED:  # the very file the board approved, put back by the portal (#590)
         same |= Q(version__sha256=sha256)
     return (

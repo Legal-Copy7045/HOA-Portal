@@ -1346,8 +1346,10 @@
   "_board": {uses: 1, reason: "demo renewals: board logins"}
 "documents/esign.py":
   "_board_people": {uses: 1, reason: "esign: board members"}
+  "_newer_version": {uses: 1, reason: "which version of the signed document is current, by its id, so the portal's copy never replaces a newer one"}
   "_office_at_signing": {uses: 1, reason: "esign: office at signing"}
   "_resale_check": {uses: 1, reason: "verify: resale certificates"}
+  "_short_copy": {uses: 1, reason: "the signed document's own row, locked by its id while its copy is filed"}
   "adopt": {uses: 1, reason: "the signer's own signature picture, filtered by user_id; adopt is a new row for the actor only"}
   "adopted_for": {uses: 1, reason: "the signer's own signature picture only, filtered by the actor's user_id"}
   "complete": {uses: 1, reason: "esign: file the signed document"}

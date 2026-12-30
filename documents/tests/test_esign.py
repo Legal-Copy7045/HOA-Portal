@@ -207,7 +207,7 @@ def test_parallel_flow_produces_the_signed_pdf_with_certificate_and_footers(
     for n, text in enumerate(texts, start=1):
         assert esign_pdf.footer_text(envelope.ref, n, len(texts), envelope.original_sha256) in text
     certificate = " ".join(texts[2:])
-    assert "Certificate of completion" in certificate
+    assert "Signing Details" in certificate
     assert envelope.ref in certificate
     assert envelope.original_sha256 in certificate
     for user in (signer1, signer2):

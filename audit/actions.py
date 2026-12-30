@@ -4377,7 +4377,7 @@ _SPECS = [
     ),
     _spec(
         "esign.short_copy_made",
-        "Signed copy made without the certificate page",
+        "Signed copy made without the Signing Details sheet",
         "envelope_id",
         "document_id",
         "pages",

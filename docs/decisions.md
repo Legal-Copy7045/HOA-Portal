@@ -6291,7 +6291,7 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **How**: "Last ran" is read from the background jobs and each automation's own records, so nothing new is stored. An automation without a job of its own works when something comes in, and the page says so. A run that failed doesn't count as the last run; the sysadmins hear about it as before. This month's PostGrid mail of the three automations that mail is one line with the portal's estimate, counted only for what the portal sent by itself. There is still no shared limit: each automation keeps its own.
 
-**Also in 0.229.0**: on portal pages, emails and help the word is "autopay" (earlier records keep "auto-pay"). A copy without the certificate page that the file itself rules out is not offered again for 30 days, so nobody presses a button that can only refuse.
+**Also in 0.229.0**: on portal pages, emails and help the word is "autopay" (earlier records keep "auto-pay"). A copy without the certificate page that the file itself rules out is not offered again for 30 days, so nobody presses a button that can only refuse (the button went in 0.231.0, D-SIGNING-DETAILS).
 
 ## D-YEAR-END-TRANSFER. An approved transfer to the reserve that was made another way (owner's list, 2026-12-29)
 
@@ -6314,3 +6314,23 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 - **A home whose only login has an address known not to accept mail** gets the voting letter. This needs Bounced email to be on.
 - **Another transfer (to a spouse, a trust or an estate)** asks who keeps the home. Nobody loses access unless the board says that nobody who owns it today stays.
 - **The backup alarm** says which of three things is wrong: no backups, no copy away from the server, or a restore test that is due. The last two are told after a day and don't say that data could be lost now.
+
+## D-SIGNING-DETAILS. Signed PDFs leave out the extra page by themselves (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29), about the button "Make a copy without it" on a signing completed before D-ONE-SHEET-UPLOADS: "by default, will it make one page copies from now on?", then "I'd get rid of it, or make it "Include the Signing Details sheet" and reverse the logic."
+
+**How**: the button is gone. The daily signature job makes the copy without the extra page for every completed signing that doesn't need that page. Nobody signs again, the first signed file stays, and Verify accepts both, as before. The page is now called the Signing Details sheet on every page, in the manual and in its own heading on newly made files; files already signed keep the heading they have. Whoever wants the sheet downloads it by itself from the signing's page (**Signing Details sheet (PDF)**), for any completed signing.
+
+**The sheet still comes by itself** in the cases of D-ONE-SHEET-UPLOADS, and the signing's page says which one it is. It also stays when somebody filed a newer version on the signed document (that one stays current), when the signing's letter was already sent (its page keeps the file that went out), and while a sealed signing has no seal certificate to seal the copy with.
+
+**Trade-off**: the sheet is a file of its own, not a page added to the signed PDF on request. A second signed file with the sheet would have to be stored and known to Verify, for a page nobody needs in order to check the document.
+
+## D-PASSKEY-FIRST. The sign-in page offers a saved passkey first (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): "can the sign-in page identify if there's a passkey on the machine or in a PW manager and prompt for that first?" and "Make it as smooth as possible. If it doesn't make sense, don't change anything. Not everyone will use a passkey."
+
+**How**: a website is never told whether a passkey is there, but it can ask the browser to offer one itself. `static/js/passkey-offer.js` makes that request (WebAuthn conditional mediation, `autocomplete="email webauthn"`) as the page opens and puts the cursor in the email box, so the browser or password manager lists the passkeys it holds. Choosing one signs in, the same check as the button's. Without a passkey nothing opens by itself; Chrome shows one line, "Use passkey from another device", only when the box is clicked, and the page ends the request at the first letter typed so that it never covers "Email me a sign-in code".
+
+**Choices made**: the button stays, because it also reaches a passkey on a phone or a security key. No pop-up on arrival, and Chrome's "immediate" mode isn't used: it needs a click, works only in Chrome and leaves out passkeys on other devices. The box keeps `email` rather than `username`, so browsers go on offering saved addresses. A failure of the offer is silent and isn't counted in Sign-in insights, except that a passkey that was picked and can't be sent shows the button's own note.
+
+**Trade-off**: none in security. The request names no login and no key, so it says nothing about who has an account. Each visit to the page makes one more small request.
