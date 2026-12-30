@@ -717,7 +717,10 @@ def _my_requests(user, request, question: str = "") -> Mine | None:
     if not policy.can(user, "request.submit"):
         return None
     roles = _current_roles(user)
-    every = bool(ASKS_CLOSED.search(question)) and not re.search(r"\bopen\b", question, re.I)
+    asked = {w.lower() for w in ASKS_CLOSED.findall(question)}
+    if re.search(r"\bopen\b", question, re.I):
+        asked.discard("all")  # "all my open requests"
+    every = bool(asked)
     rows = list(
         OwnerRequest.objects.for_user(user)
         .filter(
@@ -1022,7 +1025,8 @@ def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
 def _has_two_sides(user) -> bool:
     from core import navigation
 
-    return navigation.has_toggle(policy.roles_for(user).groups)
+    roles = policy.roles_for(user)
+    return navigation.has_toggle(roles.groups) or bool(roles.committee_ids)
 
 
 def _answer(intent: str, user, request, question: str, board: bool) -> Mine | None:

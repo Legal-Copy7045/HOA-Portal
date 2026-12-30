@@ -671,6 +671,7 @@ def test_an_owners_events_may_go_into_their_request(owner):
 def test_only_the_open_requests_when_open_is_said(owner, lot):
     _owner_request(lot, owner, "Old question", state="closed")
     assert "Old question" not in _text(_get("my_requests", owner, "show me all my open requests"))
+    assert "Old question" in _text(_get("my_requests", owner, "my open and closed requests"))
 
 
 @pytest.mark.parametrize(
@@ -680,13 +681,20 @@ def test_only_the_open_requests_when_open_is_said(owner, lot):
         "Is a second property allowed?",
         "removed from the Property 10 days after notice",
         "the Property ten (10) days after",
+        "a Property 30-day notice",
+        "Can I keep on my property 3 dogs?",
+        "Section 3, Right of Way",
+        "By June 1, owners place bins out",
+        "Is a 10-foot dog run allowed?",
     ],
 )
 def test_a_measure_after_property_is_no_home(words):
     assert assistant.scrub(words) == words
 
 
-@pytest.mark.parametrize("address", ["165, Orchard Way", "165-Orchard Way", "165 orchard way"])
+@pytest.mark.parametrize(
+    "address", ["165, Orchard Way", "165-Orchard Way", "165. orchard way", "(165) Orchard"]
+)
 def test_an_address_goes_however_it_is_typed(board, lot, address):
     question = f"What does {address} owe?"
     assert "165" not in assistant.scrub(question)
@@ -736,6 +744,31 @@ def test_a_whole_address_tells_two_streets_apart(board):
     assert assistant_board.homes_named(board, "what does 12 Oak Ln owe") == [lane]
     assert len(assistant_board.homes_named(board, "what does 12 oak owe")) == 2
     assert assistant_board.homes_named(board, "who owns 12 oak drive") == []
+    assert assistant_board.homes_named(board, "who owns house 12 oak drive") == []
+    hill = LotFactory(number=923, street_address="14 Oak Hill Court")
+    LotFactory(number=924, street_address="14 Oak Tree Court")
+    assert assistant_board.homes_named(board, "what does 14 oak hill ct owe") == [hill]
+
+
+def test_every_number_after_property_goes():
+    for words in ("properties 12 and 13", "property12", "property: 12", "Property No. 12"):
+        assert not set("123") & set(assistant.scrub(f"What does {words} owe?"))
+
+
+def test_a_committee_members_events_stay_out_of_a_request(owner):
+    import dataclasses
+
+    roles = dataclasses.replace(
+        assistant_mine.policy.roles_for(owner), committee_ids=frozenset({1})
+    )
+    with mock.patch("core.policy.roles_for", return_value=roles):
+        assert assistant_mine._has_two_sides(owner)
+
+
+def test_a_home_with_no_owner_says_so(board):
+    LotFactory(number=931, street_address="7 Elm Court")
+    text = _text(_get("home", board, "lot 931"))
+    assert "current owners" not in text and "No owner" in text
 
 
 def test_what_an_earlier_account_owes_is_said_beside_the_current_owners(board, lot, owner):

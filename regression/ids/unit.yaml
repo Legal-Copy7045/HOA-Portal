@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-66992
+# highest issued: UNIT-67002
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -30996,3 +30996,13 @@ UNIT-66989: "community/tests/test_assistant_lookups.py::test_a_measure_after_pro
 UNIT-66990: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[165, Orchard Way]"
 UNIT-66991: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[165-Orchard Way]"
 UNIT-66992: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[165 orchard way]"
+UNIT-66993: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[a Property 30-day notice]"
+UNIT-66994: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[Can I keep on my property 3 dogs?]"
+UNIT-66995: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[Section 3, Right of Way]"
+UNIT-66996: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[By June 1, owners place bins out]"
+UNIT-66997: "community/tests/test_assistant_lookups.py::test_a_measure_after_property_is_no_home[Is a 10-foot dog run allowed?]"
+UNIT-66998: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[165. orchard way]"
+UNIT-66999: "community/tests/test_assistant_lookups.py::test_an_address_goes_however_it_is_typed[(165) Orchard]"
+UNIT-67000: "community/tests/test_assistant_lookups.py::test_every_number_after_property_goes"
+UNIT-67001: "community/tests/test_assistant_lookups.py::test_a_committee_members_events_stay_out_of_a_request"
+UNIT-67002: "community/tests/test_assistant_lookups.py::test_a_home_with_no_owner_says_so"

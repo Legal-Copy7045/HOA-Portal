@@ -293,16 +293,15 @@ def _words(text: str) -> list[str]:
 
 
 def _says(said: list[str], address: list[str]) -> bool:
-    """Whether the words typed name this address: its number and the first word of its street,
-    and no other kind of street after them ("165 Orchard Court" is not 165 Orchard Way)."""
+    """Whether the words typed name this address: all of it, or its number and the first word
+    of its street with no other street spelled out ("165 Orchard Court" is not 165 Orchard
+    Way)."""
     if len(address) < 2 or not address[0].isdigit():
         return False
     for i, pair in enumerate(itertools.pairwise(said)):
-        if pair != (address[0], address[1]):
-            continue
-        rest = zip(said[i + 2 :], address[2:], strict=False)
-        other = next((typed for typed, own in rest if typed != own), None)
-        if other not in _KIND_WORDS:
+        if pair == (address[0], address[1]) and (
+            said[i : i + len(address)] == address or not _KIND_WORDS & {*said[i + 2 : i + 4]}
+        ):
             return True
     return False
 
@@ -320,7 +319,9 @@ def homes_named(user, question: str) -> list:
     found = [lot for lot in lots if _says(said, _words(lot.street_address))]
     if found:
         return sorted_homes(found)
-    either = {int(n) for n in _HOUSE.findall(question)}
+    # "House 165" may be either number, never "house 165 Orchard Court" with another street.
+    spelled = {n for i, n in enumerate(said) if _KIND_WORDS & {*said[i + 1 : i + 4]}}
+    either = {int(n) for n in _HOUSE.findall(question) if n not in spelled}
     return sorted_homes(
         [
             lot
@@ -419,8 +420,11 @@ def _account(lot) -> list[str]:
     from ledger import accounts, services
     from payments import opening_hold
 
-    balance = services.balance(lot.pk, account=services.CURRENT)
-    if balance > 0:
+    current = accounts.resolve(lot.pk, services.CURRENT)
+    balance = services.balance(lot.pk, account=current) if current else 0
+    if current is None:
+        out = ["No owner's account is open for this home."]
+    elif balance > 0:
         due = services.amount_due(lot.pk)
         words = f"The current owners owe {_money(balance)}"
         if due.due_on and due.amount_cents:
@@ -434,10 +438,9 @@ def _account(lot) -> list[str]:
         ]
     else:
         out = ["The current owners owe nothing."]
-    current = accounts.resolve(lot.pk, services.CURRENT)
     ids = [pk for pk, _opened, _closed in accounts.periods(lot.pk)]
     for pk in [*ids, None]:
-        left = 0 if pk == current else services.balance(lot.pk, account=pk)
+        left = 0 if pk and pk == current else services.balance(lot.pk, account=pk)
         if left:
             what = "still owed" if left > 0 else "in credit"
             where = "an earlier account of this home" if pk else "this home, on no owner's account"

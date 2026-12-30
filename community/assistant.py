@@ -353,11 +353,15 @@ _BIG_HOUSE_NUMBER = (
 # A period only in a known abbreviation, so a sentence end is never crossed ("3 cars. Drive";
 # stand-in SIR-513, SIR-519).
 _NAME_WORD = r"(?:(?:St|Mt|Ft)\.|[A-Za-z][A-Za-z'\u2019-]*)"
-# "What does property 12 owe?", but not "on my property 6 feet tall" or "the Property 10 days".
+# "What does property 12 owe?", "properties 12 and 13", but not "on my property 6 feet tall",
+# "the Property 10 days" or "my property 3 dogs".
 PROPERTY_NUMBER = re.compile(
-    r"\b(propert(?:y|ies))(?:\s*(?:number|no\.?|#)\s*|\s+)\d{1,4}[a-z]?\b"
-    r"(?!\s*(?:\(\w+\)\s*)?(?:feet|foot|ft|inch(?:es)?|yards?|miles?|acres?|square|years?|months?|"
-    r"weeks?|(?:business |calendar )?days?|hours?|minutes?|times?|percent)\b|\s*%|\.\d)",
+    r"\b(propert(?:y|ies))\s*(?:(?:number|no\.?|#|:)\s*)?"
+    r"\d{1,4}[a-z]?(?:\s*(?:,|and|&|or)\s*\d{1,4}[a-z]?)*\b"
+    r"(?![\s-]*(?:\(\w+\)\s*)?(?:feet|foot|ft|inch(?:es)?|yards?|miles?|acres?|square|years?|months?|"
+    r"weeks?|(?:business |calendar )?days?|hours?|minutes?|times?|percent|stor(?:y|ies)|dogs?|cats?|"
+    r"pets?|cars?|trees?|people|kids|sheds?|"
+    r"homes?|houses?|lots?|units?|bedrooms?)\b|\s*%|\.\d)",
     re.I,
 )
 HASH_NUMBER = re.compile(r"#\s*\d+")
@@ -466,14 +470,14 @@ def scrub(text: str, register=None) -> str:
     for street in streets:
         # The number in digits or in words, in any case ("twelve oak court"; SIR-955).
         text = re.sub(
-            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})[\s,-]+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
+            rf"\b(?:\d+[a-z]?|{_HOUSE_NUMBER})[\s,.:/()\u2013\u2014-]+{re.escape(street)}\b(?:\s+(?:{STREET_WORDS})\b)?",
             REMOVED,
             text,
             flags=re.I,
         )
     # Any house number followed by a street-like word ("14 Elm Dr").
     text = re.sub(
-        rf"\b\d{{1,5}}[a-z]?(?:\s*,\s*|\s+|-)(?:{_NAME_WORD}\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
+        rf"\b\d{{1,5}}[a-z]?\s+(?:{_NAME_WORD}\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
         REMOVED,
         text,
         flags=re.I,

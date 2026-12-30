@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-r26yj6",
- "reviewed_commit": "98d7a0794f2e6e28ec82da6eca1c132c3745a54b",
- "reviewed_at": "2026-12-30 05:23 UTC",
+ "reviewed_commit": "b3a5698263077d1305656f72667b1b158b65a204",
+ "reviewed_at": "2026-12-30 05:27 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -182,9 +182,11 @@
    "severity": "low",
    "title": "A full address can't tell two streets with the same first word apart",
    "file": "community/assistant_board.py",
-   "line": 277,
-   "outcome": "fixed",
-   "note": "fixed with a test in 0.234.0"
+   "line": 305,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
   },
   {
    "id": "SIR-517",
@@ -233,30 +235,36 @@
   },
   {
    "id": "SIR-601",
-   "severity": "medium",
+   "severity": "low",
    "title": "Adding 'property' takes ordinary measurements and time limits out of questions and document passages",
    "file": "community/assistant.py",
-   "line": 219,
-   "outcome": "fixed",
-   "note": "fixed with a test in 0.234.0"
+   "line": 357,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
   },
   {
    "id": "SIR-602",
    "severity": "low",
    "title": "Board-only announcements, events and committee surveys are still copied into a request sent from the conversation",
    "file": "community/assistant_mine.py",
-   "line": 1002,
-   "outcome": "fixed",
-   "note": "fixed with a test in 0.234.0"
+   "line": 1017,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
   },
   {
    "id": "SIR-603",
    "severity": "low",
    "title": "Several earlier accounts are netted into one figure, and money on no owner's account is called an earlier account's",
    "file": "community/assistant_board.py",
-   "line": 418,
-   "outcome": "fixed",
-   "note": "fixed with a test in 0.234.0"
+   "line": 437,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
   },
   {
    "id": "SIR-604",
@@ -273,6 +281,51 @@
    "title": "An address typed with a comma or a dash is read as a home, but its house number still goes to the AI",
    "file": "community/assistant_board.py",
    "line": 291,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "medium",
+   "title": "The new comma and dash forms take section numbers, dates and measurements out of questions and document passages",
+   "file": "community/assistant.py",
+   "line": 476,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "'property' lists, 'property12' and numbers in words still go to the AI",
+   "file": "community/assistant.py",
+   "line": 357,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "An address typed with a comma or a dash is read as a home, but its house number still goes to the AI",
+   "file": "community/assistant.py",
+   "line": 469,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "'house 165 Orchard Court' still answers about 165 Orchard Way, or about lot 165",
+   "file": "community/assistant_board.py",
+   "line": 323,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-708",
+   "severity": "low",
+   "title": "'My open and closed requests' now lists only the open ones",
+   "file": "community/assistant_mine.py",
+   "line": 720,
    "outcome": "fixed",
    "note": "fixed with a test in 0.234.0"
   }
