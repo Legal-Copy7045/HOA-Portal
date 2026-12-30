@@ -12,7 +12,8 @@
    "title": "A practice run still ends with \"You're all set!\" after the paying step is skipped",
    "file": "community/owner_setup_views.py",
    "line": 683,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "Joined with PR 855: a practice run counts Paying only when it was set up in that run or the home is covered."
   },
   {
    "id": "SIR-501",
@@ -29,7 +30,8 @@
    "title": "A practice run that skips Paying still ends with \"You're all set!\"",
    "file": "community/owner_setup_views.py",
    "line": 683,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "As SIR-001; test_a_practice_without_a_set_up_never_says_paying_is_done."
   },
   {
    "id": "SIR-503",
