@@ -750,9 +750,22 @@ def test_a_whole_address_tells_two_streets_apart(board):
     assert assistant_board.homes_named(board, "what does 14 oak hill ct owe") == [hill]
 
 
+def test_an_address_on_record_with_its_town_is_found(board):
+    town = LotFactory(number=925, street_address="3 Gamma Way, Anytown, PA 19000")
+    for words in ("what does 3 Gamma Way owe", "who owns house 3 on gamma way"):
+        assert assistant_board.homes_named(board, words) == [town]
+
+
 def test_every_number_after_property_goes():
-    for words in ("properties 12 and 13", "property12", "property: 12", "Property No. 12"):
-        assert not set("123") & set(assistant.scrub(f"What does {words} owe?"))
+    for words in (
+        "properties 12 and 13",
+        "properties 12, 13, and 14",
+        "property 12-14",
+        "property12",
+        "property: 12",
+        "Property No. 12",
+    ):
+        assert not set("1234") & set(assistant.scrub(f"What does {words} owe?"))
 
 
 def test_a_committee_members_events_stay_out_of_a_request(owner):

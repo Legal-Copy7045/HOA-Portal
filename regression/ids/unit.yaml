@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67002
+# highest issued: UNIT-67003
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31006,3 +31006,4 @@ UNIT-66999: "community/tests/test_assistant_lookups.py::test_an_address_goes_how
 UNIT-67000: "community/tests/test_assistant_lookups.py::test_every_number_after_property_goes"
 UNIT-67001: "community/tests/test_assistant_lookups.py::test_a_committee_members_events_stay_out_of_a_request"
 UNIT-67002: "community/tests/test_assistant_lookups.py::test_a_home_with_no_owner_says_so"
+UNIT-67003: "community/tests/test_assistant_lookups.py::test_an_address_on_record_with_its_town_is_found"

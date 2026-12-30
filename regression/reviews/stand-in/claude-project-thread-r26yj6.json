@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-r26yj6",
- "reviewed_commit": "b3a5698263077d1305656f72667b1b158b65a204",
- "reviewed_at": "2026-12-30 05:27 UTC",
+ "reviewed_commit": "8dea20bd6dbe900f6fa736feeb979afc4fbf9d46",
+ "reviewed_at": "2026-12-30 05:30 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -298,9 +298,11 @@
    "severity": "low",
    "title": "'property' lists, 'property12' and numbers in words still go to the AI",
    "file": "community/assistant.py",
-   "line": 357,
-   "outcome": "fixed",
-   "note": "fixed with a test in 0.234.0"
+   "line": 360,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed with a test in 0.234.0"
+   ]
   },
   {
    "id": "SIR-703",
@@ -326,6 +328,24 @@
    "title": "'My open and closed requests' now lists only the open ones",
    "file": "community/assistant_mine.py",
    "line": 720,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "medium",
+   "title": "A home whose address on the register includes its town is not found when its street address is typed in full",
+   "file": "community/assistant_board.py",
+   "line": 303,
+   "outcome": "fixed",
+   "note": "fixed with a test in 0.234.0"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "'house 165 on Orchard Way' no longer finds the home",
+   "file": "community/assistant_board.py",
+   "line": 323,
    "outcome": "fixed",
    "note": "fixed with a test in 0.234.0"
   }

@@ -315,8 +315,10 @@ def homes_named(user, question: str) -> list:
     numbers = {int(n) for n in _LOT.findall(question)}
     if numbers:
         return sorted_homes([lot for lot in lots if lot.number in numbers])
-    said = _words(question)
-    found = [lot for lot in lots if _says(said, _words(lot.street_address))]
+    said = [w for w in _words(question) if w not in ("on", "at", "in")]  # "house 165 on Orchard"
+    # The street line alone: an address on record may name the town too.
+    lines = {lot.pk: re.split(r"[,\n]", lot.street_address.strip())[0] for lot in lots}
+    found = [lot for lot in lots if _says(said, _words(lines[lot.pk]))]
     if found:
         return sorted_homes(found)
     # "House 165" may be either number, never "house 165 Orchard Court" with another street.
