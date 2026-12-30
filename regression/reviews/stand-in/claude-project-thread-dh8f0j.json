@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "f7e77ba30593be0652b091e00594fdacee163f0d",
- "reviewed_at": "2026-12-30 15:16 UTC",
+ "reviewed_commit": "2cf5ea9f342a680c32c6dd19d312200b42ac72f7",
+ "reviewed_at": "2026-12-30 15:23 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 5,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",

@@ -2,7 +2,7 @@
 
 The portal keeps how each background job went and why its worker stopped (`core/job_log.py`, `JobRun`, `WorkerLife`, D-JOB-LOG), shows the runs on Scheduled jobs and restarts, and lets the Claude connector read them. Migration core 0061 adds two tables. No new page, no dependency changed.
 
-Fresh read-only reviewers read the release three times on 2026-12-30 (UTC), each time after the fixes of the one before. **Counts:** critical 0, high 0, medium 5, low 20. All are fixed with tests, before anything was released.
+Fresh read-only reviewers read the release four times on 2026-12-30 (UTC), each time after the fixes of the one before. **Counts:** critical 0, high 0, medium 5, low 20. All are fixed with tests, before anything was released.
 
 ## Fixed
 
@@ -14,7 +14,7 @@ Fresh read-only reviewers read the release three times on 2026-12-30 (UTC), each
 - **The log never harms the work:** a run that can't be kept neither fails its job nor undoes the freeing of one that was cut off, and never closes a live connection.
 - **After a restore** the timeline says so instead of blaming memory.
 
-The last fix (a live connection stays open) was tested but not read by a further pair.
+The last fix (a live connection stays open) and CodeRabbit's points about 0.236.0 (who wrote a vendor review) were read once more by a fresh reviewer, who found nothing.
 
 ## Checked
 
