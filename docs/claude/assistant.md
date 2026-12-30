@@ -76,7 +76,10 @@ recusal; closed page, no answer (None).
 - `home` reads the lot number or address from the question as typed (`ask` passes `raw`); the AI
   gets the scrubbed question, so it never sees which home. No match, or two, asks which.
 - A board list is `Mine.board`: `_answer_text` puts `BOARD_FIGURES` in place of its lines in a
-  conversation sent to the board, since others of the member's home can read that request.
+  conversation sent to the board, since others of the member's home can read that request. The
+  community's answers (events, decisions, announcements ...) are marked the same way for anyone
+  with a board side or a committee, in either mode: theirs can hold what others may not read.
+- Switching off a page an answer reads ends the carried conversation (`assistant_mine.PAGES`).
 - In Homeowner Mode a board question answers "I answer that in Board Mode" (`board_first`).
 - The published FAQ is in the library (source `community`, kind `faq`) while its page is on.
 - A new kind of question: `INTENTS` and `ai.ASSISTANT_INTENTS` (same order), the prompt's list,

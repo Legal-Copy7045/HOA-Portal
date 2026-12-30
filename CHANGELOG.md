@@ -31,7 +31,8 @@ The help assistant answers many more questions from the portal's own records, fo
 ### Security
 
 - The portal fills in every figure itself. None of them go to the AI, and neither does the lot number or address in a question.
-- The board's figures are left out when a board member sends a conversation as a request, because others of the same home can read that request.
+- What the portal showed a board or committee member is left out when they send a conversation as a request, because others of the same home can read that request.
+- A house number typed after "property", or with a comma or a dash before the street, is taken out of a question before it goes to the AI.
 
 ## 0.233.0 — 2026-12-30
 
