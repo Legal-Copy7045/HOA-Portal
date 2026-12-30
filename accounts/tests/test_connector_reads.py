@@ -85,6 +85,14 @@ def test_every_release_b_tool_names_a_real_page_and_a_board_permission():
         "elections",
         "delinquency",
         "payables",
+        "financial_statements",
+        "budget",
+        "reserves",
+        "vendors",
+        "meeting",
+        "votes",
+        "home",
+        "governing_rules",
     ):
         assert wanted in names, wanted
     for tool in connector_tools.TOOLS:
@@ -100,7 +108,7 @@ def test_violations_show_open_ones_with_a_link_and_no_contact_details(board):
     out = connector_reads.violations(board, {})
     assert out["total"] == 1
     row = out["items"][0]
-    assert row["home"] == lot.label
+    assert row["home"] == f"Lot {lot.number}"
     assert row["link"].startswith(BASE + "/")
     assert "555-867-5309" not in row["description"]
     assert "fence.owner@example.test" not in row["description"]
@@ -323,7 +331,7 @@ def test_a_common_word_shows_every_area(board, monkeypatch):
             area=SimpleNamespace(key=label.lower(), label=label),
             more=False,
             results=[
-                SimpleNamespace(title=f"{label} {i}", detail="", snippet="", url="/")
+                SimpleNamespace(title=f"{label} fence {i}", detail="", snippet="", url="/")
                 for i in range(n)
             ],
         )
@@ -342,7 +350,7 @@ def test_past_due_names_the_former_owners_still_owing(board, monkeypatch):
     from ledger import former_owners
 
     row = SimpleNamespace(
-        lot=SimpleNamespace(label="12 Lakeview Drive"),
+        lot=LotFactory(street_address="12 Lakeview Drive"),
         account=SimpleNamespace(number="012-01"),
         balance_cents=12345,
         past_due_cents=12000,
@@ -411,7 +419,7 @@ def test_a_bankruptcy_is_never_shown_to_its_own_person(board, monkeypatch, own, 
     from ledger import former_owners
 
     row = SimpleNamespace(
-        lot=SimpleNamespace(label="12 Lakeview Drive"),
+        lot=LotFactory(street_address="12 Lakeview Drive"),
         account=SimpleNamespace(number="012-01"),
         balance_cents=12345,
         past_due_cents=12000,

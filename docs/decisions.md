@@ -6277,6 +6277,18 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **30 days, and a renewal** (owner, 2026-12-29: "yes, and include a warning or method to re-authenticate", to "I'd change it to 30 days, ending early only after 7 days without use"): connections last 30 days and end early after 7 days without a question. In the last 5 days the member gets one email and a My items entry, only while the connection works and is in use; **Renew for 30 days** on their Claude connector page asks for the passkey or authenticator check and moves the end date; nothing changes in Claude. An ended connection tells Claude so, with the steps to connect again. Connections open when 0.230.0 is installed get the 30 days counted from when they were made. **Trade-off**: whoever steals a member's Claude sign-in can read what that board account sees for up to 30 days instead of 7, or until the member disconnects; the connection still ends at once with the seat, a password change, a lost second factor, signing out everywhere or the feature switched off.
 
+**More to read** (owner, 2026-12-29: "can you update it to read what it needs to"): eight more reads, each the same as a board page and its permission: the financial statements, the budget against actual, the reserves, vendors with their insurance dates and license numbers, one meeting with its agenda, motions and the board's votes, votes, one home, and the governing rules with their values and citations. Not given: how an owner voted or how many have while a vote is open, contact, bank and tax details, minutes and closed-session notes (a link instead).
+
+## D-CONNECTOR-NAMES. Claude gets lot numbers, not owners' names or addresses (owner, 2026-12-29)
+
+**Owner's request** (2026-12-29): "Is there a way to strip out the names and addresses so Claude doesn't see them?", and on links: "you could say lot 117 and provide the link to lot 117's account".
+
+**How**: every connector tool gives "Lot N" in place of owners, co-owners, tenants, contacts and former owners and of home addresses, with a link to that home's page or record. In typed text, names and addresses the portal knows are replaced the same way, whatever the case, accents or spacing; a name two homes share becomes "an owner". Searching by a name or an address gives nothing and says why, the same for a known and an unknown name, so Claude can't learn which lot somebody lives at. Always on, with no setting. The whole answer is checked once more before it leaves.
+
+**What stays by name**: vendors and companies the association deals with, and board members for what they do on the board. As a homeowner a board member is a lot number. When one sat out a vote on their own matter, no voter is named: the missing name would say whose home it is.
+
+**Trade-off**: a misspelling, a nickname, somebody not on record, a house number without its street, or a name made of everyday words ("Rose", "Young") can still get through in typed text; replacing those too would garble ordinary sentences. The connector's page and the manual say so. A lot number is itself public with the county, so this keeps names out of Claude's records; it does not make the homes anonymous.
+
 ## D-LETTER-TRACK. Where a mailed board letter is (owner, 2026-12-29)
 
 **Owner's request** (2026-12-29): chosen from the list of what could be built after 0.226.0: "Letters the board mails through PostGrid would show when they are on the way, delivered or returned. Today you look that up at PostGrid."

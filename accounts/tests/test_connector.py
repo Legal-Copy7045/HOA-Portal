@@ -1034,14 +1034,15 @@ def test_a_client_id_that_is_no_client_id_is_refused_and_counted(client, on, mon
 def test_every_tool_answers_on_a_nearly_empty_portal(client, board, on, tool):
     """A new portal: a board, no homes, no records (inspections failed there, 2026-12-29)."""
     _client, tokens = _tokens(client, board)
-    given = {"search": {"query": "fence"}, "arc_request": {"number": 1}}.get(tool, {})
+    one = {"arc_request": {"number": 1}, "meeting": {"number": 1}, "home": {"lot": 1}}
+    given = {"search": {"query": "fence"}, **one}.get(tool, {})
     response = _mcp(
         client, tokens["access_token"], "tools/call", {"name": tool, "arguments": given}
     )
     assert response.status_code == 200, response.content
     result = response.json()["result"]
-    if tool == "arc_request":
-        assert result["isError"] is True  # there is no such request
+    if tool in one:
+        assert result["isError"] is True  # there is no such record
     else:
         assert result["isError"] is False, result
         json.dumps(result["structuredContent"])

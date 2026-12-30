@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "b8c16f1f770eb27dab937f4fbc990d24eb8229c4",
- "reviewed_at": "2026-12-29 21:53 UTC",
+ "reviewed_commit": "00168d9bac592f9b6458ccf49335691fabfa714e",
+ "reviewed_at": "2026-12-30 01:04 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -137,6 +137,222 @@
    "line": 572,
    "outcome": "fixed",
    "note": "Fixed with a test before CI"
+  },
+  {
+   "id": "SIR-831",
+   "severity": "medium",
+   "title": "A home's address stays in the text when another street's name comes just before it",
+   "file": "accounts/connector_names.py",
+   "line": 457,
+   "outcome": "fixed",
+   "note": "A number that a street name follows belongs to that address; a declined match is read again from after its street. Tests: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-931",
+   "severity": "low",
+   "title": "\"Miss a day\" or \"miss a bill\" now reads as an owner's lot number",
+   "file": "accounts/connector_names.py",
+   "line": 492,
+   "outcome": "fixed",
+   "note": "The initial after a title takes a capital. Test: test_miss_as_a_verb_is_no_title"
+  },
+  {
+   "id": "SIR-932",
+   "severity": "low",
+   "title": "A count or a date after a street name becomes another home's lot number",
+   "file": "accounts/connector_names.py",
+   "line": 608,
+   "outcome": "fixed",
+   "note": "After a comma and before a word, the number may be a count: it reads 'an address' and names no home"
+  },
+  {
+   "id": "SIR-933",
+   "severity": "info",
+   "title": "The how-to says without exception that Claude gets no owners' names or home addresses",
+   "file": "community/howto_files/3-board.txt",
+   "line": 658,
+   "outcome": "fixed",
+   "note": "The how-to says Claude gets lot numbers in place of names and addresses"
+  },
+  {
+   "id": "SIR-841",
+   "severity": "medium",
+   "title": "A home address with its number behind gets out, or names the wrong home, when another street follows it",
+   "file": "accounts/connector_names.py",
+   "line": 460,
+   "outcome": "fixed",
+   "note": "The code decides which street a number between two streets belongs to; when both have a home there, no lot is named. Tried on 5,625 pairs of addresses. Test: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-842",
+   "severity": "low",
+   "title": "The \"miss a day\" rule also stops masking after Mr., Mrs., Ms. and Dr. in lower case, and in file names",
+   "file": "accounts/connector_names.py",
+   "line": 584,
+   "outcome": "fixed",
+   "note": "Only the verb miss needs the capital. Test: test_miss_as_a_verb_is_no_title"
+  },
+  {
+   "id": "SIR-941",
+   "severity": "medium",
+   "title": "A house number behind its street is no longer masked when another known street follows it",
+   "file": "accounts/connector_names.py",
+   "line": 460,
+   "outcome": "fixed",
+   "note": "The code decides which street a number between two streets belongs to; when both have a home there, no lot is named. Tried on 5,625 pairs of addresses. Test: test_a_street_named_just_before_a_home_hides_nothing"
+  },
+  {
+   "id": "SIR-942",
+   "severity": "low",
+   "title": "A lower-case file name with a title and initial (mr_a_pool.pdf) is no longer masked",
+   "file": "accounts/connector_names.py",
+   "line": 585,
+   "outcome": "fixed",
+   "note": "Only the verb miss needs the capital. Test: test_miss_as_a_verb_is_no_title"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "low",
+   "title": "A street's name before 'homes', 'properties' or 'family' now reads as one owner's lot",
+   "file": "accounts/connector_names.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "A street before a plain word stays the street unless a word like LLC or Holdings, or the whole name on record, says it is the company. Test: test_an_owner_named_after_a_street_is_never_shown"
+  },
+  {
+   "id": "SIR-1104",
+   "severity": "low",
+   "title": "An owner's company or trust named after a street and a number is still shown",
+   "file": "accounts/connector_names.py",
+   "line": 648,
+   "outcome": "fixed",
+   "note": "An owner's longer name wins over the street or address it begins with. Test: test_an_owner_named_after_a_street_is_never_shown"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "With a company on the deed named after a street, \"Elm Lane homes\" becomes that owner's lot",
+   "file": "accounts/connector_names.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "As SIR-1103. Test: test_an_owner_named_after_a_street_is_never_shown"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "low",
+   "title": "An address with the wrong Way or Lane, number behind, is no longer masked",
+   "file": "accounts/connector_names.py",
+   "line": 532,
+   "outcome": "fixed",
+   "note": "A number the named Way or Lane doesn't have reads 'an address' in either order. Test: test_two_streets_with_one_name_never_mix_up_their_homes"
+  },
+  {
+   "id": "SIR-1203",
+   "severity": "low",
+   "title": "A vendor recorded as the owner's company without \"LLC\" still keeps the owner's name in the text",
+   "file": "accounts/connector_names.py",
+   "line": 339,
+   "outcome": "fixed",
+   "note": "A vendor called as an owner's company without its last words is no kept name. Test: test_an_owners_company_that_is_also_a_vendor_stays_the_owners"
+  },
+  {
+   "id": "SIR-1204",
+   "severity": "medium",
+   "title": "A real home address before 'co-owner', 'partners' or 'family' now reads as another owner's lot",
+   "file": "accounts/connector_names.py",
+   "line": 641,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1205",
+   "severity": "low",
+   "title": "An owner's company 'Elm Lane Properties LLC' is shown when the text leaves out 'LLC'",
+   "file": "accounts/connector_names.py",
+   "line": 635,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "medium",
+   "title": "A home address before 'homes' or 'family' names another owner's lot and leaves the house number",
+   "file": "accounts/connector_names.py",
+   "line": 649,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "medium",
+   "title": "'The Elm Lane 3' keeps the home address when an owner's company is named after the street",
+   "file": "accounts/connector_names.py",
+   "line": 592,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1303",
+   "severity": "low",
+   "title": "An owner's company named after a street is shown when only its LLC is left out",
+   "file": "accounts/connector_names.py",
+   "line": 639,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1304",
+   "severity": "low",
+   "title": "An owner's company named after a numbered address becomes the lot of that address",
+   "file": "accounts/connector_names.py",
+   "line": 648,
+   "outcome": "fixed",
+   "note": "At a home's address only a whole name on record wins; elsewhere a company's word or its name on record. 124,320 made-up combinations of companies and addresses tried. Test: test_a_homes_address_and_a_company_named_after_its_street"
+  },
+  {
+   "id": "SIR-1305",
+   "severity": "low",
+   "title": "An owner's company named after a street is shown when its L.L.C. is written with underscores, as in a file name",
+   "file": "accounts/connector_names.py",
+   "line": 632,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1306",
+   "severity": "low",
+   "title": "A company named after a home's address and recorded with 'L.L.C.' becomes that home's lot when the text says 'The ... LLC'",
+   "file": "accounts/connector_names.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1401",
+   "severity": "medium",
+   "title": "A home address stays in the text before a lower-case 'trust' when an owner's trust is named after the street",
+   "file": "accounts/connector_names.py",
+   "line": 676,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1402",
+   "severity": "low",
+   "title": "A home address before 'gardens' names another owner's lot and leaves the house number",
+   "file": "accounts/connector_names.py",
+   "line": 666,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
+  },
+  {
+   "id": "SIR-1403",
+   "severity": "low",
+   "title": "'Elm Lane #3 oak trees' keeps the home address when Oak is also a street",
+   "file": "accounts/connector_names.py",
+   "line": 619,
+   "outcome": "fixed",
+   "note": "Tests: test_a_homes_address_and_a_company_named_after_its_street, test_a_number_sign_after_a_street_is_that_streets"
   }
  ]
 }
