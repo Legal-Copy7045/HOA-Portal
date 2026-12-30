@@ -466,6 +466,18 @@ def _log(name: str) -> Callable:
     return run
 
 
+def _activity(name: str) -> Callable:
+    """A read of ``connector_activity``, looked up when called."""
+
+    def run(user, arguments):
+        from accounts import connector_activity
+
+        return getattr(connector_activity, name)(user, arguments)
+
+    run.__name__ = name
+    return run
+
+
 def _record(name: str) -> Callable:
     """A read of ``connector_records``, looked up when called."""
 
@@ -743,6 +755,78 @@ TOOLS += (
         ),
     ),
 )
+_DAYS = {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 30,
+    "description": "How many days back, the last day included (default 7).",
+}
+_TO = {
+    "type": "string",
+    "maxLength": 10,
+    "description": "The last day to read, such as 2026-12-30 (default: today).",
+}
+
+# The two logs that hold people's details (owner 2026-12-30).
+TOOLS += (
+    Tool(
+        name="messages_sent",
+        title="Emails and letters sent",
+        description=(
+            "Every email and letter the portal handed to a mail service, newest first: when, the "
+            "subject, which homes it went to, who caused it, whether it was delivered, bounced, "
+            "was refused or was never confirmed, and the service's own reference. Never the text "
+            "or an address. Text messages are not on this list. Read only."
+        ),
+        page="sends",
+        permission="comms.view_deliveries",
+        run=_activity("messages_sent"),
+        input_schema=_takes(
+            about={
+                "type": "string",
+                "maxLength": 100,
+                "description": "Words in the subject, sort, status or home, such as Lot 12.",
+            },
+            problems_only={
+                "type": "boolean",
+                "description": "Only what bounced, was refused or was never confirmed "
+                "(default false).",
+            },
+            days=_DAYS,
+            to=_TO,
+            start=_START,
+        ),
+    ),
+    Tool(
+        name="activity",
+        title="Activity log",
+        description=(
+            "The record of who changed what: every action by a person, the portal's background "
+            "work or a server command, newest first, with its outcome, the record it was about "
+            "and its details. Owners are given by their home, and who voted or answered a survey "
+            "is never told. For the jobs themselves use job_runs. Read only."
+        ),
+        page="activity_log",
+        permission="audit.view_activity",
+        run=_activity("activity"),
+        input_schema=_takes(
+            about={
+                "type": "string",
+                "maxLength": 100,
+                "description": "Words in the action or its area, such as feature, invoice, role "
+                "or login failed.",
+            },
+            failed_only={
+                "type": "boolean",
+                "description": "Only what failed or was refused (default false).",
+            },
+            days=_DAYS,
+            to=_TO,
+            start=_START,
+        ),
+    ),
+)
+
 BY_NAME = {t.name: t for t in TOOLS}
 
 

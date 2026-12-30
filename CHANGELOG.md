@@ -11,6 +11,22 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.236.0 — 2026-12-30
+
+Board members can ask Claude whether an email or letter arrived, and who changed something. Nothing needs to be done after installing.
+
+### Added
+
+- The Claude connector reads every email and letter sent: when, its subject, which homes it went to, who caused it, whether it was delivered, bounced, refused or never confirmed, and the mail service's reference.
+- It reads the activity log: who changed what and when, the portal's own work and sign-ins too, with the outcome and details of each action.
+
+### Security
+
+- Both need a board seat and the permission of their own page, and stay read only.
+- An owner is given as their lot number. A board member is named only for board work.
+- Who voted, was nominated for the board, answered a survey or wrote a vendor review is never told.
+- What the page hides from a board member, such as their own matter, stays hidden from Claude.
+
 ## 0.235.0 — 2026-12-30
 
 Board members can ask Claude why something failed or didn't happen: the Claude connector reads the portal's own logs. Nothing needs to be done after installing.

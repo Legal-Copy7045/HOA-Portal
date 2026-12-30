@@ -43,3 +43,7 @@
   docs: docs/claude/security.md
   since: "0.235.0"
   match: ["^unit:accounts/tests/test_connector_logs\\.py::", "^manual:claude connector answers"]
+- feature: "Claude connector reads what was sent and who changed what: every email and letter with its subject, home, status and the mail service's reference, and the activity log with outcome and details; what each page withholds from the member stays withheld, owners are lot numbers, a board member is named only for board work, and who voted or answered is never told"
+  docs: docs/claude/security.md
+  since: "0.236.0"
+  match: ["^unit:accounts/tests/test_connector_activity\\.py::", "^manual:claude connector answers"]
