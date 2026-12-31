@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "fcd906204684ee8476ea6a3fbc791fee94213099",
- "reviewed_at": "2026-12-31 21:02 UTC",
+ "reviewed_commit": "edddda9f11bb1a4a6b03eb8808f9b2cf2d71cc25",
+ "reviewed_at": "2026-12-31 21:38 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -75,8 +75,8 @@
    "title": "Board members, the manager with a home and committee members never get meetings, events or announcements by text",
    "file": "comms/sms_helper.py",
    "line": 205,
-   "outcome": "fixed",
-   "note": "news is texted to board members with a home (homeowner view); board and staff without a home still get the link, since theirs is the board's own view"
+   "outcome": "not-real",
+   "note": "the link is right: a board or committee member's list can hold items only they may see (SIR-601), so it is never texted"
   },
   {
    "id": "SIR-504",
@@ -212,6 +212,96 @@
    "line": 15,
    "outcome": "fixed",
    "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "Board-only and committee-only announcements and events are texted to a board member who has a home",
+   "file": "comms/sms_helper.py",
+   "line": 238,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Common ways of asking to stop are still sent to the board instead of stopping the texts",
+   "file": "comms/sms_helper.py",
+   "line": 59,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-603",
+   "severity": "low",
+   "title": "A request to stop sent during a restore hold is thrown away",
+   "file": "comms/sms_helper.py",
+   "line": 456,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-604",
+   "severity": "low",
+   "title": "A few unknown numbers can use up the daily answers for all strangers, emergencies included",
+   "file": "comms/sms_helper.py",
+   "line": 356,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-605",
+   "severity": "low",
+   "title": "A text sent just after the feature is first turned on is never answered",
+   "file": "comms/sms_helper.py",
+   "line": 430,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-606",
+   "severity": "low",
+   "title": "Twilio's sample reply is tried once only, so it stays after a failed call or a new number",
+   "file": "comms/sms_helper.py",
+   "line": 421,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-607",
+   "severity": "low",
+   "title": "The date of the meeting or event is left out when the documents answer too",
+   "file": "comms/sms_helper.py",
+   "line": 222,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-608",
+   "severity": "low",
+   "title": "The text says the board replied when it only closed the question",
+   "file": "comms/texts.py",
+   "line": 90,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-609",
+   "severity": "low",
+   "title": "Common thanks are still treated as questions and can reach the board",
+   "file": "comms/sms_helper.py",
+   "line": 65,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-610",
+   "severity": "info",
+   "title": "With the plain helper My profile says 'Help answers. What Help can't answer ...'",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "fixed after the second round"
   }
  ]
 }

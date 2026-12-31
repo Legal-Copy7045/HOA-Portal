@@ -88,6 +88,7 @@ WORDS = {
     "autopay_year_off": "your yearly automatic payment won't be charged. Sign in for details:",
     "bank_failed": "a bank payment on your account didn't go through. Sign in to pay another way:",
     "board_replied": "the board replied to the question you texted. Sign in to read it:",
+    "board_closed": "the board closed the question you texted. Sign in to see it:",
     "bank_returned": "a bank payment on your account was returned. Sign in to see what to do:",
 }
 
@@ -201,7 +202,7 @@ def queue_board_reply(user_id: int, *, request_id: int, message_id: int) -> int:
     return _queue(
         [user_id],
         kind=HELPER,
-        about="board_replied",
+        about="board_replied" if message_id else "board_closed",
         key=f"{HELPER}:{request_id}:{message_id}",
         expires_at=timezone.now() + BOARD_REPLY_LIFE,
     )
