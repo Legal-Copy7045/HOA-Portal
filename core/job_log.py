@@ -308,14 +308,16 @@ def _tell(life, now) -> bool:
 
 
 _kept = False  # is the row about this process? Not while the database was away at its start
+_since = None  # when this process started, while its row could not be written yet
 
 
 def began(now=None) -> None:
     """A worker starts: say how the last one ended, then keep this one. Never stops it."""
-    global _kept
+    global _kept, _since
     from core.models import WorkerLife
 
-    now, _kept = now or timezone.now(), False
+    now = _since = now or _since or timezone.now()
+    _kept = False
     try:
         life = WorkerLife.objects.filter(pk=1).first()
         if life is not None and not _tell(life, now):
@@ -331,7 +333,7 @@ def began(now=None) -> None:
                 "release": settings.APP_RELEASE,
             },
         )
-        _kept = True
+        _kept, _since = True, None
     except Exception as exc:
         logger.warning("job_log.start_not_kept", extra={"error": type(exc).__name__})
 

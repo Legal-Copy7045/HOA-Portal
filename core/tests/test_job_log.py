@@ -33,7 +33,7 @@ def _as_before():
     app.worker_defaults.clear()
     app.worker_defaults.update(defaults)
     logging.getLogger().handlers[:] = handlers
-    job_log._Listener.fault = ""
+    job_log._Listener.fault, job_log._since = "", None
 
 
 def _run(work, name="ledger.tasks.late_fees", attempts=0):
@@ -401,8 +401,10 @@ def test_a_stop_the_timeline_could_not_take_is_told_later(life):
     job_log.ended("error", "OSError")
     with mock.patch.object(OpsEvent.objects, "create", side_effect=OperationalError):
         job_log.began()
+    started = job_log._since
     assert not OpsEvent.objects.exists() and WorkerLife.objects.get().reason == "error"
     job_log.seen()
+    assert WorkerLife.objects.get().started_at == started  # not when it was tried again
     assert "an error (OSError)" in OpsEvent.objects.get().message
     assert WorkerLife.objects.get().reason == ""
 

@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "2cf5ea9f342a680c32c6dd19d312200b42ac72f7",
- "reviewed_at": "2026-12-30 15:23 UTC",
+ "reviewed_commit": "f717c29cd938d176ba135fb27a622840426ae4d7",
+ "reviewed_at": "2026-12-31 20:05 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -1181,6 +1181,15 @@
    "line": 113,
    "outcome": "fixed",
    "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1464",
+   "severity": "info",
+   "title": "A stop told later counts the time the new worker was already running as 'Away'",
+   "file": "core/job_log.py",
+   "line": 303,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the push"
   }
  ]
 }
