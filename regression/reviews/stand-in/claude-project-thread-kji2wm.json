@@ -1,0 +1,136 @@
+{
+ "branch": "claude/project-thread-kji2wm",
+ "reviewed_commit": "179b6bac9013da7d3f8dd7e99abd309df23e6ccb",
+ "reviewed_at": "2026-12-31 22:21 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "A practice run still ends with \"You're all set!\" after the paying step is skipped",
+   "file": "community/owner_setup_views.py",
+   "line": 683,
+   "outcome": "fixed",
+   "note": "Joined with PR 855: a practice run counts Paying only when it was set up in that run or the home is covered."
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "The message boxes above the recovery codes are still shown: the templates test signin_setup, which is never in their context",
+   "file": "templates/mfa/messages/totp_activated.txt",
+   "line": 1,
+   "outcome": "fixed",
+   "note": "The adapter now says nothing about a method just added while the guided setup is under way; tested for both kinds."
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "A practice run that skips Paying still ends with \"You're all set!\"",
+   "file": "community/owner_setup_views.py",
+   "line": 683,
+   "outcome": "fixed",
+   "note": "As SIR-001; test_a_practice_without_a_set_up_never_says_paying_is_done."
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "Printing the recovery codes is no longer audited, though the module says each print is",
+   "file": "templates/mfa/recovery_codes/index.html",
+   "line": 16,
+   "outcome": "fixed",
+   "note": "Docstring corrected: Print prints the page already shown, whose showing is recorded (as the old Print button did)."
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "\"You're all set!\" is shown while the home's automatic payments are paused",
+   "file": "community/owner_setup_views.py",
+   "line": 683,
+   "outcome": "not-real",
+   "note": "A paused set-up counts as set up on purpose (0.166 rule on checklist.autopay_on): offering it again would start a second one, and My account says it is paused."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The Paying step now starts a real Stripe set-up while viewing as a demo persona, past the demo-mode refusal",
+   "file": "community/owner_setup_views.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "autopay_start refuses while switched; test posts the step"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A practice run can never end with \"You're all set!\" where automatic payments aren't offered",
+   "file": "community/owner_setup_views.py",
+   "line": 770,
+   "outcome": "fixed",
+   "note": "practice follows whether automatic payments are offered; test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "With a bank account awaiting verification or paused automatic payments, Continue is grayed out and Skip says nothing is set up",
+   "file": "templates/community/owner_setup/pay.html",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "the step says verified/paused; no second set-up while waiting; tests"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The Paying step says \"Nothing is set up yet\" while a bank account is being verified or automatic payments are paused",
+   "file": "templates/community/owner_setup/pay.html",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "the step says verified/paused; no second set-up while waiting; tests"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A practice run ends with \"Almost done\" where automatic payments are not offered, though a real owner sees \"You're all set!\"",
+   "file": "community/owner_setup_views.py",
+   "line": 741,
+   "outcome": "fixed",
+   "note": "practice follows whether automatic payments are offered; test"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Pressing Set up passes the Paying step without a word when automatic payments were switched off after the page opened",
+   "file": "community/owner_setup_views.py",
+   "line": 661,
+   "outcome": "fixed",
+   "note": "back to the step with a message; test"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An owner of two homes still sees \"You're all set!\" when the paused automatic payments are on the second home",
+   "file": "community/owner_setup_views.py",
+   "line": 740,
+   "outcome": "fixed",
+   "note": "every home is checked; the check line follows the address; tests"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The last page still says \"You're all set!\" when the paused automatic payments are on an owner's second home",
+   "file": "community/owner_setup_views.py",
+   "line": 740,
+   "outcome": "fixed",
+   "note": "every home is checked; the check line follows the address; tests"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The check line promises an address My account doesn't have when the board set none",
+   "file": "community/owner_setup_views.py",
+   "line": 619,
+   "outcome": "fixed",
+   "note": "every home is checked; the check line follows the address; tests"
+  }
+ ]
+}

@@ -1,13 +1,13 @@
 {% extends "community/owner_setup/_frame.html" %}
 {% load portal %}
-{% block step_title %}You're all set{% endblock %}
+{% block step_title %}{% if all_done %}You're all set{% else %}Almost done{% endif %}{% endblock %}
 {% block step %}
   {% if helper %}{% include "community/assistant/acorn_defs.html" %}<div class="wizard-hero" aria-hidden="true" data-testid="wizard-done-helper">{% for d in helper.drawings %}<span class="acorn-port"><svg class="acorn-m helper-m" viewBox="0 0 64 64" focusable="false">{{ d }}</svg></span>{% empty %}<span class="acorn-port"><svg class="acorn-m" viewBox="0 0 64 64" focusable="false"><g class="acorn-all">{% include "community/assistant/acorn_everyday.html" %}</g></svg></span>{% endfor %}</div>{% endif %}
-  <h1><span{% clarity_unmask %}>You're all set!</span></h1>
+  <h1><span{% clarity_unmask %}>{% if all_done %}You're all set!{% else %}Almost done{% endif %}</span></h1>
   <ul class="wizard-summary" data-testid="wizard-summary">
     <li>{% if row.home_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} Your home</li>
     <li>{% if row.reach_at %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %} {% if reach.chosen == "post" %}Statements and notices by mail{% elif reach.chosen == "email" %}Statements and notices by email{% else %}How we reach you: not chosen yet{% endif %}{% if reach.texts_on %}, urgent texts on{% endif %}</li>
-    <li data-testid="wizard-done-pay">{% if pay_set %}{% icon "check" %} {% with_term "Paying your {term}" %}{% else %}{% icon "info" %} {% with_term "Paying your {term}" %}: {% if pay_url %}not set up yet{% else %}set it up any time on My account{% endif %}{% endif %}</li>
+    <li data-testid="wizard-done-pay">{% if pay_set %}{% icon "check" %} {% with_term "Paying your {term}" %}{% else %}{% icon "info" %} {% with_term "Paying your {term}" %}: {% if pay_paused %}automatic payments are paused{% elif pay_offered %}not set up yet{% else %}set it up any time on My account{% endif %}{% endif %}</li>
     {% if helper %}<li>{% icon "check" %} {{ helper.name }} will help you</li>{% endif %}
   </ul>
   <p class="small muted">Anything you skipped is on My profile and My account whenever you want it.</p>

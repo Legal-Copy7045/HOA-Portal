@@ -7,7 +7,11 @@ from django.http import HttpRequest
 from django.template import TemplateDoesNotExist
 from django.template.loader import render_to_string
 
+from accounts import setup
 from core.net import client_ip, network_of
+
+# Not said during the guided sign-in setup (AccountAdapter.add_message).
+SETUP_SILENT = frozenset({"mfa/messages/webauthn_added.txt", "mfa/messages/totp_activated.txt"})
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -61,8 +65,13 @@ class AccountAdapter(DefaultAccountAdapter):
         My items counts included, on each sign-in just to make one line (the
         portal's own "signed in" message is empty, so it was all thrown away).
         Every value these templates use comes from the message context, so
-        the text is the same; adding the message is left to allauth."""
+        the text is the same; adding the message is left to allauth.
+
+        Nothing is said about a passkey or app just added during the guided
+        sign-in setup: its step bar ticks the step off (owner 2026-12-30)."""
         if message is None and message_template:
+            if message_template in SETUP_SILENT and setup.state(request) is not None:
+                return
             try:
                 text = render_to_string(message_template, message_context or {}).strip()
             except TemplateDoesNotExist:

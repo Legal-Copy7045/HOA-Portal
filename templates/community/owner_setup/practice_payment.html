@@ -1,0 +1,15 @@
+{% extends "community/owner_setup/_frame.html" %}
+{% load portal %}
+{# A practice run's stand-in for the hosted payment page (owner 2026-12-30): no field for a number, nothing sent anywhere. #}
+{% block step_title %}The secure payment page{% endblock %}
+{% block step %}
+  <h1>The secure payment page opens here</h1>
+  <p data-testid="practice-payment">In real use, the owner leaves the portal now, enters their {{ kind }} details on the secure payment page, and comes back to the next step.</p>
+  <p class="small muted">This is a practice run, so the payment page isn't opened and nothing is set up.</p>
+  <form method="post" action="{% url 'owner_setup_step' 'pay' %}" class="wizard-actions">{% csrf_token %}
+    <input type="hidden" name="practice_run" value="{{ practice_run }}">
+    <input type="hidden" name="method" value="{{ method }}">
+    <a class="btn secondary" href="{% url 'owner_setup_step' 'pay' %}">Back</a>
+    <button type="submit" name="action" value="paid" data-testid="practice-payment-done">Continue as if they had</button>
+  </form>
+{% endblock %}

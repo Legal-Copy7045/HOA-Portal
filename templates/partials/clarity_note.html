@@ -1,2 +1,2 @@
-{# D-CLARITY-SIGNUP: said on the page itself wherever it is recorded while someone activates or sets up their account. #}
-{% if clarity_id %}<div class="form-actions" data-testid="clarity-note"><p class="small muted">We use Microsoft Clarity to record how the pages for activating and setting up your account are used (taps, clicks and scrolling), so we can make them easier. Your details and anything you type are hidden from it. By using these pages you agree to this. <a href="{% url 'privacy_policy' %}#page-recordings">What is recorded</a></p></div>{% endif %}
+{# D-CLARITY-SIGNUP: drawn wherever Clarity records while someone activates or sets up their account. The owner's words (2026-12-30); what is recorded is in the policy, under Page recordings. #}
+{% if clarity_id %}<div class="form-actions" data-testid="clarity-note"><p class="fine-print muted">By using this portal you agree to the <a href="{% url 'privacy_policy' %}">privacy policy</a>.</p></div>{% endif %}

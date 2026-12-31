@@ -332,10 +332,13 @@ def _audit(action, *, actor, request=None, metadata=None):
 
 def _require_may_choose(user) -> None:
     from community.services import _refuse_read_only
-    from core import policy
+    from core import demo_mode, policy
 
     _refuse_read_only(user)
     policy.require(user, "sms.opt_in")
+    # The setup steps call this from their own address, which demo mode's list
+    # of refused pages doesn't cover (0.238.0 security review, EXP-001).
+    demo_mode.refuse_switched(error=SmsError)
     _refuse_if_locked(user)
 
 

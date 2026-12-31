@@ -11,6 +11,29 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.238.0 — 2026-12-31
+
+Activating an account and setting it up is shorter and clearer, and the Paying step can't be passed by mistake. Nothing needs to be done after installing.
+
+### Changed
+
+- While Microsoft Clarity is on, the pages it records while an account is activated and set up say "By using this portal you agree to the privacy policy", in small print with a link, instead of the longer notice. Clarity still records these pages, and the privacy policy says so.
+- The sign-in photo shows behind every sign-in setup page, also the choice of a sign-in method and the recovery codes.
+- The recovery codes page has two buttons, Download and Print, and two short sentences.
+- The portal no longer says "You're all set!" while there is still something to do. After the sign-in steps it says "Your sign-in is ready", and the last setup page says "Almost done" until payments and how to reach the owner are chosen.
+- On the Paying step of account setup, Continue is grayed out while there is a payment to set up; Set up on each option opens the secure payment page, and Skip for now asks first.
+- While checks are accepted, the step says where to pay by check, with the check fee when one is set.
+
+### Fixed
+
+- A payment page that can't open keeps the owner on the step with the reason.
+- The Paying step says when a bank account is still being verified, or that automatic payments are paused after a payment didn't go through.
+- A practice run shows where the payment page opens, and no longer marks Paying as done when it was skipped.
+
+### Security
+
+- Setting up a payment or a phone number for texts is refused on the setup steps too while viewing as a demo persona.
+
 ## 0.237.0 — 2026-12-30
 
 The portal keeps why its background worker stopped, how long each job took and what came of it, so that "why" has an answer later. Nothing needs to be done after installing.
