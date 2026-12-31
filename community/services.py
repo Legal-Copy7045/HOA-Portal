@@ -3874,9 +3874,10 @@ def set_sms_number(*, user, number: str, urgent: bool = False) -> bool:
         return profile.sms_opt_in and not was_on
 
 
-def stop_sms(*, user=None, number: str = "") -> int:
+def stop_sms(*, user=None, number: str = "", before=None) -> int:
     """Turn urgent texts off: for one login (their choice), or for every
-    profile with ``number`` (the carrier reported a STOP reply)."""
+    profile with ``number`` (the carrier reported a STOP reply), confirmed
+    no later than ``before`` when given."""
     from community.models import ContactProfile
 
     with transaction.atomic(), system_access("stop sms"):
@@ -3884,6 +3885,8 @@ def stop_sms(*, user=None, number: str = "") -> int:
             profiles = ContactProfile.objects.filter(person__user=user)
         elif number:
             profiles = ContactProfile.objects.filter(sms_number=number)
+            if before is not None:
+                profiles = profiles.exclude(sms_verified_at__gt=before)
         else:
             return 0
         changed = 0

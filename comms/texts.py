@@ -115,18 +115,6 @@ def _numbers(kind: str, user_ids) -> dict[int, str]:
     return {pk: number for pk, number in found.items() if number}
 
 
-def _invitation(user_id: int) -> str:
-    from accounts.models import User
-    from comms import sms_helper
-    from community import assistant
-    from core import policy
-
-    user = User.objects.filter(pk=user_id).first()
-    if user is None or not policy.can(user, assistant.PERMISSION):
-        return ""
-    return sms_helper.invitation(user=user)
-
-
 def compose(
     about: str, *, due: datetime.date | None = None, path: str = "", invitation: str = ""
 ) -> str:
@@ -216,6 +204,14 @@ def queue_board_reply(user_id: int, *, request_id: int, message_id: int) -> int:
         about="board_replied",
         key=f"{HELPER}:{request_id}:{message_id}",
         expires_at=timezone.now() + BOARD_REPLY_LIFE,
+    )
+
+
+def reply_announced(request_id: int) -> bool:
+    return (
+        TextMessage.objects.unscoped("texts: board's reply announced")
+        .filter(kind=HELPER, key__startswith=f"{HELPER}:{request_id}:")
+        .exists()
     )
 
 
@@ -500,7 +496,7 @@ def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
         try:
             path = _request_path(row) if row.kind == HELPER else ""
             body = compose(
-                row.about, due=row.due_on, path=path, invitation=_invitation(row.user_id)
+                row.about, due=row.due_on, path=path, invitation=sms.invitation_for(number)
             )
             result = out.send(number, body)
         except sms.SmsError:

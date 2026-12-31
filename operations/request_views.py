@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import threads
+from comms import sms_helper, threads
 from community.models import CommonArea, Person
 from community.services import staff_people
 from community.terms import term_text
@@ -405,6 +405,7 @@ def request_action(request, pk, action):
         )
         if action == "resolve":
             threads.notify_owner_side("request", req, exclude=request.user, event="resolved")
+            sms_helper.board_resolved(req, request.user)
         elif action == "reopen":
             threads.notify_staff("request", req, exclude=request.user, event="reopened")
     except WorkflowError as exc:

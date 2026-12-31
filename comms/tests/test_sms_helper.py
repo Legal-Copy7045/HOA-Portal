@@ -111,13 +111,11 @@ def test_only_the_communitys_news_is_written_out(on, intent):
     mine = assistant_mine.Mine(
         intent, "Heading", [assistant_mine.Line("You owe $123.45")], ("Open", "/my-account/")
     )
-    words = sms_helper.words_for(assistant.Answer("mine", mine=mine))
+    words = sms_helper.words_for(assistant.Answer("mine", mine=mine), on["owner"])
     assert ("$123.45" in words) == (intent in {"next_meeting", "events", "announcements"})
     assert "/my-account/" in words
     both = assistant.Answer("answered", summary="Dues are monthly.", mine=mine)
-    assert "$123.45" not in sms_helper.words_for(both)
-    mine.board = True
-    assert "$123.45" not in sms_helper.words_for(assistant.Answer("mine", mine=mine))
+    assert "$123.45" not in sms_helper.words_for(both, on["owner"])
 
 
 def test_a_balance_question_gets_a_link_and_no_figure(on, fake, phone):
@@ -234,7 +232,8 @@ def test_stop_ends_every_text_and_is_left_to_twilio_to_answer(on, fake, phone):
 
 
 @pytest.mark.parametrize(
-    "words", ["HELP", "start", "Thanks!", "ok, thank you so much", "", "\U0001f44d"]
+    "words",
+    ["HELP", "start", "Thanks!", "Thanks, that helped", "ok, thank you so much", "", "\U0001f44d"],
 )
 def test_carrier_words_and_thanks_get_no_answer(on, fake, phone, words):
     phone.add(words)
@@ -471,3 +470,167 @@ def test_the_communitys_announcements_are_in_reach_without_a_page(on):
     Announcement.objects.create(title="Pool opens", body="Soon", published_by=on["board"])
     for intent in sms_helper.PUBLIC_INTENTS:
         assistant_mine.answer(intent, on["owner"], None, "what's new?")
+
+
+# --- The reviews' points -----------------------------------------------------------------------
+
+
+def test_the_helper_speaks_as_itself_never_as_the_communitys_default(on, fake, phone):
+    phone.add("Who are you?")
+    sms_helper.poll()
+    body = _said(fake)
+    assert body.startswith("Rusty: ") and "Acorn" not in body and "Duncan" not in body
+
+
+@pytest.mark.parametrize(
+    "typed,sent",
+    [
+        ("up to 6\u00bd feet", "up to 6 1/2 feet"),
+        ("1\u00bc inch", "1 1/4 inch"),
+        ("7.1\u20117.3", "7.1-7.3"),
+        ("6\u22128 PM", "6-8 PM"),
+        ("8 \u00d7 10 shed, 6\u2032 tall", "8 x 10 shed, 6' tall"),
+        ("Jos\u00e9's caf\u00e9", "Jose's cafe"),
+        ("5\u20ac7", "5 7"),
+    ],
+)
+def test_no_figure_changes_on_its_way_into_a_text(typed, sent):
+    assert sms_helper.plain(typed) == sent
+
+
+def test_steps_never_push_out_the_answer_and_its_source(on):
+    step = assistant.Steps("Send a request", "1. Open it.", "1. Open it.", "", ("Go", "/arc/"))
+    quote = assistant.Quote("Declaration, Section 7.2", "x", "/documents/1/")
+    both = assistant.Answer("answered", summary="Approval first.", quotes=[quote], steps=[step])
+    words = sms_helper.words_for(both, on["owner"])
+    assert (
+        words.startswith("Approval first.") and "Section 7.2" in words and "/documents/1/" in words
+    )
+    only = sms_helper.words_for(
+        assistant.Answer("answered", summary="Like this:", steps=[step]), on["owner"]
+    )
+    assert "Send a request: 1. Open it." in only and only.endswith("/arc/")
+
+
+def test_a_note_and_a_scan_nobody_compared_are_said(on):
+    quote = assistant.Quote("Declaration", "x", "/documents/1/", read_once=True)
+    words = sms_helper.words_for(
+        assistant.Answer("answered", summary="Yes.", note="The Bylaws don't say.", quotes=[quote]),
+        on["owner"],
+    )
+    assert "The Bylaws don't say." in words and "Read from a scan" in words
+
+
+def test_the_boards_own_view_of_the_news_is_never_texted(on):
+    """A board member without a home has no homeowner view: executive sessions and drafts."""
+    line = assistant_mine.Line("Executive session on Tuesday")
+    mine = assistant_mine.Mine("next_meeting", "Next meeting", [line], ("Open", "/m/"), board=True)
+    answer = assistant.Answer("mine", mine=mine)
+    assert assistant_mine.board_side(on["board"], None)
+    assert "Executive" not in sms_helper.words_for(answer, on["board"])
+    with mock.patch("community.assistant_mine.board_side", return_value=False):  # with a home
+        assert "Tuesday" in sms_helper.words_for(answer, on["board"])
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "There is a fire at the entrance",
+        "smoke coming from the shed",
+        "someone broke in",
+        "I see smoke",
+    ],
+)
+def test_plain_emergency_words_are_known(words):
+    assert sms_helper.EMERGENCY.search(words)
+
+
+def test_a_fire_pit_is_no_emergency():
+    assert not sms_helper.EMERGENCY.search("Can I have a fire pit or a fire place?")
+
+
+def test_a_strangers_emergency_is_told_to_call_911_even_after_the_months_answer(on, fake, phone):
+    phone.add("Hello?", sender=STRANGER)
+    phone.add("There is a fire!", sender=STRANGER)
+    sms_helper.poll()
+    assert len(fake.sent) == 2 and fake.sent[1][1].startswith("If this is an emergency, call 911")
+
+
+def test_a_full_day_never_uses_up_a_strangers_own_answer(on, fake, phone):
+    with mock.patch.object(sms_helper, "STRANGERS_PER_DAY", 0):
+        phone.add("Hello?", sender=STRANGER)
+        sms_helper.poll()
+    assert not fake.sent
+    phone.add("Hello again?", sender=STRANGER)
+    sms_helper.poll()
+    assert "confirm your cell number" in _said(fake)
+
+
+@pytest.mark.parametrize("words", ["opt-out", "Please stop texting me", "stop these messages now"])
+def test_asking_to_stop_in_a_sentence_stops_too(on, fake, phone, words):
+    phone.add(words)
+    sms_helper.poll()
+    assert not _profile(on["owner"]).sms_number and not fake.sent
+
+
+@pytest.mark.parametrize("words", ["When will the noise stop?", "stop sign is missing"])
+def test_a_question_about_stopping_is_a_question(words):
+    assert not sms_helper.STOP_ASKED.fullmatch(words.lower().strip("?"))
+
+
+def test_a_stop_from_before_the_number_was_confirmed_again_changes_nothing(on, fake, phone):
+    phone.add("STOP", at=timezone.now() - timedelta(hours=2))
+    sms_helper.poll()
+    assert _profile(on["owner"]).sms_number == NUMBER
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_what_came_in_while_it_was_off_or_held_is_never_answered(on, fake, phone, held):
+    phone.add("A question?", at=timezone.now() - timedelta(minutes=2))
+    if held:
+        with mock.patch("core.restored.holding", return_value=True):
+            sms_helper.poll()
+    else:
+        features.set_feature("sms_helper", False, actor=SYSTEM)
+        sms_helper.poll()
+        features.set_feature("sms_helper", True, actor=SYSTEM, _agreed=True)
+    sms_helper.poll()
+    assert not fake.sent
+
+
+def test_a_test_system_answers_its_test_phone_only(on, fake, phone):
+    phone.add("A question?")
+    with (
+        mock.patch("core.environment.sms_target", return_value=STRANGER),
+        _answer(outcome="answered", summary="Yes."),
+    ):
+        sms_helper.poll()
+        assert not fake.sent and sms.answers(STRANGER) and not sms.answers(NUMBER)
+
+
+def test_a_fault_in_the_invitation_never_costs_the_text(on, fake):
+    community.set_text_choices(user=on["owner"], choices={"urgent": True, "payments": True})
+    texts.payment_event("payment_received", user_ids=[on["owner"].pk], key="t:2")
+    noon = timezone.make_aware(datetime.datetime.combine(timezone.localdate(), datetime.time(12)))
+    with mock.patch("comms.sms_helper.invitation", side_effect=RuntimeError("bug")):
+        texts.send_queued(noon)
+    assert "Reply for help" not in _said(fake)
+
+
+def test_a_question_closed_without_a_reply_is_announced_once(on, fake, phone, client):
+    phone.add("Unanswerable?")
+    with _answer(outcome="not_found"):
+        sms_helper.poll()
+    [made] = _requests()
+    assert sms_helper.forget(timezone.now() + timedelta(days=91)) == 0  # still open
+    sms_helper.board_resolved(made, on["board"])
+    sms_helper.board_resolved(made, on["board"])
+    assert TextMessage.objects.unscoped("t").filter(kind=texts.HELPER).count() == 1
+
+
+def test_a_login_without_a_home_is_told_so(on):
+    mine = assistant_mine.Mine(
+        "balance", "Your account", [assistant_mine.Line(assistant_mine.NO_HOME)]
+    )
+    words = sms_helper.words_for(assistant.Answer("mine", mine=mine), on["owner"])
+    assert "Sign in to see that" not in words

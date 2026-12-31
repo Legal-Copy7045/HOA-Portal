@@ -827,6 +827,7 @@
   "household_logins": {uses: 1, reason: "the logins of the household members who can pay one ownership account; ids only"}
   "owner_logins": {uses: 1, reason: "the logins of the owners on the deed of the home whose payment came back or failed; ids only"}
   "queue_dues_reminders": {uses: 1, reason: "the daily job reads the homes of people who turned dues reminders on; the audit holds a count"}
+  "reply_announced": {uses: 1, reason: "yes or no: was a reply on this request already announced by text; nothing shown"}
   "send_queued": {uses: 1, reason: "the worker reads every waiting text to send it"}
   "sent_this_month": {uses: 1, reason: "counts of this month's texts by kind for the board's Urgent texts page; no person is named"}
 "comms/thread_anonymity.py":

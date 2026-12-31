@@ -53,7 +53,12 @@ STRANGERS_PER_DAY = 20  # numbers the portal doesn't know, all together
 
 STOP_WORDS = frozenset(
     {"stop", "stopall", "stop all", "unsubscribe", "cancel", "end", "quit", "revoke", "optout"}
-    | {"opt out"}
+    | {"opt out", "opt-out"}
+)
+# "Please stop texting me": Twilio acts only on its own words, so the portal does it here.
+STOP_ASKED = re.compile(
+    r"(?:please )?(?:stop|quit|end|unsubscribe|opt[ -]out)"
+    r"(?: (?:please|now|texting|messaging|sending|texts?|messages?|me|us|all|these|the|from|of))*"
 )
 TWILIO_WORDS = frozenset({"start", "yes", "unstop", "help", "info"})
 # "Thanks" after a reminder is not a question for the board.
@@ -62,9 +67,12 @@ NO_ANSWER = (
     | frozenset({"will", "do", "sounds", "good", "great", "perfect", "cool", "nice", "awesome"})
     | frozenset({"thx", "ty", "thanks", "thank", "you", "u", "many", "much", "appreciated", "so"})
     | frozenset({"very", "a", "lot", "again", "all", "done", "paid", "received"})
+    | frozenset({"that", "worked", "works", "helped", "helps", "helpful", "for", "your"})
 )
 EMERGENCY = re.compile(
-    r"\b(?:emergency|911|on fire|house fire|smell(?:s|ing)? (?:of )?gas|gas leak|break-?in|"
+    r"\b(?:emergency|911|fire(?! ?(?:pits?|places?|works?|hydrants?|lanes?|wood|rings?)\b)|"
+    r"smoke (?:coming|pouring)|(?:smell|see)(?:s|ing)? (?:of )?(?:gas|smoke)|gas leak|"
+    r"break-?ins?|(?:broke|broken|breaking) in(?:to)?|"
     r"intruder|shooting|gun|unconscious|heart attack|overdose|suicid\w*)\b",
     re.I,
 )
@@ -130,6 +138,14 @@ _PLAIN = str.maketrans(
         "\u2019": "'",
         "\u201c": '"',
         "\u201d": '"',
+        "\u2010": "-",
+        "\u2011": "-",
+        "\u2012": "-",
+        "\u2212": "-",
+        "\u2032": "'",
+        "\u2033": '"',
+        "\u00d7": "x",
+        "\u2044": "/",
         "\u2013": "-",
         "\u2014": "-",
         "\u2026": "...",
@@ -139,12 +155,19 @@ _PLAIN = str.maketrans(
     }
 )
 
+_FRACTION = re.compile("(\\d)([\u00bc-\u00be\u2150-\u215e])")
+
 
 def plain(text: str) -> str:
     """Letters every phone gets at the cheap rate: one curly quote or emoji more than
     doubles what a text costs."""
-    text = unicodedata.normalize("NFKD", (text or "").translate(_PLAIN))
-    return " ".join(text.encode("ascii", "ignore").decode().split())
+    text = _FRACTION.sub(r"\1 \2", text or "")  # 6\u00bd is 6 1/2, never 612
+    text = unicodedata.normalize("NFKD", text.translate(_PLAIN)).replace("\u2044", "/")
+    # An accent goes, its letter stays; anything else leaves a gap, so nothing runs together.
+    kept = "".join(
+        c if c.isascii() else "" if unicodedata.category(c) in ("Mn", "Cf") else " " for c in text
+    )
+    return " ".join(kept.split())
 
 
 def link(path: str) -> str:
@@ -178,9 +201,11 @@ def _records(url: str = "") -> str:
     )
 
 
-def words_for(answer) -> str | None:
+def words_for(answer, user) -> str | None:
     """An answer of the assistant as a text, or None when it has none for the board to
     be spared the question."""
+    from community import assistant_mine
+
     if answer.outcome in ("about_me", "playful"):
         return fit(answer.summary)
     if answer.outcome == "failed":
@@ -189,26 +214,36 @@ def words_for(answer) -> str | None:
     mine = answer.mine
     if answer.outcome == "answered":
         url = answer.sources[0].url if answer.sources else ""
+        if answer.steps and not url:
+            url = answer.steps[0].button[1]
         if answer.given:
             return fit(answer.given[0].text, answer.given[0].url)
-        if answer.steps:
-            step = answer.steps[0]
-            return fit(f"{lead}{step.title}: {step.text}", step.button[1], always=True)
-        words = " ".join([answer.summary, *(f"{task}: {who}." for task, who in answer.others)])
+        steps = answer.steps if answer.in_parts else answer.steps[:1]
+        words = " ".join(
+            [answer.summary, answer.note]
+            + ([] if answer.sources else [f"{step.title}: {step.text}" for step in steps])
+            + [f"{task}: {who}." for task, who in answer.others]
+        )
         if mine is not None and mine.intent not in PUBLIC_INTENTS:
             url = mine.link[1] if mine.link else url
         if answer.sources:
             words += f" (Source: {answer.sources[0].label})"
+            if any(source.read_once for source in answer.sources):
+                words += " Read from a scan: check the figures on the page itself."
         return fit(lead + words, url, always=True)
     if mine is not None:
         url = mine.link[1] if mine.link else ""
-        if mine.intent in PUBLIC_INTENTS and not mine.board:
+        # The homeowner view, for a board member with a home too. Board and staff without one
+        # get the board's own view (executive sessions, drafts): never in a text.
+        if mine.intent in PUBLIC_INTENTS and not assistant_mine.board_side(user, None):
             return fit("; ".join(line.text for line in mine.lines), url, always=True)
+        if mine.link is None and [line.text for line in mine.lines] == [assistant_mine.NO_HOME]:
+            return fit(assistant_mine.NO_HOME)
         return _records(url)
     if answer.board_mode:
         return f"The steps for that are in {answer.board_mode}. Sign in: {link(reverse('home'))}"
     if answer.cant_see:
-        return _records()
+        return f"I can't find anything about that for you in the portal: {link(reverse('home'))}"
     return None
 
 
@@ -238,8 +273,8 @@ def to_board(user, question: str, row: HelperText, *, why: str) -> str:
             lot=assistant.send_lots(user)[0],
             actor=user,
         )
-    except assistant.AssistantError:
-        return f"{why}, and I couldn't pass it on. Please ask the board in the portal: {ask}"
+    except assistant.AssistantError as exc:
+        return f"{why}, and I couldn't pass it on. {plain(str(exc))} {ask}"
     HelperText.objects.unscoped("sms helper: sent on").filter(pk=row.pk).update(request_id=made.pk)
     return _forwarded(why, made.pk)
 
@@ -249,6 +284,7 @@ def _forwarded(why: str, request_id: int) -> str:
     return f"{why}, so I've forwarded your question to the board. Their reply will be here: {url}"
 
 
+CALL_911 = "If this is an emergency, call 911 now. "
 DONT_KNOW = "I don't know the answer to that"
 NOT_NOW = "I can't look things up right now"
 
@@ -272,7 +308,7 @@ def reply_to(user, question: str, row: HelperText) -> str:
     except Exception as exc:  # a fault in one answer: a person gets the question instead
         logger.exception("sms_helper.ask_failed", extra={"exc_type": type(exc).__name__})
         return to_board(user, question, row, why=NOT_NOW)
-    words = words_for(answer)
+    words = words_for(answer, user)
     if words is not None:
         return words
     why = NOT_NOW if answer.outcome == "failed" else DONT_KNOW
@@ -310,18 +346,24 @@ def _stopped() -> None:
     record_event("sms.opted_out", actor=None, metadata={"by": "text"})
 
 
-def _stranger(row: HelperText, number: str) -> None:
-    """A number no login confirmed: told once a month how to be recognized."""
+def _stranger(row: HelperText, number: str, *, urgent: bool) -> None:
+    """A number no login confirmed: told once a month how to be recognized (once a day when
+    it sounds like an emergency). The shared limit is counted first, so a day it was full
+    never uses up the number's own answer."""
     who = salted_hmac("comms.sms_helper.stranger", number).hexdigest()[:24]
-    if rate_limit.over(f"sms-helper-stranger:{who}", 1, window=30 * 86400) or rate_limit.over(
-        "sms-helper-strangers", STRANGERS_PER_DAY, window=86400
+    bucket, days = (f"sms-helper-stranger-911:{who}", 1) if urgent else (who, 30)
+    if (
+        rate_limit.over(f"sms-helper-stranger-today:{who}", 3, window=86400)
+        or rate_limit.over("sms-helper-strangers", STRANGERS_PER_DAY, window=86400)
+        or rate_limit.over(f"sms-helper-stranger:{bucket}", 1, window=days * 86400)
     ):
         _finish(row, HelperTextState.IGNORED)
         return
     _reply(
         row,
         number,
-        plain(
+        (CALL_911 if urgent else "")
+        + plain(
             f"{settings.SITE_NAME}: I don't recognize this number, so I can't answer here. If "
             "you live here, sign in and confirm your cell number on My profile, then text me "
             f"again: {link(reverse('home'))} {sms.STOP_NOTE}"
@@ -336,22 +378,26 @@ def handle(row: HelperText, text: sms.Incoming) -> None:
     words = " ".join((text.body or "").split())
     word = words.lower().strip(" .!\"'")
     number = text.sender
-    if word in STOP_WORDS:
-        if stop_sms(number=number):
+    if word in STOP_WORDS or STOP_ASKED.fullmatch(word):
+        # A number confirmed again after this text stays.
+        if stop_sms(number=number, before=text.at):
             _stopped()
         return _finish(row, HelperTextState.IGNORED)
     if (
         word in TWILIO_WORDS
         # Only words of thanks, a thumbs up, or a photo on its own.
         or set(re.findall(r"\w+", word)) <= NO_ANSWER
+        # A test system answers its test phone only: the live portal may share the number.
+        or not sms.answers(number)
         # Before the launch only the board and sysadmins get texts, and an answer kept
         # for the launch would arrive weeks late.
         or (mailhold.active() and not mailhold.number_allowed(number))
     ):
         return _finish(row, HelperTextState.IGNORED)
+    urgent = bool(EMERGENCY.search(words))
     user = person_at(number)
     if user is None:
-        return _stranger(row, number)
+        return _stranger(row, number, urgent=urgent)
     if rate_limit.over(f"sms-helper:{user.pk}", REPLIES_PER_DAY, window=86400):
         return _finish(row, HelperTextState.IGNORED)  # also two machines answering each other
     mine = HelperText.objects.for_user(user)
@@ -360,8 +406,8 @@ def handle(row: HelperText, text: sms.Incoming) -> None:
     ).exists()
     HelperText.objects.unscoped("sms helper: who").filter(pk=row.pk).update(user=user)
     reply = f"{name_for(user)}: {reply_to(user, words, row)}"
-    if EMERGENCY.search(words):
-        reply = f"If this is an emergency, call 911 now. {reply}"
+    if urgent:
+        reply = CALL_911 + reply
     if first:
         reply += f" I'm an AI helper and can be wrong. {sms.STOP_NOTE}"
     return _reply(row, number, plain(reply))
@@ -375,6 +421,13 @@ def _started() -> datetime.datetime:
     if made:
         sms.drop_sample_reply()
     return row.at
+
+
+def _pause(now) -> None:
+    """Off, or held after a restore: what comes in meanwhile is never answered later."""
+    from core.models import Heartbeat
+
+    Heartbeat.objects.filter(name=BEAT).update(at=now)
 
 
 def _claim(text: sms.Incoming, now) -> HelperText | None:
@@ -397,8 +450,10 @@ def poll(now: datetime.datetime | None = None) -> dict:
 
     now = now or timezone.now()
     if not available() or not sms.can_send():
+        _pause(now)
         return {"state": "off"}
     if restored.holding():  # after a restore: what the backup doesn't know was answered
+        _pause(now)
         return {"held": True}
     since = max(_started(), now - MAX_AGE)
     counts = {"read": 0, "failed": 0}
@@ -419,14 +474,27 @@ def poll(now: datetime.datetime | None = None) -> dict:
 
 
 def forget(now=None) -> int:
+    """Rows go after 90 days; one whose request is still open stays until it is closed, so
+    the board's late reply is texted too."""
+    from operations.models import OPEN_REQUEST_STATES
+
     old = (now or timezone.now()) - KEEP
-    return HelperText.objects.unscoped("sms helper: old").filter(received_at__lt=old).delete()[0]
+    rows = HelperText.objects.unscoped("sms helper: old").filter(received_at__lt=old)
+    return rows.exclude(request__state__in=OPEN_REQUEST_STATES).delete()[0]
 
 
 # --- The board's reply -----------------------------------------------------------------
 
 
-def board_replied(obj, message) -> None:
+def board_resolved(obj, actor) -> None:
+    """Closed without a reply: the same text, unless a reply was announced already."""
+    from comms import texts
+
+    if not texts.reply_announced(obj.pk):
+        board_replied(obj, None, author_id=actor.pk)
+
+
+def board_replied(obj, message, *, author_id: int | None = None) -> None:
     """The board answered a question that came by text: a text with the link to its reply
     (never the reply's words, as in the email). A problem here never touches the reply."""
     from comms import texts
@@ -438,8 +506,11 @@ def board_replied(obj, message) -> None:
                 .filter(request_id=obj.pk, user_id=obj.requested_by_id)
                 .first()
             )
-            if row is not None and row.user_id != message.author_id:
-                texts.queue_board_reply(row.user_id, request_id=obj.pk, message_id=message.pk)
+            author_id = message.author_id if message is not None else author_id
+            if row is not None and row.user_id != author_id:
+                texts.queue_board_reply(
+                    row.user_id, request_id=obj.pk, message_id=message.pk if message else 0
+                )
     except Exception as exc:
         logger.warning("sms_helper.reply_not_texted", extra={"exc_type": type(exc).__name__})
 

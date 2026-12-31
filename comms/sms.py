@@ -353,6 +353,17 @@ def read_incoming(since: datetime.datetime) -> list[Incoming]:
     return service.incoming(since) if service.available else []
 
 
+def answers(number: str) -> bool:
+    """Whether this system answers texts from ``number``: a test system only its test phone."""
+    from comms import testmail
+    from core import environment
+
+    if testmail.active():
+        return testmail.sms_target(number) == number
+    target = environment.sms_target()
+    return target is None or target == number
+
+
 def drop_sample_reply() -> None:
     """Take Twilio's sample auto-reply off the portal's number, when Twilio is in use."""
     from core import credentials
@@ -780,7 +791,7 @@ def link_withdrawn(path: str) -> bool:
     )
 
 
-def _invitation(number: str) -> str:
+def invitation_for(number: str) -> str:
     from comms import sms_helper
 
     try:
@@ -802,7 +813,7 @@ def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
     # Its announcement was taken down before the texts went out: nobody gets it.
     numbers = [] if link_withdrawn(notice.link_path) else sms_recipients()
     for number in numbers:
-        body = compose(notice.message, notice.link_path, _invitation(number))
+        body = compose(notice.message, notice.link_path, invitation_for(number))
         try:
             result = out.send(number, body)
         except SmsNotConfigured:

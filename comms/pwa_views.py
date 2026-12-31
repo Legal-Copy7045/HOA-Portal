@@ -23,7 +23,7 @@ from django.templatetags.static import static
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from comms import drafts, push, sms
+from comms import drafts, push, sms, sms_helper
 from comms.models import UrgentNotice
 from core import features, policy
 
@@ -387,6 +387,7 @@ def urgent_notice(request):
             "text_need": sms.setup_need(),
             "notices": notices,
             "stop_note": sms.STOP_NOTE,
+            "helper_on": sms_helper.available(request),
             "chosen": text_choice_counts(),
             "sent": texts.sent_this_month(),
             "night": not texts.daytime(),

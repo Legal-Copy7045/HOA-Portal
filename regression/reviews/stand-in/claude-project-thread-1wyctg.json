@@ -1,0 +1,217 @@
+{
+ "branch": "claude/project-thread-1wyctg",
+ "reviewed_commit": "fcd906204684ee8476ea6a3fbc791fee94213099",
+ "reviewed_at": "2026-12-31 21:02 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The helper introduces itself by the wrong name in a text",
+   "file": "comms/sms_helper.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "Plain emergency words get no 'call 911'",
+   "file": "comms/sms_helper.py",
+   "line": 66,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "After a pause, up to 12 hours of old texts are answered, some a second time",
+   "file": "comms/sms_helper.py",
+   "line": 403,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "'opt-out' and 'stop texting me' are treated as questions",
+   "file": "comms/sms_helper.py",
+   "line": 339,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "A fault making the invitation line loses a payment or dues text",
+   "file": "comms/texts.py",
+   "line": 503,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A fraction in an answer is texted as a different number (6\u00bd feet becomes 612 feet)",
+   "file": "comms/sms_helper.py",
+   "line": 127,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "medium",
+   "title": "When an answer has steps, the answer itself is left out of the text",
+   "file": "comms/sms_helper.py",
+   "line": 194,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "medium",
+   "title": "Board members, the manager with a home and committee members never get meetings, events or announcements by text",
+   "file": "comms/sms_helper.py",
+   "line": 205,
+   "outcome": "fixed",
+   "note": "news is texted to board members with a home (homeowner view); board and staff without a home still get the link, since theirs is the board's own view"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "medium",
+   "title": "The helper answers in another helper's name and character",
+   "file": "comms/sms_helper.py",
+   "line": 267,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "Texts sent while the feature was off are answered when it is turned on again",
+   "file": "comms/sms_helper.py",
+   "line": 370,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "A STOP read late removes a number confirmed after it",
+   "file": "comms/sms_helper.py",
+   "line": 340,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "'Sign in to see that' is texted when there is nothing to see",
+   "file": "comms/sms_helper.py",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "A stranger can be shut out for a month without ever being answered",
+   "file": "comms/sms_helper.py",
+   "line": 316,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An emergency text from an unknown number is not told to call 911",
+   "file": "comms/sms_helper.py",
+   "line": 346,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "One fault in the invitation stops the whole batch of payment texts",
+   "file": "comms/texts.py",
+   "line": 503,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "Resolving a texted question sends no text",
+   "file": "comms/sms_helper.py",
+   "line": 429,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "A board reply after 90 days is not texted",
+   "file": "comms/sms_helper.py",
+   "line": 421,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-513",
+   "severity": "low",
+   "title": "Thanks in a sentence is treated as a question and can reach the board",
+   "file": "comms/sms_helper.py",
+   "line": 344,
+   "outcome": "fixed",
+   "note": "more words of thanks are left alone; other off-topic questions still go to the board, as the owner asked"
+  },
+  {
+   "id": "SIR-514",
+   "severity": "low",
+   "title": "At the open-request limit the text sends the person to a page that refuses too",
+   "file": "comms/sms_helper.py",
+   "line": 241,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-515",
+   "severity": "low",
+   "title": "Warnings shown beside an answer in the portal are missing from the text",
+   "file": "comms/sms_helper.py",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-516",
+   "severity": "low",
+   "title": "On a shared phone the payment text names one helper and another answers",
+   "file": "comms/texts.py",
+   "line": 118,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-517",
+   "severity": "low",
+   "title": "A refreshed test box turns the feature on by itself and reads the live number",
+   "file": "comms/tasks.py",
+   "line": 229,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  },
+  {
+   "id": "SIR-518",
+   "severity": "info",
+   "title": "The Urgent texts page no longer shows the whole text",
+   "file": "templates/comms/urgent_notice.html",
+   "line": 15,
+   "outcome": "fixed",
+   "note": "fixed, with a test in test_sms_helper.py where behavior changed"
+  }
+ ]
+}
