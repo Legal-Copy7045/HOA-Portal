@@ -319,6 +319,9 @@ _TONES = {
         "canceled",  # a refund Stripe canceled: the money did not go back (D-REFUND-RECEIPT)
     },
     "neutral": {
+        "new",  # a text to the helper (D-SMS-HELPER)
+        "replying",
+        "ignored",
         "filed",  # an inbound email filed (0.70.0)
         "junk_deleted",  # junk deleted from the Inbox (0.70.0)
         "void",

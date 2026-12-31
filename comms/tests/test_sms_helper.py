@@ -112,10 +112,11 @@ def test_only_the_communitys_news_is_written_out(on, intent):
         intent, "Heading", [assistant_mine.Line("You owe $123.45")], ("Open", "/my-account/")
     )
     words = sms_helper.words_for(assistant.Answer("mine", mine=mine))
-    assert ("$123.45" in words) == (intent in {"next_meeting", "events", "announcements"})
+    news = intent in {"next_meeting", "events", "announcements"}
+    assert ("$123.45" in words) == news
     assert "/my-account/" in words
     both = assistant.Answer("answered", summary="Dues are monthly.", mine=mine)
-    assert "$123.45" not in sms_helper.words_for(both)
+    assert ("$123.45" in sms_helper.words_for(both)) == news
 
 
 def test_a_balance_question_gets_a_link_and_no_figure(on, fake, phone):
@@ -522,8 +523,7 @@ def test_steps_never_push_out_the_answer_and_its_source(on):
 def test_a_note_and_a_scan_nobody_compared_are_said(on):
     quote = assistant.Quote("Declaration", "x", "/documents/1/", read_once=True)
     words = sms_helper.words_for(
-        assistant.Answer("answered", summary="Yes.", note="The Bylaws don't say.", quotes=[quote]),
-        on["owner"],
+        assistant.Answer("answered", summary="Yes.", note="The Bylaws don't say.", quotes=[quote])
     )
     assert "The Bylaws don't say." in words and "Read from a scan" in words
 

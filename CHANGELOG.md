@@ -15,10 +15,7 @@ is described in `docs/claude/development.md` (Release notes).
 
 People can text a question to the number the portal's texts come from, and the helper they picked answers. It is off until a board member turns it on.
 
-Action needed:
-
-- When you want it, a board member turns on Text the helper under Settings, Features. Urgent text messages and the Help assistant must be on. Turn it on in one portal only when two share a Twilio number.
-- Then text the number from a phone confirmed on My profile, and see that the helper answers within about a minute.
+- Action needed: when you want it, a board member turns on Text the helper under Settings, Features. Urgent text messages and the Help assistant must be on. Turn it on in one portal only when two share a Twilio number. Then text the number from a phone confirmed on My profile, and see that the helper answers within about a minute.
 
 ### Added
 
