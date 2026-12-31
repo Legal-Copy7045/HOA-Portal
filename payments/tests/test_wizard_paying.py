@@ -201,3 +201,51 @@ def test_paying_by_check_is_named_only_while_checks_are_accepted(client, buyer, 
     rules[pay_services.ACCEPT_CHECKS_RULE] = "no"
     page = client.get(_pay()).content.decode()
     assert line not in page and words not in page and "no longer accepts checks" in page
+
+
+def test_a_waiting_bank_account_is_not_set_up_twice(client, aw, buyer):
+    """0.238.0 review (SIR-003): "Nothing is set up yet" was untrue while the bank account
+    was being verified, and Continue was grayed out."""
+    _send(client, method="us_bank_account")
+    (setup,) = _setups()
+    aw["fake"].complete_setup(setup.session_id, status="requires_action")
+    client.get(reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id})
+    page = client.get(_pay()).content.decode()
+    assert "Your bank account is being verified." in page and 'name="method"' not in page
+    assert "Nothing is set up yet" not in page
+    assert " disabled" not in page.split("wizard-foot")[1].split("</form>")[0]
+    # A Set up pressed on the page as it was before starts nothing.
+    assert _send(client, method="us_bank_account")["Location"] == _pay()
+    assert len(_setups()) == 1
+    assert client.post(_pay(), {"action": "next"})["Location"].endswith("/done/")
+
+
+def test_paused_automatic_payments_can_be_set_up_again(client, buyer, monkeypatch):
+    from community import owner_setup
+
+    monkeypatch.setattr(owner_setup, "autopay_pending", lambda user, lot: "paused")
+    page = client.get(_pay()).content.decode()
+    assert 'data-testid="autopay-paused"' in page and page.count('name="method"') == 3
+    assert "Automatic payments are paused, so" in page and "Nothing is set up yet" not in page
+
+
+def test_set_up_after_automatic_payments_were_switched_off_says_so(client, buyer, monkeypatch):
+    """0.238.0 review (SIR-508): the step was passed without a word."""
+    from payments import services as pay_services
+
+    monkeypatch.setattr(pay_services, "autopay_on", lambda request=None: False)
+    assert _send(client, method="card")["Location"] == _pay()
+    assert "Automatic payments can&#x27;t be set up right now." in (
+        client.get(_pay()).content.decode()
+    )
+    assert _passed(buyer) is None and not _setups()
+
+
+def test_no_set_up_starts_while_viewing_as_a_demo_persona(client, buyer, monkeypatch):
+    """0.238.0 security review (SIR-505): demo mode refuses the payment pages by address,
+    and this step has its own."""
+    from core import demo_mode
+
+    monkeypatch.setattr(demo_mode, "switched", lambda request=None: True)
+    assert _send(client, method="card").status_code == 403
+    assert not _setups()

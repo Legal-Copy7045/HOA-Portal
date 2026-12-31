@@ -578,11 +578,13 @@ def _pay_context(request) -> dict:
     lot = homes[0] if homes else None
     covered = wiz.household_autopay(request.user, lot) if lot is not None else None
     can_autopay = bool(lot) and autopay_on(request) and policy.can(request.user, "payments.pay")
+    pending = wiz.autopay_pending(request.user, lot) if can_autopay and not covered else ""
     return {
         "lot": lot,
         "covered": covered,
+        "pending": pending,
         "can_autopay": can_autopay,
-        "cards": wiz.pay_cards(lot) if can_autopay and not covered else [],
+        "cards": wiz.pay_cards(lot) if can_autopay and not covered and pending != "waiting" else [],
         # The board's "show the HOA's costs" setting, as on My account's cards.
         "show_costs": _costs_shown(),
         "online": online_payments_enabled(request),
@@ -659,7 +661,18 @@ def _act_pay(request, action):
         return None
     context = _pay_context(request)
     if not context["cards"]:  # nothing to pick: covered, or no automatic payments here
-        return None
+        if "method" not in request.POST:
+            return None
+        # Set up, pressed on a page opened before that changed: never passed as set up
+        # without a word (0.238.0 review, SIR-508).
+        if context["covered"] or context["pending"]:  # the step says which
+            messages.info(
+                request,
+                "Your home's automatic payments were already set up, so nothing was started.",
+            )
+        else:
+            messages.error(request, "Automatic payments can't be set up right now.")
+        return redirect("owner_setup_step", step=wiz.PAY)
     if request.POST.get("method") not in _PAY_METHODS:
         messages.error(request, PICK_A_WAY)
         return redirect("owner_setup_step", step=wiz.PAY)
@@ -738,9 +751,13 @@ def _done(request, practice=None):
         # As in real use, passing or skipping Paying is not payments set up.
         from payments.services import autopay_on
 
-        pay_set = bool(practice.get("paying")) or practice["s"] == "covered"
         pay_url = ""
         pay_offered = autopay_on(request)
+        pay_set = (
+            bool(practice.get("paying"))
+            or practice["s"] == "covered"
+            or (row.pay_at and not pay_offered)
+        )
     helper = None
     if wiz.helpers_ready(request):
         from django.utils.safestring import mark_safe
@@ -767,7 +784,7 @@ def _done(request, practice=None):
             "pay_set": pay_set,
             "pay_url": pay_url,
             # Owner 2026-12-30: never "You're all set" while something here is left to do.
-            "all_done": bool(reach["chosen"]) and (pay_set or not (pay_url or practice)),
+            "all_done": bool(reach["chosen"]) and (pay_set or not pay_offered),
             "pay_offered": pay_offered,
             **(_practice_tag(request, practice) if practice else {}),
         },

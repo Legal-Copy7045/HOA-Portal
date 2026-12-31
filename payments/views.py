@@ -691,9 +691,13 @@ def _autopay_back(request, lot) -> str:
 def autopay_start(request, lot_id):
     """POST: start the set-up on Stripe's hosted page. (A GET returns to the
     page.)"""
+    from core import demo_mode
     from payments import autopay as auto
 
     policy.require(request.user, "payments.pay")
+    # Demo mode refuses this page by its address; the setup steps call it from
+    # theirs, so the refusal is here too (0.238.0 security review, SIR-505).
+    demo_mode.refuse_switched(request)
     lot = _autopay_lot(request, lot_id)
     if request.method != "POST":
         return redirect(hub.option_url(lot.pk, hub.MONTHLY))

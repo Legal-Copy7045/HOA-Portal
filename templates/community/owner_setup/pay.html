@@ -7,8 +7,10 @@
   {% if covered %}
     <div class="wizard-covered" data-testid="household-covered">{% icon "check" %}<span><strong>{% if covered.who %}{{ covered.who }} already set up{% else %}Your household already has{% endif %} automatic payments, so you're covered.</strong>{% if covered.kind %} They're paid from a {{ covered.kind }}.{% endif %}</span></div>
     <p class="small muted">Automatic payments are one per home. {% if first_charge %}{% else %}To make an extra payment, use {% if practice %}Pay now{% else %}<a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a>{% endif %} on My account.{% endif %}</p>
+  {% elif pending == "waiting" %}
+    <div class="wizard-covered" data-testid="autopay-pending">{% icon "info" %}<span><strong>Your bank account is being verified.</strong> Automatic payments start once that's done. My account shows what's left to do.</span></div>
   {% elif can_autopay and cards %}
-    <p>Pay automatically each month and never think about it again. Pick how:</p>
+    <p>{% if pending == "paused" %}<strong data-testid="autopay-paused">Your automatic payments are paused</strong> because a payment didn't go through. Set up a way to pay to start them again:{% else %}Pay automatically each month and never think about it again. Pick how:{% endif %}</p>
     <form method="post" action="{% url 'owner_setup_step' 'pay' %}" data-testid="wizard-autopay">{% csrf_token %}
       <input type="hidden" name="practice_run" value="{{ practice_run }}">
       <input type="hidden" name="action" value="next">
@@ -35,7 +37,7 @@
 {# Grayed out while there is a payment to set up: Set up on a card goes on, or Skip for now (owner 2026-12-30: "it's too easy to hit it and not set up a payment"; "the grayed out ... button will never do anything and I'm ok with that"). #}
 {% block next_attrs %}{% if can_autopay and cards and not covered %} disabled{% endif %}{% endblock %}
 {# Skipping asks first, while there is something to set up (owner 2026-12-30). #}
-{% block skip_attrs %}{% if can_autopay and cards and not covered %} data-confirm="Skip setting up a payment? Nothing is set up yet, so you'll need to make each payment yourself. You can set this up later on My account." data-confirm-no="Go back" data-confirm-yes="Skip for now" data-confirm-caution="{% static 'img/icons.svg' %}#alert"{% endif %}{% endblock %}
+{% block skip_attrs %}{% if can_autopay and cards and not covered %} data-confirm="Skip setting up a payment? {% if pending == "paused" %}Automatic payments are paused{% else %}Nothing is set up yet{% endif %}, so you'll need to make each payment yourself. You can set this up later on My account." data-confirm-no="Go back" data-confirm-yes="Skip for now" data-confirm-caution="{% static 'img/icons.svg' %}#alert"{% endif %}{% endblock %}
 {% block step_fields %}
   {% if check_line and can_autopay and cards and not covered %}<p class="small muted" data-testid="wizard-check-line">{{ check_line }}</p>{% endif %}
   {% if no_checks_line %}<p class="small muted">The association no longer accepts checks.</p>{% endif %}

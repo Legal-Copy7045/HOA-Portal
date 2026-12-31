@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-kji2wm",
- "reviewed_commit": "702dc81e4e7faba8b15fdf842472627c5f41afdc",
- "reviewed_at": "2026-12-30 14:59 UTC",
+ "reviewed_commit": "382866c8097f45292542233ab28fec18d314fb30",
+ "reviewed_at": "2026-12-31 19:57 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -50,6 +50,60 @@
    "line": 683,
    "outcome": "not-real",
    "note": "A paused set-up counts as set up on purpose (0.166 rule on checklist.autopay_on): offering it again would start a second one, and My account says it is paused."
+  },
+  {
+   "id": "SIR-505",
+   "severity": "medium",
+   "title": "The Paying step now starts a real Stripe set-up while viewing as a demo persona, past the demo-mode refusal",
+   "file": "community/owner_setup_views.py",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "autopay_start refuses while switched; test posts the step"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "A practice run can never end with \"You're all set!\" where automatic payments aren't offered",
+   "file": "community/owner_setup_views.py",
+   "line": 770,
+   "outcome": "fixed",
+   "note": "practice follows whether automatic payments are offered; test"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "With a bank account awaiting verification or paused automatic payments, Continue is grayed out and Skip says nothing is set up",
+   "file": "templates/community/owner_setup/pay.html",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "the step says verified/paused; no second set-up while waiting; tests"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "The Paying step says \"Nothing is set up yet\" while a bank account is being verified or automatic payments are paused",
+   "file": "templates/community/owner_setup/pay.html",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "the step says verified/paused; no second set-up while waiting; tests"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "low",
+   "title": "A practice run ends with \"Almost done\" where automatic payments are not offered, though a real owner sees \"You're all set!\"",
+   "file": "community/owner_setup_views.py",
+   "line": 741,
+   "outcome": "fixed",
+   "note": "practice follows whether automatic payments are offered; test"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "Pressing Set up passes the Paying step without a word when automatic payments were switched off after the page opened",
+   "file": "community/owner_setup_views.py",
+   "line": 661,
+   "outcome": "fixed",
+   "note": "back to the step with a message; test"
   }
  ]
 }

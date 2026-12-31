@@ -237,6 +237,23 @@ def household_autopay(user, lot) -> dict | None:
     return {"who": who, "kind": kind, "schedule": info.get("schedule_text", "")}
 
 
+def autopay_pending(user, lot) -> str:
+    """ "waiting" while a bank account is being verified (the step offers no second
+    set-up), "paused" after a payment didn't go through (setting up again is what
+    starts it), else "" (0.238.0 review, SIR-003)."""
+    from payments import autopay as auto
+
+    try:
+        info = auto.for_payer(user, lot)
+    except Exception:  # autopay unavailable: the step shows the plain options
+        return ""
+    if not info or info["status"] == auto.ON:
+        return ""
+    if info["waiting"]:
+        return "waiting"
+    return "" if info["status"] == auto.OFF else "paused"
+
+
 def pay_cards(lot) -> list[dict]:
     """The autopay cost cards (owner 2026-12-15): Bank, Debit, Credit with
     the monthly amount, the surcharge and the HOA's costs, one Cheapest;

@@ -618,6 +618,21 @@ def test_a_practice_without_a_set_up_never_says_paying_is_done(client, monkeypat
     assert "not set up yet" in page
 
 
+def test_a_practice_ends_as_real_use_does_without_automatic_payments(client, monkeypatch):
+    """0.238.0 review (SIR-002): practice said "Almost done", a real owner "You're all set!"."""
+    from payments import services as pay_services
+
+    pay = _practice_paying(client, monkeypatch)
+    monkeypatch.setattr(pay_services, "autopay_on", lambda request=None: False)
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "next"})
+    client.post(
+        reverse("owner_setup_step", args=["reach"]), {"action": "next", "delivery": "email"}
+    )
+    client.post(pay, {"action": "next"})
+    page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert "You're all set!" in page and "not set up yet" not in page
+
+
 def test_the_practice_payment_page_is_for_practice_runs_only(client, owner, monkeypatch):
     """The real steps ignore its address and its answer; an unknown method opens nothing."""
     pay = reverse("owner_setup_step", args=["pay"])
