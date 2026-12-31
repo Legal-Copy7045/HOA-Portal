@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "55a1761ad60b31f394ea42ee3f6ee8a9c83dd596",
- "reviewed_at": "2026-12-31 22:52 UTC",
+ "reviewed_commit": "e632bf31daa8d5579715f40eb2fd7651d6e5b7a8",
+ "reviewed_at": "2026-12-31 23:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -329,6 +329,16 @@
    "line": 386,
    "outcome": "fixed",
    "note": "fixed after the third round"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A request to stop is thrown away when Twilio can't be read once during a restore hold",
+   "file": "comms/sms_helper.py",
+   "line": 486,
+   "outcome": "catch-up",
+   "note": "low: only in a restore hold, after a failed Twilio read, for a stop written as a sentence",
+   "issue": "#838"
   }
  ]
 }
