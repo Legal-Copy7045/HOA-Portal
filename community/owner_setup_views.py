@@ -735,10 +735,16 @@ def _done(request, practice=None):
         # check mark (owner 2026-12-21: a skipped step showed as done; stand-in SIR-1105:
         # a skipped getting-started step is not automatic payments either).
         autopay = checklist.autopay_on(request.user, request)
-        pay_set = bool(row and row.pay_at) and autopay is not False
+        homes = wiz.homes(request.user)
+        # Paused after a payment that didn't go through is not paying either (#858).
+        paused = bool(homes) and wiz.autopay_pending(request.user, homes[0]) == "paused"
+        pay_set = bool(row and row.pay_at) and autopay is not False and not paused
         # Owner 2026-12-21 ("There needs to be an ability to pay"): Set up payments right here
         # while automatic payments can be set up and aren't, whatever the Paying step said.
-        pay_url = "" if pay_set else checklist.payment_url(request.user, request)
+        if paused:
+            pay_url = reverse("autopay", args=[homes[0].pk])
+        else:
+            pay_url = "" if pay_set else checklist.payment_url(request.user, request)
         pay_offered = bool(pay_url)
     else:
         from types import SimpleNamespace
@@ -751,7 +757,7 @@ def _done(request, practice=None):
         # As in real use, passing or skipping Paying is not payments set up.
         from payments.services import autopay_on
 
-        pay_url = ""
+        pay_url, paused = "", False
         pay_offered = autopay_on(request)
         pay_set = (
             bool(practice.get("paying"))
@@ -786,6 +792,7 @@ def _done(request, practice=None):
             # Owner 2026-12-30: never "You're all set" while something here is left to do.
             "all_done": bool(reach["chosen"]) and (pay_set or not pay_offered),
             "pay_offered": pay_offered,
+            "pay_paused": paused,
             **(_practice_tag(request, practice) if practice else {}),
         },
     )

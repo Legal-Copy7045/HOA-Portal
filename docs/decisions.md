@@ -6409,6 +6409,6 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 **Checks**: while the board accepts them, a small line under the cards says "Paying by check? Press Skip for now. My account shows where to mail it.", then the check fee when one is set.
 
-**Practice runs** show a stand-in page where the payment page would open, and their last screen marks Paying as done only when it was set up there.
+**Practice runs** show a stand-in page where the payment page would open, and their last screen marks Paying as done only when it was set up there, when the household is already covered, or when automatic payments aren't offered and the step was passed.
 
 **While a bank account is being verified** the step says so and offers no second set-up; after a payment that didn't go through it says automatic payments are paused and offers the cards again. Set up pressed on a page opened before that changed returns to the step with a message. No set-up starts while viewing as a demo persona (0.238.0 reviews).

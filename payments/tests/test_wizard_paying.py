@@ -264,3 +264,21 @@ def test_no_text_code_is_sent_while_viewing_as_a_demo_persona(buyer, monkeypatch
     ):
         with pytest.raises(sms.SmsError, match="demo persona"):
             call()
+
+
+def test_the_last_page_is_not_all_set_while_automatic_payments_are_paused(
+    client, buyer, monkeypatch
+):
+    """#858: paused after a payment that didn't go through counted as set up."""
+    from community import checklist, owner_setup
+
+    reach = reverse("owner_setup_step", args=["reach"])
+    client.post(reach, {"action": "next", "delivery": "email"})
+    client.post(_pay(), {"action": "skip"})
+    monkeypatch.setattr(checklist, "autopay_on", lambda user, request: True)
+    done = reverse("owner_setup_step", args=["done"])
+    assert "You're all set!" in client.get(done).content.decode()
+    monkeypatch.setattr(owner_setup, "autopay_pending", lambda user, lot: "paused")
+    page = client.get(done).content.decode()
+    assert "Almost done" in page and "automatic payments are paused" in page
+    assert 'data-testid="wizard-done-setup-pay"' in page
