@@ -211,7 +211,7 @@ def test_a_waiting_bank_account_is_not_set_up_twice(client, aw, buyer):
     aw["fake"].complete_setup(setup.session_id, status="requires_action")
     client.get(reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id})
     page = client.get(_pay()).content.decode()
-    assert "Your bank account is being verified." in page and 'name="method"' not in page
+    assert "A bank account for your home is being verified." in page and 'name="method"' not in page
     assert "Nothing is set up yet" not in page
     assert " disabled" not in page.split("wizard-foot")[1].split("</form>")[0]
     # A Set up pressed on the page as it was before starts nothing.
@@ -249,3 +249,18 @@ def test_no_set_up_starts_while_viewing_as_a_demo_persona(client, buyer, monkeyp
     monkeypatch.setattr(demo_mode, "switched", lambda request=None: True)
     assert _send(client, method="card").status_code == 403
     assert not _setups()
+
+
+def test_no_text_code_is_sent_while_viewing_as_a_demo_persona(buyer, monkeypatch):
+    """0.238.0 security review (EXP-001): the same gap in the step before, for texts."""
+    from comms import sms
+    from core import demo_mode
+
+    monkeypatch.setattr(demo_mode, "switched", lambda request=None: True)
+    for call in (
+        lambda: sms.start_verification(user=buyer, number="+1 610 555 0100"),
+        lambda: sms.confirm(user=buyer, code="123456"),
+        lambda: sms.turn_on_with_signin_number(user=buyer, number="+1 610 555 0100"),
+    ):
+        with pytest.raises(sms.SmsError, match="demo persona"):
+            call()
