@@ -11,6 +11,48 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.238.0 — 2026-12-31
+
+Activating an account and setting it up is shorter and clearer, and the Paying step can't be passed by mistake. Nothing needs to be done after installing.
+
+### Changed
+
+- The pages for activating and setting up an account say "By using this portal you agree to the privacy policy", in small print with a link, instead of the longer notice about Microsoft Clarity. Clarity still records these pages while it is on, and the privacy policy says so.
+- The sign-in photo shows behind every sign-in setup page, also the choice of a sign-in method and the recovery codes.
+- The recovery codes page has two buttons, Download and Print, and two short sentences.
+- The portal says "You're all set!" only when nothing is left to do. After the sign-in steps it says "Your sign-in is ready", and the last setup page says "Almost done" while something was skipped.
+- On the Paying step of account setup, Continue is grayed out while there is a payment to set up; Set up on each option opens the secure payment page, and Skip for now asks first.
+- While checks are accepted, the step says where to pay by check, with the check fee when one is set.
+
+### Fixed
+
+- A payment page that can't open keeps the owner on the step with the reason.
+- The Paying step says when a bank account is still being verified, or that automatic payments are paused after a payment didn't go through.
+- A practice run shows where the payment page opens, and no longer marks Paying as done when it was skipped.
+
+### Security
+
+- A payment can't be set up from the setup steps while viewing as a demo persona.
+
+## 0.237.0 — 2026-12-30
+
+The portal keeps why its background worker stopped, how long each job took and what came of it, so that "why" has an answer later. Nothing needs to be done after installing.
+
+### Added
+
+- Scheduled jobs and restarts lists the latest runs: when each started, how long it took, how it ended and its result. A sysadmin also sees what the run logged and the kind of error. A job's own page lists its last runs.
+- When the background worker starts again, the event timeline says why the last one ended: an update, a restart, the server going down, a job that hung, an error, or no word at all, which most often means it ran out of memory.
+- The Claude connector reads both, so a board member can ask "how long did the bank feed take last night?" or, as a sysadmin too, "why did the worker restart?".
+
+### Fixed
+
+- The Claude connector no longer tells which home added a photo to a vendor review, or that a sysadmin withdrew their own review.
+
+### Security
+
+- Passwords, keys, names, home addresses and contact details are taken out before a job's result is stored. An error gives its kind only, never its message.
+- Runs are kept for 30 days, and for 2 days when the job runs all day long and went well.
+
 ## 0.236.0 — 2026-12-30
 
 Board members can ask Claude whether an email or letter arrived, and who changed something. Nothing needs to be done after installing.

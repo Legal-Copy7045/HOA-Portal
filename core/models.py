@@ -129,6 +129,80 @@ class IssueRecord(models.Model):
         return f"{self.hour:%Y-%m-%d %H}:00 {self.kind} {self.event} ({self.count})"
 
 
+class JobRun(models.Model):
+    """One run of a background job (D-JOB-LOG, ``core.job_log``): when, how
+    long, how it ended and what it said, cleaned before it is stored. Never
+    a job's arguments, an error's message or a person. Kept 30 days, 2 for a
+    job that runs many times a day and went well (monitoring history, not a
+    record the rules keep)."""
+
+    class Outcome(models.TextChoices):
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+        CUT_OFF = "cut_off", "Cut off"
+
+    task = models.CharField(max_length=80)
+    job_id = models.BigIntegerField(null=True, blank=True)
+    started_at = models.DateTimeField()
+    seconds = models.FloatField(null=True, blank=True)  # nobody saw the end of one cut off
+    outcome = models.CharField(max_length=10, choices=Outcome.choices)
+    tries = models.PositiveIntegerField(default=1)
+    said = models.TextField(blank=True)  # its result, one figure to a line
+    # What the code logged and the class of an error: for who sees the Error reports.
+    events = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+        indexes = [
+            models.Index(fields=["started_at"]),
+            models.Index(fields=["task", "started_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.task} {self.started_at:%Y-%m-%d %H:%M} ({self.outcome})"
+
+    @property
+    def what(self) -> str:
+        from core.job_health import what
+
+        return what(self.task)
+
+    @property
+    def result(self) -> str:
+        return ", ".join(self.said.splitlines())
+
+    @property
+    def took(self) -> str:
+        if self.seconds is None:
+            return ""
+        if self.seconds < 1:
+            return "under a second"
+        if self.seconds < 90:
+            return f"{round(self.seconds)} second{'' if round(self.seconds) == 1 else 's'}"
+        minutes = round(self.seconds / 60)
+        return f"{minutes} minutes" if minutes < 120 else f"{self.seconds / 3600:.1f} hours"
+
+
+class WorkerLife(models.Model):
+    """The background worker that runs now, one row (D-JOB-LOG): the next one
+    reads here how it ended and writes that on the timeline."""
+
+    class Reason(models.TextChoices):
+        ASKED = "asked", "Asked to stop"
+        HUNG = "hung", "A job hung"
+        ERROR = "error", "An error"
+
+    started_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    reason = models.CharField(max_length=10, choices=Reason.choices, blank=True)
+    detail = models.CharField(max_length=120, blank=True)  # the job, or the error's class
+    release = models.CharField(max_length=40, blank=True)
+
+    def __str__(self) -> str:
+        return f"worker since {self.started_at:%Y-%m-%d %H:%M}"
+
+
 class AlertState(models.Model):
     """Which health checks are failing and when sysadmins were last told."""
 

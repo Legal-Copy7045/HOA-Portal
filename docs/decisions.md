@@ -6389,6 +6389,18 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 **Trade-off**: each try removes 31 copies at most, so a task cut off part way can remove up to 62, and its one-line result counts only the second try's. Only copies outside the retention counts are ever due, and those counts, the `KEEP` marks and legal holds are read again for the second try.
 
+## D-JOB-LOG. The portal keeps what its jobs did and why its worker stopped (2026-12-30)
+
+**Why**: the owner asked that Claude can read the logs, because "a lot of my questions are going to be 'why'". Two answers were nowhere to be read: why the background worker had stopped, and what a job had done and how long it took. Both were only in the server's own container log, which goes when the container is replaced.
+
+**How**: `core/job_log.py` runs around every job of the worker and keeps one `core.JobRun`: start, length, outcome, try, its result, and the names of the events the portal's own code logged meanwhile with the safe codes the Error reports use. `core.WorkerLife` is one row about the worker that runs now; the next one reads how it ended and writes that on the event timeline. A worker that ran out of memory can't write anything, so an end without a word is told as that, with the likely causes, not as a fact.
+
+**Kept short and clean**: 30 days, and 2 for the jobs that run all day long and went well. A result in words loses keys, names, home addresses and contact details before it is stored; an error gives its class only (D45); a log message in free text is not kept.
+
+**Shown**: the latest runs with their results on Scheduled jobs and restarts (who may see server tasks; what a run logged and the kind of error only to who may see the Error reports), the worker's stops on the event timeline (sysadmins), and both through the Claude connector to the same people.
+
+**Trade-off**: a run that was cut off has no length, and the job that removes old jobs is not listed, because it works inside the queue itself. A worker that keeps stopping within five minutes is told once an hour, so that it can't fill the timeline. The two jobs behind the sign-in help keep only failed runs: their result would tell whether an address has a login. After a restore the portal has forgotten how the last worker ended, and says only that it was restored.
+
 ## D-SETUP-PAY. The Paying step isn't passed by mistake (owner, 2026-12-30)
 
 **What happened**: signing up as a new owner after a sale, the owner reported that the step "just let me pick an option and continue on" and never opened the payment page. The step said "Pick how" over three cards, but only a Set up button inside each card opened the payment page: tapping a card did nothing, and Continue moved on with nothing set up and no word about it.

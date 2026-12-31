@@ -1,0 +1,9 @@
+# What each background job did and why the worker stopped (D-JOB-LOG).
+- feature: "Scheduled jobs and restarts lists the latest runs of the portal's jobs: when, how long, how each ended and its result, and for sysadmins what it logged, cleaned of keys and people before it is stored; kept 30 days, 2 for jobs that run all day long"
+  since: "0.237.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_job_log\\.py::test_(a_run|a_result|a_failure|a_log|a_long|a_job|every_task|install|the_worker_itself|old_runs|the_nightly|the_page)"]
+- feature: "The event timeline says why the background worker stopped: an update, a restart, the server going down, a hung job, an error or no word at all"
+  since: "0.237.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_job_log\\.py::test_(a_worker|a_part|a_database|a_restore|the_first|an_update|the_server|a_hung|an_error|the_command|the_watch)"]
