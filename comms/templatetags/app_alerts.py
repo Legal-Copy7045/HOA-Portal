@@ -59,7 +59,7 @@ def text_choices_panel(context):
     the card says why (owner 2026-12-24): what is still missing, to those who
     can set it up, and that this login has no choices, to someone who sets the
     portal up but has no home here and isn't on the board."""
-    from comms import sms, text_info, texts
+    from comms import sms, sms_helper, text_info, texts
     from community.services import sms_settings, text_choices, text_kinds
     from core import policy
 
@@ -81,4 +81,9 @@ def text_choices_panel(context):
         "text_choices": texts.switches(chosen, kinds) if chosen is not None else None,
         "text_kinds": [row["label"] for row in texts.switches({}, kinds)],
         "text_need": need,
+        "text_helper": (
+            {"number": text_info.shown_number(), "name": sms_helper.name_for(user)}
+            if ready and chosen is not None and sms_helper.available(context["request"])
+            else None
+        ),
     }

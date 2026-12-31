@@ -22,6 +22,7 @@
         <li><span>Urgent notices</span><span class="small muted">{{ sent.urgent }} sent · on for {{ chosen.urgent }}</span></li>
         <li><span>{% term %} reminders</span><span class="small muted">{{ sent.dues }} sent · on for {{ chosen.dues }}</span></li>
         <li><span>Payment messages</span><span class="small muted">{{ sent.payments }} sent · on for {{ chosen.payments }}</span></li>
+        {% if sent.helper %}<li><span>Answers from the helper</span><span class="small muted">{{ sent.helper }} sent</span></li>{% endif %}
         <li><span>Codes to confirm a number</span><span class="small muted">{{ sent.codes }} sent</span></li>
       </ul>
       <p class="small muted">Each text costs a little; a long one counts as two or more. People choose their own texts on My profile; reminders and payment messages are only for owners and household members. Security texts and sign-in codes aren't counted here.</p>

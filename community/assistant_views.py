@@ -187,6 +187,7 @@ def about_acorn(request):
     what he reads, what goes to the AI, what is kept and for how long, his limits and his
     looks. The small print that used to sit in his welcome."""
     policy.require(request.user, assistant.PERMISSION)
+    from comms import sms_helper
     from community import acorn_looks, acorn_weather
     from core import features
 
@@ -202,6 +203,7 @@ def about_acorn(request):
             look_words=acorn_looks.about_me(request),
             # D-ACORN-WEATHER: whether the helper may mention the weather.
             weather_on=acorn_weather.on(),
+            by_text=sms_helper.available(request),  # D-SMS-HELPER
         ),
     )
 

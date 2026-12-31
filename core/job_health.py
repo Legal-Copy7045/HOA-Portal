@@ -66,6 +66,8 @@ WORDS = {
     "dues_reminder_texts": "Payment reminder texts",
     "send_texts": "Payment reminders and payment texts",
     "texts_sweep": "Texts that waited for the morning",
+    "answer_texts": "The helper answering texts",
+    "answer_texts_again": "The helper answering texts, again within seconds",
     "weekly_digest": "Weekly summary emails",
     "board_digest_daily": "The daily board digest",
     "board_digest_weekly": "The weekly board digest",

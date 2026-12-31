@@ -134,6 +134,7 @@ DROPPED: frozenset[str] = frozenset(
         "audit.AuditEventNetwork",  # source IP addresses
         "comms.PushSubscription",
         "comms.SmsVerification",
+        "comms.HelperText",  # who texted the helper: never answered from a copy
         "comms.TextMessage",  # texts waiting or sent: never sent again from a copy
         # Testers (D163): a test system's own list, never copied.
         "comms.Tester",
@@ -208,6 +209,7 @@ DROP_ORDER: tuple[str, ...] = (
     "audit.AuditEventNetwork",
     "comms.PushSubscription",
     "comms.SmsVerification",
+    "comms.HelperText",
     "comms.TextMessage",
     "comms.Tester",
     "comms.TestPhone",

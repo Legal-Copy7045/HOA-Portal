@@ -955,6 +955,21 @@ FEATURES.append(
         default=False,
     )
 )
+# Text the portal's number, the helper answers (D-SMS-HELPER, owner 2026-12-31). Only with
+# "sms" and "help_assistant" on too (comms.sms_helper.available).
+FEATURES.append(
+    _f(
+        "sms_helper",
+        "Text the helper",
+        "People who confirmed their cell number can text the portal's number and their helper "
+        "answers. A question it can't answer goes to the board's Inbox, and they get a text when "
+        "the board replies. Balances, payments and other personal details are never texted: they "
+        "get a link to sign in. Needs Urgent text messages and the Help assistant on. Each "
+        "answer costs about as much as two or three texts.",
+        set(),
+        default=False,
+    )
+)
 # The Claude connector (D-CONNECTOR, owner 2026-12-21): board members connect Claude to
 # the portal, read only. Off by default; one board member switches it on (owner
 # 2026-12-29) or off; off ends every connection at once (accounts.connector.end_all).

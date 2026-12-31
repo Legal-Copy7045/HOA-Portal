@@ -8,7 +8,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from comms import sms, text_info
+from comms import sms, sms_helper, text_info
 from core import policy
 
 
@@ -26,6 +26,7 @@ def text_terms(request):
         "comms/text_terms.html",
         {
             "sending_number": text_info.shown_number(),
+            "helper_on": sms_helper.available(),
             "help_contact": CommunityProfile.get().signin_help_contact.strip(),
         },
     )

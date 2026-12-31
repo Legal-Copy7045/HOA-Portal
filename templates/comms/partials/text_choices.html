@@ -25,6 +25,7 @@
     <p class="small">Confirm your cell number, then {% if text_kinds|length > 1 %}choose your texts here with a switch for each: {% for kind in text_kinds %}<strong>{{ kind }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}. Confirming it turns on urgent notices only.{% else %}switch <strong>{{ text_kinds.0 }}</strong> on or off here. Confirming it turns them on.{% endif %}</p>
     <div class="form-actions"><a class="btn secondary" href="#texts" data-testid="text-choices-start">{% icon "message" %} Add my cell number</a></div>
   {% endif %}
+  {% if text_helper %}<p class="small" data-testid="text-helper">Got a question? Text it to {{ text_helper.number }} and {{ text_helper.name }} answers. What {{ text_helper.name }} can't answer goes to the board.</p>{% endif %}
   {% if text_need %}<p class="small" data-testid="text-need">{% need text_need %}</p>{% endif %}
 </section>
 {% endif %}

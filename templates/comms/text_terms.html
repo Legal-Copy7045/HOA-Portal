@@ -15,11 +15,13 @@
       <li><strong>Payment messages</strong> when an online payment goes through, and when one doesn't. Also only for owners and household members who can pay.</li>
       <li><strong>Codes and account alerts</strong>: a code to confirm your number, and a message if someone changes your contact details or starts to recover your sign-in.</li>
     </ul>
-    <p>No advertising. Texts never include amounts or account details.</p>
+    <p>No advertising. Texts never include your balance, your payments or other account details.</p>
+    {% if helper_on %}<h3>Text us a question</h3>
+    <p data-testid="text-helper">Once your cell number is confirmed, you can text a question to the same number. The portal's helper, an AI assistant, answers from the portal's Help guides, the community's documents and its calendar. It can be wrong, so check anything that matters. If it has no answer, your question goes to the board, and we text you when they reply. For anything about your own account you get a link to sign in. In an emergency, call 911.</p>{% endif %}
     <h3>How you sign up</h3>
     <p>Only you can sign up, on your own profile page or while you set up your account. Everything is off until you turn it on, except safety texts: if your phone number, email, sign-in or automatic payment details are changed, we may text the number on your record or the one you sign in with, so you can tell us if it was a mistake. You enter your cell number, we text a 6-digit code to it, and texts start only after you enter that code. We skip the code when you confirmed the same number by text for signing in within the last hour. Each type of text has its own on/off switch. Texts are never a condition of owning a home, paying or using the portal.</p>
     <h3>How many, and what they cost</h3>
-    <p>It depends on what happens in the community and which types you turn on: usually no more than 4 a month. We don't charge for texts. Message and data rates may apply.</p>
+    <p>It depends on what happens in the community and which types you turn on: usually no more than 4 a month{% if helper_on %}, plus the answers to questions you text us{% endif %}. We don't charge for texts. Message and data rates may apply.</p>
     <h3>How to stop or get help</h3>
     <p>Reply <strong>STOP</strong> to any text to end all of them. You get one text confirming it. To get texts again, text <strong>START</strong> to the same number, then add your number on your profile page. You can also turn off each type, or remove your number, on your profile page. The texts you chose also end when you no longer have a home here or a role on the board or as manager. Reply <strong>HELP</strong> for help{% if help_contact %}, or contact us: {{ help_contact }}{% else %}, or ask a board member{% endif %}.</p>
     {% if sending_number %}<p>Our texts come from <strong>{{ sending_number }}</strong>. Codes for signing in may come from a different number.</p>{% endif %}
@@ -30,9 +32,9 @@
     <h2>Privacy</h2>
     <p><strong>We never sell or share your cell number, or your agreement to get texts, with third parties or affiliates for marketing or promotional purposes.</strong></p>
     <ul>
-      <li><strong>What we keep</strong>: your cell number, which texts you turned on and when, and a record that a text was sent.</li>
+      <li><strong>What we keep</strong>: your cell number, which texts you turned on and when, and a record that a text was sent.{% if helper_on %} When you text us a question: that you wrote, for 90 days. The question itself is kept without your name for as long as questions asked in the portal are. One that goes to the board becomes your request there.{% endif %}</li>
       <li><strong>What we use it for</strong>: only to send the texts you asked for and to protect your account.</li>
-      <li><strong>Who else handles it</strong>: only the text message service and phone companies that deliver our texts, and only to deliver them.</li>
+      <li><strong>Who else handles it</strong>: only the text message service and phone companies that deliver our texts, and only to deliver them.{% if helper_on %} An AI service helps answer a question you text. It never gets your cell number, and the portal takes out names, addresses and numbers first.{% endif %}</li>
       <li><strong>How to remove it</strong>: remove your number on your profile page at any time. Texts stop at once. The portal keeps a protected history of changes to your profile, which can include an old number, as part of the association's records.</li>
     </ul>
     <p>For everything else the portal keeps, read our <a href="{% url 'privacy_policy' %}">privacy policy</a>.</p>

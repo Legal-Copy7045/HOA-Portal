@@ -285,6 +285,15 @@ words: text sms alerts reminders urgent stop texts phone
 2. Enter your number and the code texted to you.
 3. Switch each type of text on or off. Each switch saves as you tap it.
 
+### Text a question to the helper
+for: sms.opt_in
+page: my_profile
+feature: sms_helper
+words: text sms message ask question helper reply number answer phone
+1. Open [[My profile]] at the bottom of the menu, find [[Text messages]] and confirm your cell number if you haven't.
+2. Text your question to the number shown there. Your helper answers by text.
+Anything about your own account comes as a link to sign in. A question the helper can't answer goes to the board as your request. In an emergency, call 911.
+
 ### Add a passkey or change how you sign in
 for: help.view
 page: my_profile

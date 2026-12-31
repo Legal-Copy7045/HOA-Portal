@@ -443,6 +443,8 @@ Urgent alerts, dues reminders and payment messages as texts to people who confir
 4. Once the feature is on, the **Text messages** card shows on My profile, and says if a step is missing: a sysadmin gets a link to the Twilio details, a board member reads who can set them, and a sysadmin with no home here, no board seat and no manager role reads that this login has no choices.
 5. My profile then shows the sending number with **Add to contacts**: a contact card with the association's name, logo, the number, the portal's address and the board's email (the first email address in the Sign-in help contact, else in the letters' contact line).
 
+6. Optional, a board member: Features → **Text the helper** (D-SMS-HELPER; also needs the Help assistant). The portal reads incoming texts from Twilio every minute, so there is no address to enter in Twilio. When it is first on, the portal takes Twilio's sample auto-reply off the number; if people still get "Thanks for the message. Configure your number's SMS URL", clear **A message comes in** on the number's page in Twilio's console. Twilio answers STOP, START and HELP itself.
+
 ### 5.10 Push notification keys (VAPID)
 
 **Generate push keys** makes the key pair in the portal; the private key is encrypted and never shown. **Rotate the push keys** signs every device off push (each person turns it on again). Then a board member: Features → **Push notifications**.

@@ -1,0 +1,473 @@
+"""D-SMS-HELPER (owner 2026-12-31): text the portal's number and the helper the person picked
+answers. No network: Twilio's message list and the AI are faked."""
+
+# ruff: noqa: F811 - pytest fixtures imported by name
+
+import datetime
+import io
+import json
+from datetime import timedelta
+from unittest import mock
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import User
+from comms import sms, sms_helper, texts, threads
+from comms.models import Announcement, HelperText, HelperTextState, TextMessage
+from comms.tests.test_sms import FakeProvider, _opt_in, _profile, fake, w  # noqa: F401
+from community import assistant, assistant_mine
+from community import services as community
+from core import ai, features, rate_limit
+from core.models import Heartbeat
+from core.policy import SYSTEM
+from core.scoping import system_access
+from operations.models import OwnerRequest
+
+pytestmark = pytest.mark.django_db
+NUMBER = "+12155550123"
+STRANGER = "+12155550999"
+
+
+@pytest.fixture
+def on(w, fake):
+    for key in ("sms", "help_assistant", "sms_helper"):
+        features.set_feature(key, True, actor=SYSTEM, _agreed=True)
+    _opt_in(w["owner"], NUMBER, fake)
+    User.objects.filter(pk=w["owner"].pk).update(helper="rusty")
+    fake.sent.clear()
+    Heartbeat.objects.create(name=sms_helper.BEAT, at=timezone.now() - timedelta(days=1))
+    with (
+        mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"),
+        mock.patch("core.ai_usage.usable", return_value=True),
+    ):
+        yield w
+
+
+class Texts:
+    def __init__(self):
+        self.waiting, self.n = [], 0
+
+    def add(self, body, sender=NUMBER, at=None):
+        self.n += 1
+        at = at or timezone.now()
+        self.waiting.append(sms.Incoming(f"SM{self.n:032d}", sender, body, at))
+
+
+@pytest.fixture
+def phone():
+    box = Texts()
+
+    def read(since):
+        return [t for t in reversed(box.waiting) if t.at >= since]
+
+    with mock.patch("comms.sms.read_incoming", side_effect=read):
+        yield box
+
+
+def _answer(**kw):
+    return mock.patch("community.assistant.ask", return_value=assistant.Answer(**kw))
+
+
+def _said(fake) -> str:
+    assert len(fake.sent) == 1, fake.sent
+    return fake.sent[0][1]
+
+
+def _requests():
+    with system_access("t"):
+        return list(OwnerRequest.objects.all())
+
+
+# --- Answers ------------------------------------------------------------------------------
+
+
+def test_a_question_is_answered_once_under_the_helper_the_person_picked(on, fake, phone):
+    phone.add("Can I put up a fence?")
+    quote = assistant.Quote("Declaration, Section 7.2", "x", "/documents/1/")
+    with _answer(outcome="answered", summary="Fences need approval first.", quotes=[quote]) as ask:
+        sms_helper.poll()
+        sms_helper.poll()
+    ask.assert_called_once_with("Can I put up a fence?", actor=on["owner"])
+    to, body = fake.sent[0]
+    assert to == NUMBER and len(fake.sent) == 1
+    assert body.startswith("Rusty: Fences need approval first. (Source: Declaration, Section 7.2)")
+    assert "/documents/1/" in body and "can be wrong" in body and body.endswith(sms.STOP_NOTE)
+    assert not _requests()
+
+
+def test_only_the_first_answer_says_it_can_be_wrong(on, fake, phone):
+    with _answer(outcome="answered", summary="Yes."):
+        phone.add("One question?")
+        sms_helper.poll()
+        phone.add("Another question?")
+        sms_helper.poll()
+    assert "can be wrong" in fake.sent[0][1] and "can be wrong" not in fake.sent[1][1]
+
+
+@pytest.mark.parametrize("intent", [i for i in assistant_mine.INTENTS if i != "none"])
+def test_only_the_communitys_news_is_written_out(on, intent):
+    mine = assistant_mine.Mine(
+        intent, "Heading", [assistant_mine.Line("You owe $123.45")], ("Open", "/my-account/")
+    )
+    words = sms_helper.words_for(assistant.Answer("mine", mine=mine))
+    assert ("$123.45" in words) == (intent in {"next_meeting", "events", "announcements"})
+    assert "/my-account/" in words
+    both = assistant.Answer("answered", summary="Dues are monthly.", mine=mine)
+    assert "$123.45" not in sms_helper.words_for(both)
+    mine.board = True
+    assert "$123.45" not in sms_helper.words_for(assistant.Answer("mine", mine=mine))
+
+
+def test_a_balance_question_gets_a_link_and_no_figure(on, fake, phone):
+    from ledger import services as ledger
+
+    ledger.post_charge(
+        lot=on["lot"],
+        kind="other_charge",
+        amount_cents=12345,
+        description="Test charge",
+        posted_on=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    phone.add("What's my balance?")
+    sms_helper.poll()
+    body = _said(fake)
+    assert "123.45" not in body and "Sign in to see that" in body and "http" in body
+    assert not _requests()
+
+
+def test_an_answer_is_short_plain_and_without_phone_numbers():
+    words = sms_helper.fit(
+        "Call \u201cthe office\u201d at 610-555-0123 \u2014 now \U0001f600", "/x/"
+    )
+    assert "555" not in words and words.isascii() and words.endswith("/x/")
+    long = sms_helper.fit("word " * 400, "/x/")
+    assert len(long) < sms_helper.MAX_REPLY + 80 and "... More: " in long
+
+
+# --- To the board ----------------------------------------------------------------------------
+
+
+def test_a_question_without_an_answer_goes_to_the_board_and_its_reply_is_texted(
+    on, fake, phone, client
+):
+    phone.add("Who painted the entrance sign in 1987?")
+    with _answer(outcome="not_found"):
+        sms_helper.poll()
+    [made] = _requests()
+    assert made.requested_by == on["owner"] and made.lot == on["lot"]
+    assert "Who painted the entrance sign" in made.description
+    assert "by text message" in made.description
+    body = _said(fake)
+    page = reverse("request_detail", args=[made.pk])
+    assert "I don't know the answer to that, so I've forwarded your question to the board" in body
+    assert page in body
+    client.force_login(on["board"])
+    assert "Who painted the entrance sign" in client.get(reverse("inbox")).content.decode()
+
+    fake.sent.clear()
+    with system_access("t"):
+        threads.post("request", made, body="It was Pat Example.", actor=on["board"])
+    row = TextMessage.objects.unscoped("t").get(kind=texts.HELPER)
+    assert row.user_id == on["owner"].pk
+    noon = timezone.make_aware(datetime.datetime.combine(timezone.localdate(), datetime.time(12)))
+    texts.send_queued(noon)
+    body = _said(fake)
+    assert page in body and "Pat Example" not in body and "Rusty" in body
+
+
+def test_an_internal_note_and_a_request_made_in_the_portal_are_not_texted(on, fake, phone):
+    phone.add("Who painted the sign?")
+    with _answer(outcome="not_found"):
+        sms_helper.poll()
+    [made] = _requests()
+    with system_access("t"):
+        threads.post("request", made, body="Note", internal=True, actor=on["board"])
+        HelperText.objects.unscoped("t").update(request=None)
+        threads.post("request", made, body="Reply", actor=on["board"])
+    assert not TextMessage.objects.unscoped("t").exists()
+
+
+@pytest.mark.parametrize("fault", [ai.AIError("down"), RuntimeError("bug")])
+def test_a_helper_that_cant_look_sends_the_question_on(on, fake, phone, fault):
+    phone.add("When is the pool open?")
+    with mock.patch("community.assistant.ask", side_effect=fault):
+        sms_helper.poll()
+    assert "can't look things up right now" in _said(fake) and len(_requests()) == 1
+
+
+def test_a_long_message_goes_to_the_board_whole(on, fake, phone):
+    phone.add("The streetlight is out. " * 20)
+    sms_helper.poll()
+    assert "forwarded" in _said(fake)
+    assert _requests()[0].description.count("streetlight") == 20
+
+
+def test_at_most_five_a_day_reach_the_board(on, fake, phone):
+    with _answer(outcome="not_found"):
+        for n in range(7):
+            phone.add(f"Unanswerable question {n}?")
+        sms_helper.poll()
+    assert len(_requests()) == 5
+    assert "add this one in the portal" in fake.sent[-1][1]
+
+
+def test_someone_without_a_home_is_pointed_to_the_portal(on, fake, phone):
+    _opt_in(on["board"], STRANGER, fake)
+    fake.sent.clear()
+    phone.add("Unanswerable?", sender=STRANGER)
+    with _answer(outcome="not_found"):
+        sms_helper.poll()
+    assert "Please ask the board in the portal" in _said(fake) and not _requests()
+
+
+# --- Who and what gets no answer -------------------------------------------------------------
+
+
+def test_stop_ends_every_text_and_is_left_to_twilio_to_answer(on, fake, phone):
+    phone.add("Stop.")
+    sms_helper.poll()
+    profile = _profile(on["owner"])
+    assert not profile.sms_number and not profile.sms_opt_in and not fake.sent
+
+
+@pytest.mark.parametrize(
+    "words", ["HELP", "start", "Thanks!", "ok, thank you so much", "", "\U0001f44d"]
+)
+def test_carrier_words_and_thanks_get_no_answer(on, fake, phone, words):
+    phone.add(words)
+    with _answer(outcome="not_found") as ask:
+        sms_helper.poll()
+    assert not fake.sent and not ask.called and not _requests()
+
+
+def test_an_unknown_number_is_told_once_how_to_be_known(on, fake, phone):
+    phone.add("What does lot 1 owe?", sender=STRANGER)
+    phone.add("Hello?", sender=STRANGER)
+    with _answer(outcome="not_found") as ask:
+        sms_helper.poll()
+    assert "confirm your cell number" in _said(fake) and not ask.called
+
+
+def test_a_former_owner_and_a_switched_off_login_are_strangers(on):
+    assert sms_helper.person_at(NUMBER) == on["owner"]
+    User.objects.filter(pk=on["owner"].pk).update(is_active=False)
+    assert sms_helper.person_at(NUMBER) is None and not sms_helper.number_of(on["owner"].pk)
+
+
+def test_two_people_on_one_phone_are_the_one_who_confirmed_last(on, fake):
+    _opt_in(on["other"], NUMBER, fake)
+    assert sms_helper.person_at(NUMBER) == on["other"]
+
+
+def test_replies_stop_after_a_day_of_forty(on, fake, phone):
+    for _ in range(sms_helper.REPLIES_PER_DAY):
+        rate_limit.hit(f"sms-helper:{on['owner'].pk}", window=86400)
+    phone.add("One more?")
+    sms_helper.poll()
+    assert not fake.sent
+
+
+def test_before_the_launch_nobody_but_the_board_is_answered(on, fake, phone):
+    phone.add("Hello there, a question?")
+    with (
+        mock.patch("comms.mailhold.active", return_value=True),
+        mock.patch("comms.mailhold.number_allowed", return_value=False),
+    ):
+        sms_helper.poll()
+    assert not fake.sent and not _requests()
+
+
+def test_an_emergency_is_told_to_call_911_first(on, fake, phone):
+    phone.add("I smell gas by the entrance, what do I do?")
+    with _answer(outcome="not_found"):
+        sms_helper.poll()
+    assert _said(fake).startswith("If this is an emergency, call 911 now.")
+
+
+# --- Once, also after a fault ------------------------------------------------------------------
+
+
+def test_old_texts_are_not_answered(on, fake, phone):
+    phone.add("From before?", at=timezone.now() - timedelta(hours=13))
+    sms_helper.poll()
+    Heartbeat.objects.filter(name=sms_helper.BEAT).delete()
+    phone.add("Before it was switched on?", at=timezone.now() - timedelta(minutes=1))
+    with mock.patch("comms.sms.drop_sample_reply") as drop:
+        sms_helper.poll()
+    assert not fake.sent and drop.call_count == 1
+
+
+def test_one_cut_off_before_its_answer_is_taken_up_again_and_never_after(on, fake, phone):
+    phone.add("A question?")
+    with mock.patch("comms.sms_helper.handle", side_effect=RuntimeError("cut off")):
+        assert sms_helper.poll()["failed"] == 1
+    rows = HelperText.objects.unscoped("t")
+    with _answer(outcome="answered", summary="Yes."):
+        sms_helper.poll()
+        assert not fake.sent  # another worker may still be on it
+        rows.update(started_at=timezone.now() - timedelta(minutes=6))
+        sms_helper.poll()
+        assert len(fake.sent) == 1
+        rows.update(
+            state=HelperTextState.REPLYING, started_at=timezone.now() - timedelta(minutes=6)
+        )
+        sms_helper.poll()
+    assert len(fake.sent) == 1
+
+
+def test_a_question_sent_on_before_the_cut_makes_no_second_request(on, fake, phone):
+    phone.add("Unanswerable?")
+    with _answer(outcome="not_found"):
+        with mock.patch("comms.sms_helper._reply", side_effect=RuntimeError("cut off")):
+            sms_helper.poll()
+        HelperText.objects.unscoped("t").update(started_at=timezone.now() - timedelta(minutes=6))
+        sms_helper.poll()
+    assert len(_requests()) == 1 and "forwarded" in _said(fake)
+
+
+def test_nothing_is_kept_but_that_a_text_came(on, fake, phone):
+    phone.add("A very private question?")
+    with _answer(outcome="answered", summary="Yes."):
+        found = sms_helper.poll()
+    assert found["again"]
+    row = HelperText.objects.for_user(on["owner"]).get()
+    kept = " ".join(str(v) for v in HelperText.objects.unscoped("t").values_list().get())
+    assert "private" not in kept and "5550123" not in kept
+    assert row.state == HelperTextState.ANSWERED
+    assert not HelperText.objects.for_user(on["board"]).exists()
+    assert sms_helper.sent_since(timezone.now() - timedelta(minutes=5)) == 1
+    assert sms_helper.forget(timezone.now() + timedelta(days=91)) == 1
+
+
+@pytest.mark.parametrize("key", ["sms", "help_assistant", "sms_helper"])
+def test_it_needs_all_three_switches(on, fake, phone, key):
+    phone.add("A question?")
+    features.set_feature(key, False, actor=SYSTEM)
+    assert sms_helper.poll() == {"state": "off"} and not sms_helper.invitation(NUMBER)
+
+
+def test_after_a_restore_nothing_is_answered_until_it_is_settled(on, fake, phone):
+    phone.add("A question?")
+    with mock.patch("core.restored.holding", return_value=True):
+        assert sms_helper.poll() == {"held": True}
+    assert not fake.sent
+
+
+def test_the_worker_looks_again_only_while_someone_is_texting(on):
+    from comms import tasks
+
+    for again in (True, False):
+        with (
+            mock.patch("comms.sms_helper.poll", return_value={"again": again}),
+            mock.patch.object(tasks.answer_texts_again, "configure") as later,
+        ):
+            tasks.answer_texts(0)
+        assert later.called == again
+
+
+# --- What the portal's own texts and pages say ------------------------------------------------
+
+
+def test_an_urgent_text_invites_a_reply_under_each_persons_helper(on, fake):
+    notice = sms.send_urgent_notice(actor=on["board"], message="Water is off.", link="home")
+    sms.deliver_urgent_notice(notice.pk)
+    assert _said(fake).endswith(f"Reply for help from Rusty, the portal's helper. {sms.STOP_NOTE}")
+
+
+def test_a_payment_text_invites_a_reply_too(on, fake):
+    community.set_text_choices(user=on["owner"], choices={"urgent": True, "payments": True})
+    texts.payment_event("payment_received", user_ids=[on["owner"].pk], key="t:1")
+    noon = timezone.make_aware(datetime.datetime.combine(timezone.localdate(), datetime.time(12)))
+    texts.send_queued(noon)
+    assert "Reply for help from Rusty, the portal's helper." in _said(fake)
+
+
+def test_the_pages_say_so_only_while_it_is_on(on, client):
+    page = client.get(reverse("text_terms")).content.decode()
+    assert "Text us a question" in page and "AI assistant" in page
+    client.force_login(on["owner"])
+    with mock.patch("comms.text_info.sending_number", return_value="+12155550100"):
+        assert "about-acorn-text" in client.get(reverse("about_acorn")).content.decode()
+        assert "Rusty answers" in client.get(reverse("my_profile")).content.decode()
+        features.set_feature("sms_helper", False, actor=SYSTEM)
+        assert "Rusty answers" not in client.get(reverse("my_profile")).content.decode()
+    assert "Text us a question" not in client.get(reverse("text_terms")).content.decode()
+
+
+# --- Reading from Twilio ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def twilio():
+    keys = {
+        "SMS_PROVIDER": "twilio",
+        "SMS_ACCOUNT_SID": "ACtest",
+        "SMS_AUTH_TOKEN": "TESTONLY",  # nosec B105
+        "SMS_FROM": "+12155550100",
+    }
+    with mock.patch("core.credentials.get", side_effect=lambda k: keys.get(k, "")):
+        yield
+
+
+def _opener(*answers):
+    opener = mock.Mock()
+    opener.open.side_effect = [
+        a if isinstance(a, Exception) else io.BytesIO(json.dumps(a).encode()) for a in answers
+    ]
+    return mock.patch("comms.sms.urllib.request.build_opener", return_value=opener), opener
+
+
+def _row(**kw):
+    return {
+        "sid": "SM1",
+        "from": NUMBER,
+        "to": "+12155550100",
+        "direction": "inbound",
+        "body": "Hi there",
+        "date_sent": "Thu, 31 Dec 2026 15:00:00 +0000",
+        **kw,
+    }
+
+
+def test_twilios_list_is_read_and_odd_entries_are_passed_over(twilio):
+    since = datetime.datetime(2026, 12, 31, 14, tzinfo=datetime.UTC)
+    rows = [
+        _row(),
+        _row(sid="SM2", direction="outbound-api"),
+        _row(sid="SM3", date_sent="Thu, 31 Dec 2026 13:00:00 +0000"),
+        _row(sid="SM4", date_sent=None),
+        _row(sid="SM5", **{"from": "PIZZA"}),
+        None,
+    ]
+    patched, opener = _opener({"messages": rows})
+    with patched:
+        found = sms.read_incoming(since)
+    assert [t.ref for t in found] == ["SM1"] and found[0].body == "Hi there"
+    url = opener.open.call_args.args[0].full_url
+    assert "To=%2B12155550100" in url and "DateSent%3E=2026-12-31" in url
+
+
+def test_twilio_not_answering_fails_the_job_so_it_is_reported(twilio):
+    patched, _ = _opener(OSError("down"))
+    with patched, pytest.raises(sms.SmsError):
+        sms.read_incoming(timezone.now())
+
+
+@pytest.mark.parametrize(
+    "url,taken", [("https://demo.twilio.com/welcome/sms/reply", 1), ("https://example.org/x", 0)]
+)
+def test_only_twilios_sample_reply_is_taken_off_the_number(twilio, url, taken):
+    patched, opener = _opener({"incoming_phone_numbers": [{"sid": "PN1", "sms_url": url}]}, {})
+    with patched:
+        sms.TwilioProvider().drop_sample_reply()
+    assert opener.open.call_count == 1 + taken
+
+
+def test_the_communitys_announcements_are_in_reach_without_a_page(on):
+    """``ask`` runs with no request: the records it reads must cope with that."""
+    Announcement.objects.create(title="Pool opens", body="Soon", published_by=on["board"])
+    for intent in sms_helper.PUBLIC_INTENTS:
+        assistant_mine.answer(intent, on["owner"], None, "what's new?")

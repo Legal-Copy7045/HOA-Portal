@@ -4004,6 +4004,31 @@ def text_numbers(kind: str, user_ids) -> dict[int, str]:
         )
 
 
+def _confirmed_numbers():
+    """Profiles with a proved number of people who may still be texted, the number on file
+    whatever their switches say (D-SMS-HELPER)."""
+    from community.models import ContactProfile
+
+    return ContactProfile.objects.filter(
+        _text_people("urgent"), sms_verified_at__isnull=False
+    ).exclude(sms_number="")
+
+
+def logins_at_number(number: str) -> list:
+    """The logins that proved ``number``, the latest first."""
+    if not number:
+        return []
+    with system_access("who texted"):
+        rows = _confirmed_numbers().filter(sms_number=number).order_by("-sms_verified_at")
+        return [p.person.user for p in rows.select_related("person__user")]
+
+
+def confirmed_number(user_id: int) -> str:
+    with system_access("text a reply"):
+        rows = _confirmed_numbers().filter(person__user_id=user_id)
+        return rows.values_list("sms_number", flat=True).first() or ""
+
+
 def text_choice_counts() -> dict[str, int]:
     """How many people have each kind of text on and may get it (counts only)."""
     from community.models import ContactProfile
