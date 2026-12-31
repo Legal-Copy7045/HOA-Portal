@@ -611,12 +611,16 @@ def _check_line(request) -> str:
     """Where an owner who pays by check goes instead, with the board's check fee when one is
     set (owner 2026-12-30), or "": never while checks are not accepted or the portal's first
     charge is still ahead (My account shows no check address then either)."""
+    from community.models import CommunityProfile
     from ledger import go_live
     from payments.services import check_fee_words, checks_accepted
 
     if not checks_accepted(request) or go_live.before_first_charge() is not None:
         return ""
-    lead = "Paying by check? Press Skip for now. My account shows where to mail it. "
+    if CommunityProfile.get().remit_to.strip():
+        lead = "Paying by check? Press Skip for now. My account shows where to mail it. "
+    else:
+        lead = "Paying by check? Press Skip for now and ask the board where to mail it. "
     return (lead + check_fee_words()).strip()
 
 
@@ -735,14 +739,21 @@ def _done(request, practice=None):
         # check mark (owner 2026-12-21: a skipped step showed as done; stand-in SIR-1105:
         # a skipped getting-started step is not automatic payments either).
         autopay = checklist.autopay_on(request.user, request)
-        homes = wiz.homes(request.user)
-        # Paused after a payment that didn't go through is not paying either (#858).
-        paused = bool(homes) and wiz.autopay_pending(request.user, homes[0]) == "paused"
-        pay_set = bool(row and row.pay_at) and autopay is not False and not paused
+        # Paused after a payment that didn't go through is not paying either (#858), at
+        # any of their homes.
+        paused = next(
+            (
+                home
+                for home in wiz.homes(request.user)
+                if wiz.autopay_pending(request.user, home) == "paused"
+            ),
+            None,
+        )
+        pay_set = bool(row and row.pay_at) and autopay is not False and paused is None
         # Owner 2026-12-21 ("There needs to be an ability to pay"): Set up payments right here
         # while automatic payments can be set up and aren't, whatever the Paying step said.
-        if paused:
-            pay_url = reverse("autopay", args=[homes[0].pk])
+        if paused is not None:
+            pay_url = reverse("autopay", args=[paused.pk])
         else:
             pay_url = "" if pay_set else checklist.payment_url(request.user, request)
         pay_offered = bool(pay_url)
@@ -757,7 +768,7 @@ def _done(request, practice=None):
         # As in real use, passing or skipping Paying is not payments set up.
         from payments.services import autopay_on
 
-        pay_url, paused = "", False
+        pay_url, paused = "", None
         pay_offered = autopay_on(request)
         pay_set = (
             bool(practice.get("paying"))
@@ -792,7 +803,7 @@ def _done(request, practice=None):
             # Owner 2026-12-30: never "You're all set" while something here is left to do.
             "all_done": bool(reach["chosen"]) and (pay_set or not pay_offered),
             "pay_offered": pay_offered,
-            "pay_paused": paused,
+            "pay_paused": paused is not None,
             **(_practice_tag(request, practice) if practice else {}),
         },
     )

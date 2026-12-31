@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-kji2wm",
- "reviewed_commit": "382866c8097f45292542233ab28fec18d314fb30",
- "reviewed_at": "2026-12-31 19:57 UTC",
+ "reviewed_commit": "179b6bac9013da7d3f8dd7e99abd309df23e6ccb",
+ "reviewed_at": "2026-12-31 22:21 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -104,6 +104,33 @@
    "line": 661,
    "outcome": "fixed",
    "note": "back to the step with a message; test"
+  },
+  {
+   "id": "SIR-509",
+   "severity": "low",
+   "title": "An owner of two homes still sees \"You're all set!\" when the paused automatic payments are on the second home",
+   "file": "community/owner_setup_views.py",
+   "line": 740,
+   "outcome": "fixed",
+   "note": "every home is checked; the check line follows the address; tests"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The last page still says \"You're all set!\" when the paused automatic payments are on an owner's second home",
+   "file": "community/owner_setup_views.py",
+   "line": 740,
+   "outcome": "fixed",
+   "note": "every home is checked; the check line follows the address; tests"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "The check line promises an address My account doesn't have when the board set none",
+   "file": "community/owner_setup_views.py",
+   "line": 619,
+   "outcome": "fixed",
+   "note": "every home is checked; the check line follows the address; tests"
   }
  ]
 }

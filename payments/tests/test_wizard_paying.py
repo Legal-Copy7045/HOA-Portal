@@ -5,6 +5,7 @@ option and continue on"). A fake stands in for Stripe: nothing here reaches the 
 import datetime
 import json
 import subprocess  # nosec B404 - a fixed node command on this checkout
+from types import SimpleNamespace
 
 import pytest
 from django.urls import reverse
@@ -180,8 +181,13 @@ def test_skipping_asks_only_while_there_is_something_to_set_up(client, buyer, mo
 def test_paying_by_check_is_named_only_while_checks_are_accepted(client, buyer, monkeypatch, fee):
     """Owner 2026-12-30: "I like this: Paying by check? Press Skip for now. My account shows
     where to mail it.", with the check fee when the board set one."""
+    from community.models import CommunityProfile
     from payments import services as pay_services
 
+    with system_access("t"):
+        profile = CommunityProfile.get()
+        profile.remit_to = "Lakeview HOA\nPO Box 1"
+        profile.save()
     line = "Paying by check? Press Skip for now. My account shows where to mail it."
     words = "A $5.00 convenience fee is added to your account for each check."
     rules = {
@@ -198,6 +204,11 @@ def test_paying_by_check_is_named_only_while_checks_are_accepted(client, buyer, 
     page = client.get(_pay()).content.decode()
     assert line in page and (words in page) is bool(fee)
     assert "no longer accepts checks" not in page
+    with system_access("t"):
+        profile.remit_to = ""
+        profile.save()
+    page = client.get(_pay()).content.decode()
+    assert line not in page and "ask the board where to mail it." in page
     rules[pay_services.ACCEPT_CHECKS_RULE] = "no"
     page = client.get(_pay()).content.decode()
     assert line not in page and words not in page and "no longer accepts checks" in page
@@ -278,7 +289,12 @@ def test_the_last_page_is_not_all_set_while_automatic_payments_are_paused(
     monkeypatch.setattr(checklist, "autopay_on", lambda user, request: True)
     done = reverse("owner_setup_step", args=["done"])
     assert "You're all set!" in client.get(done).content.decode()
-    monkeypatch.setattr(owner_setup, "autopay_pending", lambda user, lot: "paused")
+    # At any of their homes, not only the first.
+    first, second = SimpleNamespace(pk=1), SimpleNamespace(pk=2)
+    monkeypatch.setattr(owner_setup, "homes", lambda user: [first, second])
+    monkeypatch.setattr(
+        owner_setup, "autopay_pending", lambda user, lot: "paused" if lot is second else ""
+    )
     page = client.get(done).content.decode()
     assert "Almost done" in page and "automatic payments are paused" in page
-    assert 'data-testid="wizard-done-setup-pay"' in page
+    assert f'href="{reverse("autopay", args=[2])}" data-testid="wizard-done-setup-pay"' in page
