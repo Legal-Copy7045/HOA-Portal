@@ -28,7 +28,7 @@ People can text a question to the number the portal's texts come from, and the h
 
 - Balances, payments, requests and anything else about a person or home are never texted: the answer is a link to sign in. The board's own view of meetings and news is never texted either.
 - Only a confirmed number gets answers. Any other number is told, once a month, how to confirm it. The portal reads the texts from Twilio itself, so no page is open to the internet for this.
-- This feature keeps that a text came in and what became of it, never the number or the words, for 90 days or until the board closes the question.
+- This feature keeps that a text came in and what became of it, never the number or the words, for 90 days, or longer while the question is still open.
 - STOP, also in a sentence, ends all texts. Words that sound like an emergency are answered with "call 911" first.
 
 ## 0.238.0 — 2026-12-31

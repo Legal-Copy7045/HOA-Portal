@@ -131,6 +131,20 @@ class SmsProvider:
         return None
 
 
+MAX_PAGES = 10  # of 100 texts each, read at one look
+
+
+def _sent_at(row) -> datetime.datetime:
+    return parsedate_to_datetime(row.get("date_sent") or row.get("date_created"))
+
+
+def _older(row, since: datetime.datetime) -> bool:
+    """Whether Twilio's entry was sent before then; False for one that doesn't say when."""
+    with contextlib.suppress(AttributeError, TypeError, ValueError):
+        return _sent_at(row) < since
+    return False
+
+
 class TwilioProvider(SmsProvider):
     """Twilio's Messages API (or a compatible service at SMS_API_BASE)."""
 
@@ -239,8 +253,16 @@ class TwilioProvider(SmsProvider):
         filters by day; the rest is done here. One odd entry never hides the others."""
         day = since.astimezone(datetime.UTC).date()
         query = urllib.parse.urlencode({"To": self.sender, "DateSent>": day, "PageSize": 100})
+        rows: list = []
         try:
-            rows = self._json(f"Messages.json?{query}").get("messages") or []
+            for _ in range(MAX_PAGES):
+                page = self._json(f"Messages.json?{query}")
+                texts = page.get("messages") or []
+                rows += texts
+                # Only the query of the next page's address is used, never a host it names.
+                query = urllib.parse.urlsplit(str(page.get("next_page_uri") or "")).query
+                if not query or not texts or _older(texts[-1], since):
+                    break
         except (OSError, http.client.HTTPException, ValueError) as exc:
             logger.warning("sms.not_read", extra={"exc_type": type(exc).__name__})
             raise SmsError("Twilio did not hand over the texts sent to the portal.") from exc
@@ -249,7 +271,7 @@ class TwilioProvider(SmsProvider):
             with contextlib.suppress(AttributeError, TypeError, ValueError):
                 if row.get("direction") != "inbound" or row.get("to") != self.sender:
                     continue
-                at = parsedate_to_datetime(row.get("date_sent") or row.get("date_created"))
+                at = _sent_at(row)
                 ref, sender = str(row.get("sid") or ""), str(row.get("from") or "")
                 if at >= since and ref and len(ref) <= 64 and sender.startswith("+"):
                     found.append(Incoming(ref, sender, str(row.get("body") or "")[:1600], at))

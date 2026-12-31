@@ -459,6 +459,20 @@ def test_twilios_list_is_read_and_odd_entries_are_passed_over(twilio):
     assert "To=%2B12155550100" in url and "DateSent%3E=2026-12-31" in url
 
 
+def test_texts_past_the_first_page_are_read_from_twilio_itself_only(twilio):
+    since = datetime.datetime(2026, 12, 31, 14, tzinfo=datetime.UTC)
+    old = _row(sid="SM9", date_sent="Thu, 31 Dec 2026 13:00:00 +0000")
+    patched, opener = _opener(
+        {"messages": [_row()], "next_page_uri": "https://evil.example/x?PageToken=abc"},
+        {"messages": [_row(sid="SM2"), old], "next_page_uri": "/2010/x?PageToken=def"},
+    )
+    with patched:
+        found = sms.read_incoming(since)
+    assert [t.ref for t in found] == ["SM1", "SM2"]  # and no third page: it would be older
+    second = opener.open.call_args_list[1].args[0].full_url
+    assert second.startswith("https://api.twilio.com/") and second.endswith("?PageToken=abc")
+
+
 def test_twilio_not_answering_fails_the_job_so_it_is_reported(twilio):
     patched, _ = _opener(OSError("down"))
     with patched, pytest.raises(sms.SmsError):
@@ -684,3 +698,28 @@ def test_other_numbers_never_keep_an_emergency_from_its_answer(on, fake, phone):
     phone.add("There is a fire!", sender=STRANGER)
     sms_helper.poll()
     assert _said(fake).startswith("If this is an emergency, call 911")
+
+
+def test_a_cut_between_the_request_and_its_link_leaves_no_request(on, fake, phone):
+    phone.add("Unanswerable?")
+    row = HelperText.objects.create(
+        ref="SMx", received_at=timezone.now(), started_at=timezone.now(), user=on["owner"]
+    )
+    made = []
+    real = assistant.send_to_board
+
+    def cut_after(*args, **kwargs):
+        made.append(real(*args, **kwargs))
+        raise RuntimeError("cut")
+
+    with (
+        mock.patch.object(assistant, "send_to_board", cut_after),
+        pytest.raises(RuntimeError),
+    ):
+        sms_helper.to_board(on["owner"], "Unanswerable?", row, why="I don't know")
+    assert made and not _requests()
+
+
+def test_nobody_is_invited_while_no_text_can_be_sent(on):
+    with mock.patch("comms.sms.can_send", return_value=False):
+        assert not sms_helper.available() and not sms_helper.invitation(NUMBER)

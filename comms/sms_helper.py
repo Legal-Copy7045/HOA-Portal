@@ -89,7 +89,8 @@ def available(request=None) -> bool:
     from community import assistant
     from core import features
 
-    return all(features.enabled(key, request) for key in (FEATURE, "sms", assistant.FEATURE))
+    on = all(features.enabled(key, request) for key in (FEATURE, "sms", assistant.FEATURE))
+    return on and sms.can_send()
 
 
 # --- Who is texting ------------------------------------------------------------------
@@ -274,15 +275,18 @@ def to_board(user, question: str, row: HelperText, *, why: str) -> str:
         )
     note = "(Sent by text message to the portal's helper, which had no answer.)"
     try:
-        made = assistant.send_to_board(
-            f"{question[:MAX_QUESTION]}\n\n{note}",
-            [],
-            lot=assistant.send_lots(user)[0],
-            actor=user,
-        )
+        with transaction.atomic():  # cut off in between, no second request is made for it
+            made = assistant.send_to_board(
+                f"{question[:MAX_QUESTION]}\n\n{note}",
+                [],
+                lot=assistant.send_lots(user)[0],
+                actor=user,
+            )
+            HelperText.objects.unscoped("sms helper: sent on").filter(pk=row.pk).update(
+                request_id=made.pk
+            )
     except assistant.AssistantError as exc:
         return f"{why}, and I couldn't pass it on. {plain(str(exc))} {ask}"
-    HelperText.objects.unscoped("sms helper: sent on").filter(pk=row.pk).update(request_id=made.pk)
     return _forwarded(why, made.pk)
 
 

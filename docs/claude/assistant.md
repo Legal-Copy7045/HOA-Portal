@@ -148,7 +148,7 @@ answer into a text: only `PUBLIC_INTENTS` (meeting, events, announcements) are w
 other `Mine` gives a link to sign in. A new intent stays a link unless it is added there. No
 answer (or the AI is down, or the text is over 300 characters): `to_board` makes the person's own
 request (`assistant.send_to_board`). `HelperText` keeps the text service's id, the login and what
-became of it, never the number or the words, 90 days. A board reply queues a `TextMessage` of kind
+became of it, never the number or the words, 90 days (longer while its request is open). A board reply queues a `TextMessage` of kind
 `helper` with the link only (`texts.queue_board_reply`). Urgent, dues and payment texts end with
 `sms_helper.invitation`. Phone numbers are taken out of answers: the Twilio registration says the
 portal's texts carry none.
