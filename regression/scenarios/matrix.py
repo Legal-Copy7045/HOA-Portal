@@ -1301,7 +1301,7 @@ FUNCTIONS += (
         "Operations",
         "Scheduled jobs and restarts: the sysadmin changes a job's time and the restart "
         "window; the board reads both; nobody else sees them",
-        ("scheduled_jobs_1226.yaml",),
+        ("scheduled_jobs_1226.yaml", "job_log_1230.yaml"),
         ALL,
     ),
     F(

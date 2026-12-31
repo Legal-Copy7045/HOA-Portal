@@ -18,6 +18,7 @@ from core import (
     dr_test,
     environment,
     host_tasks,
+    job_log,
     job_plan,
     job_times,
     policy,
@@ -25,6 +26,8 @@ from core import (
 )
 
 TIME = {"widget": forms.TimeInput(attrs={"type": "time"}, format="%H:%M")}
+
+RUNS_SHOWN = 100
 
 
 def _timeline(request) -> dict:
@@ -74,6 +77,8 @@ def scheduled_jobs(request):
             "recovery_next": dr_test.next_slot() if dr_test.enabled() else None,
             "is_test": environment.is_test(),
             "agent_warning": not host_tasks.agent_ok(),
+            "runs": job_log.runs()[:RUNS_SHOWN],
+            "technical": policy.can(request.user, "system.view_status"),
         },
     )
 
@@ -127,6 +132,8 @@ def job_time(request, name: str):
             "after": [job_times.rows()[n] for n in job.after],
             "window": restart_window.current(),
             "form": form,
+            "runs": job_log.runs([name])[:RUNS_SHOWN],
+            "technical": policy.can(request.user, "system.view_status"),
             **job_plan.check(name, asked),
         },
         status=400 if form.errors else 200,

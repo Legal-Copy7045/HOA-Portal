@@ -160,10 +160,11 @@ async def remove_old_jobs(context, timestamp: int) -> None:
 @app.task(queue="maintenance", queueing_lock="growth_snapshot")
 def growth_snapshot(timestamp: int) -> bool:
     """Database and disk sizes for the 90-day trend (D74); old hourly
-    tallies are removed at the same time."""
-    from core import growth, ops_timeline
+    tallies and old job runs (D-JOB-LOG) are removed at the same time."""
+    from core import growth, job_log, ops_timeline
 
     ops_timeline.purge_tallies()
+    job_log.purge()
     return growth.snapshot() is not None
 
 

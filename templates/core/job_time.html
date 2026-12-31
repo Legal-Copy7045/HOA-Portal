@@ -15,5 +15,6 @@
     </form>
     {% if row.usual %}<form method="post">{% csrf_token %}<input type="hidden" name="do" value="usual"><button type="submit" class="secondary small">Back to the usual time, {{ usual }}</button></form>{% endif %}
   </section>
+  <section class="card" id="runs"><h2>Latest runs</h2>{% include "core/partials/job_runs.html" with one=True %}</section>
 {% endblock %}
 {% block extra_body %}<script src="{% static 'js/job-time.js' %}"></script>{% endblock %}

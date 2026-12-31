@@ -59,11 +59,13 @@ SECRET_ACTIONS = frozenset(
 _ANSWER_PAGES = re.compile(
     r"^(?:amendment_(?:ballot$|cast|copy|photo|paper_mailed)|ballot_link|votes?$|voting$"
     r"|vote_(?:detail|action)$|elections?$|election_(?:detail|action)$|nomination_decide|proxy_"
-    r"|surveys?$|survey_(?:detail|action)$|vendor_review_(?:mine|write|edit|photo|report)$"
+    r"|surveys?$|survey_(?:detail|action)$|vendor_review_(?:mine|write|edit|photo|report|action)$"
     r"|vendor_review_photo_(?:add|remove)$)"
 )
 # Board areas' actions that an owner takes: the login is their home's, not the board's.
 AS_AN_OWNER = frozenset(("agenda.topic_requested",))
+# A file added to one of these tells who wrote the review.
+SECRET_FILES = frozenset(("community.reviewphoto",))
 PRIVATE = "someone (answers stay private)"
 SECRET_MAIL = frozenset(("vote_cast", "vote_reminder"))
 # Mail only those get who voted, haven't yet, were nominated or wrote a review, by the portal's
@@ -390,6 +392,8 @@ def _is_secret(event) -> bool:
     theirs a sysadmin who is an owner used to do it."""
     if event.action == "sysadmin.request":
         return bool(_ANSWER_PAGES.search(str((event.metadata or {}).get("view", ""))))
+    if event.action.startswith("attachment."):  # only the writer adds a review's photo
+        return (event.target_type or "").lower() in SECRET_FILES
     return event.action in SECRET_ACTIONS
 
 

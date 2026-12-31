@@ -36,4 +36,8 @@
     <p class="small muted">These run many times a day. One that meets a restart runs a few minutes later, so they have no time to set.</p>
     <details><summary>Show {{ fixed|length }} jobs</summary><ul class="stat-list">{% for title, often in fixed %}<li><span>{{ title }}</span><span>{{ often }}</span></li>{% endfor %}</ul></details>
   </section>
+  <section class="card" id="runs"><h2>Latest runs</h2>
+    <p class="small muted">The newest 100. The jobs that run all day long are listed here only when one fails.</p>
+    <details><summary>Show the latest runs</summary>{% include "core/partials/job_runs.html" %}</details>
+  </section>
 {% endblock %}
