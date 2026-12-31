@@ -577,6 +577,7 @@ def test_a_full_day_never_uses_up_a_strangers_own_answer(on, fake, phone):
     "words",
     [
         "opt-out",
+        "'STOP'",
         "Stop texting me, please",
         "Don\u2019t text me again",
         "Please stop texting me",
@@ -664,6 +665,17 @@ def test_a_stop_in_words_counts_even_while_held_after_a_restore(on, fake, phone)
     with mock.patch("core.restored.holding", return_value=True):
         assert sms_helper.poll() == {"held": True}
     assert not _profile(on["owner"]).sms_number
+
+
+def test_a_failed_read_while_held_still_moves_the_start(on, fake):
+    before = Heartbeat.objects.get(name=sms_helper.BEAT).at
+    with (
+        mock.patch("core.restored.holding", return_value=True),
+        mock.patch("comms.sms.read_incoming", side_effect=sms.SmsError("down")),
+        pytest.raises(sms.SmsError),
+    ):
+        sms_helper.poll()
+    assert Heartbeat.objects.get(name=sms_helper.BEAT).at > before
 
 
 def test_other_numbers_never_keep_an_emergency_from_its_answer(on, fake, phone):

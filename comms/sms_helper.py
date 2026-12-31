@@ -231,14 +231,14 @@ def words_for(answer) -> str | None:
             + ([] if answer.sources else [f"{step.title}: {step.text}" for step in steps])
             + [f"{task}: {who}." for task, who in answer.others]
         )
-        if news:
-            words += " " + "; ".join(line.text for line in mine.lines)
-        elif mine is not None:
+        if mine is not None and not news:
             url = mine.link[1] if mine.link else url
         if answer.sources:
             words += f" (Source: {answer.sources[0].label})"
             if any(source.read_once for source in answer.sources):
                 words += " Read from a scan: check the figures on the page itself."
+        if news:
+            words += " " + "; ".join(line.text for line in mine.lines)
         return fit(lead + words, url, always=True)
     if mine is not None:
         url = mine.link[1] if mine.link else ""
@@ -385,6 +385,7 @@ def _stop_asked(text: sms.Incoming) -> bool:
     word = " ".join(
         re.sub(r"[,.!\"-]", " ", text.body or "").replace("\u2019", "'").lower().split()
     )
+    word = word.strip("' ")
     if word not in STOP_WORDS and not STOP_ASKED.fullmatch(word):
         return False
     # A number confirmed again after this text stays.
@@ -475,9 +476,11 @@ def poll(now: datetime.datetime | None = None) -> dict:
         _pause(now)
         return {"state": "off"}
     if restored.holding():  # after a restore: what the backup doesn't know was answered
-        for text in sms.read_incoming(max(_started(), now - MAX_AGE)):
-            _stop_asked(text)  # nobody waits for the board to end their texts
-        _pause(now)
+        try:
+            for text in sms.read_incoming(max(_started(), now - MAX_AGE)):
+                _stop_asked(text)  # nobody waits for the board to end their texts
+        finally:
+            _pause(now)
         return {"held": True}
     since = max(_started(), now - MAX_AGE)
     counts = {"read": 0, "failed": 0}

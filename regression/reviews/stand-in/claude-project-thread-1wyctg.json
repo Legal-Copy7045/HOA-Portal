@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "edddda9f11bb1a4a6b03eb8808f9b2cf2d71cc25",
- "reviewed_at": "2026-12-31 21:38 UTC",
+ "reviewed_commit": "55a1761ad60b31f394ea42ee3f6ee8a9c83dd596",
+ "reviewed_at": "2026-12-31 22:52 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -302,6 +302,33 @@
    "line": 28,
    "outcome": "fixed",
    "note": "fixed after the second round"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "A list of events or announcements pushes the document's source and the scan warning out of the text",
+   "file": "comms/sms_helper.py",
+   "line": 235,
+   "outcome": "fixed",
+   "note": "fixed after the third round"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "During a restore hold, a failed read from Twilio skips the pause, so held texts can be answered later",
+   "file": "comms/sms_helper.py",
+   "line": 478,
+   "outcome": "fixed",
+   "note": "fixed after the third round"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "info",
+   "title": "STOP in single quotes no longer counts as a stop",
+   "file": "comms/sms_helper.py",
+   "line": 386,
+   "outcome": "fixed",
+   "note": "fixed after the third round"
   }
  ]
 }
