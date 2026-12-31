@@ -5,6 +5,7 @@ option and continue on"). A fake stands in for Stripe: nothing here reaches the 
 import datetime
 import json
 import subprocess  # nosec B404 - a fixed node command on this checkout
+from types import SimpleNamespace
 
 import pytest
 from django.urls import reverse
@@ -180,8 +181,13 @@ def test_skipping_asks_only_while_there_is_something_to_set_up(client, buyer, mo
 def test_paying_by_check_is_named_only_while_checks_are_accepted(client, buyer, monkeypatch, fee):
     """Owner 2026-12-30: "I like this: Paying by check? Press Skip for now. My account shows
     where to mail it.", with the check fee when the board set one."""
+    from community.models import CommunityProfile
     from payments import services as pay_services
 
+    with system_access("t"):
+        profile = CommunityProfile.get()
+        profile.remit_to = "Lakeview HOA\nPO Box 1"
+        profile.save()
     line = "Paying by check? Press Skip for now. My account shows where to mail it."
     words = "A $5.00 convenience fee is added to your account for each check."
     rules = {
@@ -198,6 +204,11 @@ def test_paying_by_check_is_named_only_while_checks_are_accepted(client, buyer, 
     page = client.get(_pay()).content.decode()
     assert line in page and (words in page) is bool(fee)
     assert "no longer accepts checks" not in page
+    with system_access("t"):
+        profile.remit_to = ""
+        profile.save()
+    page = client.get(_pay()).content.decode()
+    assert line not in page and "ask the board where to mail it." in page
     rules[pay_services.ACCEPT_CHECKS_RULE] = "no"
     page = client.get(_pay()).content.decode()
     assert line not in page and words not in page and "no longer accepts checks" in page
@@ -264,3 +275,26 @@ def test_no_text_code_is_sent_while_viewing_as_a_demo_persona(buyer, monkeypatch
     ):
         with pytest.raises(sms.SmsError, match="demo persona"):
             call()
+
+
+def test_the_last_page_is_not_all_set_while_automatic_payments_are_paused(
+    client, buyer, monkeypatch
+):
+    """#858: paused after a payment that didn't go through counted as set up."""
+    from community import checklist, owner_setup
+
+    reach = reverse("owner_setup_step", args=["reach"])
+    client.post(reach, {"action": "next", "delivery": "email"})
+    client.post(_pay(), {"action": "skip"})
+    monkeypatch.setattr(checklist, "autopay_on", lambda user, request: True)
+    done = reverse("owner_setup_step", args=["done"])
+    assert "You're all set!" in client.get(done).content.decode()
+    # At any of their homes, not only the first.
+    first, second = SimpleNamespace(pk=1), SimpleNamespace(pk=2)
+    monkeypatch.setattr(owner_setup, "homes", lambda user: [first, second])
+    monkeypatch.setattr(
+        owner_setup, "autopay_pending", lambda user, lot: "paused" if lot is second else ""
+    )
+    page = client.get(done).content.decode()
+    assert "Almost done" in page and "automatic payments are paused" in page
+    assert f'href="{reverse("autopay", args=[2])}" data-testid="wizard-done-setup-pay"' in page

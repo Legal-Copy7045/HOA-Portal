@@ -15,7 +15,7 @@ Two fresh read-only reviewers (security; line-level logic) read the activation p
 - **Practice runs (low):** they end as real use does, with and without automatic payments.
 - **Words (low):** the recovery codes module described an audit record that printing no longer makes.
 
-The last fixes were tested but not read by a further pair.
+Two more readers then read the last fixes on 2026-12-31: three low points, fixed (the last page tells of paused automatic payments at any of an owner's homes, and the check line promises an address only when there is one).
 
 ## Accepted
 
