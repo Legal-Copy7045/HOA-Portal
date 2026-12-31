@@ -397,6 +397,16 @@ def test_a_database_away_at_the_start_is_made_up_for(life):
     assert WorkerLife.objects.get().reason == "asked"
 
 
+def test_a_stop_the_timeline_could_not_take_is_told_later(life):
+    job_log.ended("error", "OSError")
+    with mock.patch.object(OpsEvent.objects, "create", side_effect=OperationalError):
+        job_log.began()
+    assert not OpsEvent.objects.exists() and WorkerLife.objects.get().reason == "error"
+    job_log.seen()
+    assert "an error (OSError)" in OpsEvent.objects.get().message
+    assert WorkerLife.objects.get().reason == ""
+
+
 def test_a_worker_that_keeps_stopping_is_said_once_an_hour(life):
     _told()
     for _ in range(3):

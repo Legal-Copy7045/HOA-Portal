@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67140
+# highest issued: UNIT-67141
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31172,9 +31172,10 @@ UNIT-67131: "core/tests/test_job_log.py::test_a_worker_that_lost_the_database_wa
 UNIT-67132: "core/tests/test_job_log.py::test_a_database_that_stays_away_does_not_hold_the_worker"
 UNIT-67133: "core/tests/test_job_log.py::test_a_fault_before_the_first_row_is_not_forgotten"
 UNIT-67134: "core/tests/test_job_log.py::test_a_database_away_at_the_start_is_made_up_for"
-UNIT-67135: "core/tests/test_job_log.py::test_a_worker_that_keeps_stopping_is_said_once_an_hour"
-UNIT-67136: "core/tests/test_job_log.py::test_the_server_says_when_it_started"
-UNIT-67137: "core/tests/test_job_log.py::test_the_command_keeps_how_it_ended"
-UNIT-67138: "core/tests/test_job_log.py::test_the_watch_keeps_the_hung_job_and_when_the_worker_was_seen"
-UNIT-67139: "accounts/tests/test_connector_logs.py::test_job_runs_say_how_long_each_took_and_what_came_of_it"
-UNIT-67140: "accounts/tests/test_connector_activity.py::test_a_photo_on_a_review_does_not_tell_its_writer"
+UNIT-67135: "core/tests/test_job_log.py::test_a_stop_the_timeline_could_not_take_is_told_later"
+UNIT-67136: "core/tests/test_job_log.py::test_a_worker_that_keeps_stopping_is_said_once_an_hour"
+UNIT-67137: "core/tests/test_job_log.py::test_the_server_says_when_it_started"
+UNIT-67138: "core/tests/test_job_log.py::test_the_command_keeps_how_it_ended"
+UNIT-67139: "core/tests/test_job_log.py::test_the_watch_keeps_the_hung_job_and_when_the_worker_was_seen"
+UNIT-67140: "accounts/tests/test_connector_logs.py::test_job_runs_say_how_long_each_took_and_what_came_of_it"
+UNIT-67141: "accounts/tests/test_connector_activity.py::test_a_photo_on_a_review_does_not_tell_its_writer"

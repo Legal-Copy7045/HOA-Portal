@@ -285,24 +285,26 @@ def _away(life, now) -> str:
     return f"{round(minutes / 60)} hours"
 
 
-def _tell(life, now) -> None:
+def _tell(life, now) -> bool:
+    """Say how the last worker ended; False when the timeline could not take it."""
     from core import ops_timeline
     from core.models import OpsEvent, OpsEventKind
 
     if _restored_since(life.last_seen_at):
         said = "The background worker started again: the portal was restored from a backup."
-        ops_timeline.record(OpsEventKind.JOBS, said, key=WORKER_KEY)
-        return
+        return ops_timeline.record(OpsEventKind.JOBS, said, key=WORKER_KEY) is not None
     why, problem = _why(life)
     short = (life.ended_at or life.last_seen_at) - life.started_at < SHORT_LIFE
     told = OpsEvent.objects.filter(key=WORKER_KEY, state="problem", at__gte=now - QUIET)
-    if not (problem and short and told.exists()):
-        ops_timeline.record(
-            OpsEventKind.JOBS,
-            f"The background worker started again: {why}. Away: {_away(life, now)}.",
-            key=WORKER_KEY,
-            state="problem" if problem else "info",
-        )
+    if problem and short and told.exists():
+        return True
+    row = ops_timeline.record(
+        OpsEventKind.JOBS,
+        f"The background worker started again: {why}. Away: {_away(life, now)}.",
+        key=WORKER_KEY,
+        state="problem" if problem else "info",
+    )
+    return row is not None
 
 
 _kept = False  # is the row about this process? Not while the database was away at its start
@@ -316,8 +318,8 @@ def began(now=None) -> None:
     now, _kept = now or timezone.now(), False
     try:
         life = WorkerLife.objects.filter(pk=1).first()
-        if life is not None:
-            _tell(life, now)
+        if life is not None and not _tell(life, now):
+            return  # the row of the last worker stays; ``seen`` tries again
         WorkerLife.objects.update_or_create(
             pk=1,
             defaults={

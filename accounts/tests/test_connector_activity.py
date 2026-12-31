@@ -442,7 +442,8 @@ def _actions() -> dict:
     for path in sorted(base.glob("*/*.py")) + sorted(base.glob("*/management/commands/*.py")):
         if "from audit import actions" in path.read_text(encoding="utf-8"):
             importlib.import_module(".".join(path.relative_to(base).with_suffix("").parts))
-    return {name: spec for name, spec in ACTIONS.items() if not name.startswith("test.")}
+    of_tests = ("test.", "testflow.", "stages_testflow.")  # made by other tests in this process
+    return {name: spec for name, spec in ACTIONS.items() if not name.startswith(of_tests)}
 
 
 def test_every_area_is_board_work_or_also_a_homes():
