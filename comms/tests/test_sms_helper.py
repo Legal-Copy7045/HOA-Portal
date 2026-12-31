@@ -634,3 +634,9 @@ def test_a_login_without_a_home_is_told_so(on):
     )
     words = sms_helper.words_for(assistant.Answer("mine", mine=mine), on["owner"])
     assert "Sign in to see that" not in words
+
+
+def test_its_runs_never_crowd_the_list_of_latest_runs():
+    from core import job_log
+
+    assert {"answer_texts", "answer_texts_again"} <= job_log.often()
