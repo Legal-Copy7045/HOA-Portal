@@ -35,6 +35,9 @@ SETUP_URL_NAMES = frozenset(
 # The phone-code pages (D164) during step 2.
 PHONE_URL_NAMES = frozenset({"mfa_phone_setup", "mfa_phone_confirm"})
 
+# Every page of the three steps: these show the sign-in page's picture.
+FULL_SCREEN_URL_NAMES = SETUP_URL_NAMES | PHONE_URL_NAMES | {"enroll_with_code"}
+
 STEP_LABELS = {
     # Passwordless sign-up (D-OWNER-SETUP, owner 2026-12-19): no password step.
     "invite": ("Activate your account", "Choose how you sign in", "Save recovery codes"),

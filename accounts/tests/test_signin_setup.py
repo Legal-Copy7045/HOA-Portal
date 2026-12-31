@@ -125,6 +125,10 @@ def test_full_setup_ends_with_recovery_codes_and_brings_the_sidebar_back(new_own
     page = new_owner.get(reverse("mfa_view_recovery_codes")).content.decode()
     assert 'aria-current="step">Save recovery codes' in page
     assert "data-print" in page and ">Print<" in page
+    # Owner 2026-12-30: two buttons, no message boxes above the codes.
+    codes = page[page.index("Save your recovery codes") : page.index("I've saved them")]
+    assert codes.count('class="btn') == 2 and "alert" not in codes
+    assert 'class="message' not in page
     assert "I've saved them" in page
     assert len(re.findall(r"<li><code>", page)) == 10
     assert SIDEBAR.decode() not in page
@@ -138,6 +142,48 @@ def test_full_setup_ends_with_recovery_codes_and_brings_the_sidebar_back(new_own
     # no password since 2026-12-20) re-checks with its new app before showing codes.
     response = new_owner.get(reverse("mfa_view_recovery_codes"))
     assert response.status_code == 302 and "reauthenticate" in response["Location"]
+
+
+def test_every_setup_step_shows_the_sign_in_picture(new_owner):
+    """Owner 2026-12-30: "2fa page doesn't have the background either"."""
+    from community import branding
+    from community.tests.test_branding import _jpeg_with_gps
+
+    branding.set_login_background(_jpeg_with_gps((1920, 1080)), actor=make_member(board=True))
+    picture = '<main id="main" class="auth has-bg">'
+    for name in ("mfa_index", "mfa_add_webauthn", "mfa_activate_totp"):
+        assert picture in new_owner.get(reverse(name)).content.decode(), name
+    _activate_totp(new_owner)
+    for name in ("mfa_view_recovery_codes", "mfa_index"):
+        assert picture in new_owner.get(reverse(name)).content.decode(), name
+    # Set up: the ordinary page with the menu, and no picture.
+    new_owner.post(reverse("account_setup_done"))
+    page = new_owner.get(reverse("mfa_index")).content.decode()
+    assert SIDEBAR.decode() in page and 'class="auth-bg"' not in page
+
+
+@pytest.mark.parametrize("name", ["webauthn_added", "totp_activated"])
+def test_no_message_box_about_the_method_just_added_during_setup(new_owner, rf, name):
+    """Stand-in SIR-501: allauth adds these on commit, which no test above runs."""
+    from django.contrib import messages
+
+    from accounts.adapter import AccountAdapter
+    from accounts.models import User
+
+    def said(session):
+        request = rf.post(reverse("mfa_activate_totp"))
+        request.user = User.objects.get(email="setup@example.com")
+        request.session = session
+        request._messages = messages.storage.default_storage(request)
+        AccountAdapter().add_message(
+            request, messages.SUCCESS, message_template=f"mfa/messages/{name}.txt"
+        )
+        return [str(m) for m in request._messages]
+
+    _activate_totp(new_owner)
+    assert said(new_owner.session) == []
+    new_owner.post(reverse("account_setup_done"))
+    assert len(said(new_owner.session)) == 1  # added later, from Sign-in and security
 
 
 def test_wandering_off_after_step_two_shows_the_sidebar(new_owner):

@@ -169,6 +169,7 @@ features:
   year_end_1229.yaml@0.229.0: ["Record a sale to a new owner"]
   claude_connector.yaml@0.230.0: ["Connect Claude to the portal"]
   owner_setup_wizard.yaml@0.231.0: nothing_to_do
+  owner_setup_wizard.yaml@0.238.0: nothing_to_do
   claude_connector.yaml@0.232.0: ["Connect Claude to the portal"]
   claude_connector.yaml@0.235.0: ["Connect Claude to the portal"]
   claude_connector.yaml@0.236.0: ["Connect Claude to the portal"]

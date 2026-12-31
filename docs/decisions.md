@@ -4360,6 +4360,10 @@ From the CodeRabbit sweep of the server and Cloudflare scripts (infra-ci-1, infr
 
 **In the privacy policy** (owner, 2026-12-23: "Ok, put it in the privacy policy. There's no sign up, it's activating an account that already exists"): while Clarity is on, the public policy has a part called Page recordings: what is recorded, what is hidden, what is never recorded, and that using the pages for activating and setting up an account means agreeing to it. The page draws it from the settings, outside the wording a board can rewrite, so a board's own policy has it too and it goes when Clarity is off. The line on each page says the same and links to it. Both say "activate", not "sign up".
 
+**A shorter line** (owner, 2026-12-30): asked to drop the line about Clarity from these pages, and whether recording there should then stop, the owner answered "No, change the wording to 'by using this portal you agree to the privacy policy' and link that - make it smaller in font size". The pages are still recorded. The line no longer names Clarity or recording, so a person learns of it only by opening the policy (Page recordings, unchanged but for how it describes the line) or Help. Trade-off: this is a weaker notice than before under Pennsylvania's wiretap law; whether it is enough stays a question for the association's lawyer.
+
+**The steps after it, the same day** (owner: "2fa page doesn't have the background either", "Too many buttons for the codes, the 'save your recovery' text boxes are too wordy and make the page a scroll", "Don't say 'you're all set....' because there's still work to do"): every page of the sign-in setup shows the sign-in picture; the recovery codes page has Download and Print (the printable page opens only where scripts are off) and one line of text, with no message boxes above it, but still says the codes are shown only now; the message at its end is "Your sign-in is ready"; and the last setup page says "You're all set!" only when nothing on it is left to do, else "Almost done".
+
 ## D-SENT-LIST. The board sees who was emailed, what about and when (owner, 2026-12-22)
 
 **Owner's request** (2026-12-22): "can I see in AWS the emails send and who they went to?", then "Build" to a list in the portal: who was emailed, what and when, without going into AWS.
@@ -6396,6 +6400,18 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 **Shown**: the latest runs with their results on Scheduled jobs and restarts (who may see server tasks; what a run logged and the kind of error only to who may see the Error reports), the worker's stops on the event timeline (sysadmins), and both through the Claude connector to the same people.
 
 **Trade-off**: a run that was cut off has no length, and the job that removes old jobs is not listed, because it works inside the queue itself. A worker that keeps stopping within five minutes is told once an hour, so that it can't fill the timeline. The two jobs behind the sign-in help keep only failed runs: their result would tell whether an address has a login. After a restore the portal has forgotten how the last worker ended, and says only that it was restored.
+
+## D-SETUP-PAY. The Paying step isn't passed by mistake (owner, 2026-12-30)
+
+**What happened**: signing up as a new owner after a sale, the owner reported that the step "just let me pick an option and continue on" and never opened the payment page. The step said "Pick how" over three cards, but only a Set up button inside each card opened the payment page: tapping a card did nothing, and Continue moved on with nothing set up and no word about it.
+
+**Decided**: each card keeps its Set up button, which opens the secure payment page. While there is a payment to set up, the step's Continue is grayed out and can't be pressed (owner, the same day: "it's too easy to hit it and not set up a payment"); choosing with radio buttons was built and set aside ("you can keep the Setup button on each option - it's clearer than the radio button"). Skip for now asks first, in the portal's own box with a warning triangle and Go back as the main button ("Skip setting up a payment?"), then passes. A payment page that cannot open keeps the owner on the step with the reason, no longer on My account. The step counts as passed when the payment page returns, as before.
+
+**Checks**: while the board accepts them, a small line under the cards says "Paying by check? Press Skip for now. My account shows where to mail it.", then the check fee when one is set.
+
+**Practice runs** show a stand-in page where the payment page would open, and their last screen marks Paying as done only when it was set up there.
+
+**While a bank account is being verified** the step says so and offers no second set-up; after a payment that didn't go through it says automatic payments are paused and offers the cards again. Set up pressed on a page opened before that changed returns to the step with a message. No set-up starts while viewing as a demo persona (0.238.0 reviews).
 
 ## D-SMS-HELPER. Text the portal's number and the helper answers (owner, 2026-12-31)
 

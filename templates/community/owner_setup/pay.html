@@ -1,5 +1,5 @@
 {% extends "community/owner_setup/_frame.html" %}
-{% load portal %}
+{% load portal static %}
 {% block step_title %}{% with_term "Paying your {term}" %}{% endblock %}
 {% block step %}
   <h1><span{% clarity_unmask %}>{% with_term "Paying your {term}" %}</span></h1>
@@ -7,9 +7,13 @@
   {% if covered %}
     <div class="wizard-covered" data-testid="household-covered">{% icon "check" %}<span><strong>{% if covered.who %}{{ covered.who }} already set up{% else %}Your household already has{% endif %} automatic payments, so you're covered.</strong>{% if covered.kind %} They're paid from a {{ covered.kind }}.{% endif %}</span></div>
     <p class="small muted">Automatic payments are one per home. {% if first_charge %}{% else %}To make an extra payment, use {% if practice %}Pay now{% else %}<a href="{% url 'pay_start' %}?home={{ lot.pk }}">Pay now</a>{% endif %} on My account.{% endif %}</p>
+  {% elif pending == "waiting" %}
+    <div class="wizard-covered" data-testid="autopay-pending">{% icon "info" %}<span><strong>A bank account for your home is being verified.</strong> Automatic payments start once that's done. My account shows what's left to do.</span></div>
   {% elif can_autopay and cards %}
-    <p>Pay automatically each month and never think about it again. Pick how:</p>
-    <form method="post" action="{% if practice %}{% url 'owner_setup_step' 'pay' %}{% else %}{% url 'autopay_start' lot.pk %}{% endif %}" data-testid="wizard-autopay">{% csrf_token %}{% if practice %}<input type="hidden" name="action" value="set_up"><input type="hidden" name="practice_run" value="{{ practice_run }}">{% endif %}
+    <p>{% if pending == "paused" %}<strong data-testid="autopay-paused">Your automatic payments are paused</strong> because a payment didn't go through. Set up a way to pay to start them again, each month (for once a year, use My account):{% else %}Pay automatically each month and never think about it again. Pick how:{% endif %}</p>
+    <form method="post" action="{% url 'owner_setup_step' 'pay' %}" data-testid="wizard-autopay">{% csrf_token %}
+      <input type="hidden" name="practice_run" value="{{ practice_run }}">
+      <input type="hidden" name="action" value="next">
       <input type="hidden" name="schedule" value="monthly">
       <input type="hidden" name="from_wizard" value="1">
       <div class="wizard-pay-cards">
@@ -18,8 +22,8 @@
           <div class="wizard-option-title"{% clarity_unmask %}>{{ o.set_up_with|capfirst }}</div>
           <div class="value">{{ o.total_cents|cents }}</div>
           <div class="small muted">{% if o.fee_cents %}includes {{ o.fee_cents|cents }} surcharge{% else %}no extra charge{% endif %}, each month</div>
-          {% if show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ o.hoa_cost_cents|cents }}</strong> a month</div>{% endif %}
           <button type="submit" name="method" value="{{ o.stripe_method }}"{% clarity_unmask %}>Set up</button>
+          {% if show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ o.hoa_cost_cents|cents }}</strong> a month</div>{% endif %}
         </div>{% endfor %}
       </div>
       <p class="small muted">You'll enter your bank or card details on a secure payment page, then come back here. The portal never sees them.</p>
@@ -29,6 +33,13 @@
   {% else %}
     <p>The board will tell you how to pay.</p>
   {% endif %}
+{% endblock %}
+{# Grayed out while there is a payment to set up: Set up on a card goes on, or Skip for now (owner 2026-12-30: "it's too easy to hit it and not set up a payment"; "the grayed out ... button will never do anything and I'm ok with that"). #}
+{% block next_attrs %}{% if can_autopay and cards and not covered %} disabled{% endif %}{% endblock %}
+{# Skipping asks first, while there is something to set up (owner 2026-12-30). Its words are kept from Clarity when they tell of the home's payments. #}
+{% block skip_attrs %}{% if can_autopay and cards and not covered %} data-confirm="Skip setting up a payment? {% if pending == "paused" %}Automatic payments are paused{% else %}Nothing is set up yet{% endif %}, so you'll need to make each payment yourself. You can set this up later on My account." data-confirm-no="Go back" data-confirm-yes="Skip for now" data-confirm-caution="{% static 'img/icons.svg' %}#alert"{% endif %}{% if pending != "paused" %}{% clarity_unmask %}{% endif %}{% endblock %}
+{% block step_fields %}
+  {% if check_line and can_autopay and cards and not covered %}<p class="small muted" data-testid="wizard-check-line">{{ check_line }}</p>{% endif %}
   {% if no_checks_line %}<p class="small muted">The association no longer accepts checks.</p>{% endif %}
   {% if grace %}<p class="small muted" data-testid="wizard-grace">{{ grace }}</p>{% endif %}
 {% endblock %}

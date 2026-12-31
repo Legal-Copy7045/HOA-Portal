@@ -54,6 +54,7 @@ details.card > summary:focus-visible, details.panel > summary:focus-visible { ou
 .skip-link:focus { left: .5rem; }
 .muted { color: var(--muted); }
 .small { font-size: .87rem; }
+.fine-print { font-size: .75rem; }
 .nowrap { white-space: nowrap; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -607,6 +608,7 @@ details.signin-password[open] > summary strong::after { transform: translateY(2p
 .wizard-pay-card.cheapest { border-color: var(--green-700); }
 .wizard-pay-card .value { font-size: 1.3rem; font-weight: 700; }
 .wizard-pay-card button[type=submit] { margin-top: auto; }
+.wizard-pay-card .hoa-cost { margin: .1rem -.55rem 0; font-size: .8rem; color: var(--muted); }
 .wizard-cheapest { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--green-700); color: #fff; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border-radius: 99px; white-space: nowrap; }
 @media (max-width: 560px) { .wizard-pay-cards { grid-template-columns: 1fr; gap: 1rem; } }
 .wizard-covered { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--success-line); background: var(--success-bg); border-radius: var(--radius); padding: .8rem .9rem; margin: .5rem 0 1rem; }
@@ -1094,6 +1096,9 @@ p code { overflow-wrap: anywhere; }
    bottom of the screen, where the thumb is, with full-width buttons. */
 dialog.ask { width: min(30rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto; padding: 1.4rem 1.5rem 1.25rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--green-700); border-radius: var(--radius); box-shadow: var(--shadow-lg); overflow-wrap: anywhere; }
 dialog.ask.ask-danger { border-top-color: var(--danger); }
+dialog.ask.ask-caution { border-top-color: var(--warning); }
+.ask-caution .ask-title { display: flex; align-items: center; gap: .5rem; }
+.ask-caution .ask-title .icon { width: 1.5rem; height: 1.5rem; flex: none; color: var(--warning); }
 dialog.ask::backdrop { background: rgba(10, 20, 15, .55); }
 .ask-title { margin: 0 0 .6rem; font-size: 1.2rem; }
 .ask-title:focus { outline: none; }
@@ -1493,10 +1498,12 @@ p.center { text-align: center; }
 .setup-list > li { margin-bottom: .9rem; }
 .totp-qr { display: block; margin: .6rem 0; width: 200px; height: 200px; background: #fff; padding: .4rem; border: 1px solid var(--line); border-radius: 8px; }
 .totp-secret { word-break: break-all; font-size: .95rem; }
-.auth-card .recovery-codes, .recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; margin: 1rem 0; }
-.recovery-codes code { display: block; text-align: center; padding: .45rem; background: var(--surface-2); border: 1px dashed var(--line); border-radius: 8px; font-size: 1rem; letter-spacing: .05em; }
+.auth-card .recovery-codes, .recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; margin: .75rem 0; }
+.recovery-save .btn { flex: 1 1 8rem; justify-content: center; }
+.recovery-codes code { display: block; text-align: center; padding: .2rem .45rem; background: var(--surface-2); border: 1px dashed var(--line); border-radius: 8px; font-size: 1rem; letter-spacing: .05em; }
 @media print {
-  .no-print, .auth-foot, .steps, .messages { display: none !important; }
+  .no-print, .auth-foot, .steps, .messages, .auth-bg, .auth.has-bg::before { display: none !important; }
+  .auth.has-bg { background: none; }
   .auth-card { box-shadow: none; border: 0; }
 }
 

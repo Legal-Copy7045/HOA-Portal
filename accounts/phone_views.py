@@ -322,7 +322,7 @@ def phone_confirm(request):
                 first = "your password" if request.user.has_usable_password() else "an emailed code"
                 return finish_setup(
                     request,
-                    f"You're all set. Next time, sign in with {first} and a code "
+                    f"Your sign-in is ready. Next time, sign in with {first} and a code "
                     "we send to this phone.",
                 )
             if row.usable_from > timezone.now():

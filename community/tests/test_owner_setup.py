@@ -182,12 +182,37 @@ def test_every_step_can_be_skipped_and_only_times_are_kept(client, owner):
         assert response.status_code == 302
     assert response["Location"] == reverse("owner_setup_step", args=["done"])
     page = client.get(response["Location"]).content.decode()
-    assert "You're all set!" in page
+    assert "Almost done" in page and "all set" not in page  # all skipped (owner 2026-12-30)
     row = _row(owner)
     assert row.home_at and row.reach_at and row.pay_at and row.finished_at
     assert not owner_setup.due(owner)
     steps = AuditEvent.objects.filter(action="owner_setup.step").values_list("metadata", flat=True)
     assert {m["step"] for m in steps} == {"home", "reach", "pay", "done"}
+
+
+@pytest.mark.parametrize(
+    ("autopay", "pay_url", "heading"),
+    [
+        (True, "", "You're all set!"),
+        (False, "/pay/", "Almost done"),
+        (False, "", "You're all set!"),
+    ],
+    ids=["paying", "not_paying", "not_offered"],
+)
+def test_all_set_only_when_nothing_is_left_to_do(client, owner, autopay, pay_url, heading):
+    """Owner 2026-12-30: "Don't say you're all set because there's still work to do"."""
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "next"})
+    client.post(
+        reverse("owner_setup_step", args=["reach"]), {"action": "next", "delivery": "email"}
+    )
+    client.post(reverse("owner_setup_step", args=["pay"]), {"action": "skip"})
+    with (
+        mock.patch("community.checklist.autopay_on", return_value=autopay),
+        mock.patch("community.checklist.payment_url", return_value=pay_url),
+    ):
+        page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert heading in page
+    assert ("all set" in page) == (heading != "Almost done")
 
 
 def test_reach_records_the_notice_choice(client, owner):
@@ -418,6 +443,8 @@ def test_the_paying_cards_show_the_hoa_costs_when_the_board_shows_them(client, o
     monkeypatch.setattr(costs, "shown", lambda: True)
     page = client.get(reverse("owner_setup_step", args=["pay"])).content.decode()
     assert 'data-testid="hoa-cost"' in page and "$0.32" in page
+    # Under the Set up button (owner 2026-12-30: "keep it small under the Set up button").
+    assert page.index(">Set up</button>") < page.index('data-testid="hoa-cost"')
     assert 'name="from_wizard" value="1"' in page
 
 
@@ -543,3 +570,77 @@ def test_an_owner_who_finishes_while_the_reminders_go_gets_none(client, owner, m
     mail.outbox = []
     assert owner_setup.remind_stalled() == 0 and not mail.outbox
     assert not owner_setup.reminder_needed([row.pk])
+
+
+def _practice_paying(client, monkeypatch, scenario="email"):
+    from payments import services as pay_services
+
+    monkeypatch.setattr(pay_services, "autopay_on", lambda request=None: True)
+    client.force_login(make_member(board=True))
+    client.post(reverse("owner_setup_try"), {"scenario": scenario})
+    return reverse("owner_setup_step", args=["pay"])
+
+
+def test_a_practice_set_up_shows_where_the_payment_page_opens(client, monkeypatch):
+    """Owner 2026-12-30: "doesn't seem to take me to the actual Stripe portal, it just let
+    me pick an option and continue on". Practice says so on a page of its own, then goes on
+    to the next step as the real return does; no set-up is ever started."""
+    from payments import autopay as auto
+    from payments.models import AutopaySetup
+
+    monkeypatch.setattr(
+        auto, "start_setup_with_id", mock.Mock(side_effect=AssertionError("started for real"))
+    )
+    pay = _practice_paying(client, monkeypatch)
+    opened = client.post(pay, {"action": "next", "method": "us_bank_account"})
+    page = client.get(opened["Location"]).content.decode()
+    assert 'data-testid="practice-payment"' in page and "bank account details" in page
+    assert 'data-testid="wizard-practice"' in page and "stripe" not in page.lower()
+    gone_on = client.post(pay, {"action": "paid", "method": "us_bank_account"})
+    assert gone_on["Location"] == reverse("owner_setup_step", args=["done"])
+    page = client.get(gone_on["Location"]).content.decode()
+    assert "not set up yet" not in page
+    # Back on the step, the home is covered: never a second set-up.
+    page = client.get(pay).content.decode()
+    assert 'data-testid="household-covered"' in page
+    with system_access("t"):
+        assert not AutopaySetup.objects.unscoped("t").exists()
+        assert not OwnerSetupProgress.objects.exists()
+
+
+@pytest.mark.parametrize("action", ["skip", "next"])
+def test_a_practice_without_a_set_up_never_says_paying_is_done(client, monkeypatch, action):
+    pay = _practice_paying(client, monkeypatch)
+    response = client.post(pay, {"action": action})
+    stays = action == "next"  # nothing picked
+    assert (response["Location"] == pay) is stays
+    page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert "not set up yet" in page
+
+
+def test_a_practice_ends_as_real_use_does_without_automatic_payments(client, monkeypatch):
+    """0.238.0 review (SIR-002): practice said "Almost done", a real owner "You're all set!"."""
+    from payments import services as pay_services
+
+    pay = _practice_paying(client, monkeypatch)
+    monkeypatch.setattr(pay_services, "autopay_on", lambda request=None: False)
+    client.post(reverse("owner_setup_step", args=["home"]), {"action": "next"})
+    client.post(
+        reverse("owner_setup_step", args=["reach"]), {"action": "next", "delivery": "email"}
+    )
+    client.post(pay, {"action": "next"})
+    page = client.get(reverse("owner_setup_step", args=["done"])).content.decode()
+    assert "You're all set!" in page and "not set up yet" not in page
+
+
+def test_the_practice_payment_page_is_for_practice_runs_only(client, owner, monkeypatch):
+    """The real steps ignore its address and its answer; an unknown method opens nothing."""
+    pay = reverse("owner_setup_step", args=["pay"])
+    page = client.get(pay + "?paying=card").content.decode()
+    assert 'data-testid="practice-payment"' not in page
+    client.post(pay, {"action": "paid", "method": "card"})
+    assert _row(owner).pay_at is None
+    pay = _practice_paying(client, monkeypatch)
+    assert client.post(pay, {"action": "next", "method": "cash"})["Location"] == pay
+    page = client.get(pay + "?paying=cash").content.decode()
+    assert 'data-testid="practice-payment"' not in page

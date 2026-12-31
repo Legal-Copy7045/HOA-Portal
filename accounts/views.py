@@ -511,7 +511,7 @@ def account_setup_done(request):
 
     if not has_second_factor(request.user):
         return redirect("mfa_index")
-    return finish_setup(request, f"You're all set. Next time, {next_sign_in(request.user)}.")
+    return finish_setup(request, f"Your sign-in is ready. Next time, {next_sign_in(request.user)}.")
 
 
 def next_sign_in(user) -> str:

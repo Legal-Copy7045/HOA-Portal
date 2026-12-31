@@ -11,6 +11,52 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.239.0 — 2026-12-31
+
+People can text a question to the number the portal's texts come from, and the helper they picked answers. It is off until a board member turns it on.
+
+Action needed:
+
+- When you want it, a board member turns on Text the helper under Settings, Features. Urgent text messages and the Help assistant must be on. Turn it on in one portal only when two share a Twilio number.
+- Then text the number from a phone confirmed on My profile, and see that the helper answers within about a minute.
+
+### Added
+
+- Anyone who confirmed their cell number can text a question. Meetings, events, news, the guides and the governing documents are answered in the text, under the name of the helper that person picked.
+- Texts from the portal end with "Reply for help from" and that helper's name.
+- A question the helper can't answer becomes the person's own request in the board's Inbox, and the person is told so. When the board replies or closes it, a text with a link goes out between 9 AM and 8 PM.
+- My profile shows the number to text. The texting terms, the privacy policy, the Help guides and the page about the helper describe it, and Urgent texts counts the answers sent this month.
+
+### Security
+
+- Balances, payments, requests and anything else about a person or home are never texted: the answer is a link to sign in. The board's own view of meetings and news is never texted either.
+- Only a confirmed number gets answers. Any other number is told, once a month, how to confirm it. The portal reads the texts from Twilio itself, so no page is open to the internet for this.
+- This feature keeps that a text came in and what became of it, never the number or the words, for 90 days or until the board closes the question.
+- STOP, also in a sentence, ends all texts. Words that sound like an emergency are answered with "call 911" first.
+
+## 0.238.0 — 2026-12-31
+
+Activating an account and setting it up is shorter and clearer, and the Paying step can't be passed by mistake. Nothing needs to be done after installing.
+
+### Changed
+
+- While Microsoft Clarity is on, the pages it records while an account is activated and set up say "By using this portal you agree to the privacy policy", in small print with a link, instead of the longer notice. Clarity still records these pages, and the privacy policy says so.
+- The sign-in photo shows behind every sign-in setup page, also the choice of a sign-in method and the recovery codes.
+- The recovery codes page has two buttons, Download and Print, and two short sentences.
+- The portal no longer says "You're all set!" while there is still something to do. After the sign-in steps it says "Your sign-in is ready", and the last setup page says "Almost done" until payments and how to reach the owner are chosen.
+- On the Paying step of account setup, Continue is grayed out while there is a payment to set up; Set up on each option opens the secure payment page, and Skip for now asks first.
+- While checks are accepted, the step says where to pay by check, with the check fee when one is set.
+
+### Fixed
+
+- A payment page that can't open keeps the owner on the step with the reason.
+- The Paying step says when a bank account is still being verified, or that automatic payments are paused after a payment didn't go through.
+- A practice run shows where the payment page opens, and no longer marks Paying as done when it was skipped.
+
+### Security
+
+- Setting up a payment or a phone number for texts is refused on the setup steps too while viewing as a demo persona.
+
 ## 0.237.0 — 2026-12-30
 
 The portal keeps why its background worker stopped, how long each job took and what came of it, so that "why" has an answer later. Nothing needs to be done after installing.

@@ -836,7 +836,7 @@ STEPS: list[Step] = [
         "on the page and everything typed masked) or Show the portal's own wording (menus, "
         "labels and headings shown; names, addresses, amounts and everything typed stay "
         "masked). It covers activating and setting up an account, and each page it records "
-        "there says so. "
+        "there links to the privacy policy, which explains it. "
         "Clarity never loads where a code, password or passkey is typed or shown, or on "
         "sign-in, payment, voting, document, inbox, Keys and connections or system pages. "
         "While it is on, the Help page and the public privacy policy tell everyone. A board "
