@@ -21,6 +21,8 @@ import time
 
 from django.db import close_old_connections, connection
 
+from core import job_log
+
 logger = logging.getLogger(__name__)
 
 LOOK_EVERY = 30  # seconds
@@ -63,6 +65,7 @@ def look() -> bool:
     guard.start()
     for name in sorted(set(hung)):  # after the timer: Error reports are kept in the database
         logger.warning("worker_watch.hung", extra={"action": name})
+    job_log.ended("hung", hung[0])
     os.kill(os.getpid(), signal.SIGTERM)
     until = time.monotonic() + restart_window.DRAIN_HUNG
     while time.monotonic() < until:
@@ -83,6 +86,7 @@ def _watch() -> None:
         try:
             close_old_connections()
             look()
+            job_log.seen()
         except Exception as exc:  # the next look tries again
             logger.warning("worker_watch.failed", extra={"error": type(exc).__name__})
             connection.close()

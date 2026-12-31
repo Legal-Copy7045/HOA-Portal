@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-dh8f0j",
- "reviewed_commit": "aade131f2e483dd90e695a443c3d47e8e686bd5d",
- "reviewed_at": "2026-12-30 10:15 UTC",
+ "reviewed_commit": "f717c29cd938d176ba135fb27a622840426ae4d7",
+ "reviewed_at": "2026-12-31 20:05 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -956,6 +956,240 @@
    "line": 111,
    "outcome": "fixed",
    "note": "The tool's description now says exactly what failed_only finds"
+  },
+  {
+   "id": "SIR-1442",
+   "severity": "medium",
+   "title": "A worker that loses its database connection never keeps why it ended, and the timeline then blames memory",
+   "file": "core/job_log.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1443",
+   "severity": "medium",
+   "title": "The secret ballot jobs are stored under a mangled name, so their runs can't be found, named or removed on time",
+   "file": "core/job_log.py",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1444",
+   "severity": "low",
+   "title": "Every board member now gets the error's class, which job_runs keeps for sysadmins",
+   "file": "accounts/connector_logs.py",
+   "line": 522,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1445",
+   "severity": "low",
+   "title": "A result given as named values is cleaned value by value, so a named secret is not recognised",
+   "file": "core/job_log.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1446",
+   "severity": "low",
+   "title": "A cut-off run of a retried job shows one try too few",
+   "file": "core/failed_work.py",
+   "line": 361,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1447",
+   "severity": "medium",
+   "title": "A worker that ends with an error is never recorded as one: Procrastinate raises SystemExit, not Exception",
+   "file": "core/management/commands/run_worker.py",
+   "line": 34,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1448",
+   "severity": "medium",
+   "title": "A worker that stops because its own side task failed is told as 'it was asked to stop, as a restart of the portal does'",
+   "file": "core/management/commands/run_worker.py",
+   "line": 37,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1449",
+   "severity": "low",
+   "title": "ended() uses the main thread's connection opened at start, so after a database restart or dropped connection the reason is lost",
+   "file": "core/job_log.py",
+   "line": 282,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1450",
+   "severity": "low",
+   "title": "A job that fails because its database connection was lost leaves no run at all",
+   "file": "core/job_log.py",
+   "line": 93,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1451",
+   "severity": "low",
+   "title": "A cut-off run shows one try too few",
+   "file": "core/job_log.py",
+   "line": 148,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1452",
+   "severity": "low",
+   "title": "Cleaning a job's result reads every name and address of the portal again for each key and each text value",
+   "file": "core/job_log.py",
+   "line": 81,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1453",
+   "severity": "low",
+   "title": "The first 40 events are kept and later ones dropped, so the events just before a failure are lost",
+   "file": "core/job_log.py",
+   "line": 58,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1454",
+   "severity": "low",
+   "title": "After a restore from a backup the timeline blames memory for the worker's stop",
+   "file": "core/job_log.py",
+   "line": 227,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1455",
+   "severity": "low",
+   "title": "When began() can't write, the previous life's end is kept and later told again as this worker's",
+   "file": "core/job_log.py",
+   "line": 273,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "job_runs gives a board member the class of a job's error that the same answer says only a sysadmin gets",
+   "file": "accounts/connector_logs.py",
+   "line": 522,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-511",
+   "severity": "low",
+   "title": "One start value pages two lists of different sizes, and following next_start skips runs",
+   "file": "accounts/connector_logs.py",
+   "line": 524,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-512",
+   "severity": "low",
+   "title": "Latest runs shows 30 rows, less than one day of jobs, while the manual says it lists each run of the last 30 days",
+   "file": "core/jobs_views.py",
+   "line": 30,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1456",
+   "severity": "low",
+   "title": "A cut-off run that cannot be logged undoes the freeing of the job",
+   "file": "core/job_log.py",
+   "line": 164,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1457",
+   "severity": "low",
+   "title": "Results of the sign-in help jobs are now shown on Latest runs and tell whether an address has a login",
+   "file": "core/job_log.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1458",
+   "severity": "medium",
+   "title": "A database outage that ends the worker is later told as 'it used more memory than it may'",
+   "file": "core/job_log.py",
+   "line": 337,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1459",
+   "severity": "low",
+   "title": "A late began() clears the fault already seen, so a failed worker is told as asked to stop",
+   "file": "core/job_log.py",
+   "line": 306,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1460",
+   "severity": "low",
+   "title": "The second line of a secret value in a job's result is stored and shown",
+   "file": "core/job_log.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1461",
+   "severity": "low",
+   "title": "The connector cleans the joined result again and loses what follows a hidden value",
+   "file": "accounts/connector_logs.py",
+   "line": 520,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1462",
+   "severity": "low",
+   "title": "One run can be listed twice, as Done and as Cut off",
+   "file": "core/job_log.py",
+   "line": 164,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1463",
+   "severity": "low",
+   "title": "A cut-off run that cannot be kept drops the sweep's database lock",
+   "file": "core/job_log.py",
+   "line": 113,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the first push"
+  },
+  {
+   "id": "SIR-1464",
+   "severity": "info",
+   "title": "A stop told later counts the time the new worker was already running as 'Away'",
+   "file": "core/job_log.py",
+   "line": 303,
+   "outcome": "fixed",
+   "note": "Fixed with a test before the push"
   }
  ]
 }

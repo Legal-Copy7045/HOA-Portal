@@ -241,6 +241,7 @@ _TONES = {
         "work_order",  # an inspection finding being fixed by a work order (D-INSPECT)
     },
     "warning": {
+        "cut_off",
         "not_found",  # D-ASSISTANT: not in the documents
         "inbox",  # an inbound email waiting in the Inbox (0.70.0)
         "pending_approval",

@@ -33,6 +33,7 @@ from django.db import DatabaseError, connection, transaction
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
+from core import job_log
 from core.failed_work_kinds import (
     AGAIN,
     CHECKS,
@@ -338,7 +339,7 @@ def release_cut_off(now, since) -> set[int]:
     ever, and hold up every later one with the same lock. One from before ``since`` is only
     ended: running it again now could write to people about something long past."""
     gone = _rows(
-        "SELECT j.id, j.task_name, max(e.at) FROM procrastinate_jobs j "
+        "SELECT j.id, j.task_name, max(e.at), j.attempts FROM procrastinate_jobs j "
         "LEFT JOIN procrastinate_workers w ON w.id = j.worker_id "
         "LEFT JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'started' "
         "WHERE j.status = 'doing' AND (w.id IS NULL OR w.last_heartbeat < %s) GROUP BY j.id "
@@ -346,7 +347,7 @@ def release_cut_off(now, since) -> set[int]:
         [now - WORKER_GONE, now - CUT_OFF_AFTER],
     )
     ended = set()
-    for job_id, task, started in gone:
+    for job_id, task, started, tries in gone:
         try:
             with transaction.atomic():
                 _rows("SELECT procrastinate_finish_job_v1(%s, 'failed', false)", [job_id])
@@ -358,6 +359,7 @@ def release_cut_off(now, since) -> set[int]:
                 if not old or JOBS.get(_short(task), UNKNOWN).mode == NEXT:
                     _event(job_id, CUT_OFF_EVENT)
             ended.add(job_id)
+            job_log.cut_off(job_id, task, started, tries)  # never undoes the line above
         except DatabaseError as exc:  # finished meanwhile
             logger.info("failed_work.release", extra={"error": type(exc).__name__})
     return ended

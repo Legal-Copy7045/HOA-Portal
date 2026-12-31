@@ -376,7 +376,7 @@ def test_every_page_an_owner_answers_on_is_secret():
         "amendment_remove", "amendment_sections", "amendment_signed", "amendment_teller",
         "election_document_file", "election_documents", "election_who_voted_csv",
         "survey_document_file", "survey_documents", "survey_export", "survey_question_action",
-        "survey_results", "vendor_review_action", "vendor_review_decide", "vendor_review_merge",
+        "survey_results", "vendor_review_decide", "vendor_review_merge",
         "vendor_review_merge_undo", "vendor_review_moderation", "vendor_review_photo_decide",
         "vendor_review_suggest", "vendor_review_trade", "vendor_review_vendor",
         "vendor_review_vendor_edit", "vendor_reviews", "vote_certify", "vote_document_file",
@@ -442,7 +442,8 @@ def _actions() -> dict:
     for path in sorted(base.glob("*/*.py")) + sorted(base.glob("*/management/commands/*.py")):
         if "from audit import actions" in path.read_text(encoding="utf-8"):
             importlib.import_module(".".join(path.relative_to(base).with_suffix("").parts))
-    return {name: spec for name, spec in ACTIONS.items() if not name.startswith("test.")}
+    of_tests = ("test.", "testflow.", "stages_testflow.")  # made by other tests in this process
+    return {name: spec for name, spec in ACTIONS.items() if not name.startswith(of_tests)}
 
 
 def test_every_area_is_board_work_or_also_a_homes():
@@ -453,6 +454,18 @@ def test_every_area_is_board_work_or_also_a_homes():
     assert not connector_activity.BOARD_AREAS - areas, "not an area any more"
     assert not connector_activity.BOARD_AREAS & ALSO_FOR_A_HOME
     assert not connector_activity.SECRET_ACTIONS - set(ACTIONS)
+
+
+def test_a_photo_on_a_review_does_not_tell_its_writer(board, owner):
+    from community.models_vendor_reviews import ReviewPhoto
+
+    _event("attachment.added", owner, metadata={"size": 3})
+    photo = ReviewPhoto(pk=7)
+    _event("attachment.added", owner, target=photo, metadata={"size": 3})
+    hidden, told = _items(board)[:2]
+    assert hidden["who"] == connector_activity.PRIVATE
+    assert "record" not in hidden and "details" not in hidden
+    assert told["who"] != connector_activity.PRIVATE
 
 
 def test_an_action_that_records_an_answer_is_secret():

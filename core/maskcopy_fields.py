@@ -276,6 +276,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "details": K,
         "release": K,
     },
+    # D-JOB-LOG: job names, codes and results, cleaned (core/job_log.py) when stored.
+    "core.JobRun": {"task": K, "outcome": K, "said": K, "events": K},
+    "core.WorkerLife": {"reason": K, "detail": K, "release": K},
     "core.AlertState": {"name": K},
     "core.FeatureSetting": {"key": K},
     "core.UpdateStatus": {

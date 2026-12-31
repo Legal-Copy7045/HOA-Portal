@@ -193,7 +193,8 @@ _RESET = {
     "axes": "AccessFailureLog AccessAttempt AccessAttemptExpiration AccessLog",
     "core": """
         WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
-        OpsTally ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry IncidentClosure
+        OpsTally JobRun WorkerLife ProviderCheck GrowthSnapshot ServerSample Incident IncidentEntry
+        IncidentClosure
         AIPlanWarning
         DashboardVisit PortalPresence HostTaskDecision DrTest EmergencySheet
         EmergencySheetEvent EmergencySheetAnswer

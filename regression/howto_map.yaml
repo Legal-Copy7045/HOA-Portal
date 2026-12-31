@@ -152,6 +152,7 @@ features:
   use_charges_1225.yaml@0.201.0: ["Send letters through PostGrid", "Let the portal settle a vendor that charges as you use it", "Check what PostGrid charges for letters"]
   scheduled_jobs_1226.yaml@0.205.0: ["Change when a scheduled job runs", "Set the restart window", "Restart the portal"]
   scheduled_jobs_1226.yaml@0.209.0: ["Change when a scheduled job runs", "Space the scheduled jobs out by themselves"]
+  job_log_1230.yaml@0.237.0: nothing_to_do
   board_phone_1226.yaml@0.207.0: nothing_to_do
   manuals_match_1226.yaml@0.210.0: guide_only
   reminders_needed_1227.yaml@0.212.0: nothing_to_do
