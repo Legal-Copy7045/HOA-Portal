@@ -249,3 +249,55 @@ def test_the_notice_reads_nothing_like_phishing(owner):
     subject = mfa_reset.subject_message(owner).subject.lower()
     for word in PHISHING_WORDS:
         assert word not in body and word not in subject, word
+
+
+# --- Someone in one's own household (own matters, D65) -------------------------------------
+
+
+@pytest.fixture
+def couple():
+    """A board member and the joint owner of their home."""
+    home = LotFactory()
+    return make_member(board=True, lots=[home]), make_member(lots=[home])
+
+
+def _refusals(actor):
+    return AuditEvent.objects.filter(action="policy.own_matter_refused", actor_id=actor.pk).count()
+
+
+def test_nobody_starts_a_reset_in_their_own_household(couple, board_a):
+    member, partner = couple
+    with pytest.raises(mfa_reset.MfaResetError, match="your own household"):
+        mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=member)
+    assert not MfaReset.objects.unscoped("t").exists() and _refusals(member) == 1
+    mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_a)
+
+
+def test_nobody_approves_a_reset_in_their_own_household(couple, board_a, board_b):
+    """Whoever approves is shown the code that lets a new passkey in."""
+    member, partner = couple
+    reset = mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_a)
+    with pytest.raises(mfa_reset.MfaResetError, match="your own household"):
+        mfa_reset.approve_reset(reset, actor=member)
+    reset.refresh_from_db()
+    assert reset.status == "awaiting_approval" and _refusals(member) == 1
+    assert Authenticator.objects.filter(user=partner).exists()
+    assert mfa_reset.approve_reset(reset, actor=board_b)
+
+
+def test_the_pages_offer_no_reset_in_ones_own_household(client, couple, board_a, board_b):
+    from core import decisions
+    from core.my_items import items_for
+
+    member, partner = couple
+    reset = mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_a)
+
+    def offered(user):
+        return [i for i in items_for(user) if i.decision == ("mfa_reset", reset.pk)]
+
+    assert not offered(member) and offered(board_b)
+    assert "in your household" in str(decisions.recused(member))
+    url = reverse("person_detail", args=[partner.person.pk])
+    for user, shown in ((member, False), (board_b, True)):
+        client.force_login(user)
+        assert ("Start a sign-in reset" in client.get(url).content.decode()) is shown

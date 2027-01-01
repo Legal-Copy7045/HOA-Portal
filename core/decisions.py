@@ -223,23 +223,27 @@ def recused(user) -> list[dict]:
                     )
                 )
     if can(user, "mfa_reset.approve"):
+        from accounts.mfa_reset import household_bars
         from accounts.models import MfaReset
 
         with system_access("decisions: own sign-in resets"):
             rows = [
                 r
-                for r in MfaReset.objects.filter(subject=user).exclude(started_by=user)
+                for r in MfaReset.objects.exclude(started_by=user).select_related("subject")
                 if r.status == "awaiting_approval"
             ]
         for r in rows:
-            out.append(
-                _recused(
-                    "mfa_reset",
-                    r.pk,
-                    "Sign-in reset of your own account",
-                    "This reset is of your own sign-in: another board member decides it.",
+            if r.subject_id == user.pk:
+                title = "Sign-in reset of your own account"
+                why = "This reset is of your own sign-in: another board member decides it."
+            elif household_bars(user, r.subject, page=True):
+                title = "Sign-in reset in your own household"
+                why = (
+                    "This reset is for someone in your household: another board member decides it."
                 )
-            )
+            else:
+                continue
+            out.append(_recused("mfa_reset", r.pk, title, why))
     if can(user, "system.approve_keys"):
         from core import credentials
 

@@ -13,13 +13,18 @@ is described in `docs/claude/development.md` (Release notes).
 
 ## 0.241.0 — 2027-01-01
 
-The checks before a release now run on the project's own computer instead of GitHub's, and finish sooner. Nothing changes on the portal's pages.
+The checks before a release now run on the project's own computer instead of GitHub's, and finish sooner. On the portal, a board member can no longer reset the sign-in of someone in their own household.
 
 ### Fixed
 
 - Installing with a key accepts only the kind of key the Portal update card can show, and a copy that is cut off leaves the working key in place.
 - The Repair page points to the emergency sheet for running the installer again, where those steps now are.
 - Installing from a copy of the code that is already in the portal's own folder also goes to the newest release.
+- The made-up community for trying the portal can be loaded in the first days of January, and has homes behind on their assessments all year.
+
+### Security
+
+- A sign-in reset for someone in a board member's own household is started and approved by another board member. The only board member can still do it, and it is recorded as done alone.
 
 ### Maintenance
 

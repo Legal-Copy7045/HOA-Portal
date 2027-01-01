@@ -627,7 +627,7 @@ PREVIOUS_STEP = {
     "writeoff.approve": "not the person who proposed it",
     "account.approve_change": "not the requester, nor the person added or removed",
     "role.sysadmin.approve": "not the board member who nominated",
-    "mfa_reset.approve": "not the person who started it, nor for your own login",
+    "mfa_reset.approve": "not the person who started it, nor for your own login or household",
     "new_method.confirm": "never for your own login",
     "books.reopen_approve": "not the board member who asked",
     "books.journal_approve": "not the person who entered it",

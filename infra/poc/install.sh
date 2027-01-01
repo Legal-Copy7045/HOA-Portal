@@ -868,6 +868,10 @@ compromised portal cannot delete (kept separate from the portal on purpose):
 Keep a copy of $APP_DIR/.env in the HOA password manager.
 The log of this install (no secrets): $LOG
 TEXT
+  # Never deleted here: a second run of the same command needs both.
+  if [ -n "$CODE_KEY" ]; then
+    printf '\nThis server keeps its own copy of its key: the one in %s, and the clone this\ninstaller was started from, can be deleted now.\n' "$CODE_KEY"
+  fi
   log_line "=== install.sh finished"
 }
 

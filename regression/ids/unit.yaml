@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67665
+# highest issued: UNIT-67669
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31378,3 +31378,7 @@ UNIT-67662: "core/tests/test_template_db.py::test_a_statement_that_fills_what_a_
 UNIT-67663: "core/tests/test_template_db.py::test_a_statement_that_fills_what_a_migration_uses_counts[assigned]"
 UNIT-67664: "core/tests/test_template_db.py::test_a_statement_that_changes_an_imported_name_counts[call]"
 UNIT-67665: "core/tests/test_template_db.py::test_a_statement_that_changes_an_imported_name_counts[item]"
+UNIT-67666: "accounts/tests/test_mfa_reset.py::test_nobody_starts_a_reset_in_their_own_household"
+UNIT-67667: "accounts/tests/test_mfa_reset.py::test_nobody_approves_a_reset_in_their_own_household"
+UNIT-67668: "accounts/tests/test_mfa_reset.py::test_the_pages_offer_no_reset_in_ones_own_household"
+UNIT-67669: "community/tests/test_demo_datasets.py::test_the_demo_can_be_made_in_the_first_days_of_a_year[2027-01-01]"
