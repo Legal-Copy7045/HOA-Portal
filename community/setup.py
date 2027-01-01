@@ -716,7 +716,7 @@ STEPS: list[Step] = [
         "board member agrees), how many questions one person may ask, and how long questions "
         "are kept without names. The monthly AI limit is on Server warnings.",
         groups=("Help assistant",),
-        features=("help_assistant",),
+        features=("help_assistant", "sms_helper"),
         requires=("help_assistant",),
     ),
     Step(

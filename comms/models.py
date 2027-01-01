@@ -540,6 +540,46 @@ class TextMessage(models.Model):
         return f"text message #{self.pk}"
 
 
+class HelperTextState(models.TextChoices):
+    NEW = "new", "Not answered yet"
+    REPLYING = "replying", "Being answered"
+    ANSWERED = "answered", "Answered"
+    IGNORED = "ignored", "No answer needed"
+    FAILED = "failed", "The answer didn't go out"
+
+
+class HelperText(models.Model):
+    """A text someone sent to the portal's number (D-SMS-HELPER, ``comms.sms_helper``): which
+    login, when and what became of it. Never the number or the words; deleted after 90 days."""
+
+    # Its own login only (``OwnLoginQuerySet``).
+    scope_lot_path, scope_person_path = None, "user__person"
+
+    ref = models.CharField(max_length=64, unique=True)  # the text service's id
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    state = models.CharField(
+        max_length=10, choices=HelperTextState.choices, default=HelperTextState.NEW
+    )
+    tries = models.PositiveSmallIntegerField(default=1)
+    # The request it became, when the helper had no answer.
+    request = models.ForeignKey(
+        "operations.OwnerRequest", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    received_at = models.DateTimeField(db_index=True)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    objects = OwnLoginQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["received_at", "id"]
+
+    def __str__(self) -> str:
+        return f"helper text #{self.pk}"
+
+
 # --- Event RSVPs and volunteer sign-ups -------------------------------------------------
 
 from simple_history.models import HistoricalRecords  # noqa: E402

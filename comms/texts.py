@@ -48,6 +48,7 @@ logger = logging.getLogger(__name__)
 
 DUES = "dues"
 PAYMENTS = "payments"
+HELPER = "helper"  # the board answered a question sent by text (D-SMS-HELPER)
 DAYS_RULE = "texts.dues_reminder_days"
 # Routine texts go out from 9 AM until 8 PM, community time. Federal law's
 # quiet hours (before 8 AM, after 9 PM; 47 CFR 64.1200(c)(1)) cover sales
@@ -56,6 +57,7 @@ DAY_STARTS = 9
 DAY_ENDS = 20
 # A payment text still waiting after this long is dropped: the email told them.
 PAYMENT_LIFE = timedelta(hours=36)
+BOARD_REPLY_LIFE = timedelta(days=3)
 # Marked as being sent this long ago and never finished: the worker stopped
 # in the middle. It may have gone out, so it is not sent again.
 STUCK_AFTER = timedelta(hours=1)
@@ -85,6 +87,8 @@ WORDS = {
     "autopay_not_made": "your automatic payment was not made. Sign in to pay:",
     "autopay_year_off": "your yearly automatic payment won't be charged. Sign in for details:",
     "bank_failed": "a bank payment on your account didn't go through. Sign in to pay another way:",
+    "board_replied": "the board replied to the question you texted. Sign in to read it:",
+    "board_closed": "the board closed the question you texted. Sign in to see it:",
     "bank_returned": "a bank payment on your account was returned. Sign in to see what to do:",
 }
 
@@ -100,14 +104,28 @@ def switches(chosen: dict[str, bool], kinds) -> list[dict]:
     ]
 
 
-def compose(about: str, *, due: datetime.date | None = None) -> str:
+def _numbers(kind: str, user_ids) -> dict[int, str]:
+    """{login id: number} of those who get this kind of text now."""
+    from community.services import text_numbers
+
+    if kind != HELPER:
+        return text_numbers(kind, user_ids)
+    from comms import sms_helper
+
+    found = {pk: sms_helper.number_of(pk) for pk in user_ids}
+    return {pk: number for pk, number in found.items() if number}
+
+
+def compose(
+    about: str, *, due: datetime.date | None = None, path: str = "", invitation: str = ""
+) -> str:
     from community.terms import term_text
 
     words = term_text(WORDS[about]).replace("{due}", f"{due:%B} {due.day}" if due else "")
     # A charge the board itself calls "Monthly ..." (#475 SIR-701).
     words = re.sub(r"\bmonthly monthly\b", "monthly", words, flags=re.IGNORECASE)
-    link = settings.PORTAL_BASE_URL + reverse("my_account")
-    return f"{settings.SITE_NAME}: {words} {link} {sms.STOP_NOTE}"
+    link = settings.PORTAL_BASE_URL + (path or reverse("my_account"))
+    return f"{settings.SITE_NAME}: {words} {link} {invitation}{sms.STOP_NOTE}"
 
 
 # --- Quiet hours ---------------------------------------------------------------------
@@ -129,12 +147,10 @@ def daytime(now: datetime.datetime | None = None) -> bool:
 def _queue(
     user_ids, *, kind: str, about: str, key: str, expires_at, due=None, account_id=None
 ) -> int:
-    from community.services import text_numbers
-
     if not sms.available() or not sms.can_send():
         return 0
     made = 0
-    for user_id in sorted(text_numbers(kind, user_ids)):
+    for user_id in sorted(_numbers(kind, user_ids)):
         _row, created = TextMessage.objects.unscoped("texts: queue").get_or_create(
             user_id=user_id,
             key=key,
@@ -180,6 +196,43 @@ def payment_event(about: str, *, user_ids, key: str, account_id: int | None = No
     except Exception as exc:  # the payment and its email stand
         logger.warning("texts.not_queued", extra={"exc_type": type(exc).__name__})
         return 0
+
+
+def queue_board_reply(user_id: int, *, request_id: int, message_id: int) -> int:
+    return _queue(
+        [user_id],
+        kind=HELPER,
+        about="board_replied" if message_id else "board_closed",
+        key=f"{HELPER}:{request_id}:{message_id}",
+        expires_at=timezone.now() + BOARD_REPLY_LIFE,
+    )
+
+
+def reply_announced(request_id: int) -> bool:
+    return (
+        TextMessage.objects.unscoped("texts: board's reply announced")
+        .filter(kind=HELPER, key__startswith=f"{HELPER}:{request_id}:")
+        .exists()
+    )
+
+
+def _request_path(row: TextMessage) -> str:
+    """The page of the request a ``HELPER`` text is about."""
+    return reverse("request_detail", args=[int(row.key.split(":")[1])])
+
+
+def _still_theirs(row: TextMessage) -> bool:
+    """The person may still open the request the board replied on."""
+    from django.http import Http404
+
+    from accounts.models import User
+    from comms import threads
+
+    try:
+        threads.subject_for("request", int(row.key.split(":")[1]), User.objects.get(pk=row.user_id))
+    except (Http404, User.DoesNotExist):
+        return False
+    return True
 
 
 def owner_logins(lot_id: int, account_id: int) -> set[int]:
@@ -374,12 +427,13 @@ def _finish(pk: int, state: str) -> None:
 def _still_wanted(row: TextMessage) -> str:
     """The number to text now, or "" when this one should not go any more."""
     from comms import mailhold
-    from community.services import text_numbers
 
-    number = text_numbers(row.kind, [row.user_id]).get(row.user_id, "")
+    number = _numbers(row.kind, [row.user_id]).get(row.user_id, "")
     if not number:
         return ""
     if row.kind == PAYMENTS and row.account_id and not _on_account(row.user_id, row.account_id):
+        return ""
+    if row.kind == HELPER and not _still_theirs(row):
         return ""
     if row.kind == DUES:
         from community.rules import rule
@@ -400,15 +454,13 @@ def _still_wanted(row: TextMessage) -> str:
 def _number_had_it(row: TextMessage, number: str) -> bool:
     """Someone else's phone with this same number got the same text already
     (two people of a home on one phone, #687): it goes once per number."""
-    from community.services import text_numbers
-
     others = (
         TextMessage.objects.unscoped("texts: shared number")
         .filter(key=row.key, state=TextState.SENT)
         .exclude(pk=row.pk)
         .values_list("user_id", flat=True)
     )
-    return number in text_numbers(row.kind, list(others)).values()
+    return number in _numbers(row.kind, list(others)).values()
 
 
 def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
@@ -443,7 +495,11 @@ def send_queued(now: datetime.datetime | None = None) -> dict[str, int]:
             counts["skipped"] += 1
             continue
         try:
-            result = out.send(number, compose(row.about, due=row.due_on))
+            path = _request_path(row) if row.kind == HELPER else ""
+            body = compose(
+                row.about, due=row.due_on, path=path, invitation=sms.invitation_for(number)
+            )
+            result = out.send(number, body)
         except sms.SmsError:
             result = sms.SendResult(ok=False)
         _finish(pk, TextState.SENT if result.ok else TextState.FAILED)
@@ -462,6 +518,7 @@ def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
     from django.db.models.functions import Coalesce
 
     from audit.models import AuditEvent
+    from comms import sms_helper
 
     start = _local(now or timezone.now()).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     sent = TextMessage.objects.unscoped("texts: month count").filter(
@@ -484,6 +541,7 @@ def sent_this_month(now: datetime.datetime | None = None) -> dict[str, int]:
         ),
         "dues": sent.filter(kind=DUES).count(),
         "payments": sent.filter(kind=PAYMENTS).count(),
+        "helper": sms_helper.sent_since(start) + sent.filter(kind=HELPER).count(),
         # The audit has one only for a code that went out; a held or refused
         # one is not counted.
         "codes": AuditEvent.objects.filter(action="sms.code_sent", occurred_at__gte=start).count(),

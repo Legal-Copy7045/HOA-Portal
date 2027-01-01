@@ -3874,9 +3874,10 @@ def set_sms_number(*, user, number: str, urgent: bool = False) -> bool:
         return profile.sms_opt_in and not was_on
 
 
-def stop_sms(*, user=None, number: str = "") -> int:
+def stop_sms(*, user=None, number: str = "", before=None) -> int:
     """Turn urgent texts off: for one login (their choice), or for every
-    profile with ``number`` (the carrier reported a STOP reply)."""
+    profile with ``number`` (the carrier reported a STOP reply), confirmed
+    no later than ``before`` when given."""
     from community.models import ContactProfile
 
     with transaction.atomic(), system_access("stop sms"):
@@ -3884,6 +3885,8 @@ def stop_sms(*, user=None, number: str = "") -> int:
             profiles = ContactProfile.objects.filter(person__user=user)
         elif number:
             profiles = ContactProfile.objects.filter(sms_number=number)
+            if before is not None:
+                profiles = profiles.exclude(sms_verified_at__gt=before)
         else:
             return 0
         changed = 0
@@ -4002,6 +4005,31 @@ def text_numbers(kind: str, user_ids) -> dict[int, str]:
             .exclude(sms_number="")
             .values_list("person__user_id", "sms_number")
         )
+
+
+def _confirmed_numbers():
+    """Profiles with a proved number of people who may still be texted, the number on file
+    whatever their switches say (D-SMS-HELPER)."""
+    from community.models import ContactProfile
+
+    return ContactProfile.objects.filter(
+        _text_people("urgent"), sms_verified_at__isnull=False
+    ).exclude(sms_number="")
+
+
+def logins_at_number(number: str) -> list:
+    """The logins that proved ``number``, the latest first."""
+    if not number:
+        return []
+    with system_access("who texted"):
+        rows = _confirmed_numbers().filter(sms_number=number).order_by("-sms_verified_at")
+        return [p.person.user for p in rows.select_related("person__user")]
+
+
+def confirmed_number(user_id: int) -> str:
+    with system_access("text a reply"):
+        rows = _confirmed_numbers().filter(person__user_id=user_id)
+        return rows.values_list("sms_number", flat=True).first() or ""
 
 
 def text_choice_counts() -> dict[str, int]:

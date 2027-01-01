@@ -27,6 +27,10 @@
 - feature: "Text messages by choice (D-TEXT-CHOICES): a switch per kind on My profile, off until turned on; dues reminders and payment messages once, in the daytime, only while wanted and still due, with no amount or supplier; STOP ends all; the board sees counts only"
   since: "0.162.0"
   match: ["^unit:comms/tests/test_text_choices\\.py::", "^unit:payments/tests/test_payment_texts\\.py::", "^manual:text messages by choice"]
+- feature: "Text the helper (D-SMS-HELPER, owner 2026-12-31): a person with a confirmed cell number texts the portal's number and the helper they picked answers; texts from the portal say 'Reply for help from ...'; personal details are never texted, only a link to sign in; a question without an answer becomes the person's request in the board's Inbox, and the board's reply is announced by text; STOP, unknown numbers, limits, the pre-launch hold and a cut-off worker are handled; each text is answered once"
+  since: "0.239.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:comms/tests/test_sms_helper\\.py::", "^manual:text the helper"]
 - feature: "The number our texts come from with Add to contacts (vCard), and the public texting terms and privacy page (/texting/): fixed words, no form, nothing about an owner (D-TEXT-CHOICES)"
   since: "0.162.0"
   match: ["^unit:comms/tests/test_text_info\\.py::", "^manual:the texts contact card"]

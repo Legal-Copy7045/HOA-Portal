@@ -137,6 +137,22 @@ sign-in until the session ends; the daily `assistant_purge` deletes ended sessio
 review EXP-001); another session gets 404. The message is limited to 2,000 characters. People with no home to raise requests for get the plain
 Ask the board link instead.
 
+## Texting the helper (D-SMS-HELPER, owner 2026-12-31)
+
+`comms/sms_helper.py`, feature `sms_helper` (needs `sms` and `help_assistant`). The worker reads
+incoming texts from Twilio's message list (`sms.read_incoming`, task `answer_texts` each minute,
+`answer_texts_again` 8 s later while someone is texting): pull only, no webhook. The login is the
+one that confirmed the number (`community.services.logins_at_number`), and `assistant.ask` runs
+with no request, so in the homeowner view and within the person's limits. `words_for` turns the
+answer into a text: only `PUBLIC_INTENTS` (meeting, events, announcements) are written out; every
+other `Mine` gives a link to sign in. A new intent stays a link unless it is added there. No
+answer (or the AI is down, or the text is over 300 characters): `to_board` makes the person's own
+request (`assistant.send_to_board`). `HelperText` keeps the text service's id, the login and what
+became of it, never the number or the words, 90 days (longer while its request is open). A board reply queues a `TextMessage` of kind
+`helper` with the link only (`texts.queue_board_reply`). Urgent, dues and payment texts end with
+`sms_helper.invitation`. Phone numbers are taken out of answers: the Twilio registration says the
+portal's texts carry none.
+
 ## Gemini's provider test
 
 Its own task `core.tasks.gemini_check` runs each minute and tests only when due by the

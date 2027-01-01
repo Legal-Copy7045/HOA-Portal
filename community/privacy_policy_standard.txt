@@ -60,7 +60,7 @@ On My profile, after you sign in, you can:
 
 If you have sold your home, ask the board to change these for you.
 
-You can also ask us to correct something, or to delete something we don't have to keep. Some records must stay even if you ask, such as payments, votes and decisions. More about texts is in our [texting terms](/texting/).
+You can also ask us to correct something, or to delete something we don't have to keep. Some records must stay even if you ask, such as payments, votes and decisions. If the portal's helper answers texts, a question you text is handled like one asked in the portal. More about texts is in our [texting terms](/texting/).
 
 ## Children
 The portal is for adults. We don't knowingly collect information from children under 13. If you think we have, tell us and we will remove it.

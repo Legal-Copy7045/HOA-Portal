@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import datetime
 import http.client
 import json
 import logging
@@ -27,6 +28,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from email.utils import parsedate_to_datetime
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -105,6 +107,16 @@ class SendResult:
     redirected: bool = False  # it went to a test phone, not the number given
 
 
+@dataclass(frozen=True)
+class Incoming:
+    """A text someone sent to the portal's number."""
+
+    ref: str
+    sender: str  # +1XXXXXXXXXX
+    body: str
+    at: datetime.datetime
+
+
 class SmsProvider:
     name = "none"
     available = False
@@ -117,6 +129,20 @@ class SmsProvider:
         ``REFUSED_WORDS`` when it was refused, "" while nothing says so,
         None when that is settled or cannot be known (stop asking)."""
         return None
+
+
+MAX_PAGES = 10  # of 100 texts each, read at one look
+
+
+def _sent_at(row) -> datetime.datetime:
+    return parsedate_to_datetime(row.get("date_sent") or row.get("date_created"))
+
+
+def _older(row, since: datetime.datetime) -> bool:
+    """Whether Twilio's entry was sent before then; False for one that doesn't say when."""
+    with contextlib.suppress(AttributeError, TypeError, ValueError):
+        return _sent_at(row) < since
+    return False
 
 
 class TwilioProvider(SmsProvider):
@@ -205,6 +231,66 @@ class TwilioProvider(SmsProvider):
             return "unregistered" if code in self.UNREGISTERED_CODES else "undelivered"
         return None if status == "delivered" else ""
 
+    def _json(self, path: str, data: dict | None = None) -> dict:
+        """One answer of the account's API. Raises OSError or ValueError."""
+        account = urllib.parse.quote(self.sid, safe="")
+        credentials = base64.b64encode(f"{self.sid}:{self.token}".encode()).decode()
+        request = http_request(
+            f"{self.base}/2010-04-01/Accounts/{account}/{path}",
+            data=urllib.parse.urlencode(data).encode() if data else None,
+            method="POST" if data else "GET",
+            headers={"Authorization": f"Basic {credentials}"},
+        )
+        opener = urllib.request.build_opener(_NoRedirect)
+        with opener.open(request, timeout=10) as response:  # nosec B310
+            found = json.loads(response.read(2_000_000) or b"{}")
+        if not isinstance(found, dict):
+            raise ValueError("not an object")
+        return found
+
+    def incoming(self, since: datetime.datetime) -> list[Incoming]:
+        """The newest texts sent to the sending number since then (D-SMS-HELPER). Twilio
+        filters by day; the rest is done here. One odd entry never hides the others."""
+        day = since.astimezone(datetime.UTC).date()
+        query = urllib.parse.urlencode({"To": self.sender, "DateSent>": day, "PageSize": 100})
+        rows: list = []
+        try:
+            for _ in range(MAX_PAGES):
+                page = self._json(f"Messages.json?{query}")
+                texts = page.get("messages") or []
+                rows += texts
+                # Only the query of the next page's address is used, never a host it names.
+                query = urllib.parse.urlsplit(str(page.get("next_page_uri") or "")).query
+                if not query or not texts or _older(texts[-1], since):
+                    break
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            logger.warning("sms.not_read", extra={"exc_type": type(exc).__name__})
+            raise SmsError("Twilio did not hand over the texts sent to the portal.") from exc
+        found = []
+        for row in rows:
+            with contextlib.suppress(AttributeError, TypeError, ValueError):
+                if row.get("direction") != "inbound" or row.get("to") != self.sender:
+                    continue
+                at = _sent_at(row)
+                ref, sender = str(row.get("sid") or ""), str(row.get("from") or "")
+                if at >= since and ref and len(ref) <= 64 and sender.startswith("+"):
+                    found.append(Incoming(ref, sender, str(row.get("body") or "")[:1600], at))
+        return found
+
+    def drop_sample_reply(self) -> None:
+        """A new Twilio number answers every text with Twilio's own sample ("Thanks for the
+        message. Configure your number's SMS URL ..."): take that one off. Anything
+        else set on the number stays."""
+        try:
+            query = urllib.parse.urlencode({"PhoneNumber": self.sender})
+            found = self._json(f"IncomingPhoneNumbers.json?{query}")
+            for row in found.get("incoming_phone_numbers") or []:
+                if str(row.get("sms_url") or "").startswith("https://demo.twilio.com/"):
+                    number = urllib.parse.quote(str(row["sid"]), safe="")
+                    self._json(f"IncomingPhoneNumbers/{number}.json", {"SmsUrl": ""})
+        except (OSError, http.client.HTTPException, ValueError, AttributeError, KeyError) as exc:
+            logger.warning("sms.sample_reply_kept", extra={"exc_type": type(exc).__name__})
+
     def check_account(self) -> bool:
         """Whether Twilio accepts the SID and token (the Keys and connections
         test when no number is given; nothing is sent)."""
@@ -277,6 +363,35 @@ def available(request=None) -> bool:
 
 def can_send() -> bool:
     return provider().available
+
+
+def read_incoming(since: datetime.datetime) -> list[Incoming]:
+    """Texts sent to the portal's number, read from Twilio itself (pull only)."""
+    from core import credentials
+
+    if (credentials.get("SMS_PROVIDER") or settings.SMS_PROVIDER) != "twilio":
+        return []
+    service = TwilioProvider()
+    return service.incoming(since) if service.available else []
+
+
+def answers(number: str) -> bool:
+    """Whether this system answers texts from ``number``: a test system only its test phone."""
+    from comms import testmail
+    from core import environment
+
+    if testmail.active():
+        return testmail.sms_target(number) == number
+    target = environment.sms_target()
+    return target is None or target == number
+
+
+def drop_sample_reply() -> None:
+    """Take Twilio's sample auto-reply off the portal's number, when Twilio is in use."""
+    from core import credentials
+
+    if (credentials.get("SMS_PROVIDER") or settings.SMS_PROVIDER) == "twilio":
+        TwilioProvider().drop_sample_reply()
 
 
 def setup_need():
@@ -589,10 +704,11 @@ def link_path(choice: str) -> str:
     return reverse(LINK_CHOICES[choice][1])
 
 
-def compose(message: str, path: str) -> str:
+def compose(message: str, path: str, invitation: str = "") -> str:
+    """``invitation``: the reader's own "Reply for help from ..." (comms.sms_helper)."""
     return (
         f"{settings.SITE_NAME} urgent: {message} "
-        f"Sign in to read more: {settings.PORTAL_BASE_URL}{path} {STOP_NOTE}"
+        f"Sign in to read more: {settings.PORTAL_BASE_URL}{path} {invitation}{STOP_NOTE}"
     )
 
 
@@ -700,6 +816,16 @@ def link_withdrawn(path: str) -> bool:
     )
 
 
+def invitation_for(number: str) -> str:
+    from comms import sms_helper
+
+    try:
+        return sms_helper.invitation(number)
+    except Exception as exc:  # the notice goes without it
+        logger.warning("sms.no_invitation", extra={"exc_type": type(exc).__name__})
+        return ""
+
+
 def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
     """Worker: text the notice to everyone opted in now. Counts only."""
     from community.services import sms_recipients, stop_sms
@@ -708,11 +834,11 @@ def deliver_urgent_notice(notice_id: int) -> dict[str, int]:
     counts = {"sent": 0, "failed": 0, "opted_out": 0}
     if notice.finished_at is not None:
         return counts
-    body = compose(notice.message, notice.link_path)
     out = provider()
     # Its announcement was taken down before the texts went out: nobody gets it.
     numbers = [] if link_withdrawn(notice.link_path) else sms_recipients()
     for number in numbers:
+        body = compose(notice.message, notice.link_path, invitation_for(number))
         try:
             result = out.send(number, body)
         except SmsNotConfigured:

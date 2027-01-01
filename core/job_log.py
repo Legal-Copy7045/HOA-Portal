@@ -39,6 +39,8 @@ MAX_PARTS = 40
 # Their result, and how long they took, would tell whether an address typed on the sign-in help
 # has a login, which that page never says: a run of these that went well is not kept.
 UNTOLD = {"send_recovery_link", "record_setup_link_request"}
+# Queued by a job that runs all day, seconds later (while someone is texting, D-SMS-HELPER).
+FOLLOW_UPS = {"answer_texts_again"}
 WAIT = 20  # seconds a worker that failed waits for a database that is away
 QUIET = datetime.timedelta(hours=1)  # a worker that keeps stopping is said once an hour
 SHORT_LIFE = datetime.timedelta(minutes=5)
@@ -204,7 +206,7 @@ def often() -> set[str]:
     from core import job_health, job_times
 
     every = {job_health.short_name(key[0]) for key in app.periodic_registry.periodic_tasks}
-    return every - set(job_times._usual())
+    return (every - set(job_times._usual())) | FOLLOW_UPS
 
 
 def purge(now=None) -> int:

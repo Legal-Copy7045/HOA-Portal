@@ -422,7 +422,14 @@ def test_the_board_sees_counts_only(client, w, fake, sms_on):
     sent = texts.sent_this_month()
     codes = AuditEvent.objects.filter(action="sms.code_sent").count()
     assert codes == 1
-    assert sent == {"urgent": 3, "dues": 0, "payments": 1, "codes": codes, "total": 4 + codes}
+    assert sent == {
+        "urgent": 3,
+        "dues": 0,
+        "payments": 1,
+        "codes": codes,
+        "helper": 0,
+        "total": 4 + codes,
+    }
     assert community.text_choice_counts() == {"urgent": 0, "dues": 1, "payments": 1}
     client.force_login(w["board"])
     page = client.get(reverse("urgent_notice")).content.decode()

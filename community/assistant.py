@@ -2439,12 +2439,14 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
     typed = " ".join(without_contacts(question).split())
     from community import acorn_looks
 
+    # Whose helper speaks: a question by text has no request, only the person (D-SMS-HELPER).
+    whose = request if request is not None else SimpleNamespace(user=actor)
     if acorn_looks.asks_about_me(raw):
         # About his own look (D-ACORN-LOOKS): answered from today's look, no AI, no question used.
-        return Answer("about_me", summary=acorn_looks.about_me(request))
+        return Answer("about_me", summary=acorn_looks.about_me(whose))
     from community import acorn_daft
 
-    playful = acorn_daft.answer(raw, request)
+    playful = acorn_daft.answer(raw, whose)
     if playful:
         # A daft question (D-ACORN-DAFT): the helper's own playful line, no AI, no question used,
         # nothing recorded.
@@ -2485,7 +2487,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             )
         if near is not None:
             return near
-        raise AssistantError(acorn_lines.unavailable(helpers.visit(request).helper))
+        raise AssistantError(acorn_lines.unavailable(helpers.visit(whose).helper))
     ensure_library()
     clean = scrub(typed)
     audience = _audience(actor)
@@ -2589,7 +2591,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     # Pressing Approve in a board how-to is the asker's own call.
                     lead=""
                     if any(h.side == "board" for h in shown.howtos)
-                    else _not_my_call(raw, summary, request),
+                    else _not_my_call(raw, summary, whose),
                     guided=bool(used),
                 )
             elif shown.howtos or (shown.others and not shown.board_mode):

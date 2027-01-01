@@ -267,6 +267,8 @@ JOBS: dict[str, Work] = {
     ),
     "send_texts": _covered("texts_sweep"),
     "texts_sweep": _next("Payment and reminder texts are not going out."),
+    "answer_texts": _next("Texts to the portal's helper are not being answered."),
+    "answer_texts_again": _covered("answer_texts"),
     "dues_reminder_texts": _again("Owners who chose texts got no payment reminder.", people=True),
     "usps_tracking": _next("The tracking of paper mail is not up to date.", "paper_mail"),
     "poll_print_mail": _next(

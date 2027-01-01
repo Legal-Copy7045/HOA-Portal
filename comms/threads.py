@@ -316,6 +316,10 @@ def _after_post(kind: str, obj, message, *, actor, staff: bool) -> None:
         pass  # internal notes notify nobody outside the staff page
     elif staff:
         notify_owner_side(kind, obj, exclude=actor, event="board_reply", message=message)
+        if kind == "request":
+            from comms import sms_helper
+
+            sms_helper.board_replied(obj, message)
     else:
         notify_staff(kind, obj, exclude=actor)
     if not internal:

@@ -30,6 +30,7 @@ Every feature, where it is, its optional-feature switch (Settings → Features, 
 | Common area reservations | off | |
 | Push notifications | off | Push notification keys |
 | Urgent text messages | off | Text messages (Twilio) |
+| Text the helper | off | Text messages (Twilio); Urgent text messages and Help assistant on |
 | Reserve plan | on | |
 | Bank feed | off | Bank feed (SimpleFIN Bridge); statement files need none (PDF needs Gemini) |
 | Online payments | off | Online payments (Stripe) |

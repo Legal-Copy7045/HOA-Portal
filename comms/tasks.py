@@ -1,3 +1,4 @@
+import contextlib
 import datetime
 import logging
 
@@ -212,14 +213,42 @@ def send_texts() -> dict:
 @app.periodic(cron="*/10 * * * *")  # what waited for the morning, or a missed job
 @app.task(queue="email", queueing_lock="texts_sweep", lock="texts", retry=0)
 def texts_sweep(timestamp: int) -> dict:
-    from comms import sms
+    from comms import sms, sms_helper
     from comms.texts import send_queued
     from core import restored
 
     removed = sms.forget_old_codes()
+    sms_helper.forget()
     if restored.holding():  # after a restore: until the payments since the backup are known
         return {"held": True, "codes_removed": removed}
     return {**send_queued(), "codes_removed": removed}
+
+
+@app.periodic(cron="* * * * *")  # every minute; only with "sms_helper" on
+@app.task(queue="email", queueing_lock="answer_texts", lock="answer_texts", retry=0)
+def answer_texts(timestamp: int) -> dict:
+    """Read the texts sent to the portal's number and let the helper answer (D-SMS-HELPER)."""
+    return _answer_texts()
+
+
+@app.task(queue="email", queueing_lock="answer_texts_again", lock="answer_texts", retry=0)
+def answer_texts_again() -> dict:
+    """The same a few seconds later, while someone is texting."""
+    return _answer_texts()
+
+
+def _answer_texts() -> dict:
+    from django.db import transaction
+    from procrastinate.exceptions import AlreadyEnqueued
+
+    from comms import sms_helper
+
+    found = sms_helper.poll()
+    if found.pop("again", False):
+        soon = answer_texts_again.configure(schedule_in={"seconds": sms_helper.AGAIN_SECONDS})
+        with contextlib.suppress(AlreadyEnqueued), transaction.atomic():
+            soon.defer()
+    return found
 
 
 @schedule.local("20 10 * * *")  # each morning (community time)
