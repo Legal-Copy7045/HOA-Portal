@@ -237,6 +237,7 @@ def test_secret_scan_covers_the_whole_history_weekly_and_fails_on_findings():
     script = (ROOT / ".github" / "scripts" / "gitleaks.sh").read_text()
     # The allowances are the default branch's, never the pull request's.
     assert 'git show "origin/${DEFAULT_BRANCH}:.gitleaks.toml"' in script and "--redact" in script
+    assert "--ignore-gitleaks-allow" in script and "-e .gitleaksignore" in script
     assert not (WORKFLOWS / "secrets.yml").exists()
     config = tomllib.loads((ROOT / ".gitleaks.toml").read_text())
     assert config["extend"]["useDefault"] is True

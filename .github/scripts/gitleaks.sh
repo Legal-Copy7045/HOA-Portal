@@ -16,6 +16,11 @@ if grep -q '^[[:space:]]*\[\[allowlists\]\]' "$work/gitleaks.toml"; then
   echo "::error file=.gitleaks.toml::put the allowances in a single [allowlist] table"
   exit 1
 fi
+# The two ways a change could still allow its own leak: this file, and a comment on the line (below).
+if [ -e .gitleaksignore ]; then
+  echo "::error file=.gitleaksignore::not used here: allowances go in .gitleaks.toml"
+  exit 1
+fi
 range=()
 if [ "${FULL:-}" != true ]; then
   : "${BASE:?}" "${HEAD:?}"
@@ -25,7 +30,7 @@ if [ "${FULL:-}" != true ]; then
 fi
 code=0
 docker run --rm -v "$PWD:/repo:ro" -v "$work/gitleaks.toml:/config/gitleaks.toml:ro" -v "$work/report:/report" \
-  "$IMAGE" git /repo --redact --no-banner --report-format json --report-path /report/findings.json \
+  "$IMAGE" git /repo --redact --no-banner --ignore-gitleaks-allow --report-format json --report-path /report/findings.json \
   -c /config/gitleaks.toml "${range[@]}" || code=$?
 [ "$code" = 0 ] && exit 0
 python3 - "$work/report/findings.json" <<'PY' | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
