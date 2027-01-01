@@ -6427,7 +6427,7 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 
 The owner chose to make the repository private. Both servers fetched it without signing in, so this comes first.
 
-1. **The key.** Each server makes an Ed25519 key that never leaves it. A person adds the public half to the repository's deploy keys, where it reads that one repository, can't write, and doesn't expire. Cancelling one server's key leaves the other alone.
+1. **The key.** Each server makes an Ed25519 key that never leaves it. A person adds the public half to the repository's deploy keys, where, added without write access, it only reads that one repository, and doesn't expire. Cancelling one server's key leaves the other alone.
 2. **No step on the server.** The agent makes and tries the key with every update check. The Portal update card shows it to sysadmins until GitHub accepts it; then updates move to it by themselves.
 3. **Never back by itself.** Once a server used its key it doesn't return to the public address: a key taken away stops updates, and the card says so. Adding it again mends it at the next check.
 4. **A new server** makes its own key before the install; someone with the GitHub login adds it. *Not chosen*: a third key in the recovery kit. The kit is opened in the portal, which a new server doesn't have yet, and a shared key is one more secret to keep.

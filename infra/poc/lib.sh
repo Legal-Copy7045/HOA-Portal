@@ -698,13 +698,15 @@ code_key_try() {
   fi
 }
 
-# code_key_works <owner> <dir> <key file>: code_key_try with another key, from a folder of its
-# own, so the key in use stays as it is.
+# code_key_works <owner> <key file>: code_key_try with another key, from a folder of its
+# own, so the key in use stays as it is. Needs no checkout.
 code_key_works() (
+  host_key="$(code_host_key)"
   CODE_KEY_DIR="$(mktemp -d)" || { echo unreachable; exit 0; }
   trap 'rm -rf "$CODE_KEY_DIR"' EXIT
   chmod 755 "$CODE_KEY_DIR"
-  if code_key_ensure "$1" "$3"; then code_key_try "$1" "$2"; else echo no-key; fi
+  printf '%s\n' "$host_key" >"$CODE_KEY_DIR/host_key"
+  if code_key_ensure "$1" "$2"; then code_key_try "$1" /; else echo no-key; fi
 )
 
 # code_source_refresh <owner> <dir>: make the key when there is none, try it

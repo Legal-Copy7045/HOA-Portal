@@ -2862,6 +2862,6 @@
   steps: "The portal whose Twilio number is registered, with Urgent text messages, the Help assistant and Text the helper on; an owner's phone and a board login On a test system the owner's phone must be its test phone or an allowed tester's phone."
   last: "not done yet"
 - key: "a server's own key for the code"
-  check: "On each portal's Portal update card, add the key shown to the repository's deploy keys on GitHub (write access off) and press Check now: within a minute Updates come from reads This server's own key and the box is gone. Install the next release from there. Then, once, set up a practice server from the printed emergency sheet, typing its lines as printed: GitHub shows the fingerprint on the sheet, and the portal comes up (MAN-1830, D-CODE-KEY)."
+  check: "On each portal's Portal update card, add the key shown to the repository's deploy keys on GitHub (write access off) and press Check now: within a minute Updates come from reads This server's own key and the box is gone; GitHub lists the key as Read-only. Install the next release from there. Then, once, set up a practice server from the printed emergency sheet, typing its lines as printed: GitHub shows the fingerprint on the sheet, and the portal comes up (MAN-1830, D-CODE-KEY)."
   steps: "Test site first, then the live site: a sysadmin login, the GitHub login that owns the code; an empty Ubuntu 24.04 server."
   last: "not done yet"

@@ -368,6 +368,20 @@ use_release_of_clone() {
   exec bash "$clone/infra/poc/install.sh" "$@"
 }
 
+# use_code_key <owner>: the key from --code-key becomes this server's own, in place of the one
+# it has, once GitHub accepts it (lib.sh is loaded).
+use_code_key() {
+  case "$(code_key_works "$1" "$CODE_KEY")" in
+    ok) ;;
+    no-key) fail "Could not use the key $CODE_KEY." "Check the path, then run this again." ;;
+    mismatch) fail "The server that answered could not prove that it is GitHub, so the key was not used." "Look at the server's network before you run this again." ;;
+    refused) fail "GitHub does not accept the key $CODE_KEY." "Add its public half to the repository's deploy keys on GitHub, then run this again." ;;
+    *) fail "Could not try the key $CODE_KEY with GitHub." "Check the server's internet access, then run this again." ;;
+  esac
+  run_logged code_key_ensure "$1" "$CODE_KEY" \
+    || fail "Could not put the key $CODE_KEY in place." "Run this again; if it repeats, see the log."
+}
+
 bootstrap() {
   local user newest script
   user="$(app_user)"
@@ -387,7 +401,7 @@ bootstrap() {
       || fail "--code-key works only from a clone of the code." "Clone it with the same key first (the install guide shows how), then run its infra/poc/install.sh."
     # shellcheck source=/dev/null
     source "$POC/lib.sh"
-    run_logged code_key_ensure "$user" "$CODE_KEY" || fail "Could not use the key $CODE_KEY." "Check the path, then run this again."
+    use_code_key "$user"
     REPO_URL="$CODE_SSH_URL"
     MIRROR_URL=""
     CLONE_OPTIONS=(-c "core.sshCommand=$(code_ssh_command)")
@@ -780,21 +794,13 @@ main() {
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
   if [ -n "$CODE_KEY" ]; then
-    # Also on a server that has the portal already: this key replaces the one it used, once
-    # GitHub accepts it.
-    CODE_KEY_STATE="$(code_key_works "$USER_NAME" "$APP_DIR" "$CODE_KEY")"
-    if [ "$CODE_KEY_STATE" = ok ]; then
-      code_key_ensure "$USER_NAME" "$CODE_KEY" || fail "Could not put the key $CODE_KEY in place." "Run this again; if it repeats, see the log."
-      code_source_refresh "$USER_NAME" "$APP_DIR"
-    fi
-    case "$CODE_KEY_STATE" in
-      ok) say "Updates come from GitHub with this server's key" ;;
-      no-key) fail "Could not use the key $CODE_KEY." "Check the path, then run this again." ;;
-      mismatch) fail "The server that answered could not prove that it is GitHub, so the key was not used." "Look at the server's network before you run this again." ;;
-      refused) fail "GitHub does not accept the key $CODE_KEY." "Add its public half to the repository's deploy keys on GitHub, then run this again." ;;
-      other) fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key." ;;
-      *) fail "Could not try the key $CODE_KEY with GitHub." "Check the server's internet access, then run this again." ;;
-    esac
+    use_code_key "$USER_NAME"
+    code_source_refresh "$USER_NAME" "$APP_DIR"
+    [ "$CODE_KEY_STATE" != other ] \
+      || fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key."
+    [ "$CODE_KEY_STATE" = ok ] \
+      || fail "Could not fetch the code with the key $CODE_KEY." "Run this again; if it repeats, see the log."
+    say "Updates come from GitHub with this server's key"
   fi
 
   preflight

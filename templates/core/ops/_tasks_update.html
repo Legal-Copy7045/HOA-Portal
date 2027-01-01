@@ -15,7 +15,7 @@
           <li>Open <a href="{{ update.code_key.add_url }}" rel="noopener noreferrer" target="_blank">Add deploy key on GitHub</a> with the login that owns the portal's code.</li>
           <li>Title: {{ update.code_key.title }}. Paste the key, leave “Allow write access” off, and choose Add key.</li>
           <li>Come back and press Check now. This box goes away once GitHub accepts the key.</li></ol>
-        <p class="small muted">The key only lets this server read the portal's code. It is not a secret.</p></div></div>{% endif %}
+        <p class="small muted">Without write access, the key only lets this server read the portal's code. It is not a secret.</p></div></div>{% endif %}
       {% include "core/partials/release_preview_box.html" with back=True %}
       {% include "core/partials/auto_install_box.html" with back=True %}
       {% if can_run %}<div class="row-actions" data-testid="update-actions">

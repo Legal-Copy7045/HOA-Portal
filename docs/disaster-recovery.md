@@ -121,9 +121,8 @@ As A, with these changes:
 
 ## If Cloudflare or GitHub is down
 
-- **GitHub down:** the install command cannot fetch a release. Wait, or install
-  from a copy of the release kept elsewhere (a release's source archive can be
-  saved to 1Password or another store after each release).
+- **GitHub down:** the install command cannot fetch a release, so a lost server
+  waits until GitHub answers again. A portal that runs keeps running.
 - **Cloudflare down:** the portal cannot be reached even on a healthy server; there
   is nothing to move. Wait for Cloudflare; the portal keeps its data.
 

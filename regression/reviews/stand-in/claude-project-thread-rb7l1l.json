@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-rb7l1l",
  "reviewed_commit": "bb13f1ab7d3c8c0de81daa726fdee3a1c5d605c6",
- "reviewed_at": "2027-01-01 02:40 UTC",
- "reviewer": "stand-in",
+ "reviewed_at": "2027-01-01 02:55 UTC",
+ "reviewer": "release-security-review",
  "status": "done",
- "passes": 1,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -125,6 +125,69 @@
    "line": 638,
    "outcome": "fixed",
    "note": "Only ssh's and GitHub's own words count; tested with a local permission error"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A key that is tried ignores the GitHub host key put there by hand",
+   "file": "infra/poc/lib.sh",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "On a portal in another folder a new key pushes out the working one untried",
+   "file": "infra/poc/install.sh",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The key's folder is not in the audit watch list",
+   "file": "infra/poc/harden-host.sh",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Installing from a saved copy while GitHub is down cannot work",
+   "file": "docs/disaster-recovery.md",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Repair and recovery texts still name the old install command",
+   "file": "docs/runbook.md",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "Read-only is stated as a fact although it depends on a box left unticked",
+   "file": "templates/core/ops/_tasks_update.html",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "The runbook leaves out the time before GitHub accepts the key",
+   "file": "docs/runbook.md",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
   }
  ]
 }

@@ -746,7 +746,8 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     assert "Going on with release v0.10.0" in result.stdout
     assert not (clone / "UNRELEASED").exists()
     if not known:
-        assert f"Could not fetch the code from {SSH}" in result.stderr
+        assert "GitHub does not accept the key" in result.stderr
+        assert not (keys / "key").exists() and not target.exists()
         return
     assert "No tunnel token" in result.stderr, result.stderr  # the release's install.sh took over
     assert (target / "VERSION").read_text() == "0.10.0\n"

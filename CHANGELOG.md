@@ -30,7 +30,7 @@ Each server fetches the portal's updates with a key of its own, so the portal's 
 
 ### Security
 
-- The key can only read the portal's code. The private half never leaves the server, and GitHub's identity is checked against its published fingerprint.
+- Added without write access, as the steps say, the key can only read the portal's code. The private half never leaves the server, and GitHub's identity is checked against its published fingerprint.
 - Once a server uses its key, whoever controls the association's web address can no longer choose what it installs. A key removed from GitHub, or a server that can't prove to be GitHub, stops updates with a clear message.
 
 ## 0.239.0 — 2026-12-31

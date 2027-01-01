@@ -43,14 +43,14 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
   agent makes the new value on the server. Afterwards download a new
   recovery kit (System administration -> Recovery kit): it holds the backup key and
   CREDENTIALS_KEK, encrypted with your passphrase, for the password manager.
-- Recovering on a new server: run the one-time install command, sign in,
+- Recovering on a new server: install as on the emergency sheet, sign in,
   System administration -> Restore from a recovery kit (the kit file and its
   passphrase), Keys and connections -> Off-site backups (the bucket keys),
   then System administration -> Restore from a backup.
 - If System administration says neither the update agent nor the health check timer
   answers, System administration -> Repair says so (sysadmins only; the page names no
-  command, D117): run the install command again with --repair in the VM
-  console (docs/disaster-recovery.md, step A4); it repairs and changes nothing
+  command, D117): run `sudo bash /opt/hoa-portal/infra/poc/install.sh --repair` in
+  the VM console, as the emergency sheet says; it repairs and changes nothing
   that is set up.
 - `CREDENTIALS_KEK` (created in `.env` by make-env.sh, or by start-portal.sh
   on the first start of 0.44.0) unlocks those saved keys. Copy it into the
@@ -160,8 +160,8 @@ reach GitHub says so on System administration instead of leaving "Last checked" 
 stale, and a failed update is cleared once the server runs the newest release
 anyway (for example after `update-portal.sh` was run by hand).
 
-The portal's code comes from GitHub with this server's own key (D-CODE-KEY), and only from
-a server that proves to be GitHub with the host key pinned in `infra/poc/lib.sh`. When
+Once GitHub accepted this server's own key, the portal's code comes from GitHub with that
+key (D-CODE-KEY; until then from the public address), and only from a server that proves to be GitHub with the host key pinned in `infra/poc/lib.sh`. When
 System administration says it could not prove that, compare what GitHub publishes as its
 Ed25519 fingerprint ("GitHub's SSH key fingerprints" in GitHub's documentation). Only if
 GitHub announced a new key, put the published line in place by hand, starting with

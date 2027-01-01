@@ -16,6 +16,7 @@ import pytest
 
 from core import code_key
 from core.models import UpdateStatus
+from core.tests.script_env import script_env
 
 POC = Path(__file__).resolve().parent.parent.parent / "infra" / "poc"
 BASH = shutil.which("bash") or "/bin/bash"
@@ -96,12 +97,14 @@ class Server:
             [BASH, "-c", f'set -euo pipefail; source "{POC}/lib.sh"; ME="$(id -un)"; {script}'],
             capture_output=True,
             text=True,
-            env={
-                "PATH": f"{self.bin}:/usr/bin:/bin",
-                "HOME": str(self.root),
-                "HOA_CODE_KEY_DIR": str(self.keys),
-                "GIT_CONFIG_GLOBAL": "/dev/null",
-            },
+            env=script_env(
+                {
+                    "PATH": f"{self.bin}:/usr/bin:/bin",
+                    "HOME": str(self.root),
+                    "HOA_CODE_KEY_DIR": str(self.keys),
+                    "GIT_CONFIG_GLOBAL": "/dev/null",
+                }
+            ),
         )
         assert done.returncode == 0, done.stderr
         return done.stdout.strip()
@@ -188,6 +191,23 @@ def test_a_check_that_changes_nothing_writes_nothing_under_etc(server):
     (server.keys / "host_key").write_text("[ssh.github.com]:443 ssh-ed25519 AAAAnew\n")
     server.refresh()
     assert (server.keys / "known_hosts").read_text().split()[2] == "AAAAnew"
+
+
+def test_another_key_is_tried_apart_with_the_same_host_key(server, tmp_path):
+    given = tmp_path / "given"
+    given.write_text("PRIVATE AAAAgiven\n")
+    server.refresh()
+    first = (server.keys / "key").read_text()
+    assert server.run(f'code_key_works "$ME" "{given}"') == "refused"
+    server.known.write_text(given.read_text())
+    (server.keys / "host_key").write_text("[ssh.github.com]:443 ssh-ed25519 AAAAnew\n")
+    shown = server.run(
+        f'code_key_try() {{ cut -d" " -f3 "$CODE_KEY_DIR/known_hosts"; }}; '
+        f'code_key_works "$ME" "{given}"'
+    )
+    assert shown == "AAAAnew"  # the one put there by hand counts here too
+    assert server.run(f'code_key_works "$ME" "{given}"') == "ok"
+    assert (server.keys / "key").read_text() == first
 
 
 def test_an_address_set_by_hand_is_left_alone(server):

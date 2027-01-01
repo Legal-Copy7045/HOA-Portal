@@ -122,6 +122,7 @@ watch() { [ -e "$1" ] && echo "-w $1 -p $2 -k $3" || true; }
   watch /etc/systemd/system wa hoa_systemd
   watch /etc/docker wa hoa_docker
   watch /etc/hoa-portal wa hoa_firewall
+  watch /etc/hoa-portal-code-key wa hoa_code_key
 } > /etc/audit/rules.d/hoa-portal.rules
 augenrules --load >/dev/null 2>&1 \
   || echo "    WARNING: the audit rules did not all load; see: augenrules --load" >&2

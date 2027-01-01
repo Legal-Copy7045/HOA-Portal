@@ -23,7 +23,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 **The path at a glance.** Each line links to the part that explains it.
 
 1. Make the association's own accounts (Cloudflare, an email sender, and the optional services you will use) and a server ([1](#1-before-you-start)).
-2. Get a Cloudflare tunnel token and run the one install command on the server's console ([2](#2-install-on-the-server)). This is the only console step.
+2. Get a Cloudflare tunnel token, then give the server its key and install on its console ([2](#2-install-on-the-server)). This is the only console step.
 3. Open the one-time link it prints: password, passkey or authenticator app, recovery codes ([3](#3-first-sign-in)).
 4. Read what initial setup mode allows and choose the security level ([4](#4-initial-setup-mode-and-the-security-level)).
 5. On **Keys and connections**: email first and a test email, then Stripe test keys, the SimpleFIN bank feed, Gemini (key and AI model), off-site backups and their read-only key, the document seal certificate, and any other service you use ([5](#5-keys-and-connections-service-by-service)).
@@ -68,7 +68,7 @@ This is the only step that needs the server's console. Everything afterwards is 
 2. **Configure → Public Hostname**: the portal's address (for example `portal.example.org`), service `http://web:8000`.
 3. Copy the install command Cloudflare shows. Only the token inside it (the long text starting `eyJ`) is needed.
 
-### 2.2 Run the one install command
+### 2.2 Install the portal
 
 On the server's console (for a Proxmox VM: the VM → Console → **xterm.js**, which supports paste), logged in as the admin user:
 

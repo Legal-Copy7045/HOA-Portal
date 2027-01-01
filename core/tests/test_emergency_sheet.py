@@ -834,6 +834,6 @@ def test_github_is_listed_though_it_was_once_marked_as_not_had(admin):
 
     for slot in ("github", "vault"):
         EmergencySheetAnswer.objects.create(slot=slot, copies={}, unused=True, by=admin)
-    back = _text(_print(admin)[1])[1]
+    back = _text(emergency_sheet.print_sheet(admin)[1])[1]
     assert emergency_sheet.ALWAYS["github"] in back
     assert emergency_sheet.ALWAYS["vault"] not in back
