@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-rb7l1l",
- "reviewed_commit": "bb13f1ab7d3c8c0de81daa726fdee3a1c5d605c6",
- "reviewed_at": "2027-01-01 02:55 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "8c24a0b20e4f82fad3357587e00eae353231e4e7",
+ "reviewed_at": "2027-01-01 04:31 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -188,6 +188,33 @@
    "line": 163,
    "outcome": "fixed",
    "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The new audit watch on the key's folder is skipped on servers where harden-host.sh ran before the key existed",
+   "file": "infra/poc/harden-host.sh",
+   "line": 125,
+   "outcome": "catch-up",
+   "issue": "#860"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The Repair page still sends people to step A4, which describes a new install and not repair mode",
+   "file": "templates/core/system_repair.html",
+   "line": 19,
+   "outcome": "catch-up",
+   "issue": "#860"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "info",
+   "title": "With an address set by hand, --code-key replaces the saved key and then says the key is not used",
+   "file": "infra/poc/install.sh",
+   "line": 797,
+   "outcome": "catch-up",
+   "issue": "#860"
   }
  ]
 }
