@@ -596,10 +596,9 @@ def test_postgres_is_healthy_only_once_it_answers_over_the_network():
 
 
 def test_the_recheck_waits_for_a_run_whose_result_job_is_already_done():
-    text = Path(".github/workflows/aikido-recheck.yml").read_text()
-    assert '[ "$attempt" = 1 ] && [ "$(result)" != completed ]' in text
+    text = Path(".github/scripts/recheck.py").read_text()
     # A push during that wait: never the older commit's job again (0.169 review EXP-003).
-    assert text.index("pulls/$PR", text.index("30 minutes after")) < text.index("/rerun")
+    assert text.index("if newer():", text.index("five minutes after")) < text.index("/rerun")
 
 
 # --- After the review -----------------------------------------------------------------------
