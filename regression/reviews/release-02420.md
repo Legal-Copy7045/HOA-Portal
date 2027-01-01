@@ -2,7 +2,7 @@
 
 Thirteen small page fixes found by the full check of 0.239.0 (D-PAGES-0242, issue #862): a bank line starts with no category chosen, buttons show only to people who can use them, one count of settings that need attention, and clearer words. No migration, no dependency changed, no permission changed.
 
-Three fresh read-only reviewers read the change on 2027-01-01 (UTC): the design, the logic, and then the fixes with security in mind. **Counts:** critical 0, high 0, medium 3, low 8, info 0 (the same finding from two reviewers counted once). All of it was found and fixed before the release.
+Four fresh read-only reviewers read the change on 2027-01-01 (UTC): the design, the logic, the fixes with security in mind, and the last changes. **Counts:** critical 0, high 0, medium 3, low 8, info 2 (the same finding from two reviewers counted once). All of it was found before the release and fixed, but for one test that could ask more.
 
 ## Fixed
 

@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "7ec80847a3bbed23911c34429383ac462159fb37",
- "reviewed_at": "2027-01-01 12:06 UTC",
+ "reviewed_commit": "a8b9356dcfd86723e0ff8b4d71b6083a237fd7b6",
+ "reviewed_at": "2027-01-01 13:16 UTC",
  "reviewer": "stand-in",
- "status": "done",
- "passes": 3,
+ "status": "failed",
+ "passes": 4,
  "findings": [
   {
    "id": "SIR-001",
