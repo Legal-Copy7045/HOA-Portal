@@ -92,6 +92,8 @@ jobs:
         run: |
           bash .github/scripts/browser_run.sh bash -ec '
             export DATABASE_URL="postgres://hoa_owner:hoa_owner@$PGHOST:5432/hoa"
+            # The simulation makes a database of its own on this server (sim.py database_url).
+            export SIM_DATABASE_BASE="postgres://hoa_owner:hoa_owner@$PGHOST:5432"
             npm ci --prefix regression --ignore-scripts --no-audit --no-fund
             python3 regression/run.py --with-walkthrough --stage ci --stage manual --stage simulation'
       - name: Reviewer briefs

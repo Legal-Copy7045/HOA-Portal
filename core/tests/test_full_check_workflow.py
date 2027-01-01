@@ -113,6 +113,9 @@ def test_same_database_and_browser_set_up_as_the_page_crawl():
     stages = _step(job, "regression/run.py --with-walkthrough")
     assert stages["env"]["PLAYWRIGHT_IMAGE"] == crawl["env"]["PLAYWRIGHT_IMAGE"]
     assert "browser_run.sh" in stages["run"] and "browser_run.sh" in crawl["run"]
+    # In that container localhost has no database: both addresses name the server's own.
+    for name in ("DATABASE_URL", "SIM_DATABASE_BASE"):
+        assert re.search(rf'export {name}="postgres://\S+@\$PGHOST:5432', stages["run"]), name
     page_runs = " ".join(s.get("run", "") for s in pages["steps"])
     assert "npm ci --prefix regression --ignore-scripts" in page_runs
     assert "npm install" not in page_runs
