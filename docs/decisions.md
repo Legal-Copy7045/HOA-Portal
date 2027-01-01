@@ -6435,3 +6435,15 @@ The owner chose to make the repository private. Both servers fetched it without 
 6. **The emergency sheet** therefore always lists the GitHub login, and its commands fetch nothing from the public address. Repairing runs the installer the server already has.
 
 This ends the trade-off of D-UPDATES-ADDRESS for a server with a key: whoever controls the association's web address can no longer choose what it installs. In exchange a rebuild needs the GitHub login. A renamed GitHub account is followed by GitHub's own redirect, as long as nobody takes the old name.
+
+## D-CI-BRUCE. A release's checks run on the owner's PC (owner, 2026-12-31)
+
+A private repository has few free GitHub minutes (the plan's quota, for the whole account); December used many times that. The owner: "That's fine if it's free on Bruce, optimize it as much as possible though." Runners of one's own are free.
+
+1. **What moved.** For this repository's own pull requests: every job but the image scan and the package audit. Also the weekly full check and the recheck after a review comment. Lint, compose, privacy guard and gitleaks became one job, `checks`. No new runner: with one release at a time the second test runner was free.
+2. **What stays on GitHub.** Forks, Dependabot and changed pins (EXP-001 unchanged), the image scan, the package audit, pushes to main (a release never waits behind a test run), the watcher (it must see the site from outside). `LOCAL_RUNNER=off` sends everything back.
+3. **Who decides.** `changes` reads its rules from the base commit: run on the PC, a pull request must not decide for itself that it is safe there.
+4. **Faster.** (a) Sixteen workers each compiled the whole suite before the first test, over three minutes a run: compiled files are now kept between pull requests' runs. (b) A changed models file made the next run rebuild the test database, ten minutes with all workers waiting, in 9 of the last 25 releases: only what migrations use of that file counts now, 1 of 25. When that cannot be told from the text, the whole file counts, as before.
+5. **Storage.** The nightly walk's artifact (about 500 MB) is kept one day.
+
+**Trade-offs.** Two jobs that may write to GitHub (the recheck, and the record of tests that failed once) now run on the PC; only for own branches, and the recheck runs main's script. A branch's run can write the kept compiled files another branch's run reads, as with the kept test database: the same people can push either. The Sunday full check holds one of two runners for hours. CodeQL's license doesn't cover a private repository without GitHub's paid code security, so its job skips itself once the repository is private; Bandit and zizmor stay.

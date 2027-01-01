@@ -2,11 +2,13 @@
 # (tools/upstreams.py of the standards repository). source: pypi:<name> | npm:<name> | github:<owner>/<repo> |
 # docker:<image>. track: stay on that release line (a new line is a deliberate decision, see `why`).
 - {name: Playwright (page crawl and walkthrough browser), current: "1.63.0", source: "npm:playwright",
-   where: ".github/workflows/ci.yml (pages job) and full-check.yml, PLAYWRIGHT_VERSION in both; nightly-walkthrough.yml (PLAYWRIGHT_VERSION and the image tag) and regression/package.json with its package-lock.json"}
+   where: ".github/workflows/ci.yml (pages and walk jobs) and full-check.yml, PLAYWRIGHT_IMAGE or the image tag; nightly-walkthrough.yml (PLAYWRIGHT_VERSION and the image tag) and regression/package.json with its package-lock.json"}
 - {name: axe-core (the nightly walk's dark-mode contrast pass, D201), current: "4.10.3", source: "npm:axe-core",
    where: "regression/package.json with its package-lock.json (exact version; regression/tests/test_nightly_walkthrough.py checks both)"}
 - {name: Trivy (image scan), current: "0.70.0", source: "github:aquasecurity/trivy",
    where: ".github/workflows/ci.yml (image-scan job, trivy-action input version)"}
+- {name: Gitleaks (secret scan), current: "8.24.3", source: "github:gitleaks/gitleaks",
+   where: ".github/workflows/ci.yml (job checks, step gitleaks, the image's tag and digest; a newer release reads other allowance tables, see .github/scripts/gitleaks.sh)"}
 - {name: PostgreSQL major line, current: "16", track: "16", source: "docker:postgres",
    where: "docker-compose.yml (postgres, minor updates via Dependabot) and .github/workflows/ci.yml and simulation.yml services (the same tag@sha256 as docker-compose.yml, kept equal by regression/tests/test_simulation.py; move them with each Dependabot postgres update)",
    why: "a new major needs a dump and restore (Dependabot ignores Postgres majors); move the line on purpose"}

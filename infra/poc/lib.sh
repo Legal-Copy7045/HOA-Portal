@@ -648,15 +648,19 @@ code_key_ensure() {
   local owner="$1" given="${2:-}" work
   [ -d "$CODE_KEY_DIR" ] || install -d -m 0755 "$CODE_KEY_DIR" || return 1
   if [ -n "$given" ]; then
-    ssh-keygen -y -P '' -f "$given" >/dev/null 2>&1 \
-      || { echo "$given is not a private key without a passphrase." >&2; return 1; }
+    # Ed25519 like the ones made here: the Portal update card shows no other kind (code_key_public).
+    case "$(ssh-keygen -y -P '' -f "$given" 2>/dev/null)" in
+      "ssh-ed25519 "*) ;;
+      *) echo "$given is not an Ed25519 private key without a passphrase." >&2; return 1 ;;
+    esac
     if cmp -s "$given" "$CODE_KEY_DIR/key"; then given=""; fi
   fi
   if [ -n "$given" ] || [ ! -s "$CODE_KEY_DIR/key" ]; then
     command -v ssh-keygen >/dev/null 2>&1 || { echo "ssh-keygen is not installed." >&2; return 1; }
     work="$(mktemp -d "$CODE_KEY_DIR/.new.XXXXXX")" || return 1
     if [ -n "$given" ]; then
-      ( umask 077; cat "$given" >"$work/key" )
+      # A copy cut off (a full disk) never takes the place of the key in use.
+      ( umask 077; cat "$given" >"$work/key" ) || { rm -rf "$work"; return 1; }
     else
       ssh-keygen -q -t ed25519 -N '' -C "hoa-portal" -f "$work/key" </dev/null || { rm -rf "$work"; return 1; }
     fi

@@ -771,6 +771,11 @@ main() {
     in_checkout=0
     use_release_of_clone "$(readlink -f "$POC/../..")" "$@"
   fi
+  # The same for a clone made straight in the portal's own folder, until the settings are made there;
+  # an installed server keeps the release it is on (the updates move it).
+  if [ -n "$CODE_KEY" ] && [ "$in_checkout" -eq 1 ] && [ ! -e "$POC/../../.env" ]; then
+    use_release_of_clone "$(readlink -f "$POC/../..")" "$@"
+  fi
   if [ "$in_checkout" -eq 1 ]; then
     APP_DIR="$(cd "$POC/../.." && pwd)"
   else

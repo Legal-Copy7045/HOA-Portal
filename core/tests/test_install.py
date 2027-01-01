@@ -687,15 +687,24 @@ def test_a_first_download_falls_back_to_github_only_from_the_default_address(
 
 
 @pytest.mark.skipif(GIT is None, reason="git not installed")
-@pytest.mark.parametrize("known", [True, False], ids=["accepted", "not_on_github"])
-def test_a_new_server_installs_with_its_own_key(tmp_path, known):
+@pytest.mark.parametrize(
+    ("known", "in_place"),
+    [(True, False), (False, False), (True, True)],
+    ids=["accepted", "not_on_github", "cloned_in_its_own_folder"],
+)
+def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     """D-CODE-KEY: from a clone made with the key, the portal goes to its own folder at the newest
     release, and that checkout keeps the key for its later updates."""
     from core.tests.test_code_key import FAKE_KEYGEN, FAKE_SSH, SSH
 
     origin = _origin(tmp_path)
-    clone = tmp_path / "portal"
+    target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
+    clone = target if in_place else tmp_path / "portal"
     _git("clone", "-q", str(origin), str(clone), cwd=tmp_path)  # main's tip, unreleased
+    if in_place:
+        from core.tests.test_code_key import PUBLIC
+
+        _git("remote", "set-url", "origin", PUBLIC, cwd=clone)
     box = Box(tmp_path / "box")
     key, accepted = tmp_path / "codekey", tmp_path / "known"
     key.write_text("PRIVATE AAAAnewserver\n")
@@ -706,7 +715,6 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     for name, body in (("ssh", ssh), ("ssh-keygen", FAKE_KEYGEN)):
         (box.bin / name).write_text(body)
         (box.bin / name).chmod(0o755)
-    target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
 
     def install(given):
         return subprocess.run(  # noqa: S603  # nosec B603

@@ -127,6 +127,19 @@ if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && 
   } >>"$GITHUB_ENV"
   echo "Test template store: $store ($(find "$store" -name '*.dump' | wc -l) kept; write=$write)"
 fi
+# Python's compiled files kept between a pull request's test runs on the PC (D-CI-BRUCE):
+# every checkout starts without any, and each of the sixteen workers then compiled the whole
+# suite for itself, over three minutes before the first test. Python uses a compiled file only when
+# its source's time and size still match, and git leaves the time of a file it does not change.
+# Never for main's own runs (as the template store above: nothing a branch's run wrote is read there).
+if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] \
+  && [ -n "${RUNNER_WORKSPACE:-}" ] && [ "${GITHUB_JOB:-}" = "test-shard" ] \
+  && [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then
+  compiled="$(dirname "$RUNNER_WORKSPACE")/_hoa_compiled"
+  mkdir -p "$compiled" && chmod 700 "$compiled"
+  echo "PYTHONPYCACHEPREFIX=$compiled" >>"$GITHUB_ENV"
+  echo "Compiled Python files: $compiled"
+fi
 # The last run's failures first (0.87.0, core/tests/failfast.py): on the owner's PC,
 # for CI's test job only (not the mutation check, whose mutants fail on purpose),
 # one small file per repository and per pull request or branch, beside the

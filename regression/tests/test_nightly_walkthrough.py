@@ -178,7 +178,8 @@ def test_runs_in_the_playwright_image_pinned_by_digest_matching_the_repo_version
         rf"mcr\.microsoft\.com/playwright:v{re.escape(version)}-noble@sha256:[0-9a-f]{{64}}", image
     )
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    assert ci["jobs"]["pages"]["env"]["PLAYWRIGHT_VERSION"] == version
+    (crawl,) = [s for s in ci["jobs"]["pages"]["steps"] if s.get("name") == "Page crawl"]
+    assert crawl["env"]["PLAYWRIGHT_IMAGE"] == image
     assert job["env"]["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] == "1"
     runs = " ".join(s.get("run", "") for s in job["steps"])
     assert "playwright install" not in runs and "sudo" not in runs  # nothing installed on the PC
@@ -782,20 +783,20 @@ def test_the_skipped_command_is_red_for_a_red_walk_and_green_otherwise(
     assert nightly_walk.read_marker(sha, folder)[0] == "red"
 
 
-def test_a_red_report_is_kept_seven_days_and_a_green_one_two(tmp_path, monkeypatch):
-    assert nightly_report.RETENTION_DAYS == {"green": 2, "red": 7}
+def test_a_report_is_kept_one_day_red_or_green(tmp_path, monkeypatch):
+    assert nightly_report.RETENTION_DAYS == {"green": 1, "red": 1}
     out = tmp_path / "github-output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     assert nightly_report.main(["--classify", str(_report_with(tmp_path, failed=2))]) == 0
-    assert out.read_text() == "verdict=red\nretention=7\n"
+    assert out.read_text() == "verdict=red\nretention=1\n"
     out.write_text("")
     green = tmp_path / "ok"
     green.mkdir()
     assert nightly_report.main(["--classify", str(_report_with(green))]) == 0
-    assert out.read_text() == "verdict=green\nretention=2\n"
+    assert out.read_text() == "verdict=green\nretention=1\n"
     out.write_text("")
     assert nightly_report.main(["--classify", str(tmp_path / "nothing")]) == 0
-    assert out.read_text() == "verdict=red\nretention=7\n"  # no data is red
+    assert out.read_text() == "verdict=red\nretention=1\n"  # no data is red
 
 
 def test_the_workflow_computes_the_verdict_before_the_upload_and_stores_it_in_the_marker():

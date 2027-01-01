@@ -107,7 +107,7 @@ def test_the_step_reads_the_event_not_the_branch_name():
     assert "${{" not in _where_step()["run"]
 
 
-def test_the_test_job_runs_where_the_step_said_and_the_rest_stays_on_github():
+def test_a_pull_requests_jobs_run_where_the_step_said():
     ci = _ci()
     jobs = ci["jobs"]
     outputs = jobs["changes"]["outputs"]
@@ -118,14 +118,34 @@ def test_the_test_job_runs_where_the_step_said_and_the_rest_stays_on_github():
     shards = "${{ fromJSON(needs.changes.outputs.test_shards) }}"
     assert job["strategy"]["matrix"]["shard"] == shards
     assert job["strategy"]["fail-fast"] is False
-    # Only the test job and the walk (0.110.0, owner 2026-12-15) may go to the PC, and the walk only
-    # where the tests go; summaries, image, pages and the gate stay on GitHub.
+    # D-CI-BRUCE: every job of an ordinary pull request goes where the tests go (the walk on its own
+    # runner, 0.110.0), so a release uses none of the account's GitHub minutes.
     assert outputs["walk_runner"] == "${{ steps.where.outputs.walk_runner }}"
     assert jobs["walk"]["runs-on"] == "${{ fromJSON(needs.changes.outputs.walk_runner) }}"
     assert "permissions" not in jobs["walk"]
-    for name, other in jobs.items():
-        if name not in ("test-shard", "walk") and "runs-on" in other:
-            assert other["runs-on"] == "ubuntu-24.04", name
+    for name in ("checks", "pages", "flaky-record"):
+        assert jobs[name]["runs-on"] == job["runs-on"], name
+    # Only these stay on GitHub's: changed pins and the weekly run start them, never ordinary code.
+    hosted = {n for n, j in jobs.items() if j.get("runs-on") == "ubuntu-24.04"}
+    assert hosted == {"audit", "image-scan"}
+    # The release and the private terms (a secret, a token that writes) run from the standard's.
+    assert {n for n, j in jobs.items() if "uses" in j} == {"privacy-denylist", "release"}
+    for name in ("changes", "ci-result"):
+        text = " ".join(jobs[name]["runs-on"].split())
+        # Never a fork's, never Dependabot's, never with the off-switch; GitHub's otherwise.
+        for part in (
+            "github.event_name == 'pull_request' && vars.LOCAL_RUNNER != 'off'",
+            "&& github.event.pull_request.head.repo.full_name == github.repository",
+            "&& github.event.pull_request.user.login != 'dependabot[bot]')"
+            """ && '["self-hosted","hoa-local"]' ||""",
+        ):
+            assert part in text, (name, part)
+    # Changed pins: the gate goes where the tests went. A push to main never waits behind tests.
+    gate = " ".join(jobs["ci-result"]["runs-on"].split())
+    assert gate.startswith(
+        """${{ fromJSON(github.event_name == 'push' && '"ubuntu-24.04"' """
+        "|| needs.changes.outputs.test_runner ||"
+    )
     # No job widens permissions for this (the release job alone writes).
     assert ci["permissions"] == {"contents": "read"}
     assert "permissions" not in job
@@ -730,3 +750,94 @@ def test_a_killed_jobs_database_is_removed_a_day_later():
     assert "docker network create --label hoa-test-database" in script
     assert "24 hours ago" in script and "until=24h" in script
     assert "docker system prune" not in script and "container prune" not in script
+
+
+def test_what_decides_about_changed_pins_is_the_bases_own_copy(tmp_path):
+    """D-CI-BRUCE: the job "changes" runs on the PC before anyone knows whether the pull request
+    changes a pinned file, so it runs the base commit's script with the base commit's rules."""
+    step = next(s for s in _ci()["jobs"]["changes"]["steps"] if s.get("id") == "c")
+    git = shutil.which("git")
+    repo = tmp_path / "r"
+    (repo / ".github/scripts").mkdir(parents=True)
+    (repo / "VERSION").write_text("0.0.0\n")
+    for name in (".github/scripts/changes.py", ".github/changes.yaml"):
+        shutil.copy(name, repo / name)
+
+    def run(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603
+            [git, "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    run("init", "-q", "-b", "main")
+    run("add", "-A")
+    run("commit", "-q", "-m", "base")
+    base = run("rev-parse", "HEAD")
+    # A branch that says for itself that nothing is a pin.
+    (repo / ".github/scripts/changes.py").write_text("raise SystemExit('the branch ran')\n")
+    (repo / ".github/changes.yaml").write_text("groups: {pins: []}\n")
+    run("commit", "-qam", "head")
+    import os
+
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-e", "-c", step["run"]],
+        cwd=repo,
+        env={
+            **{k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"},
+            "EVENT": "pull_request",
+            "BASE": base,
+            "HEAD": run("rev-parse", "HEAD"),
+            "RUNNER_TEMP": str(tmp_path),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    assert {"pins=true", "tests=true"} <= set(done.stdout.split())
+
+
+def test_the_browser_jobs_leave_nothing_behind_on_the_pc():
+    """The page crawl and the full check share the test job's folders: no job container (its files
+    are root's), the calling user, the database's own network, no port, and a clean-up always."""
+    script = Path(".github/scripts/browser_run.sh").read_text()
+    assert '--user "$(id -u):$(id -g)"' in script and '--network "$PG_NAME"' in script
+    assert " -p " not in script and "--network host" not in script and "docker.sock" not in script
+    assert "GITHUB_TOKEN" not in script
+    full = yaml.safe_load(Path(".github/workflows/full-check.yml").read_text())["jobs"]
+    for job in (_ci()["jobs"]["pages"], full["full-check"]):
+        assert "container" not in job and "services" not in job
+        assert "${{ github.run_id }}" in job["env"]["PG_NAME"]
+        last = job["steps"][-1]
+        assert last["if"] == "always()"
+        for words in ("browser_run.sh --remove", 'docker rm -f "$PG_NAME"', "docker network rm"):
+            assert words in last["run"], words
+    walk = _ci()["jobs"]["walk"]["container"]["image"]
+    crawl = next(s for s in _ci()["jobs"]["pages"]["steps"] if s.get("name") == "Page crawl")
+    assert crawl["env"]["PLAYWRIGHT_IMAGE"] == walk  # one image on the PC
+
+
+def test_compiled_python_is_kept_for_pull_requests_only(tmp_path):
+    """Sixteen workers each compiled the suite anew: over three minutes of every run. Main's own
+    runs read nothing a branch's run wrote."""
+
+    def kept(event: str, job: str) -> str | None:
+        folder = tmp_path / f"{event}-{job}"
+        folder.mkdir()
+        github_env = folder / "env"
+        github_env.write_text("")
+        _, handed, _ = _run_test_database(
+            folder,
+            GITHUB_ENV=str(github_env),
+            RUNNER_ENVIRONMENT="self-hosted",
+            RUNNER_WORKSPACE=str(folder / "_work" / "HOA-Portal"),
+            GITHUB_JOB=job,
+            GITHUB_EVENT_NAME=event,
+            GITHUB_REF="refs/pull/1/merge" if event == "pull_request" else "refs/heads/main",
+        )
+        return handed.get("PYTHONPYCACHEPREFIX")
+
+    assert kept("pull_request", "test-shard").endswith("/_work/_hoa_compiled")
+    assert kept("schedule", "test-shard") is None
+    assert kept("push", "template") is None

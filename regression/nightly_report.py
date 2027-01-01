@@ -799,7 +799,8 @@ def _render_dark(pages: list[dict]) -> str:
 
 # How long a night's report is kept: red ones longer, so a failure can still be opened on the
 # next nights, which show the same red for the same commit (0.89.0 security review, E-1).
-RETENTION_DAYS = {"green": 2, "red": 7}
+# About 500 MB a night, and a private repository's artifacts share 1 GB (D-CI-BRUCE; 2 and 7 before).
+RETENTION_DAYS = {"green": 1, "red": 1}
 
 
 def classify(report_dir: Path) -> str:

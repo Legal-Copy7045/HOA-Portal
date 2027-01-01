@@ -11,6 +11,21 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.241.0 — 2027-01-01
+
+The checks before a release now run on the project's own computer instead of GitHub's, and finish sooner. Nothing changes on the portal's pages.
+
+### Fixed
+
+- Installing with a key accepts only the kind of key the Portal update card can show, and a copy that is cut off leaves the working key in place.
+- Installing from a copy of the code that is already in the portal's own folder also goes to the newest release.
+
+### Maintenance
+
+- Every check of a release, except the scans of the finished program and its packages, runs on the project's own computer, so the code can become private without using up GitHub's included minutes.
+- The tests start about three minutes sooner, and rarely have to rebuild their database first.
+- Pictures from the nightly check of every page are kept for one day.
+
 ## 0.240.0 — 2026-12-31
 
 Each server fetches the portal's updates with a key of its own, so the portal's code can later be made private.

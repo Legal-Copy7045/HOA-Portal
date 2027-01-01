@@ -6,7 +6,7 @@
 
 pull_request: by the files the PR changes (BASE...HEAD). push to main: no group; release=true when VERSION has no
 v<VERSION> tag. schedule / workflow_dispatch: every group, full=true (dispatch with RELEASE_INPUT=true on main also
-releases an untagged VERSION). Locally: EVENT=pull_request BASE=origin/main HEAD=HEAD python3 .github/scripts/changes.py
+releases an untagged VERSION). CHANGES_CONFIG: another copy of changes.yaml (CI gives the base commit's). Locally: EVENT=pull_request BASE=origin/main HEAD=HEAD python3 .github/scripts/changes.py
 """
 import os
 import re
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml  # preinstalled on GitHub's ubuntu runners
 
-cfg = yaml.safe_load(Path(".github/changes.yaml").read_text()) or {}
+cfg = yaml.safe_load(Path(os.environ.get("CHANGES_CONFIG") or ".github/changes.yaml").read_text()) or {}
 groups = cfg.get("groups", {})
 compile_all = lambda pats: [re.compile(p) for p in pats or []]  # noqa: E731
 ignore, shared = compile_all(cfg.get("ignore")), compile_all(cfg.get("shared"))

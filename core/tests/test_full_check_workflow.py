@@ -57,14 +57,17 @@ def test_runs_weekly_after_ci_and_by_hand_never_on_pull_requests_or_pushes():
     assert wf["concurrency"]["cancel-in-progress"] is False
 
 
-def test_one_job_least_permissions_on_githubs_runner_with_a_generous_timeout():
+def test_one_job_least_permissions_on_the_pc_with_a_generous_timeout():
     wf = _wf()
     assert wf["permissions"] == {"contents": "read"}
     assert len(wf["jobs"]) == 1
     job = _job()
     assert "permissions" not in job
-    assert job["runs-on"] == "ubuntu-24.04"
-    assert "self-hosted" not in WORKFLOW.read_text()
+    # The PC's second test runner (D-CI-BRUCE), main only.
+    assert job["runs-on"] == (
+        "${{ vars.LOCAL_RUNNER != 'off' && fromJSON('[\"self-hosted\",\"hoa-local\"]') "
+        "|| 'ubuntu-24.04' }}"
+    )
     assert job["if"] == "github.ref == 'refs/heads/main'"
     # The simulation alone takes 1 to 3 hours; GitHub stops a hosted job at 360 minutes.
     assert 180 <= job["timeout-minutes"] < 360
@@ -94,19 +97,22 @@ def test_actions_are_pinned_by_commit_like_ci():
 def test_same_database_and_browser_set_up_as_the_page_crawl():
     job = _job()
     pages = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())["jobs"]["pages"]
-    # The page crawl starts the same Postgres image as a step (through the Docker Hub
-    # mirror, 0.126.0); the full check keeps it as a job service.
     (db,) = [s for s in pages["steps"] if s.get("name") == "Database"]
-    assert job["services"]["postgres"]["image"] == db["env"]["PG_IMAGE"]
-    assert job["services"]["postgres"]["env"]["POSTGRES_PASSWORD"] == pages["env"]["PGPASSWORD"]
+    (own,) = [s for s in job["steps"] if s.get("name") == "Database"]
+    assert own["env"] == db["env"] and own["run"] == db["run"]
     for key, value in pages["env"].items():
-        assert job["env"][key] == value, key
+        if key not in ("PGPORT", "PG_NAME"):  # each its own, so they never meet
+            assert job["env"][key] == value, key
+    assert job["env"]["PGPORT"] != pages["env"]["PGPORT"]
     runs = " ".join(s.get("run", "") for s in job["steps"])
-    assert "bash docker/postgres/init-roles.sh" in runs
     # From the committed lock file, no install scripts (zizmor adhoc-packages, 0.124.0).
     assert "npm ci --prefix regression --ignore-scripts" in runs
     assert "npm install" not in runs
-    assert "npx --prefix regression playwright install --with-deps chromium" in runs
+    # The walk's browser image (browser_run.sh): nothing is installed on the PC.
+    crawl = _step(pages, "regression/run.py --stage page")
+    stages = _step(job, "regression/run.py --with-walkthrough")
+    assert stages["env"]["PLAYWRIGHT_IMAGE"] == crawl["env"]["PLAYWRIGHT_IMAGE"]
+    assert "browser_run.sh" in stages["run"] and "browser_run.sh" in crawl["run"]
     page_runs = " ".join(s.get("run", "") for s in pages["steps"])
     assert "npm ci --prefix regression --ignore-scripts" in page_runs
     assert "npm install" not in page_runs
@@ -122,7 +128,7 @@ def test_the_simulation_and_the_walkthrough_then_the_briefs():
     assert "run.py brief --walkthrough" in briefs["run"]
     order = [s.get("id") or s.get("name") or s.get("uses") for s in job["steps"]]
     assert order.index("stages") < order.index("Reviewer briefs") < order.index("artifact")
-    result = job["steps"][-1]
+    result = job["steps"][-2]  # before the clean-up
     assert "steps.stages.outcome" in result["env"]["STAGES"] and "exit 1" in result["run"]
 
 
@@ -174,7 +180,8 @@ def test_every_step_after_the_decision_waits_for_it():
     due = _step(job, "full_check.py due")
     assert due["id"] == "due" and "inputs.force" in due["env"]["FORCE"]
     assert steps.index(due) == 1  # straight after the checkout, before any set-up
-    for step in steps[2:]:
+    assert steps[-1]["name"] == "Clean up" and steps[-1]["if"] == "always()"
+    for step in steps[2:-1]:
         assert step["if"].startswith("steps.due.outputs.run == 'true'"), step
 
 

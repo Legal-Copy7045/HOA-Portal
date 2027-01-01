@@ -258,6 +258,19 @@ def test_a_key_brought_along_replaces_the_servers_own(server, tmp_path):
     given.write_text("not a key\n")
     assert "refused" in server.run(f'code_key_ensure "$ME" "{given}" 2>/dev/null || echo refused')
     assert server.run("code_key_public") == "ssh-ed25519 AAAAgiven"  # the good one stays
+    # A full disk while the next one is copied: the good one stays too.
+    given.write_text("PRIVATE AAAAnext\n")
+    cut = f'cat() {{ [ "$1" = "{given}" ] && {{ echo PRIV; return 1; }}; command cat "$@"; }}; '
+    assert "refused" in server.run(f'{cut}code_key_ensure "$ME" "{given}" || echo refused')
+    assert (server.keys / "key").read_text() == "PRIVATE AAAAgiven\n"
+    assert server.run("code_key_public") == "ssh-ed25519 AAAAgiven"
+    assert sorted(p.name for p in server.keys.iterdir()) == ["key", "key.pub", "known_hosts"]
+    # Another kind of key: the Portal update card could not show its public half.
+    keygen = server.bin / "ssh-keygen"
+    keygen.write_text(keygen.read_text().replace("'ssh-ed25519 %s", "'ssh-rsa %s"))
+    said = server.run(f'code_key_ensure "$ME" "{given}" 2>&1 || echo refused')
+    assert "not an Ed25519 private key" in said and said.endswith("refused")
+    assert (server.keys / "key").read_text() == "PRIVATE AAAAgiven\n"
 
 
 @pytest.mark.parametrize(
