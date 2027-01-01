@@ -350,7 +350,9 @@ class Command(BaseCommand):
             kind="policy",
             title="Trash can storage (demo)",
             text="Cans out of street view except collection day.",
-            adopted_on=t.replace(month=1, day=10),
+            # Never a day still to come (January 1 to 9), and before the revision that replaces it
+            # (20 days ago, demo/states/governance.py).
+            adopted_on=min(t.replace(month=1, day=10), t - datetime.timedelta(days=60)),
             votes_for=5,
             actor=b1,
         )
