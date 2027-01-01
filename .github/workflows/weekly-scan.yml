@@ -210,6 +210,7 @@ jobs:
         run: |
           rm -f regression/out/scan-sessions.json regression/out/scan-secrets.json
           rm -rf .venv regression/out/scan regression/out/scan-templates
+          bash .github/scripts/clear_unpacked.sh
           if [ -d "$RUNNER_TOOL_CACHE" ] && [ -f "$RUNNER_TEMP/tool-cache-before.txt" ]; then
             find "$RUNNER_TOOL_CACHE" -mindepth 1 -maxdepth 3 | sort | comm -13 "$RUNNER_TEMP/tool-cache-before.txt" - \
               | while IFS= read -r added; do

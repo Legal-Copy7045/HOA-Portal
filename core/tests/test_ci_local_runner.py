@@ -623,11 +623,20 @@ def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
         assert name in clean["run"], name
 
 
-def test_both_walks_clear_what_the_actions_unpacked(tmp_path):
+def test_the_container_jobs_clear_what_the_actions_unpacked(tmp_path):
     """Issue #864: setup-python leaves a whole copy of Python in the runner's temporary folder,
     owned by the container's root; 296 of them had piled up on the PC."""
-    nightly = yaml.safe_load(Path(".github/workflows/nightly-walkthrough.yml").read_text())
-    for job in (_ci()["jobs"]["walk"], nightly["jobs"]["walkthrough"]):
+    seen = []
+    for path in sorted(Path(".github/workflows").glob("*.yml")):
+        for key, job in yaml.safe_load(path.read_text())["jobs"].items():
+            if "container" in job:
+                seen.append((path.name, key, job))
+    assert [s[:2] for s in seen] == [
+        ("ci.yml", "walk"),
+        ("nightly-walkthrough.yml", "walkthrough"),
+        ("weekly-scan.yml", "scan"),
+    ]
+    for _, _, job in seen:
         clean = next(s for s in job["steps"] if s.get("name") == "Clean up")
         assert clean["if"] == "always()"
         assert "bash .github/scripts/clear_unpacked.sh" in clean["run"]
