@@ -97,3 +97,18 @@ def test_the_finance_tabs_have_invoices(client, w):  # noqa: F811
         tabs = html.split('aria-label="Finance">', 1)[1].split("</nav>", 1)[0]
         assert f'href="{reverse("invoices")}"' in tabs
         assert ('aria-current="page">Invoices<' in tabs) is (page == "invoices")
+
+
+def test_a_category_no_longer_offered_is_not_named(w):  # noqa: F811
+    old = _cat("utilities")
+    coding.code_line(
+        _line(w["op"], datetime.date(2026, 10, 2), -4000, "RIVERBEND ELECTRIC 1"),
+        old,
+        actor=w["board"],
+    )
+    line = _line(w["op"], DAY, -4200, "RIVERBEND ELECTRIC 2")
+    coding.mark_coded_before([line])
+    assert line.coded_before == old.name
+    type(old).objects.filter(pk=old.pk).update(active=False)
+    coding.mark_coded_before([line])
+    assert line.coded_before == ""

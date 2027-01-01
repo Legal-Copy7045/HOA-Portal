@@ -12,6 +12,7 @@ from community import services, setup
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import my_items
+from core.models import FeatureSetting
 
 pytestmark = pytest.mark.django_db
 
@@ -37,6 +38,19 @@ def test_ask_the_board_shows_only_to_logins_that_can_ask(client, who, asks):
     page = _html(client, user, "help")
     assert ('data-testid="help-ask-board"' in page) is asks
     assert (f'href="{reverse("ask_board")}' in page) is asks
+
+
+@pytest.mark.parametrize("state", ["portal_only", "used_up", "ready"])
+@pytest.mark.parametrize("asks", [True, False])
+def test_the_helpers_panel_offers_the_board_to_who_can_ask(client, monkeypatch, state, asks):
+    from community import assistant
+
+    FeatureSetting.objects.update_or_create(key=assistant.FEATURE, defaults={"enabled": True})
+    monkeypatch.setattr(assistant, "state", lambda *a, **kw: state)
+    user = make_member(lots=[LotFactory()]) if asks else make_member(roles=[Role.AUDITOR])
+    page = _html(client, user, "search")
+    panel = page.split('data-testid="assistant-panel"', 1)[1].split("</aside>", 1)[0]
+    assert (f'href="{reverse("ask_board")}"' in panel) is asks
 
 
 # --- One count (WD-015) -------------------------------------------------------------------
@@ -68,12 +82,13 @@ def test_settings_that_need_attention_are_counted_once(client):
     assert _counts(client, board) == (counts[0] - 1,) * 3
 
 
-def test_a_switched_off_features_settings_wait_until_it_is_on(monkeypatch):
-    on, off = {s.key for s in setup.open_rules()}, {}
-    spec = next(s for s in setup.open_rules() if setup.rule_active(s, {}) is False)
-    features = setup.KEY_FEATURES.get(spec.key) or setup.GROUP_FEATURES[spec.group]
-    off = {s.key for s in setup.open_rules(dict.fromkeys(features, False))}
-    assert spec.key in on and spec.key not in off
+def test_a_switched_off_features_settings_wait_until_it_is_on():
+    from core import features
+
+    every = {f.key: True for f in features.FEATURES}
+    everything_on = {s.key for s in setup.open_rules(every)}
+    everything_off = {s.key for s in setup.open_rules(dict.fromkeys(every, False))}
+    assert everything_off and everything_off < everything_on
 
 
 # --- Small layout points ------------------------------------------------------------------
@@ -103,7 +118,7 @@ def test_the_strip_and_the_pill_use_one_name_for_your_own_side(client):
     page = _html(client, board, "violations")
     assert "Switch to Owner" in page and "Switch to Homeowner Mode" not in page
     arc = make_member(lots=[LotFactory()], roles=[Role.ARC_REVIEWER])
-    page = _html(client, arc, "arc_queue")
+    page = _html(client, arc, "arc_list")
     assert "Switch to My home" in page and "Switch to Homeowner Mode" not in page
 
 

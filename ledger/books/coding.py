@@ -642,7 +642,8 @@ def rule_suggestions() -> list[dict]:
 def mark_coded_before(lines) -> None:
     """Set ``coded_before`` on each waiting line: the category people coded the same words
     to before, the same way (in or out), or "" when they used more than one or the words
-    name nobody. Shown beside the choice and never chosen for the person (WP-001)."""
+    name nobody. Categories no longer offered don't count. Shown beside the choice and
+    never chosen for the person (WP-001)."""
     wanted = {}
     for line in lines:
         line.coded_before = ""
@@ -651,8 +652,11 @@ def mark_coded_before(lines) -> None:
             wanted.setdefault((text, line.amount_cents > 0), []).append(line)
     if not wanted:
         return
+    offered = {c.pk for c in funds.codable_categories()}
     used: dict[tuple[str, bool], set[str]] = {}
-    for entry in coded_entries().select_related("transaction", "category"):
+    for entry in (
+        coded_entries().filter(category_id__in=offered).select_related("transaction", "category")
+    ):
         key = (rule_text(entry.transaction.description), entry.amount_cents > 0)
         if key in wanted:
             used.setdefault(key, set()).add(entry.category.name)

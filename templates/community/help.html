@@ -3,7 +3,7 @@
 {% block title %}Help · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Help</h1>
-    <p class="subtitle">How the portal works, in plain words, and how to ask the board when this doesn't answer your question.</p></div></div>
+    <p class="subtitle">How the portal works, in plain words{% if user|can:"request.submit" %}, and how to ask the board when this doesn't answer your question{% endif %}.</p></div></div>
 
   {# Help is the one entry for guidance (owner, 2026-11-30): Getting started (with the welcome), the FAQ and Who can do what are its first tiles, not menu entries. #}
   <section aria-labelledby="start-h" id="start-here">

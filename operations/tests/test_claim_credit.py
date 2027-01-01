@@ -729,3 +729,6 @@ def test_an_approved_claims_bill_is_numbered_in_words(w):
     invoice = claim.invoice_link.invoice
     assert invoice.number == f"Reimbursement claim #{claim.pk}"
     assert str(invoice) == f"{invoice.vendor}, {invoice.number}"
+    from ledger import anomalies
+
+    assert invoice.pk in anomalies._own_claims()

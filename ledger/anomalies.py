@@ -193,6 +193,14 @@ def _own_sends() -> set[int]:
     return out - {None}
 
 
+def _own_claims() -> set[int]:
+    """The bills the portal made from approved expense claims: one for each claim, numbered
+    by it ("Reimbursement claim #12"), so a number one apart is the next claim, not a typo."""
+    from operations.models import ReimbursementInvoice
+
+    return set(ReimbursementInvoice.objects.values_list("invoice_id", flat=True))
+
+
 def _duplicate_invoices(since, today, names) -> list[Found]:
     from operations.models import Invoice
 
@@ -200,7 +208,7 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
     live = Invoice.objects.exclude(state__in=["void", "rejected"]).select_related("vendor")
     recent = list(live.filter(created_at__date__gte=since))
     out = []
-    sends = _own_sends()
+    sends, claims = _own_sends(), _own_claims()
     for inv in recent:
         others = live.filter(vendor_id=inv.vendor_id).exclude(pk=inv.pk)
         for other in others:
@@ -213,7 +221,10 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
                 continue
             days = abs((inv.invoice_date - other.invoice_date).days)
             same_amount = inv.amount_cents == other.amount_cents
-            same_number = a == b or _retyped(a, b, days=days, window=window)
+            same_number = a == b or (
+                not (inv.pk in claims and other.pk in claims)
+                and _retyped(a, b, days=days, window=window)
+            )
             contract_periods = (
                 inv.contract_id
                 and other.contract_id

@@ -135,6 +135,17 @@ def test_a_retyped_invoice_number_is_still_flagged(w, again, days):
     assert found.severity == "danger" and "match" in found.explanation
 
 
+def test_the_next_expense_claims_bill_is_not_a_duplicate(w, monkeypatch):
+    """Claims' bills are numbered by the portal, one after the other (D-PAGES-0242)."""
+    a = _invoice(w, "Reimbursement claim #12", 4000, days_ago=9, approve=False)
+    b = _invoice(w, "Reimbursement claim #13", 7000, approve=False)
+    assert len(_by(anomalies.detect(), "duplicate_invoice")) == 1  # typed by a person
+    monkeypatch.setattr(anomalies, "_own_claims", lambda: {a.pk, b.pk})
+    assert not _by(anomalies.detect(), "duplicate_invoice")
+    _invoice(w, "Reimbursement claim #1", 100, approve=False)  # one of them isn't a claim's
+    assert len(_by(anomalies.detect(), "duplicate_invoice")) == 2
+
+
 def test_an_agreed_opening_credit_is_not_a_large_credit(w):
     """#655 point 8: paid ahead before the portal, loaded with a second member's yes. A
     credit a person typed with the same reference still counts."""
