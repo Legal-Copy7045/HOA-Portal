@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "a8b9356dcfd86723e0ff8b4d71b6083a237fd7b6",
- "reviewed_at": "2027-01-01 13:18 UTC",
+ "reviewed_commit": "0aa3cdfb8a0325aabc65f47accb12805463a76e9",
+ "reviewed_at": "2027-01-01 15:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -149,6 +149,15 @@
    "line": 54,
    "outcome": "not-real",
    "note": "the page is right; the test could add a charged-back cost, info only"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "A manual walk of a branch cut before 0.242.1 fails in its Clean up step",
+   "file": ".github/workflows/nightly-walkthrough.yml",
+   "line": 290,
+   "outcome": "fixed",
+   "note": "the nightly walk and the weekly scan call the script only when the branch has it"
   }
  ]
 }
