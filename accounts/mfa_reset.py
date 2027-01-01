@@ -136,16 +136,21 @@ def approved_reset_pending(actor, user_id) -> bool:
         ).exists()
 
 
+def _person_of(login: User):
+    from community.models import Person
+
+    with system_access("mfa reset: whose login"):
+        return Person.objects.filter(user_id=login.pk).first()
+
+
 def household_bars(actor, subject: User, *, page: bool = False) -> bool:
     """Whether ``subject`` is someone in ``actor``'s own household, whose sign-in another
     board member resets (own matters, D65): whoever approves is shown the code that lets
     a new passkey in. Not for the sole board member (D177). ``page``: for leaving a button
     out, where a sole board member whose sign-in check is old still sees it."""
-    from community.models import Person
     from core import conflicts, sole_board
 
-    with system_access("mfa reset: whose login"):
-        person = Person.objects.filter(user_id=subject.pk).first()
+    person = _person_of(subject)
     if person is None or not conflicts.shares_a_home(actor, person):
         return False
     return not (page and sole_board.applies(actor))
@@ -154,22 +159,20 @@ def household_bars(actor, subject: User, *, page: bool = False) -> bool:
 def _refuse_household(actor, subject: User, *, action: str, request) -> None:
     """Refuse and audit. Called outside the step's transaction, which would take the audit
     record back with it."""
-    from community.models import Person
     from core import conflicts
 
-    with system_access("mfa reset: whose login"):
-        person = Person.objects.filter(user_id=subject.pk).first()
     if household_bars(actor, subject):
-        conflicts.audit_refusal(actor, person, area="mfa_reset", action=action, request=request)
+        conflicts.audit_refusal(
+            actor, _person_of(subject), area="mfa_reset", action=action, request=request
+        )
         raise MfaResetError(HOUSEHOLD)
 
 
 def _record_household(actor, subject: User, *, action: str, request) -> None:
     """The sole board member's step on their own household, recorded as taken alone (D177)."""
-    from community.models import Person
     from core import conflicts
 
-    person = Person.objects.filter(user_id=subject.pk).first()
+    person = _person_of(subject)
     if person is not None:
         conflicts.record_own_step(
             actor,

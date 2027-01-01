@@ -73,6 +73,7 @@
 "accounts/management/commands/print_invitation_link.py":
   "Command.handle": {uses: 1, reason: "print_invitation_link"}
 "accounts/mfa_reset.py":
+  "_person_of": {uses: 1, reason: "the person behind a login, to refuse a reset in the actor's own household (ids only)"}
   "approve_reset": {uses: 1, reason: "mfa reset"}
   "approved_reset_pending": {uses: 1, reason: "mfa reset: the approver's pending code"}
   "cancel_reset": {uses: 1, reason: "mfa reset"}
