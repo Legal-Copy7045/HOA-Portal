@@ -102,6 +102,8 @@ apt-get install -y -qq --no-install-recommends auditd >/dev/null
 # from the first run on.
 install -d -m 0755 /etc/hoa-portal /etc/docker
 install -d -m 0700 /root/.ssh
+# The user who owns the checkout reads the key here (lib.sh code_key_ensure): never closed to them.
+install -d -m 0755 /etc/hoa-portal-code-key
 if [ -n "$APP_HOME" ] && [ -d "$APP_HOME" ] && [ ! -e "$APP_HOME/.ssh" ]; then
   install -d -m 0700 -o "$APP_USER" -g "$(id -gn "$APP_USER")" "$APP_HOME/.ssh"
 fi

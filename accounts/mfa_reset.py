@@ -31,6 +31,11 @@ RULE = "accounts.mfa_reset"  # its approval rule (D181, core.approval_rules)
 CONTACT_RULE = "accounts.mfa_reset_contact"
 
 
+HOUSEHOLD = (
+    "This login belongs to someone in your own household, so another board member resets it."
+)
+
+
 class MfaResetError(ValueError):
     """Safe to show."""
 
@@ -131,6 +136,83 @@ def approved_reset_pending(actor, user_id) -> bool:
         ).exists()
 
 
+def _person_of(login: User):
+    from community.models import Person
+
+    with system_access("mfa reset: whose login"):
+        return Person.objects.filter(user_id=login.pk).first()
+
+
+def board_can_reset(subject: User) -> bool:
+    """Whether two other board members can sign in and may reset this login (D5), so that the
+    break-glass commands aren't needed. A passkey or app still in its 24-hour hold doesn't
+    count, as at sign-in, nor does anyone in the subject's household."""
+    from accounts.new_methods import has_active
+    from community.models import BoardSeat
+    from core import conflicts
+    from core.scoping import system_access
+
+    with system_access("break-glass: can the board reset this login"):
+        person = _person_of(subject)
+        seated = (
+            BoardSeat.objects.active()
+            .exclude(person__user=subject)
+            .values_list("person__user_id", flat=True)
+        )
+        others = User.objects.filter(pk__in=[u for u in seated if u], is_active=True)
+        able = [
+            u
+            for u in others
+            if has_active(u) and not conflicts.shares_a_home(u, person, override=False)
+        ]
+    return len(able) >= 2
+
+
+def household_bars(actor, subject: User, *, page: bool = False) -> bool:
+    """Whether ``subject`` is someone in ``actor``'s own household, whose sign-in another
+    board member resets (own matters, D65): whoever approves is shown the code that lets
+    a new passkey in. Not for the sole board member (D177). ``page``: for leaving a button
+    out, where a sole board member whose sign-in check is old still sees it."""
+    from core import conflicts, sole_board
+
+    person = _person_of(subject)
+    if person is None or not conflicts.shares_a_home(actor, person):
+        return False
+    return not (page and sole_board.applies(actor))
+
+
+def _refuse_household(actor, subject: User, *, action: str, request) -> None:
+    """Refuse and audit. Called outside the step's transaction, which would take the audit
+    record back with it."""
+    from core import conflicts, sole_board
+
+    # The sole board member's fresh check is read from the request this step was given.
+    with sole_board.serving(request if sole_board.current_request() is None else None):
+        barred = household_bars(actor, subject)
+    if barred:
+        conflicts.audit_refusal(
+            actor, _person_of(subject), area="mfa_reset", action=action, request=request
+        )
+        raise MfaResetError(HOUSEHOLD)
+
+
+def _record_household(actor, subject: User, *, action: str, request) -> None:
+    """The sole board member's step on their own household, recorded as taken alone (D177)."""
+    from core import conflicts
+
+    person = _person_of(subject)
+    if person is not None:
+        conflicts.record_own_step(
+            actor,
+            person,
+            area="mfa_reset",
+            action=action,
+            request=request,
+            household=True,
+            error=MfaResetError,
+        )
+
+
 def start_reset(*, subject: User, verification_method: str, actor, request=None) -> MfaReset:
     require(actor, "mfa_reset.start")
     _refuse_real_login(subject.pk)
@@ -139,6 +221,7 @@ def start_reset(*, subject: User, verification_method: str, actor, request=None)
         raise MfaResetError("Choose how you confirmed the person's identity.")
     if subject.pk == actor.pk:
         raise MfaResetError("Another board member must start a reset of your own account.")
+    _refuse_household(actor, subject, action="start", request=request)
     with transaction.atomic(), system_access("mfa reset"):
         pending = MfaReset.objects.select_for_update().filter(
             subject=subject,
@@ -154,6 +237,7 @@ def start_reset(*, subject: User, verification_method: str, actor, request=None)
             started_by=actor,
             request_expires_at=timezone.now() + timedelta(days=settings.MFA_RESET_REQUEST_TTL_DAYS),
         )
+        _record_household(actor, subject, action="start", request=request)
         record_event(
             "mfa_reset.started",
             actor=actor,
@@ -169,6 +253,8 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
     """Approve; returns the enrollment code, which is shown once and never stored."""
     require(actor, "mfa_reset.approve")
     _refuse_real_login(reset.subject_id)
+    if actor.pk != reset.subject_id:  # one's own is refused below, in its own words
+        _refuse_household(actor, reset.subject, action="approve", request=request)
     with transaction.atomic(), system_access("mfa reset"):
         reset = MfaReset.objects.select_for_update().get(pk=reset.pk)
         if reset.status != "awaiting_approval":
@@ -247,6 +333,7 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
                 reset,
                 basis=contact_basis,
             )
+        _record_household(actor, subject, action="approve", request=request)
         record_event(
             "mfa_reset.approved",
             actor=actor,

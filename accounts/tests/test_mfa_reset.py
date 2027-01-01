@@ -249,3 +249,115 @@ def test_the_notice_reads_nothing_like_phishing(owner):
     subject = mfa_reset.subject_message(owner).subject.lower()
     for word in PHISHING_WORDS:
         assert word not in body and word not in subject, word
+
+
+# --- Someone in one's own household (own matters, D65) -------------------------------------
+
+
+@pytest.fixture
+def couple():
+    """A board member and the joint owner of their home."""
+    home = LotFactory()
+    return make_member(board=True, lots=[home]), make_member(lots=[home])
+
+
+def _refusals(actor):
+    return AuditEvent.objects.filter(action="policy.own_matter_refused", actor_id=actor.pk).count()
+
+
+def test_nobody_starts_a_reset_in_their_own_household(couple, board_a):
+    member, partner = couple
+    with pytest.raises(mfa_reset.MfaResetError, match="your own household"):
+        mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=member)
+    assert not MfaReset.objects.unscoped("t").exists() and _refusals(member) == 1
+    mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_a)
+
+
+def test_nobody_approves_a_reset_in_their_own_household(couple, board_a, board_b):
+    """Whoever approves is shown the code that lets a new passkey in."""
+    member, partner = couple
+    reset = mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_a)
+    with pytest.raises(mfa_reset.MfaResetError, match="your own household"):
+        mfa_reset.approve_reset(reset, actor=member)
+    reset.refresh_from_db()
+    assert reset.status == "awaiting_approval" and _refusals(member) == 1
+    assert Authenticator.objects.filter(user=partner).exists()
+    assert mfa_reset.approve_reset(reset, actor=board_b)
+
+
+def test_the_sole_board_member_resets_their_own_household_on_record(couple):
+    """D177, with the request handed to the step (nothing bound it before)."""
+    from core.models import SoloApproval
+    from core.tests.test_sole_board import fresh, stale
+
+    member, partner = couple
+    how = {"subject": partner, "verification_method": PHONE, "actor": member}
+    with pytest.raises(mfa_reset.MfaResetError):
+        mfa_reset.start_reset(**how, request=stale(member))
+    assert mfa_reset.start_reset(**how, request=fresh(member)).started_by == member
+    assert SoloApproval.objects.exists()
+
+
+def test_the_pages_offer_no_reset_in_ones_own_household(client, couple, board_a, board_b):
+    from core import decisions
+    from core.my_items import items_for
+
+    member, partner = couple
+    reset = mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_a)
+
+    def offered(user):
+        return [i for i in items_for(user) if i.decision == ("mfa_reset", reset.pk)]
+
+    assert not offered(member) and offered(board_b)
+    assert "in your household" in str(decisions.recused(member))
+    url = reverse("person_detail", args=[partner.person.pk])
+    for user, shown in ((member, False), (board_b, True)):
+        client.force_login(user)
+        assert ("Start a sign-in reset" in client.get(url).content.decode()) is shown
+
+
+def test_ones_own_proposal_for_someone_who_moved_in_can_only_be_cancelled(
+    couple, board_b, monkeypatch
+):
+    """Started before they shared a home: the button to finish it alone is gone too."""
+    from core import approval_rules, decisions
+
+    member, partner = couple
+    reset = mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_b)
+    MfaReset.objects.unscoped("t").filter(pk=reset.pk).update(started_by=member)
+    other = mfa_reset.start_reset(
+        subject=make_member(lots=[LotFactory()]), verification_method=PHONE, actor=member
+    )
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **k: True)
+
+    def row(pk):
+        cancel = reverse("reset_decide", args=[pk, "cancel"])
+        return next(r for r in decisions.own_proposals(member) if r["url"] == cancel)
+
+    assert "finish_url" not in row(reset.pk) and "finish_url" in row(other.pk)
+
+
+@pytest.mark.parametrize("command", ["breakglass_signin_link", "breakglass_enrollment_code"])
+def test_a_household_member_on_the_board_does_not_count_as_able_to_reset(command):
+    """They may not reset this login, so the board can't: the emergency command goes ahead."""
+    from django.core.management import CommandError, call_command
+
+    home = LotFactory()
+    subject = make_member(board=True, roles=[Role.SYSADMIN], lots=[home])
+    make_member(board=True, lots=[home])
+    make_member(board=True)
+    suspended = make_member(board=True)  # can't sign in, so can't reset anyone either
+    suspended.is_active = False
+    suspended.save(update_fields=["is_active"])
+    who = {"email": subject.email}
+    if command == "breakglass_enrollment_code":
+        Authenticator.objects.filter(user=subject).delete()
+        who = {"user": subject.pk}
+
+    def run():
+        call_command(command, **who, actor=subject.email, reason="lost the only passkey I had")
+
+    run()
+    make_member(board=True)
+    with pytest.raises(CommandError, match="assisted reset"):
+        run()

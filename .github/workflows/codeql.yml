@@ -1,5 +1,6 @@
 # CodeQL (D57), weekly and on demand only (D86, STANDARD.md 1.5), through the standard's reusable workflow.
-# The repository is public, so the reusable workflow uploads the findings to the Security tab.
+# The repository is public, so the reusable workflow uploads the findings to the Security tab. Once it is private the
+# job is skipped (D-CI-BRUCE): CodeQL's terms allow private code only with GitHub's paid Code Security.
 # GitHub's CodeQL "default setup" stays off (Settings -> Code security), since it would run on every push.
 name: CodeQL
 on:
@@ -10,6 +11,7 @@ permissions:
   contents: read
 jobs:
   codeql:
+    if: ${{ !github.event.repository.private }}
     permissions:
       contents: read
       actions: read  # the action reads its own workflow run (required in private repositories)

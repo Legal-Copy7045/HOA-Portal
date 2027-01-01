@@ -5,6 +5,7 @@ ci-result when a review comment or conversation changes."""
 import importlib.util
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,16 +90,92 @@ def test_the_recheck_reruns_only_ci_result_for_ready_same_repository_pull_reques
     assert on["check_run"] == {"types": ["completed"]}
     assert wf["permissions"] == {"contents": "read"}  # every workflow (test_image_pins)
     job = wf["jobs"]["recheck"]
-    assert job["permissions"] == {"actions": "write", "pull-requests": "read"}
+    assert job["permissions"] == {
+        "actions": "write",
+        "contents": "read",
+        "pull-requests": "read",
+    }
     assert "!github.event.pull_request.draft" in job["if"]
     assert "github.event.check_run.app.slug == 'coderabbitai'" in job["if"]
     assert "head.repo.full_name == github.repository" in job["if"]
-    run = job["steps"][0]["run"]
-    assert 'select(.name == "ci-result")' in run and "/rerun" in run
-    assert "rerun-failed-jobs" not in run
-    # Never an older commit's: that cancels the newer commit's CI (catch-up #442).
-    assert run.index('if [ "$head" != "$SHA" ]') < run.index("latest() {")
-    assert not any("uses" in s for s in job["steps"])  # no checkout: never runs the branch's code
+    checkout, run = job["steps"]
+    # Main's one script, never the branch's code: the job's token may re-run jobs.
+    assert checkout["with"]["ref"] == "${{ github.event.repository.default_branch }}"
+    assert checkout["with"]["sparse-checkout"] == ".github/scripts/recheck.py"
+    assert checkout["with"]["persist-credentials"] is False
+    assert run["run"] == "python3 recheck/.github/scripts/recheck.py"
+
+
+def _recheck(heads, runs, gate):
+    """recheck.py against a stand-in GitHub: the head commits it reads in turn, the CI run's states
+    in turn and ci-result's state; what it answered and what it re-ran."""
+    spec = importlib.util.spec_from_file_location(
+        "recheck_script", ROOT / ".github" / "scripts" / "recheck.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    heads, runs, posted = list(heads), list(runs), []
+
+    def call(path, method="GET"):
+        if method == "POST":
+            posted.append(path)
+            return None
+        if "/pulls/" in path:
+            return {"head": {"sha": heads.pop(0) if len(heads) > 1 else heads[0]}}
+        if path.endswith("/jobs?per_page=100"):
+            jobs = [{"id": 1, "name": "pages", "status": "completed"}]
+            return {
+                "jobs": jobs + ([{"id": 7, "name": "ci-result", "status": gate}] if gate else [])
+            }
+        state = runs.pop(0) if len(runs) > 1 else runs[0]
+        found = [{"id": 5, "status": state[0], "run_attempt": state[1]}] if state else []
+        return {"workflow_runs": found}
+
+    code, text = module.recheck("o/r", "3", "abc", call=call, sleep=lambda _s: None)
+    return code, text, posted
+
+
+RERUN = ["repos/o/r/actions/jobs/7/rerun"]
+
+
+@pytest.mark.parametrize(
+    ("heads", "runs", "gate", "code", "posted"),
+    [
+        (["abc"], [("completed", 1)], "completed", 0, RERUN),
+        # ci-result has read the conversations already and the run is ending: wait, then re-run.
+        (["abc"], [("in_progress", 1), ("completed", 1)], "completed", 0, RERUN),
+        (["abc"], [("in_progress", 2), ("completed", 2)], "in_progress", 0, RERUN),
+        # Still to come: it reads them itself.
+        (["abc"], [("in_progress", 1)], "queued", 0, []),
+        (["abc"], [("in_progress", 1)], None, 0, []),
+        (["abc"], [None], None, 0, []),
+        # Never an older commit's: that cancels the newer commit's CI (catch-up #442).
+        (["new"], [("completed", 1)], "completed", 0, []),
+        (["abc", "new"], [("in_progress", 1), ("completed", 1)], "completed", 0, []),
+        (["abc"], [("in_progress", 1)], "completed", 1, []),  # never ends: red, nothing re-run
+        (["abc"], [("completed", 1)], None, 0, []),
+        # Waiting for a runner, maybe this one: never hold it.
+        (["abc"], [("in_progress", 2)], "queued", 0, []),
+    ],
+    ids=[
+        "ended",
+        "ending",
+        "rerun-ending",
+        "waiting",
+        "not-started",
+        "no-run",
+        "older-commit",
+        "pushed-meanwhile",
+        "never-ends",
+        "no-gate",
+        "rerun-waiting",
+    ],
+)
+def test_the_recheck_reruns_ci_result_alone_and_only_when_it_has_ended(
+    heads, runs, gate, code, posted
+):
+    got = _recheck(heads, runs, gate)
+    assert (got[0], got[2]) == (code, posted), got[1]
 
 
 def test_only_the_aikido_app_speaks_for_aikido_and_an_empty_comment_is_no_crash():

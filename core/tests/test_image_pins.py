@@ -165,8 +165,7 @@ def _reusable(workflow, name):
 def test_ci_keeps_the_known_gates_and_ci_result_needs_them_all():
     ci = _workflow("ci.yml")
     jobs = ci["jobs"]
-    assert jobs["test"]["needs"] == ["changes", "test-shard"]  # the familiar "test" line
-    assert {"lint", "audit", "test-shard", "test", "docker", "image-scan", "pages"} <= set(jobs)
+    assert {"checks", "audit", "test-shard", "image-scan", "pages"} <= set(jobs)
     scan = jobs["image-scan"]["steps"]
     trivy = next(s for s in scan if "aquasecurity/trivy-action" in s.get("uses", ""))
     assert trivy["with"]["severity"] == "HIGH,CRITICAL"
@@ -175,17 +174,26 @@ def test_ci_keeps_the_known_gates_and_ci_result_needs_them_all():
     pages = jobs["pages"]
     assert pages["timeout-minutes"] >= 180  # owner 2026-12-04: never under 3 hours
     assert any("run.py --stage page" in s.get("run", "") for s in pages["steps"])
-    docker = " ".join(s.get("run", "") for s in jobs["docker"]["steps"])
-    assert "docker-compose.tunnel.yml config" in docker
     # D90: ci-result is the one required check; it needs every other job and
     # fails when any of them failed or was cancelled.
     gate = jobs["ci-result"]
-    # Except flaky-record (D-TIMING): it only records timing failures and must never hold a release.
-    assert set(gate["needs"]) == set(jobs) - {"ci-result", "flaky-record"}
+    # flaky-record (D-TIMING) is waited for, never counted (regression/tests/test_flaky.py).
+    assert set(gate["needs"]) == set(jobs) - {"ci-result"}
     assert gate["if"].startswith("always()")
     assert "failure|cancelled" in gate["steps"][0]["run"]
-    lint = " ".join(s.get("run", "") for s in jobs["lint"]["steps"])
-    assert "check_versions.py" in lint and "ruff check" in lint and "bandit" in lint
+    # The quick checks in one job (D-CI-BRUCE): each runs whatever the one before it found.
+    steps = {s.get("name"): s for s in jobs["checks"]["steps"] if "run" in s}
+    for name, needle in (
+        ("gitleaks", "gitleaks.sh"),
+        ("compose files", "docker-compose.tunnel.yml config"),
+        ("versions (VERSION, CHANGELOG.md, .github/versions.yaml)", "check_versions.py"),
+        ("ruff", "ruff check . && ruff format --check ."),
+        ("zizmor (workflow security)", "zizmor --offline"),
+        ("bandit", "bandit -q -c pyproject.toml -r ."),
+    ):
+        assert needle in steps[name]["run"], name
+        assert "!cancelled()" in steps[name]["if"], name
+    assert not any("continue-on-error" in s for s in jobs["checks"]["steps"])
 
 
 def test_every_job_has_a_timeout_and_the_workflows_least_permissions():
@@ -218,11 +226,18 @@ def test_every_job_has_a_timeout_and_the_workflows_least_permissions():
 
 
 def test_secret_scan_covers_the_whole_history_weekly_and_fails_on_findings():
-    # D57 gitleaks, folded into ci.yml through the standard's reusable workflow (D90):
+    # D57 gitleaks, a step of ci.yml's job "checks" (D-CI-BRUCE; was the standard's gitleaks.yml):
     # a pull request's commits; the whole history on the weekly and manual runs.
-    ci = _workflow("ci.yml")
-    (job,) = _reusable(ci, "gitleaks.yml")
-    assert "needs.changes.outputs.full" in job["with"]["full-history"]
+    job = _workflow("ci.yml")["jobs"]["checks"]
+    (step,) = [s for s in job["steps"] if s.get("name") == "gitleaks"]
+    assert step["env"]["FULL"] == "${{ needs.changes.outputs.full }}"
+    assert re.fullmatch(
+        r"ghcr\.io/gitleaks/gitleaks:v[\d.]+@sha256:[0-9a-f]{64}", step["env"]["IMAGE"]
+    )
+    script = (ROOT / ".github" / "scripts" / "gitleaks.sh").read_text()
+    # The allowances are the default branch's, never the pull request's.
+    assert 'git show "origin/${DEFAULT_BRANCH}:.gitleaks.toml"' in script and "--redact" in script
+    assert "--ignore-gitleaks-allow" in script and "-e .gitleaksignore" in script
     assert not (WORKFLOWS / "secrets.yml").exists()
     config = tomllib.loads((ROOT / ".gitleaks.toml").read_text())
     assert config["extend"]["useDefault"] is True
@@ -239,8 +254,13 @@ def test_secret_scan_covers_the_whole_history_weekly_and_fails_on_findings():
 
 def test_privacy_guard_runs_on_pull_requests_and_the_private_terms_on_main():
     ci = _workflow("ci.yml")
+    checks = ci["jobs"]["checks"]
+    assert checks["if"] == "github.event_name != 'push'"
+    (guard,) = [s for s in checks["steps"] if s.get("name") == "privacy guard"]
+    # Main's copy of the guard, so a pull request cannot weaken it.
+    assert 'git show "origin/${DEFAULT_BRANCH}:.github/scripts/privacy_guard.py"' in guard["run"]
     jobs = {job.get("with", {}).get("denylist", False): job for job in _reusable(ci, "privacy.yml")}
-    assert jobs[False]["if"] == "github.event_name != 'push'"
+    assert set(jobs) == {True}
     assert "github.event_name == 'push'" in jobs[True]["if"]
     # Only the one secret it reads, never every secret (zizmor secrets-inherit, 0.124.0).
     assert jobs[True]["secrets"] == {"PRIVACY_DENYLIST": "${{ secrets.PRIVACY_DENYLIST }}"}
@@ -259,6 +279,8 @@ def test_codeql_scans_actions_python_and_javascript_weekly():
     languages = set(yaml.safe_load(job["with"]["languages"]))
     assert languages == {"actions", "python", "javascript-typescript"}
     assert job["permissions"]["security-events"] == "write"
+    # Its terms allow private code only with GitHub's paid Code Security: skipped once private.
+    assert job["if"] == "${{ !github.event.repository.private }}"
 
 
 def test_ci_is_economical():
@@ -280,9 +302,11 @@ def test_ci_is_economical():
             needs = job["needs"] if isinstance(job["needs"], list) else [job["needs"]]
             assert "changes" in needs, name
     # On a push to main only the private-terms check and the release run.
-    for name in ("lint", "privacy", "secrets", "docker"):
-        assert jobs[name]["if"] == "github.event_name != 'push'", name
-    for name, group in (("test-shard", "tests"), ("image-scan", "image"), ("pages", "pages")):
+    assert jobs["checks"]["if"] == "github.event_name != 'push'"
+    assert "github.event_name != 'push'" in jobs["flaky-record"]["if"]
+    # The page crawl follows the quick checks on the same runner, whatever they found.
+    assert jobs["pages"]["if"] == "${{ !cancelled() && needs.changes.outputs.pages == 'true' }}"
+    for name, group in (("test-shard", "tests"), ("image-scan", "image")):
         assert jobs[name]["if"] == f"needs.changes.outputs.{group} == 'true'", name
     assert "needs.changes.outputs.lockfiles" in jobs["audit"]["if"]
     assert jobs["release"]["if"] == "needs.changes.outputs.release == 'true'"
@@ -398,7 +422,7 @@ def test_every_reusable_workflow_is_pinned_to_the_standard_release():
             if STANDARDS in line:
                 calls.append(line)
                 assert line.rstrip().endswith(f"@{STANDARD_COMMIT}  # v{STANDARD_VERSION}"), line
-    assert len(calls) >= 5  # privacy (twice), gitleaks, release, codeql, Dependabot auto-merge
+    assert len(calls) == 4  # the private terms, release, codeql, Dependabot auto-merge
 
 
 def test_pull_request_ci_never_runs_the_simulation_smoke():

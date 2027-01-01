@@ -1,7 +1,7 @@
-# The weekly full check on a schedule (owner, 2026-12-01; docs/claude/development.md): GitHub computes
+# The weekly full check on a schedule (owner, 2026-12-01; docs/claude/development.md): the PC computes
 # the simulation, the ci stage and the walkthrough (CI's own Sunday run has the unit and page stages) on Sundays 04:17 UTC (.github/workflows/full-check.yml);
 # a scheduled Claude session reviews from the artifact. `match` runs over "<stage>:<check>".
-- feature: "Weekly full check on GitHub: Sundays 04:17 UTC and by hand, main only, GitHub's own runner (never self-hosted), contents: read, actions pinned by commit, CI's page-crawl database and browser set-up, the simulation, the ci stage and the walkthrough, the reviewer briefs; the unit and page stages are left to CI's Sunday run, and the report says so (D-RETIRE-REPEATS), one artifact full-check-<sha> kept three days (0.125.1), the simulation given up to 4 h 40 min (0.125.1)"
+- feature: "Weekly full check on GitHub: Sundays 04:17 UTC and by hand, main only, the owner's PC (GitHub's runner while LOCAL_RUNNER is off; D-CI-BRUCE), contents: read, actions pinned by commit, CI's page-crawl database and browser set-up, the simulation, the ci stage and the walkthrough, the reviewer briefs; the unit and page stages are left to CI's Sunday run, and the report says so (D-RETIRE-REPEATS), one artifact full-check-<sha> kept three days (0.125.1), the simulation given up to 4 h 40 min (0.125.1)"
   since: "0.57"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_full_check_workflow\\.py::test_(runs_weekly|one_job|actions_are_pinned|same_database|the_simulation_and_the_walkthrough|cis_weekly_run|the_walk_reads_pages|one_artifact|every_step_after)", "^unit:regression/tests/test_standard_contract\\.py::test_the_report_names_the_stages_ci_ran"]

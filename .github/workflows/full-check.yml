@@ -1,4 +1,5 @@
-# The weekly full check, computed on GitHub (owner, 2026-12-01; docs/claude/development.md).
+# The weekly full check, computed on the owner's PC (owner, 2026-12-01; on GitHub's runner until D-CI-BRUCE;
+# docs/claude/development.md).
 # The 18-month simulation, the walkthrough whose screenshots the reviewers read, the quick checks and the
 # manual list, side by side (D-RETIRE-REPEATS: the tests and the page crawl are not repeated here, CI's weekly run
 # on main does both the same day), then the reviewer briefs (run.py brief --full, brief --walkthrough). A scheduled Claude session does the
@@ -30,24 +31,17 @@ concurrency:
 
 jobs:
   full-check:
-    # Main only (a scheduled run always is); GitHub's own runners, never the owner's machines.
+    # Main only (a scheduled run always is). The PC's second test runner (D-CI-BRUCE): a release on a Sunday
+    # morning keeps the other one; LOCAL_RUNNER "off" sends it to GitHub's.
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.LOCAL_RUNNER != 'off' && fromJSON('["self-hosted","hoa-local"]') || 'ubuntu-24.04' }}
     # The simulation (18 months) takes 1 to 3 hours on four cores and runs beside the walkthrough;
     # GitHub stops a hosted job at 360 minutes.
     timeout-minutes: 330
-    services:
-      postgres:
-        image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-        env:
-          POSTGRES_PASSWORD: ci-superuser
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # CI-only throwaway credentials for a disposable database. run.py uses hoa_owner/hoa_owner.
       PGHOST: localhost
+      PGPORT: "55436"
       PGPASSWORD: ci-superuser
       POSTGRES_USER: postgres
       HOA_DB_NAME: hoa
@@ -55,14 +49,13 @@ jobs:
       HOA_OWNER_DB_PASSWORD: hoa_owner
       HOA_APP_DB_USER: hoa_app
       HOA_APP_DB_PASSWORD: ci-app
-      DATABASE_URL: postgres://hoa_owner:hoa_owner@localhost:5432/hoa
       DB_APP_ROLE: hoa_app
       DB_APP_PASSWORD_FOR_TESTS: ci-app
       DJANGO_SECRET_KEY: ci-only-not-a-secret
       # The simulation runs beside the ci stage and the walkthrough from the start and may use most of the job's 330
       # minutes (4 h 40 min here, not run.py's usual 4 h, leaving time for set-up and the upload; 0.125.1). It needed 15 h before 0.125.1's sealing fix.
       REGRESSION_SIM_TIMEOUT: "16800"
-      PLAYWRIGHT_VERSION: "1.63.0"  # by hand: .github/upstreams.yaml (the same as ci.yml's pages job)
+      PG_NAME: hoa-fullcheck-postgres-${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         # The whole history: the skip decision compares with the newest full check's commit, and the
@@ -78,23 +71,13 @@ jobs:
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - if: steps.due.outputs.run == 'true'
         run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
-      - name: Create database roles
+      # As CI's page crawl (ci.yml, job pages): the database in memory on a Docker network of its own, the
+      # stages in the walk's browser image as this runner's own user.
+      - name: Database
         if: steps.due.outputs.run == 'true'
-        run: bash docker/postgres/init-roles.sh
-      - name: Throwaway database, so skip durability and quiet the server log
-        if: steps.due.outputs.run == 'true'
-        run: |
-          psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
-            -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" \
-            -c "ALTER SYSTEM SET log_min_messages = fatal" \
-            -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
-      - name: Browser (Playwright and Chromium)
-        if: steps.due.outputs.run == 'true'
-        # From the committed lock file, no install scripts (zizmor adhoc-packages, 0.124.0).
-        run: |
-          npm ci --prefix regression --ignore-scripts --no-audit --no-fund
-          npx --prefix regression playwright install --with-deps chromium
+        env:
+          PG_IMAGE: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        run: bash .github/scripts/test_database.sh
       - name: The simulation, the walkthrough and the quick checks (/full-check step 2)
         id: stages
         if: steps.due.outputs.run == 'true'
@@ -104,9 +87,15 @@ jobs:
         env:
           # The walk reads pages in a font as wide as a reader's own, not the runner's DejaVu Sans.
           FONTCONFIG_FILE: ${{ github.workspace }}/regression/fonts.conf
-        run: >-
-          python3 regression/run.py --with-walkthrough
-          --stage ci --stage manual --stage simulation
+          PLAYWRIGHT_IMAGE: "mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27"
+        # From the committed lock file, no install scripts (zizmor adhoc-packages, 0.124.0).
+        run: |
+          bash .github/scripts/browser_run.sh bash -ec '
+            export DATABASE_URL="postgres://hoa_owner:hoa_owner@$PGHOST:5432/hoa"
+            # The simulation makes a database of its own on this server (sim.py database_url).
+            export SIM_DATABASE_BASE="postgres://hoa_owner:hoa_owner@$PGHOST:5432"
+            npm ci --prefix regression --ignore-scripts --no-audit --no-fund
+            python3 regression/run.py --with-walkthrough --stage ci --stage manual --stage simulation'
       - name: Reviewer briefs
         if: steps.due.outputs.run == 'true' && !cancelled()
         run: |
@@ -132,3 +121,10 @@ jobs:
           STAGES: ${{ steps.stages.outcome }}
         run: |
           if [ "$STAGES" != "success" ]; then echo "Some checks failed: the reviewers read them from the artifact."; exit 1; fi
+      - name: Clean up
+        if: always()
+        run: |
+          bash .github/scripts/browser_run.sh --remove
+          docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
+          docker network rm "$PG_NAME" >/dev/null 2>&1 || true
+          rm -rf regression/node_modules regression/out

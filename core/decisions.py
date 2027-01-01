@@ -223,23 +223,27 @@ def recused(user) -> list[dict]:
                     )
                 )
     if can(user, "mfa_reset.approve"):
+        from accounts.mfa_reset import household_bars
         from accounts.models import MfaReset
 
         with system_access("decisions: own sign-in resets"):
             rows = [
                 r
-                for r in MfaReset.objects.filter(subject=user).exclude(started_by=user)
+                for r in MfaReset.objects.exclude(started_by=user).select_related("subject")
                 if r.status == "awaiting_approval"
             ]
         for r in rows:
-            out.append(
-                _recused(
-                    "mfa_reset",
-                    r.pk,
-                    "Sign-in reset of your own account",
-                    "This reset is of your own sign-in: another board member decides it.",
+            if r.subject_id == user.pk:
+                title = "Sign-in reset of your own account"
+                why = "This reset is of your own sign-in: another board member decides it."
+            elif household_bars(user, r.subject, page=True):
+                title = "Sign-in reset in your own household"
+                why = (
+                    "This reset is for someone in your household: another board member decides it."
                 )
-            )
+            else:
+                continue
+            out.append(_recused("mfa_reset", r.pk, title, why))
     if can(user, "system.approve_keys"):
         from core import credentials
 
@@ -354,7 +358,7 @@ def own_proposals(user) -> list[dict]:
     its withdraw or cancel button (the old Second approvals page had them)."""
     from django.urls import reverse
 
-    from accounts.mfa_reset import CONTACT_RULE, changed_contact_recently
+    from accounts.mfa_reset import CONTACT_RULE, changed_contact_recently, household_bars
     from accounts.mfa_reset import RULE as RESET_RULE
     from community.services import SEAT_RULE, SYSADMIN_RULE
     from core import approval_rules, delayed
@@ -426,7 +430,9 @@ def own_proposals(user) -> list[dict]:
                     "button": "Cancel",
                     "confirm": "Cancel this sign-in reset? Nothing is changed.",
                     **(
-                        finish(RESET_RULE, r.started_at, "reset_decide", r.pk)
+                        {}
+                        if household_bars(user, r.subject, page=True)
+                        else finish(RESET_RULE, r.started_at, "reset_decide", r.pk)
                         if not changed_contact_recently(user, r.subject)
                         or finish(CONTACT_RULE, r.started_at, "reset_decide", r.pk)
                         else {}

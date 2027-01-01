@@ -41,10 +41,8 @@ def test_ci_runs_every_shard():
         parsed = [parse_shard(s) for s in shards]
         assert sorted(k for k, _ in parsed) == list(range(len(shards)))
         assert {n for _, n in parsed} == {len(shards)}
-    # The summary job keeps the "test" line and fails if any shard failed; the
-    # required check is ci-result (D90), which needs both.
-    assert ci["jobs"]["test"]["needs"] == ["changes", "test-shard"]
-    assert {"test", "test-shard"} <= set(ci["jobs"]["ci-result"]["needs"])
+    # The required check is ci-result (D90): it needs every shard.
+    assert "test-shard" in ci["jobs"]["ci-result"]["needs"]
 
 
 def test_ci_result_runs_and_fails_on_a_draft():

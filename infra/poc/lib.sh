@@ -646,17 +646,25 @@ code_key_answer() {
 # nightly check of the system's files would report it (harden-host.sh, AIDE).
 code_key_ensure() {
   local owner="$1" given="${2:-}" work
-  [ -d "$CODE_KEY_DIR" ] || install -d -m 0755 "$CODE_KEY_DIR" || return 1
+  # Open to read, also one made or closed by something else: git runs as <owner>, and the key
+  # itself is theirs alone.
+  if [ "$(stat -c %a "$CODE_KEY_DIR" 2>/dev/null)" != 755 ]; then
+    install -d -m 0755 "$CODE_KEY_DIR" || return 1
+  fi
   if [ -n "$given" ]; then
-    ssh-keygen -y -P '' -f "$given" >/dev/null 2>&1 \
-      || { echo "$given is not a private key without a passphrase." >&2; return 1; }
+    # Ed25519 like the ones made here: the Portal update card shows no other kind (code_key_public).
+    case "$(ssh-keygen -y -P '' -f "$given" 2>/dev/null)" in
+      "ssh-ed25519 "*) ;;
+      *) echo "$given is not an Ed25519 private key without a passphrase." >&2; return 1 ;;
+    esac
     if cmp -s "$given" "$CODE_KEY_DIR/key"; then given=""; fi
   fi
   if [ -n "$given" ] || [ ! -s "$CODE_KEY_DIR/key" ]; then
     command -v ssh-keygen >/dev/null 2>&1 || { echo "ssh-keygen is not installed." >&2; return 1; }
     work="$(mktemp -d "$CODE_KEY_DIR/.new.XXXXXX")" || return 1
     if [ -n "$given" ]; then
-      ( umask 077; cat "$given" >"$work/key" )
+      # A copy cut off (a full disk) never takes the place of the key in use.
+      ( umask 077; cat "$given" >"$work/key" ) || { rm -rf "$work"; return 1; }
     else
       ssh-keygen -q -t ed25519 -N '' -C "hoa-portal" -f "$work/key" </dev/null || { rm -rf "$work"; return 1; }
     fi
@@ -678,6 +686,11 @@ code_key_ensure() {
     code_host_key >"$CODE_KEY_DIR/known_hosts.new" && chmod 644 "$CODE_KEY_DIR/known_hosts.new" \
       && mv -f "$CODE_KEY_DIR/known_hosts.new" "$CODE_KEY_DIR/known_hosts" || return 1
   fi
+}
+
+# code_key_is_ours <file>: is this the key in use itself, also through a link?
+code_key_is_ours() {
+  [ "$1" -ef "$CODE_KEY_DIR/key" ]
 }
 
 # code_key_public: the public half as one line (type and key), to add on GitHub.
@@ -709,6 +722,16 @@ code_key_works() (
   if code_key_ensure "$1" "$2"; then code_key_try "$1" /; else echo no-key; fi
 )
 
+# code_source_ours <owner> <dir>: does this checkout fetch from one of the portal's own
+# addresses, not one set by hand?
+code_source_ours() {
+  case "$(release_git "$1" "$2" remote get-url origin 2>/dev/null || true)" in
+    "$CODE_SSH_URL"|https://updates.oakcreekhoa.com/HOA-Portal|https://updates.oakcreekhoa.com/HOA-Portal.git) ;;
+    "https://github.com/$CODE_REPO"|"https://github.com/$CODE_REPO.git") ;;
+    *) return 1 ;;
+  esac
+}
+
 # code_source_refresh <owner> <dir>: make the key when there is none, try it
 # and use it once GitHub accepts it. Sets CODE_KEY_STATE:
 #   ok       updates come from GitHub with this server's key
@@ -718,13 +741,8 @@ code_key_works() (
 #   unreachable, no-key (could not be made), other (an address set by hand: left alone)
 # shellcheck disable=SC2034  # read by portal-agent.sh
 code_source_refresh() {
-  local owner="$1" dir="$2" remote answer
-  remote="$(release_git "$owner" "$dir" remote get-url origin 2>/dev/null)" || remote=""
-  case "$remote" in
-    "$CODE_SSH_URL"|https://updates.oakcreekhoa.com/HOA-Portal|https://updates.oakcreekhoa.com/HOA-Portal.git) ;;
-    "https://github.com/$CODE_REPO"|"https://github.com/$CODE_REPO.git") ;;
-    *) CODE_KEY_STATE=other; return 0 ;;
-  esac
+  local owner="$1" dir="$2" answer
+  code_source_ours "$owner" "$dir" || { CODE_KEY_STATE=other; return 0; }
   code_key_ensure "$owner" || { CODE_KEY_STATE=no-key; return 0; }
   answer="$(code_key_try "$owner" "$dir")"
   if [ "$answer" = ok ]; then
@@ -734,7 +752,7 @@ code_source_refresh() {
     else
       CODE_KEY_STATE=no-key
     fi
-  elif [ "$answer" = refused ] && [ "$remote" != "$CODE_SSH_URL" ]; then
+  elif [ "$answer" = refused ] && [ "$(release_git "$owner" "$dir" remote get-url origin)" != "$CODE_SSH_URL" ]; then
     CODE_KEY_STATE=waiting
   else
     CODE_KEY_STATE="$answer"

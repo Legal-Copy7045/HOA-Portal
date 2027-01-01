@@ -539,6 +539,7 @@ def items_for(user) -> list[Item]:
                 )
             )
     if can(user, "mfa_reset.approve"):
+        from accounts.mfa_reset import household_bars
         from accounts.models import MfaReset
 
         for reset in MfaReset.objects.for_user(user):
@@ -546,6 +547,7 @@ def items_for(user) -> list[Item]:
                 reset.status == "awaiting_approval"
                 and reset.started_by_id != user.pk
                 and reset.subject_id != user.pk
+                and not household_bars(user, reset.subject, page=True)
             ):
                 out.append(
                     Item(

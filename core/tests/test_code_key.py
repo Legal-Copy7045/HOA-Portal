@@ -193,6 +193,36 @@ def test_a_check_that_changes_nothing_writes_nothing_under_etc(server):
     assert (server.keys / "known_hosts").read_text().split()[2] == "AAAAnew"
 
 
+def test_a_closed_key_folder_is_opened_again_for_the_checkouts_owner(server):
+    """Git runs as the user who owns the checkout: a folder closed to them stops every update
+    (stand-in review of 0.241.0, SIR-001)."""
+    server.refresh()
+    server.keys.chmod(0o700)
+    server.refresh()
+    assert server.keys.stat().st_mode & 0o777 == 0o755
+    assert (server.keys / "key").stat().st_mode & 0o777 == 0o400
+    # The hardening script, run after the key was made, leaves it open too.
+    made = [
+        line
+        for line in (POC / "harden-host.sh").read_text().splitlines()
+        if line.startswith("install -d") and "/etc/hoa-portal-code-key" in line
+    ]
+    assert made == ["install -d -m 0755 /etc/hoa-portal-code-key"]
+
+
+def test_the_key_in_use_is_told_apart_from_a_copy_that_may_be_deleted(server, tmp_path):
+    """The installer names the file it was given as one to delete, never the key itself."""
+    server.refresh()
+    (tmp_path / "link").symlink_to(server.keys / "key")
+    (tmp_path / "copy").write_text((server.keys / "key").read_text())
+    ask = "if code_key_is_ours '{}'; then echo ours; else echo copy; fi"
+    said = [server.run(ask.format(p)) for p in (server.keys / "key", tmp_path / "link")]
+    assert said == ["ours", "ours"]
+    assert server.run(ask.format(tmp_path / "copy")) == "copy"
+    install = (POC / "install.sh").read_text()
+    assert '! code_key_is_ours "$CODE_KEY"; then\n    printf' in install
+
+
 def test_another_key_is_tried_apart_with_the_same_host_key(server, tmp_path):
     given = tmp_path / "given"
     given.write_text("PRIVATE AAAAgiven\n")
@@ -258,6 +288,19 @@ def test_a_key_brought_along_replaces_the_servers_own(server, tmp_path):
     given.write_text("not a key\n")
     assert "refused" in server.run(f'code_key_ensure "$ME" "{given}" 2>/dev/null || echo refused')
     assert server.run("code_key_public") == "ssh-ed25519 AAAAgiven"  # the good one stays
+    # A full disk while the next one is copied: the good one stays too.
+    given.write_text("PRIVATE AAAAnext\n")
+    cut = f'cat() {{ [ "$1" = "{given}" ] && {{ echo PRIV; return 1; }}; command cat "$@"; }}; '
+    assert "refused" in server.run(f'{cut}code_key_ensure "$ME" "{given}" || echo refused')
+    assert (server.keys / "key").read_text() == "PRIVATE AAAAgiven\n"
+    assert server.run("code_key_public") == "ssh-ed25519 AAAAgiven"
+    assert sorted(p.name for p in server.keys.iterdir()) == ["key", "key.pub", "known_hosts"]
+    # Another kind of key: the Portal update card could not show its public half.
+    keygen = server.bin / "ssh-keygen"
+    keygen.write_text(keygen.read_text().replace("'ssh-ed25519 %s", "'ssh-rsa %s"))
+    said = server.run(f'code_key_ensure "$ME" "{given}" 2>&1 || echo refused')
+    assert "not an Ed25519 private key" in said and said.endswith("refused")
+    assert (server.keys / "key").read_text() == "PRIVATE AAAAgiven\n"
 
 
 @pytest.mark.parametrize(

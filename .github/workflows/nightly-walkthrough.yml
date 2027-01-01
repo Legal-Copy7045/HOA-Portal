@@ -3,7 +3,7 @@
 # read"). Every role, every menu and hub page, desktop and phone, with the automated UX and layout checks
 # (regression/run.py --stage walkthrough, the fictional demo community), turned into one report folder
 # (regression/nightly_report.py: report.html, walkthrough.json and the screenshots) uploaded as the artifact
-# walkthrough-<date>-<shortsha>, kept 2 days (7 when red). The owner reviews it; nothing is fixed or published here.
+# walkthrough-<date>-<shortsha>, kept 1 day. The owner reviews it; nothing is fixed or published here.
 #
 # Where (owner 2026-12-09; 0.88.0 review E1, decided): a SECOND self-hosted runner on Bruce with its own label,
 # hoa-walk (not CI's hoa-local), so a pull request's CI never waits behind the walk. This workflow walks only main there: the
@@ -233,7 +233,7 @@ jobs:
           python .github/scripts/nightly_walk.py morning
           python .github/scripts/nightly_walk.py artifact "regression/out/nightly/$NAME"
       # The run's colour and how long to keep the report (owner 2026-12-09; 0.89.0 security review E-1):
-      # read from the report's own data. A red walk is kept 7 days, a green one 2.
+      # read from the report's own data. Kept one day, whatever its colour (D-CI-BRUCE).
       - name: Verdict (red or green, and the report's retention)
         id: verdict
         if: steps.due.outputs.run == 'true' && !cancelled() && steps.artifact.outcome == 'success'
@@ -247,8 +247,8 @@ jobs:
         with:
           name: ${{ steps.due.outputs.name }}
           path: regression/out/nightly/${{ steps.due.outputs.name }}
-          # Owner 2026-12-09: 2 days, because a night's artifact is about 240 MB; a red walk is kept
-          # 7 days (E-1) so its report can still be opened on the nights that show the same red.
+          # One day: a night's artifact is about 500 MB, and a private repository has 1 GB for all of them.
+          # What failed stays in the run's summary and in the PC's kept results.
           retention-days: ${{ steps.verdict.outputs.retention }}
           if-no-files-found: error
       - name: Record the commit as walked (with its verdict)

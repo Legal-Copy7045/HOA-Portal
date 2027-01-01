@@ -42,7 +42,9 @@ migrations to and migrates it forward (`_restore_and_migrate`): every dump main'
 runs keep carries a manifest (`manifest()`, `<fingerprint>.json`) of the
 environment, every migration file and every project module they import; one is
 used only when the environment is the same and every migration it applied, and
-every module those import, is unchanged. The result is checked as a restored
+everything those use of the project's modules, is unchanged (`_used_of`: a migration that
+names one function of a models file does not depend on the rest of that file, which most
+releases change; a rebuild costs every worker ten minutes). The result is checked as a restored
 template is and never stored, so every kept dump is a build from zero.
 
 The shared copy (D-CI-HALF, owner 2026-12-22): `HOA_TEST_TEMPLATE_SHARED`, a folder in
@@ -72,7 +74,7 @@ from django.db import connections
 ALIAS = "default"
 ROOT = Path(__file__).resolve().parents[2]
 # Bump when the way a template is built or stored changes.
-FORMAT = "hoa-test-template/3"
+FORMAT = "hoa-test-template/4"
 STORE_KEEP = 3
 SHARED_NEW = ".new"  # in the shared folder: this run changed it, CI saves it
 TOOL_TIMEOUT = 3 * 3600  # no limit under 3 hours (docs/claude/development.md)
@@ -267,6 +269,166 @@ def _packages() -> str:
     return "\n".join(f"{n}=={found[n]}" for n in sorted(found) if not pinned or n in pinned)
 
 
+def _names_used(tree: ast.AST, module: str) -> set[str] | None:
+    """The names a migration uses of ``module`` (dotted), or None when that cannot be told
+    from its text (a star import, the module itself handed on)."""
+    names: set[str] = set()
+    parent, _, last = module.rpartition(".")
+    aliases: set[str] = set()  # what the migration calls the module, dotted
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                return None
+            for a in node.names:
+                if node.module == module:
+                    if a.name == "*":
+                        return None
+                    names.add(a.name)
+                elif node.module == parent and a.name == last:
+                    aliases.add(a.asname or last)
+        elif isinstance(node, ast.Import):
+            aliases |= {a.asname or a.name for a in node.names if a.name == module}
+    for alias in aliases:
+        seen = used = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute | ast.Name) and ast.unparse(node) == alias:
+                seen += 1
+            if isinstance(node, ast.Attribute) and ast.unparse(node.value) == alias:
+                used += 1
+                names.add(node.attr)
+        if seen != used:
+            return None
+    return names
+
+
+def _from_elsewhere(node: ast.stmt, made: set[str]) -> set[str]:
+    """Names ``node`` reads that neither it, its module's own text nor Python makes."""
+    import builtins
+
+    names = [n for n in ast.walk(node) if isinstance(n, ast.Name)]
+    own = {n.id for n in names if isinstance(n.ctx, ast.Store)}
+    own |= {n.arg for n in ast.walk(node) if isinstance(n, ast.arg)}
+    own |= {
+        n.name
+        for n in ast.walk(node)
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.ExceptHandler)
+    }
+    for n in ast.walk(node):
+        if isinstance(n, ast.Import | ast.ImportFrom):
+            own |= {(a.asname or a.name).split(".")[0] for a in n.names}
+    return {n.id for n in names} - own - made - set(dir(builtins))
+
+
+def _names_in(node: ast.AST) -> set[str]:
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
+def _used_of(path: Path, names: set[str]) -> str | None:
+    """A hash of ``names`` in the module at ``path`` and of every other definition of that
+    module they use, or None when one of them is not plainly there."""
+    try:
+        body = ast.parse(path.read_text(encoding="utf-8")).body
+    except (OSError, SyntaxError):
+        return None
+    made: dict[str, list[ast.stmt]] = {}
+    stars: list[ast.stmt] = []
+    for node in body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            found = {node.name}
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            found = {(a.asname or a.name).split(".")[0] for a in node.names}
+            if "*" in found:
+                stars.append(node)
+                continue
+        else:  # an assignment, or a block that makes names (if, try, with, for)
+            found = {
+                n.id
+                for n in ast.walk(node)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+            }
+            found |= {
+                n.name
+                for n in ast.walk(node)
+                if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+            }
+            # It makes no name: it may change one that was imported (``REG.update(...)``).
+            found = found or _names_in(node)
+        for name in found:
+            made.setdefault(name, []).append(node)
+    # ``X.update(...)``, a loop that fills X, a call or a decorator that does: each statement counts
+    # as part of everything of this module it reaches. (A class body or default argument
+    # that does is not followed: no module migrations use has one.)
+    plain = (ast.Import, ast.ImportFrom)
+    own = {n for n, nodes in made.items() if not any(isinstance(x, plain) for x in nodes)}
+    reads = {n: set().union(*(_names_in(x) for x in made[n])) & own for n in own}
+    definition = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    for node in body:
+        if isinstance(node, plain):
+            continue
+        parts_read = node.decorator_list if isinstance(node, definition) else [node]
+        reached = set().union(*(_names_in(x) for x in parts_read)) & own
+        if not isinstance(node, ast.Assign | ast.AnnAssign) or any(
+            isinstance(n, ast.Call) for n in ast.walk(node)
+        ):
+            todo_reach = list(reached)
+            while todo_reach:
+                more = reads[todo_reach.pop()] - reached
+                reached |= more
+                todo_reach += more
+        for name in reached:
+            if node not in made[name]:
+                made[name].append(node)
+    if not names <= set(made):
+        return None
+    todo, seen = sorted(names), set(names)
+    parts: dict[int, str] = {}  # by place in the file
+    while todo:
+        for node in made[todo.pop()]:
+            place = body.index(node)
+            if place in parts:
+                continue
+            parts[place] = ast.dump(node)
+            used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} & set(made)
+            # A name inside a text counts too (getattr, a model named by its text).
+            used |= {
+                n.value
+                for n in ast.walk(node)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in made
+            }
+            todo += sorted(used - seen)
+            seen |= used
+            if stars and _from_elsewhere(node, set(made)):
+                return None  # it may come from a star import
+    for star in stars:  # one that makes a name used here again
+        source = ROOT.joinpath(*(star.module or "").split(".")).with_suffix(".py")
+        if star.level or not source.is_file():
+            return None
+        if seen & set(re.findall(r"^(?:def|class|)\s*(\w+)", source.read_text("utf-8"), re.M)):
+            return None
+    text = "\0".join(parts[place] for place in sorted(parts))
+    return "names:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def _imported_marks(migrations: list[Path]) -> dict[str, str]:
+    """For every project module these migrations import: a hash of what they use of it, or
+    of the whole file when that cannot be told."""
+    wanted: dict[Path, set[str] | None] = {}
+    for migration in migrations:
+        imported = _imported_project_files([migration])  # none when it cannot be read
+        if not imported:
+            continue
+        tree = ast.parse(migration.read_text(encoding="utf-8"))
+        for path in imported:
+            module = ".".join(path.relative_to(ROOT).with_suffix("").parts)
+            names = _names_used(tree, module)
+            before = wanted.get(path, set())
+            wanted[path] = None if names is None or before is None else before | names
+    return {
+        str(path.relative_to(ROOT)): (names and _used_of(path, names)) or _sha(path)
+        for path, names in sorted(wanted.items())
+    }
+
+
 def fingerprint(server_version: str) -> str:
     """What the migrated template is made from, hashed (see the module's text)."""
     digest = hashlib.sha256(FORMAT.encode())
@@ -326,16 +488,14 @@ def manifest(server_version: str) -> dict:
         "format": FORMAT,
         "environment": _environment_mark(server_version),
         "migrations": {str(p.relative_to(ROOT)): _sha(p) for p in migrations},
-        "imported": {
-            str(p.relative_to(ROOT)): _sha(p) for p in sorted(_imported_project_files(migrations))
-        },
+        "imported": _imported_marks(migrations),
     }
 
 
 def extends(base: dict, now: dict) -> bool:
     """``now`` only adds migrations to ``base``: the same environment, every migration
-    the base applied still on disk byte for byte, and every project module those
-    migrations import unchanged (a data migration reads them when it runs)."""
+    the base applied still on disk byte for byte, and everything those migrations use of
+    the project's modules unchanged (a data migration reads it when it runs)."""
     if base.get("format") != now["format"] or base.get("environment") != now["environment"]:
         return False
     old = base.get("migrations")
@@ -344,7 +504,7 @@ def extends(base: dict, now: dict) -> bool:
         return False
     if any(now["migrations"].get(path) != sha for path, sha in old.items()):
         return False
-    return all(_sha(ROOT / path) == sha for path, sha in imported.items())
+    return _imported_marks([ROOT / path for path in old]) == imported
 
 
 # --- Building, restoring and storing the template ------------------------------------------

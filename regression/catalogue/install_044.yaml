@@ -2,7 +2,7 @@
 - feature: "One-command install: install.sh, fetched from a release tag (never main), clones the newest release with lib.sh checkout_release (the update-portal.sh picker), checks the server first (Ubuntu 22.04+, CPUs, memory, disk, internet; an SSH session is not cut off without a choice) and changes nothing until that passes, then runs provision-vm.sh, make-env.sh, harden-host.sh, start-portal.sh and health-timer.sh in order"
   since: "0.44"
   docs: docs/claude/deployment.md
-  match: ["^unit:core/tests/test_install\\.py::test_(a_fresh_install|preflight|an_ssh_session|curl_bootstrap|checkout_release|the_bootstrap_address|install_calls)", "^unit:core/tests/test_infra_scripts\\.py::test_agent_checks_the_branch"]
+  match: ["^unit:core/tests/test_install\\.py::test_(a_fresh_install|preflight|an_ssh_session|curl_bootstrap|checkout_release|the_guides_install_with_a_key|install_calls)", "^unit:core/tests/test_infra_scripts\\.py::test_agent_checks_the_branch"]
 - feature: "The install asks only for the tunnel token (hidden, or a file or stdin; a pasted Cloudflare command is reduced to the token; never on a command line, never on screen or in the log), optionally the public address and the first officer; .env only from make-env.sh, mode 600, COMPOSE_FILE set; make-env.sh still works by hand"
   since: "0.44"
   docs: docs/claude/deployment.md

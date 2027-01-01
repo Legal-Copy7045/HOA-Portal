@@ -683,6 +683,7 @@ def test_legal_panel_and_pages_are_board_only(client, w):
 # --- Owners' finance summary (D84) ----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_owner_budget_page_shows_only_the_two_sections_when_on(client, w):
     from ledger.models import Budget
 

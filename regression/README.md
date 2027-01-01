@@ -72,8 +72,8 @@ check whenever anything changed since the newest one
 
 **The weekly full check's artifact has no unit or page results.** CI's weekly
 run on main does those stages the same day (D-FULLCHECK-GREEN). Before the
-report is made, read the newest scheduled run of `ci.yml` on main (jobs `test`
-and `pages`) and put its commit and every failure in `regression/out/notes.yaml`.
+report is made, read the newest scheduled run of `ci.yml` on main (jobs
+`test-shard` and `pages`) and put its commit and every failure in `regression/out/notes.yaml`.
 Both jobs must have finished: a run still going is waited for, and a canceled
 or missing one, or one on another commit than the artifact's, is named in the
 notes as not checked. After logging, add those failing IDs to the new `RUNS.md`

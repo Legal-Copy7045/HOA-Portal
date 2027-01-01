@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The weekly scheduled full check on GitHub (.github/workflows/full-check.yml, owner 2026-12-01).
+"""The weekly scheduled full check (.github/workflows/full-check.yml, owner 2026-12-01).
 
     python3 .github/scripts/full_check.py due        # run=true|false to $GITHUB_OUTPUT (FORCE=true: always run)
     python3 .github/scripts/full_check.py artifact   # make regression/out safe to upload; exit 1 if it is not
@@ -10,8 +10,8 @@ regression/RUNS.md (regression/release_logs.py: full_check_covers_head; only run
 `artifact`: the repository is public, so the artifact is checked before upload even though it holds the
 fictional demo community only. The sign-in material of the throwaway demo sites (session keys, the passkey
 user's password, authenticator secrets), the simulation's database snapshots and stored files, and the walk flows'
-made-up upload files are removed;
-then every file left must be one of the expected types (results, logs, reports, briefs, screenshots), and the
+made-up upload files are removed, and the PC's own folder names, which hold its user's name, are left out of the
+text files; then every file left must be one of the expected types (results, logs, reports, briefs, screenshots), and the
 repository's privacy guard (.github/scripts/privacy_guard.py) checks the text for anything that looks like a
 credential (and the private terms when PRIVACY_DENYLIST is set) and the screenshots for camera or location
 metadata. Standard library only.
@@ -79,6 +79,29 @@ def clean(out: Path = OUT) -> list[str]:
     return removed
 
 
+def leave_out_folders(out: Path = OUT, environ=os.environ) -> int:
+    """The machine's own folders in the text files (logs, briefs) as "checkout", "runner" and "home"; the number
+    of files changed."""
+    workspace = environ.get("RUNNER_WORKSPACE", "")
+    named = [
+        (environ.get("GITHUB_WORKSPACE", ""), "checkout"),
+        (str(Path(workspace).parent) if workspace else "", "runner"),
+        (environ.get("HOME", ""), "home"),
+    ]
+    changed = 0
+    for path in sorted(out.rglob("*")) if out.is_dir() else []:
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() in (".png", ""):
+            continue
+        before = after = path.read_bytes()
+        for folder, name in named:
+            if len(folder) > 5:  # never "/" or "/root"
+                after = after.replace(folder.encode(), name.encode())
+        if after != before:
+            path.write_bytes(after)
+            changed += 1
+    return changed
+
+
 def problems(out: Path = OUT) -> list[str]:
     """Why regression/out must not be uploaded (nothing: it may)."""
     found = []
@@ -131,6 +154,7 @@ def main(argv: list[str]) -> int:
     if command == "artifact":
         for rel in clean():
             print(f"removed regression/out/{rel}")
+        print(f"folder names left out of {leave_out_folders()} file(s)")
         found = problems()
         for line in found:
             print(f"::error::{line}")

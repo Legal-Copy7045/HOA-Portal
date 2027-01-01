@@ -500,6 +500,7 @@ def person_detail(request, pk):
     policy.require(request.user, "person.manage")
     from accounts.auth import has_strong_authenticator
     from accounts.board_forms import StartResetForm
+    from accounts.mfa_reset import household_bars
     from accounts.models import Invitation
     from accounts.suspension_views import person_card
     from core.preview import person_preview_allowed
@@ -573,6 +574,8 @@ def person_detail(request, pk):
             "role_form": forms.RoleForm(auto_id="role-%s"),
             "end_form": forms.EndDateForm(),
             "reset_form": StartResetForm(),
+            "reset_barred": person.user is not None
+            and household_bars(user, person.user, page=True),
             "contact": _person_contact(user, person),
             "bouncing": _bouncing(person),
             "mailing_form": _board_mailing_form(person),

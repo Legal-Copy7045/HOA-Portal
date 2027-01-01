@@ -51,10 +51,14 @@ beyond:                     # more advanced than the baseline, kept on purpose
       from it the way the kit's command does (exit 0 + reasons if due, 3 if not)."
 exceptions:                 # done differently, each with the reason
   - rule: "1.3 quick job"
-    reason: "Split into lint (ruff, bandit, versions), audit (pip-audit) and docker (compose validation), the job names
-      people know from D86; the unit tests (several minutes, need Postgres) are the tests group in two shards."
+    reason: "One job, checks (D-CI-BRUCE): ruff, bandit, zizmor, versions, compose validation, the privacy guard and
+      gitleaks; audit (pip-audit) is apart. The unit tests (several minutes, need Postgres) are the tests group."
+  - rule: "1.4 privacy and gitleaks as the standard's reusable workflows"
+    reason: "They are steps of the checks job, because a reusable workflow cannot choose the owner's PC (D-CI-BRUCE).
+      Same rules: the guard and .gitleaks.toml are read from main. Moving the standard's pin moves only the private-terms
+      and release workflows; compare .github/scripts/gitleaks.sh by hand."
   - rule: "1.3 test job names"
-    reason: "test-shard (two shards) and the test summary line are kept beside ci-result; only ci-result is required."
+    reason: "test-shard (one job on the PC, four shards on GitHub) is kept beside ci-result; only ci-result is required."
   - rule: "1.2 ignore list"
     reason: "docs/claude/, docs/glossary.md, docs/examples/, CLAUDE.md, CHANGELOG.md and the regression ids start the
       tests group, because tests read them; other docs and *.md start nothing."

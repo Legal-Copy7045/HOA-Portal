@@ -11,6 +11,28 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.241.0 — 2027-01-01
+
+The checks before a release now run on the project's own computer instead of GitHub's, and finish sooner. On the portal, a board member can no longer reset the sign-in of someone in their own household.
+
+### Fixed
+
+- Installing with a key accepts only the kind of key the Portal update card can show, and a copy that is cut off leaves the working key in place.
+- The Repair page points to the emergency sheet for running the installer again, where those steps now are.
+- Installing from a copy of the code that is already in the portal's own folder also goes to the newest release.
+- The made-up community for trying the portal can be loaded in the first days of January, and has homes behind on their assessments all year.
+
+### Security
+
+- A sign-in reset for someone in a board member's own household is started and approved by another board member. The only board member can still do it, and it is recorded as done alone.
+- The emergency sign-in steps go ahead when the only board members left to help live with the person who is locked out.
+
+### Maintenance
+
+- Every check of a release, except the scans of the finished program and its packages, runs on the project's own computer, so a private copy of the code needs few of GitHub's included minutes. A release that changes the building blocks the portal is made with is still checked on GitHub's.
+- The tests start about three minutes sooner, and rarely have to rebuild their database first.
+- Pictures from the nightly check of every page are kept for one day.
+
 ## 0.240.0 — 2026-12-31
 
 Each server fetches the portal's updates with a key of its own, so the portal's code can later be made private.

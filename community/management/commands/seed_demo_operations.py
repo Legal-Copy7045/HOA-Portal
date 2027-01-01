@@ -265,13 +265,17 @@ class Command(BaseCommand):
             )
         reserve_plan.adopt(actor=b1)
 
-        for month in range(1, t.month + 1):
-            ledger.post_monthly_assessments(year=t.year, month=month, actor=b1)
+        # This year's months, and never fewer than four: from January to March the last ones of the
+        # year before too, or nobody would be behind yet (the collection cases need it).
+        months = [(t.year, month) for month in range(1, t.month + 1)]
+        months = [(t.year - 1, 12 - n) for n in reversed(range(max(4 - t.month, 0)))] + months
+        for year, month in months:
+            ledger.post_monthly_assessments(year=year, month=month, actor=b1)
         for number, lot in lots.items():
             if number == 9:  # prepaid the whole year
                 ledger.record_payment(
                     lot=lot,
-                    amount_cents=4500 * 12,
+                    amount_cents=4500 * (12 + len(months) - t.month),
                     received_on=t.replace(month=1, day=1) - datetime.timedelta(days=5),
                     reference="2001",
                     actor=staff_for(lot),
@@ -279,7 +283,7 @@ class Command(BaseCommand):
             elif number in (15, 27):  # behind on dues
                 ledger.record_payment(
                     lot=lot,
-                    amount_cents=4500 * max(t.month - 3, 0) or 4500,
+                    amount_cents=4500 * (len(months) - 3),
                     received_on=t.replace(day=1),
                     reference="3001",
                     actor=staff_for(lot),
@@ -287,7 +291,7 @@ class Command(BaseCommand):
             else:
                 ledger.record_payment(
                     lot=lot,
-                    amount_cents=4500 * t.month,
+                    amount_cents=4500 * len(months),
                     received_on=t.replace(day=1),
                     reference="4001",
                     actor=staff_for(lot),
@@ -350,7 +354,9 @@ class Command(BaseCommand):
             kind="policy",
             title="Trash can storage (demo)",
             text="Cans out of street view except collection day.",
-            adopted_on=t.replace(month=1, day=10),
+            # Never a day still to come (January 1 to 9), and before the revision that replaces it
+            # (20 days ago, demo/states/governance.py).
+            adopted_on=min(t.replace(month=1, day=10), t - datetime.timedelta(days=60)),
             votes_for=5,
             actor=b1,
         )

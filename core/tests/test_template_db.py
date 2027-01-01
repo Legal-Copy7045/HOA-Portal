@@ -461,7 +461,9 @@ def _manifest(**over):
     return now | over
 
 
-def test_a_branch_extends_a_kept_template_only_by_adding_migrations(tmp_path):
+def test_a_branch_extends_a_kept_template_only_by_adding_migrations(monkeypatch):
+    used: dict[str, str] = {}
+    monkeypatch.setattr(template_db, "_imported_marks", lambda files: dict(used))
     now = _manifest()
     base = _manifest(migrations={"a/migrations/0001_x.py": "1"})
     assert template_db.extends(base, now)
@@ -473,12 +475,129 @@ def test_a_branch_extends_a_kept_template_only_by_adding_migrations(tmp_path):
     assert not template_db.extends(_manifest(environment="other"), now)  # packages, server...
     assert not template_db.extends(_manifest(format="hoa-test-template/0"), now)
     assert not template_db.extends(_manifest(migrations={}), now)
-    # A project module a data migration imports must be unchanged.
-    real = Path(template_db.__file__)
-    path = str(real.relative_to(template_db.ROOT))
-    same = _manifest(migrations=base["migrations"], imported={path: template_db._sha(real)})
-    assert template_db.extends(same, now)
-    assert not template_db.extends(same | {"imported": {path: "old"}}, now)
+    # What a migration uses of the project's modules must be unchanged.
+    used["a/models.py"] = "names:1"
+    assert template_db.extends(base | {"imported": {"a/models.py": "names:1"}}, now)
+    assert not template_db.extends(base | {"imported": {"a/models.py": "names:0"}}, now)
+
+
+MODELS = """
+import uuid
+from a.extra import *
+
+LIMIT = 3
+
+
+def _name(row):
+    return f"{uuid.uuid4()}{LIMIT}"
+
+
+def other():
+    return 1
+
+
+class Row:
+    pass
+"""
+
+
+def _tree(tmp_path, migration: str, models: str = MODELS) -> Path:
+    folder = tmp_path / "a" / "migrations"
+    folder.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "a" / "models.py").write_text(models)
+    (tmp_path / "a" / "extra.py").write_text("def unrelated():\n    return 1\n")
+    (folder / "0001_x.py").write_text(migration)
+    return folder / "0001_x.py"
+
+
+@pytest.mark.parametrize(
+    "migration",
+    [
+        "import a.models\nkey = a.models._name\n",
+        "from a.models import _name\n",
+        "from a import models\nkey = models._name\n",
+        "import a.models as m\nkey = m._name\n",
+    ],
+    ids=["module", "name", "from-package", "alias"],
+)
+def test_a_migration_depends_only_on_what_it_uses_of_a_module(tmp_path, monkeypatch, migration):
+    """A release that changes another part of a models file keeps main's template: nine of the 25
+    releases up to 0.239.0 rebuilt it (ten minutes for every worker), one of them had to."""
+    monkeypatch.setattr(template_db, "ROOT", tmp_path)
+    file = _tree(tmp_path, migration)
+    before = template_db._imported_marks([file])
+    assert before["a/models.py"].startswith("names:")
+
+    def after(old: str, new: str) -> bool:
+        assert old in MODELS
+        _tree(tmp_path, migration, MODELS.replace(old, new))
+        return template_db._imported_marks([file]) == before
+
+    assert after("return 1", "return 2")  # another function
+    assert after("class Row:", "class Row2:")
+    assert not after("uuid.uuid4()", "uuid.uuid1()")  # the one it names
+    assert not after("LIMIT = 3", "LIMIT = 4")  # and what that uses
+    assert not after("import uuid", "import uuid  \nuuid = None")
+    # The star import now makes the name too: which one counts? The whole file, then.
+    _tree(tmp_path, migration)
+    (tmp_path / "a" / "extra.py").write_text("def _name(row):\n    return 1\n")
+    assert not template_db._imported_marks([file])["a/models.py"].startswith("names:")
+
+
+@pytest.mark.parametrize(
+    ("migration", "models"),
+    [
+        ("from a.models import *\n", MODELS),
+        ("import a.models\nhelper(a.models)\n", MODELS),  # the module itself handed on
+        ("from a.models import gone\n", MODELS),
+        ("from a.models import _name\n", MODELS.replace("LIMIT}", "FROM_EXTRA}")),
+    ],
+    ids=["star", "handed-on", "missing", "from-a-star"],
+)
+def test_what_cannot_be_told_from_the_text_counts_the_whole_file(
+    tmp_path, monkeypatch, migration, models
+):
+    monkeypatch.setattr(template_db, "ROOT", tmp_path)
+    file = _tree(tmp_path, migration, models)
+    sha = template_db._sha(tmp_path / "a" / "models.py")
+    assert template_db._imported_marks([file])["a/models.py"] == sha
+
+
+@pytest.mark.parametrize(
+    "fill",
+    [
+        "for a in ({}):\n    X.append(a)\n",
+        "X.extend([k for k in ({})])\n",
+        "def fill():\n    X.extend(({}))\nfill()\n",
+        "def reg(f):\n    X.append(f)\n    return f\n@reg\ndef other():\n    return ({})\n",
+        "GOT = X.extend(({}))\n",
+    ],
+    ids=["loop", "comprehension", "helper", "decorator", "assigned"],
+)
+def test_a_statement_that_fills_what_a_migration_uses_counts(tmp_path, fill):
+    file = tmp_path / "models.py"
+    marks = []
+    for values in ("1, 2", "1, 2, 3"):
+        file.write_text("X = []\n" + fill.format(values))
+        marks.append(template_db._used_of(file, {"X"}))
+    assert None not in marks and marks[0] != marks[1]
+
+
+@pytest.mark.parametrize("change", ["X.update(a={})\n", "X['a'] = {}\n"], ids=["call", "item"])
+def test_a_statement_that_changes_an_imported_name_counts(tmp_path, change):
+    file = tmp_path / "models.py"
+    marks = []
+    for value in (1, 2):
+        file.write_text("from b import X\n" + change.format(value))
+        marks.append(template_db._used_of(file, {"X"}))
+    assert None not in marks and marks[0] != marks[1]
+
+
+def test_every_module_todays_migrations_import_is_read_by_name():
+    """A new migration that makes a whole models file count again costs a release ten minutes."""
+    marks = template_db._imported_marks(template_db._migration_files())
+    whole = {path for path, mark in marks.items() if not mark.startswith("names:")}
+    assert whole <= {"governance/__init__.py"}  # empty
 
 
 def test_the_manifest_lists_every_migration_and_what_they_import():

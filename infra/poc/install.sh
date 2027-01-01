@@ -355,15 +355,30 @@ app_user() {
 
 # use_release_of_clone <clone> <args...>: a clone is at main's tip; go on with the newest
 # release's own install.sh instead, before anything is changed on the server (D90, CLM-048).
+# Git runs as the clone's owner: it refuses another user's folder. With IN_PLACE=1 the clone is
+# the portal's own folder, whose updates need its branch main, never a detached HEAD.
 use_release_of_clone() {
-  local clone="$1" newest
+  local clone="$1" newest owner at_release=0 to=(--detach)
   shift
-  newest="$(git -C "$clone" tag --merged origin/main --list 'v*' \
+  owner="$(stat -c %U "$clone")"
+  clone_git() { release_as "$owner" git -C "$clone" "$@"; }
+  clone_git rev-parse --quiet --verify HEAD >/dev/null \
+    || fail "Could not read the code in $clone as its owner, $owner." "Remove $clone and clone it again as the install guide shows, then run this again."
+  newest="$(clone_git tag --merged origin/main --list 'v*' \
     | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)" || newest=""
   [ -n "$newest" ] || fail "GitHub has no release of the portal yet." "Wait for the first release (a v<VERSION> tag), then run this again."
-  [ "$(git -C "$clone" rev-parse HEAD)" != "$(git -C "$clone" rev-parse "$newest^{commit}")" ] || return 0
-  run_logged git -C "$clone" checkout --quiet --detach "$newest" \
+  [ "$(clone_git rev-parse HEAD)" != "$(clone_git rev-parse "$newest^{commit}")" ] || at_release=1
+  if [ "${IN_PLACE:-0}" -eq 1 ]; then
+    [ "$at_release" -eq 0 ] || [ "$(clone_git rev-parse --abbrev-ref HEAD)" != main ] || return 0
+    clone_git merge-base --is-ancestor HEAD origin/main \
+      || fail "The code in $clone has commits of its own." "Move $clone away, clone it again, then run this again."
+    to=(-B main)
+  elif [ "$at_release" -eq 1 ]; then
+    return 0
+  fi
+  run_logged clone_git checkout --quiet "${to[@]}" "$newest" \
     || fail "Could not go to release $newest in $clone." "Remove $clone, clone it again, then run this again."
+  [ "${IN_PLACE:-0}" -eq 0 ] || clone_git branch --quiet --set-upstream-to=origin/main main
   say "Going on with release $newest"
   exec bash "$clone/infra/poc/install.sh" "$@"
 }
@@ -771,6 +786,11 @@ main() {
     in_checkout=0
     use_release_of_clone "$(readlink -f "$POC/../..")" "$@"
   fi
+  # The same for a clone made straight in the portal's own folder, until the settings are made there;
+  # an installed server keeps the release it is on (the updates move it).
+  if [ -n "$CODE_KEY" ] && [ "$in_checkout" -eq 1 ] && [ ! -e "$POC/../../.env" ]; then
+    IN_PLACE=1 use_release_of_clone "$(readlink -f "$POC/../..")" "$@"
+  fi
   if [ "$in_checkout" -eq 1 ]; then
     APP_DIR="$(cd "$POC/../.." && pwd)"
   else
@@ -794,10 +814,10 @@ main() {
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
   if [ -n "$CODE_KEY" ]; then
+    code_source_ours "$USER_NAME" "$APP_DIR" \
+      || fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key."
     use_code_key "$USER_NAME"
     code_source_refresh "$USER_NAME" "$APP_DIR"
-    [ "$CODE_KEY_STATE" != other ] \
-      || fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key."
     [ "$CODE_KEY_STATE" = ok ] \
       || fail "Could not fetch the code with the key $CODE_KEY." "Run this again; if it repeats, see the log."
     say "Updates come from GitHub with this server's key"
@@ -863,6 +883,11 @@ compromised portal cannot delete (kept separate from the portal on purpose):
 Keep a copy of $APP_DIR/.env in the HOA password manager.
 The log of this install (no secrets): $LOG
 TEXT
+  # Never deleted here: a second run of the same command needs it. Nothing is said when the key
+  # given is the server's own.
+  if [ -n "$CODE_KEY" ] && ! code_key_is_ours "$CODE_KEY"; then
+    printf '\nThis server keeps a copy of its key for itself: the file %s can be deleted now.\n' "$CODE_KEY"
+  fi
   log_line "=== install.sh finished"
 }
 

@@ -489,7 +489,7 @@ Lost every way to sign in, and no two other board members can approve a reset
 dc exec web python manage.py breakglass_signin_link --email you@example.org --actor you@example.org --reason "Lost every way to sign in"
 ```
 
-It refuses while two other board members have a passkey or app on file. When they can't
+It refuses while two other board members outside the person's household can sign in. When they can't
 sign in or be reached either, add `--board-locked-out` at the end: the audit record and
 the email to the whole board say that it was used.
 

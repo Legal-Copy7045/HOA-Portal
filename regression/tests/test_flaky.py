@@ -4,10 +4,14 @@ a second failure goes on the catch-up list."""
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess  # nosec B404 - runs the workflow's own step with bash
 from pathlib import Path
 
 import yaml
 
+from core.child_env import child_env
 from regression import flaky, walk_baseline
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -176,8 +180,24 @@ def test_ci_retries_failed_tests_and_records_without_blocking():
     }
     assert "head.repo.full_name == github.repository" in job["if"]
     assert "flaky.py record" in job["steps"][-1]["run"]
-    # Never part of the required check: a record that fails cannot hold a release.
-    assert "flaky-record" not in ci["jobs"]["ci-result"]["needs"]
+    # Waited for by the required check, never counted: a record that fails cannot hold a release.
+    gate = ci["jobs"]["ci-result"]
+    assert "flaky-record" in gate["needs"]
+    run = gate["steps"][0]["run"]
+    for record, other, code in (
+        ("failure", "success", 0),
+        ("cancelled", "skipped", 0),
+        ("success", "failure", 1),
+        ("success", "cancelled", 1),
+    ):
+        needs = {"flaky-record": {"result": record}, "pages": {"result": other}}
+        done = subprocess.run(  # nosec B603 - the workflow's own step
+            [shutil.which("bash"), "-e", "-c", run],
+            env=child_env({"NEEDS": json.dumps(needs), "IS_DRAFT": "false"}),
+            capture_output=True,
+            text=True,
+        )
+        assert done.returncode == code, (record, other, done.stdout, done.stderr)
 
 
 def test_documented_in_the_release_rules():

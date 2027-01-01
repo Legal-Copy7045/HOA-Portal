@@ -687,15 +687,26 @@ def test_a_first_download_falls_back_to_github_only_from_the_default_address(
 
 
 @pytest.mark.skipif(GIT is None, reason="git not installed")
-@pytest.mark.parametrize("known", [True, False], ids=["accepted", "not_on_github"])
-def test_a_new_server_installs_with_its_own_key(tmp_path, known):
+@pytest.mark.parametrize(
+    ("known", "in_place"),
+    [(True, False), (False, False), (True, True), (True, "v0.10.0")],
+    ids=["accepted", "not_on_github", "cloned_in_its_own_folder", "cloned_there_by_its_tag"],
+)
+def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     """D-CODE-KEY: from a clone made with the key, the portal goes to its own folder at the newest
     release, and that checkout keeps the key for its later updates."""
     from core.tests.test_code_key import FAKE_KEYGEN, FAKE_SSH, SSH
 
     origin = _origin(tmp_path)
-    clone = tmp_path / "portal"
-    _git("clone", "-q", str(origin), str(clone), cwd=tmp_path)  # main's tip, unreleased
+    target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
+    clone = target if in_place else tmp_path / "portal"
+    # Main's tip, unreleased, or the release itself: a detached HEAD.
+    tag = ("-b", in_place) if isinstance(in_place, str) else ()
+    _git("clone", "-q", *tag, str(origin), str(clone), cwd=tmp_path)
+    if in_place:
+        from core.tests.test_code_key import PUBLIC
+
+        _git("remote", "set-url", "origin", PUBLIC, cwd=clone)
     box = Box(tmp_path / "box")
     key, accepted = tmp_path / "codekey", tmp_path / "known"
     key.write_text("PRIVATE AAAAnewserver\n")
@@ -709,8 +720,20 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     # As in Box.fakes: an ordinary user (GitHub's runners, the PC) can't give the key to root, and
     # owns the checkouts itself; the real sudo would also leave the fakes on PATH behind.
     _fake(box.bin, "chown", '[ "$(/usr/bin/id -u)" -ne 0 ] || exec /usr/bin/chown "$@"\n')
-    _fake(box.bin, "sudo", '[ "$1 $3" = "-u -H" ] || exit 1\nshift 3\nexec "$@"\n')
-    target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
+    ran = tmp_path / "sudo.log"
+    _fake(
+        box.bin,
+        "sudo",
+        f'[ "$1 $3" = "-u -H" ] || exit 1\necho "$*" >>"{ran}"\nshift 3\nexec "$@"\n',
+    )
+    # A clone that belongs to somebody else: git runs as them (it refuses another user's folder).
+    _fake(
+        box.bin,
+        "stat",
+        f'[ {int(bool(in_place))} -eq 1 ] || [ "$*" != "-c %U {clone}" ] '
+        "|| { echo casey; exit 0; }\n"
+        'exec /usr/bin/stat "$@"\n',
+    )
 
     def install(given):
         return subprocess.run(  # noqa: S603  # nosec B603
@@ -749,6 +772,15 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     # The clone was at main's tip: the newest release's own installer does the work (CLM-048).
     assert "Going on with release v0.10.0" in result.stdout
     assert not (clone / "UNRELEASED").exists()
+    if in_place:  # the updates go on from main, never from a detached HEAD
+        assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone).strip() == "main"
+        assert _git("rev-parse", "--abbrev-ref", "main@{upstream}", cwd=clone).strip() == (
+            "origin/main"
+        )
+    else:
+        said = ran.read_text()
+        assert f"-u casey -H git -C {clone} tag" in said
+        assert f"-u casey -H git -C {clone} checkout" in said
     if not known:
         assert "GitHub does not accept the key" in result.stderr
         assert not (keys / "key").exists() and not target.exists()
@@ -768,6 +800,11 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     accepted.write_text(other.read_text())
     again = install(other)
     assert "Updates come from GitHub with this server's key" in again.stdout, again.stderr
+    assert (keys / "key").read_text() == other.read_text()
+    # An address set by hand: no key is used there, and the saved one stays.
+    _git("remote", "set-url", "origin", "https://example.org/fork.git", cwd=target)
+    by_hand = install(key)
+    assert "an address set by hand, so the key is not used" in by_hand.stderr
     assert (keys / "key").read_text() == other.read_text()
 
 

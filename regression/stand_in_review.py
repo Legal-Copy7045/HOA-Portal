@@ -428,7 +428,9 @@ def cmd_wait(args) -> int:
 def cmd_status(args) -> int:
     rp = repo()
     running, note = _coderabbit(rp, args.number)
-    rabbit = coderabbit_open(_pages(f"repos/{rp}/pulls/{args.number}/comments"), rp.split("/")[0])
+    # GitHub's own answer: a checkout may still name the account's earlier name.
+    owner = ((_gh(f"repos/{rp}") or {}).get("owner") or {}).get("login") or rp.split("/")[0]
+    rabbit = coderabbit_open(_pages(f"repos/{rp}/pulls/{args.number}/comments"), owner)
     print(note)
     print(f"CodeRabbit conversations nobody has answered: {len(rabbit)}.")
     for c in rabbit:
