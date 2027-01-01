@@ -34,7 +34,8 @@ from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT_SECONDS = 10
+TIMEOUT_SECONDS = 10  # for each wait
+TOTAL_SECONDS = 30  # for the whole call, however slowly the other side answers
 OK, FAILED = "control_checkin", "control_checkin_failed"
 PATH = "/v1/usage"
 KEY_RE = re.compile(r"\Ahoac_[A-Za-z0-9_-]{43}\Z")
@@ -51,7 +52,7 @@ def address_problem(url: str) -> str:
     if problem:
         return problem
     parts = urlsplit(url)
-    if parts.path not in ("", "/") or parts.query:
+    if parts.path not in ("", "/") or "?" in url or "#" in url:
         return "must end after the name, with nothing behind it"
     return ""
 
@@ -64,8 +65,8 @@ def _month(day: datetime.date) -> tuple[datetime.datetime, datetime.datetime]:
 
 def counts(start, end) -> dict[str, int | None]:
     """What was used from ``start`` up to ``end``, as numbers. None: not known here."""
-    from comms.models import ProviderMailing
-    from core.models import AIUsage
+    from comms.models import ProviderMailing, ProviderSettlement
+    from community.models import AssistantQuestion, AssistantTally
     from documents.models import BoardLetterEvent, BoardLetterEventKind
     from payments.models import Method, StripePayment
 
@@ -73,24 +74,35 @@ def counts(start, end) -> dict[str, int | None]:
         pieces = ProviderMailing.objects.filter(
             live=True, sent_at__gte=start, sent_at__lt=end
         ).aggregate(n=Sum("pieces_count"))["n"]
-        letters = BoardLetterEvent.objects.filter(
+        # DocuPost says only at the end how many pieces were mailed outside its Sandbox Mode.
+        settled = ProviderSettlement.objects.filter(
+            settled_at__gte=start, settled_at__lt=end
+        ).aggregate(n=Sum("live_pieces"))["n"]
+        # A certified board letter is two pieces: the certified one and its First-Class copy.
+        orders = BoardLetterEvent.objects.filter(
             kind=BoardLetterEventKind.MAILED_SERVICE, live=True, at__gte=start, at__lt=end
-        ).count()
+        ).values_list("provider_orders", flat=True)
+        letters = sum(max(1, len(ids.split())) for ids in orders)
         paid = dict(
             StripePayment.objects.filter(livemode=True, recorded_at__gte=start, recorded_at__lt=end)
             .order_by()
             .values_list("method")
             .annotate(n=Count("pk"))
         )
-        answers = AIUsage.objects.filter(
-            feature="assistant", ok=True, at__gte=start, at__lt=end
-        ).count()
+        # Questions answered, not calls to the AI: one question can take two calls. Kept by
+        # the community's own day.
+        answers = AssistantTally.objects.filter(
+            dimension="outcome",
+            value=AssistantQuestion.Outcome.ANSWERED,
+            day__gte=start.date(),
+            day__lt=end.date(),
+        ).aggregate(n=Sum("count"))["n"]
     bank = paid.pop(Method.BANK, 0)
     return {
-        "letters": (pieces or 0) + letters,
+        "letters": (pieces or 0) + (settled or 0) + letters,
         # Twilio sends them and the portal keeps no list of every text it sent.
         "texts": None,
-        "ai_answers": answers,
+        "ai_answers": answers or 0,
         "bank_payments": bank,
         "card_payments": sum(paid.values()),
     }
@@ -136,7 +148,7 @@ def send(body: dict) -> tuple[bool, str]:
     )
     # No proxy and no redirect: the key goes to the checked address and nowhere else.
     opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({}), _NoRedirect, _pinned_https(addresses)
+        urllib.request.ProxyHandler({}), _NoRedirect, _pinned_https(addresses, total=TOTAL_SECONDS)
     )
     try:
         with opener.open(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
@@ -183,9 +195,17 @@ def check_in(now=None) -> str:
 def status(now=None) -> dict:
     """What Keys and connections shows: set or not, and when it last worked and failed."""
     from core import credentials
-    from core.models import Heartbeat
+    from core.models import CredentialChange, Heartbeat
 
-    rows = {h.name: h.at for h in Heartbeat.objects.filter(name__in=(OK, FAILED))}
+    # What an earlier address or key did says nothing about the entries in use now.
+    changed = (
+        CredentialChange.objects.filter(service="control_portal")
+        .order_by("-requested_at")
+        .values_list("requested_at", flat=True)
+        .first()
+    )
+    beats = Heartbeat.objects.filter(name__in=(OK, FAILED))
+    rows = {h.name: h.at for h in beats if not changed or h.at >= changed}
     last_ok, last_failed = rows.get(OK), rows.get(FAILED)
     failing = bool(last_failed and (not last_ok or last_failed > last_ok))
     return {

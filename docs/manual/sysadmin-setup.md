@@ -505,7 +505,7 @@ The bills are read every Monday morning; **Read the bills now** reads them at on
 If the company that provides this portal runs a control portal, yours can tell it once a day which version runs here, how many homes the community has and how many letters, helper answers and online payments the month had. No names, addresses, balances or messages are sent, and the control portal can't change anything here. Tell the board before you connect the live portal.
 
 1. In the control portal, open the community and press **Make a key**. Copy the key; it is shown once.
-2. On **Keys and connections → Provider's control portal** enter the control portal's address (it starts with `https://` and has nothing after the name) and the key, and press **Test and save**. The background worker runs the test, which is one real check-in; reload the page after a moment to see the answer.
+2. On **Keys and connections → Provider's control portal** enter the control portal's address (it starts with `https://` and has nothing after the name) and the key, and press **Test and save**. The test is one real check-in: it sends this month's counts to the address you typed. With the key typed, the answer shows at once; when you test the saved key later, reload the page after a moment to see it.
 
 From the next morning on, **Last check-in** on that page shows when it last went out. To stop it, remove the saved entries. If the control portal is down, the portal works as usual and tries again the next day.
 

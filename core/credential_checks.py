@@ -1507,8 +1507,8 @@ def _cloudflare_billing() -> TestResult:
 
 
 def _control_portal() -> TestResult:
-    """One real check-in for the month under way (the worker runs it: the key
-    is the worker's only)."""
+    """One real check-in for the month under way. A saved key is the worker's
+    only, so the worker runs the test then; a key just typed is tried at once."""
     import datetime
 
     from django.utils import timezone
