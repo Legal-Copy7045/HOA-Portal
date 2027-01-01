@@ -569,7 +569,7 @@ def test_ci_prints_the_short_summary_last_and_quiets_postgres():
     assert script.index("init-roles.sh") > start
     cleanup = next(s for s in job["steps"] if s.get("name") == "Remove the throwaway database")
     assert cleanup["if"] == "always()"
-    assert f"docker rm -f {quiet['env']['PG_NAME']} " in cleanup["run"]
+    assert f"docker rm -fv {quiet['env']['PG_NAME']} " in cleanup["run"]
     names = [s.get("name") for s in job["steps"]]
     assert names.index(quiet["name"]) < names.index("pytest")
     # Owner 2026-12-04: no limit under 3 hours (60 had been raised from 45).

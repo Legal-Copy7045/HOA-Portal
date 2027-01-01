@@ -202,9 +202,9 @@ def test_each_run_gets_a_docker_network_of_its_own():
     for workflow in ("ci.yml", "mutation.yml", "test-template.yml"):
         text = (Path(".github/workflows") / workflow).read_text()
         removed = re.findall(
-            r"docker (rm -f|network rm) (hoa-\S+-postgres-\$\{\{ github.run_id \}\})", text
+            r"docker (rm -fv|network rm) (hoa-\S+-postgres-\$\{\{ github.run_id \}\})", text
         )
-        assert [r[0] for r in removed] == ["rm -f", "network rm"], workflow  # in this order
+        assert [r[0] for r in removed] == ["rm -fv", "network rm"], workflow  # in this order
         assert len({r[1] for r in removed}) == 1, workflow
 
 
@@ -623,6 +623,30 @@ def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
         assert name in clean["run"], name
 
 
+def test_both_walks_clear_what_the_actions_unpacked(tmp_path):
+    """Issue #864: setup-python leaves a whole copy of Python in the runner's temporary folder,
+    owned by the container's root; 296 of them had piled up on the PC."""
+    nightly = yaml.safe_load(Path(".github/workflows/nightly-walkthrough.yml").read_text())
+    for job in (_ci()["jobs"]["walk"], nightly["jobs"]["walkthrough"]):
+        clean = next(s for s in job["steps"] if s.get("name") == "Clean up")
+        assert clean["if"] == "always()"
+        assert "bash .github/scripts/clear_unpacked.sh" in clean["run"]
+    name = "a2b675c1-f922-4ccd-af6a-1fdfb4b49f65"
+    (tmp_path / name / "bin").mkdir(parents=True)
+    (tmp_path / name / "bin" / "python3").write_text("")
+    (tmp_path / name.replace("a", "b")).write_text("the download")
+    kept = [f"{name}.sh", "walk-tools", f"git-credentials-{name}.config", "_runner_file_commands"]
+    for other in kept:
+        (tmp_path / other).write_text("")
+    for _ in range(2):  # nothing left to remove is no failure
+        subprocess.run(  # noqa: S603  # nosec B603
+            [BASH, ".github/scripts/clear_unpacked.sh"],
+            check=True,
+            env=child_env({"RUNNER_TEMP": str(tmp_path), "PATH": "/usr/bin:/bin"}),
+        )
+        assert sorted(p.name for p in tmp_path.iterdir()) == sorted(kept)
+
+
 def _run_test_database(tmp_path, **extra) -> tuple[str, dict, str]:
     """Run .github/scripts/test_database.sh with stand-in docker, psql and
     pg_isready on PATH (nothing is started); return docker's arguments, the
@@ -815,7 +839,7 @@ def test_the_browser_jobs_leave_nothing_behind_on_the_pc():
         assert "${{ github.run_id }}" in job["env"]["PG_NAME"]
         last = job["steps"][-1]
         assert last["if"] == "always()"
-        for words in ("browser_run.sh --remove", 'docker rm -f "$PG_NAME"', "docker network rm"):
+        for words in ("browser_run.sh --remove", 'docker rm -fv "$PG_NAME"', "docker network rm"):
             assert words in last["run"], words
     walk = _ci()["jobs"]["walk"]["container"]["image"]
     crawl = next(s for s in _ci()["jobs"]["pages"]["steps"] if s.get("name") == "Page crawl")

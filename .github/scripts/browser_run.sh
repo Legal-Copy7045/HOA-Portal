@@ -14,7 +14,7 @@
 set -euo pipefail
 : "${PG_NAME:?}"
 name="$PG_NAME-browser"
-docker rm -f "$name" >/dev/null 2>&1 || true
+docker rm -fv "$name" >/dev/null 2>&1 || true
 [ "${1:-}" = --remove ] && exit 0
 [ $# -gt 0 ] || { echo "browser_run.sh: a command is needed" >&2; exit 2; }
 : "${PLAYWRIGHT_IMAGE:?}" "${pythonLocation:?}"

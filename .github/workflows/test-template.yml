@@ -87,5 +87,5 @@ jobs:
       - name: Remove the throwaway database
         if: always()
         run: |
-          docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+          docker rm -fv hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
           docker network rm hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
