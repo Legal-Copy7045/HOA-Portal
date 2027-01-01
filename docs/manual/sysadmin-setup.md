@@ -72,11 +72,25 @@ This is the only step that needs the server's console. Everything afterwards is 
 
 On the server's console (for a Proxmox VM: the VM → Console → **xterm.js**, which supports paste), logged in as the admin user:
 
+First give the server a key of its own for the portal's code. These lines make it and show its public half, also as a code to scan with a phone:
+
 ```bash
-curl -fsSL https://updates.oakcreekhoa.com/raw/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
+sudo ssh-keygen -q -t ed25519 -N '' -f /root/key
+sudo apt-get update; sudo apt-get install -y git qrencode
+sudo cat /root/key.pub | tee /dev/tty | qrencode -t UTF8
 ```
 
-Replace `v<VERSION>` with the newest release tag on GitHub (always a `v` tag, never `main`; for example `v0.216.1`, and nothing older: older ones fetch the portal from the project's former address). To read the script first: download it with `curl -fsSLO <the same address>`, read it with `less install.sh`, then run `sudo bash install.sh`. The address passes the request on to the project on GitHub. If the domain doesn't answer, use `https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/v<VERSION>/infra/poc/install.sh` instead.
+On GitHub, signed in with the login that owns the portal's code, open `suspicious-goose/HOA-Portal` → **Settings → Deploy keys → Add deploy key**. Title: the portal's address. Paste the key and leave **Allow write access** off, so the server can read that one repository and nothing else.
+
+Then install:
+
+```bash
+sudo GIT_SSH_COMMAND="ssh -i /root/key" git clone \
+  git@github.com:suspicious-goose/HOA-Portal.git /root/portal
+sudo bash /root/portal/infra/poc/install.sh --code-key /root/key
+```
+
+The first line asks whether to go on connecting: answer yes only if it shows `+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`, the fingerprint GitHub publishes. The clone in `/root/portal` is only the way in: the installer fetches the newest release into the portal's own folder with the same key, and every later update uses it. When the install has finished, `/root/portal` and `/root/key` can be removed. To read the script first: `sudo less /root/portal/infra/poc/install.sh`.
 
 It asks for:
 
@@ -95,7 +109,7 @@ Then it runs by itself for 15 to 25 minutes:
 - checks every container is healthy, the database is migrated, the tunnel container is on its own network only, the outbound firewall is on and the tunnel is connected;
 - prints a **one-time sign-in link** for you on the screen (never in the log).
 
-**Connected over SSH instead of the console?** The install closes inbound SSH, so it stops and asks you to choose: `--admin-cidr <your address>/32` keeps SSH from your address only (keys only), or `--close-ssh` closes it. With curl, options go after `bash -s --`, for example `... | sudo bash -s -- --close-ssh`.
+**Connected over SSH instead of the console?** The install closes inbound SSH, so it stops and asks you to choose: `--admin-cidr <your address>/32` keeps SSH from your address only (keys only), or `--close-ssh` closes it. Add either one at the end of the install line.
 
 **What you see while it works.** Long steps print a plain line first, then "Still working: ... (2 min so far)" every 30 seconds, naming what is still pending (for example the database set-up or the virus scanner), and "Finished: ... (took ...)" at the end. Expect, on a first install: building the portal image 5-10 minutes; setting up the database 5-15 minutes; ClamAV downloading its virus signatures up to 10 minutes. Nothing is cut short: a slow first install just keeps showing these lines. If the lines keep coming, it is working; only a "Stopped:" line or an error message means a step failed.
 
@@ -977,6 +991,12 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 **Where:** Server → System administration → **Check now**, then **Install now** or **Install tonight** (at the start of the restart window, [8.7.1](#871-scheduled-jobs-and-the-restart-window-d-job-times)). Only release tags are offered (never unreleased code, D90).
 
 Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System administration. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
+
+#### Where updates come from: this server's key (D-CODE-KEY)
+
+The Portal update card's line **Updates come from** says how the server fetches the portal's code. Each server makes a key of its own. While GitHub doesn't know it, the card shows the key with the steps: copy it, open **Add deploy key on GitHub** with the login that owns the code, give it the portal's address as its title, leave **Allow write access** off, add it, then press **Check now**. From then on the line says **This server's own key**.
+
+If the line says that GitHub no longer accepts the key, someone removed it there: nothing is installed until you add the key shown on the card again. To cut off a server you no longer use, delete its key on GitHub under the repository's Settings, Deploy keys; the other servers go on.
 
 #### Install new releases automatically: test systems only (D-AUTOINSTALL)
 

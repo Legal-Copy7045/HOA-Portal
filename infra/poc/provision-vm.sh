@@ -2,7 +2,7 @@
 # Hardens the POC VM and installs Docker. infra/poc/install.sh runs it as its
 # first step (D94); on its own, run it INSIDE the VM, from its Proxmox
 # console, as the "hoa" user with sudo, from a release (never main):
-#   curl -fsSLO https://updates.oakcreekhoa.com/raw/HOA-Portal/v<VERSION>/infra/poc/provision-vm.sh
+#   curl -fsSLO PLACEHOLDER
 #   less provision-vm.sh          # read it first
 #   sudo bash provision-vm.sh
 #

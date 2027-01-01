@@ -178,44 +178,53 @@ def test_the_printed_limits_of_the_link_are_the_real_ones(admin):
     assert "works once, for one hour" in front and console_link.MAX_AGE == 3600
 
 
+def _install_parts(data: bytes) -> tuple[str, str, str]:
+    """(repair this server, make a new server's key, install with it), as printed."""
+    commands = _commands(data)
+    [repair] = [c for c in commands if "--repair" in c]
+    [key] = [c for c in commands if "ssh-keygen" in c]
+    [fresh] = [c for c in commands if "git clone" in c]
+    return repair, key, fresh
+
+
 def test_the_printed_install_commands_match_the_installer(admin):
     _sheet, data = _print(admin)
-    repair, fresh = [c for c in _commands(data) if "curl" in c]
+    repair, key, fresh = _install_parts(data)
     guide = (ROOT / "docs/manual/sysadmin-setup.md").read_text()
-    for command in (repair, fresh):
+    for command in (repair, key, fresh):
         parsed = subprocess.run(  # noqa: S603  # nosec B603 - as above
             ["/bin/bash", "-n", "-c", command], capture_output=True, text=True, timeout=10800
         )
         assert parsed.returncode == 0, parsed.stderr
-        words = shlex.split(command.replace("\\\n", " "))
-        url = next(w for w in words if w.startswith("https://"))
-        # The address in the install guide, at this release's tag.
-        assert url.replace(f"/v{settings.APP_RELEASE}/", "/v<VERSION>/") in guide
-        assert (ROOT / url.split(f"/v{settings.APP_RELEASE}/", 1)[1]).is_file()
-        assert words[words.index("|") + 1 :][:2] == ["sudo", "bash"]
-    # The same file on GitHub, for a day the association's domain is down (D-UPDATES-ADDRESS).
-    front = " ".join(_text(data)[0].split())
-    first, second = emergency_sheet.INSTALLER_SWAP
-    hint = f"if {first} fails, type {second} instead"
-    assert hint in front
-    assert front.index(hint) < front.index("curl")  # it counts for the repair command too
-    assert "When asked, paste the token" in front
-    assert emergency_sheet.INSTALLER.replace(first, second).format(tag="v<VERSION>") in guide
+        assert "curl" not in command  # nothing is fetched without the key (D-CODE-KEY)
+    # The install guide says the same, line for line but the portal's own address.
     host = settings.PORTAL_BASE_URL.split("://", 1)[1]
-    asked = fresh.split("bash -s -- ", 1)[1].split()
-    assert asked == ["--hostname", host]  # else the installer's default is one Enter away
-    options = [*asked, *repair.split("bash -s -- ", 1)[1].split()]
-    assert options[2:] == ["--repair"]
-    # The installer itself accepts the option (--help stops it before it does anything).
+    for line in [*key.split("\n"), *fresh.replace(f" --hostname {host}", "").split("\n")]:
+        assert line.strip() in guide, line
+    assert repair == "sudo bash /opt/hoa-portal/infra/poc/install.sh --repair"
+    # One key file and one clone all the way through.
+    clone, install = (shlex.split(c) for c in fresh.replace("\\\n", " ").split("\n"))
+    made = shlex.split(key.split("\n", 1)[0])[-1]
+    assert clone[1] == f"GIT_SSH_COMMAND=ssh -i {made}"
+    assert clone[2:] == ["git", "clone", emergency_sheet.CODE, emergency_sheet.CODE_CLONE]
+    assert install[:3] == ["sudo", "bash", f"{clone[-1]}/infra/poc/install.sh"]
+    assert install[3:] == ["--code-key", made, "--hostname", host]
+    lib = (ROOT / "infra/poc/lib.sh").read_text()
+    repository = emergency_sheet.CODE.split(":", 1)[1].removesuffix(".git")
+    assert f'CODE_REPO="{repository}"' in lib  # the servers fetch the same one
+    assert emergency_sheet.GITHUB_PRINT in lib
+    front = " ".join(_text(data)[0].split())
+    assert repository in front.replace(" ", "") or repository in front
+    assert "Paste the token" in front and emergency_sheet.GITHUB_PRINT[:12] in front
+    # The installer itself accepts the options (--help stops it before it does anything).
     helped = subprocess.run(  # noqa: S603  # nosec B603 - --help only
-        ["/bin/bash", str(ROOT / "infra/poc/install.sh"), *options, "--help"],
+        ["/bin/bash", str(ROOT / "infra/poc/install.sh"), *install[3:], "--repair", "--help"],
         capture_output=True,
         text=True,
         timeout=10800,
     )
-    assert helped.returncode == 0 and "--repair" in helped.stdout
+    assert helped.returncode == 0 and "--repair" in helped.stdout and "--code-key" in helped.stdout
     # The size of the new server is what the installer asks for.
-    front = " ".join(_text(data)[0].split())
     for needed in ("Ubuntu 24.04", "2 CPUs", "4 GB memory"):
         assert needed in front
     script = (ROOT / "infra/poc/install.sh").read_text()
@@ -265,7 +274,7 @@ def test_every_page_and_button_a_step_names_is_there(admin, director, settings):
 
     named = {
         words
-        for style, text in emergency_sheet._steps("x", "x", "x")
+        for style, text in emergency_sheet._steps("x", "x")
         if style == "para"
         for words in re.findall(r"\*\*(.+?)\*\*", text)
         if not words.startswith("If ")
@@ -677,9 +686,10 @@ def test_a_portal_in_another_folder_is_named_as_it_is(admin, settings):
     commands = _commands(_print(admin)[1])
     [signin] = [c for c in commands if "breakglass" in c]
     assert signin.startswith("cd '/srv/my portal'\n")
-    repair, fresh = [c for c in commands if "curl" in c]
-    assert "sudo APP_DIR='/srv/my portal' bash -s -- --repair" in repair
-    assert "APP_DIR" not in fresh  # a new server gets the installer's own folder
+    [repair] = [c for c in commands if "--repair" in c]
+    assert shlex.split(repair)[2] == "/srv/my portal/infra/poc/install.sh"
+    [fresh] = [c for c in commands if "git clone" in c]
+    assert "my portal" not in fresh  # a new server gets the installer's own folder
 
 
 def test_the_scripts_tell_the_portal_its_folder(tmp_path):

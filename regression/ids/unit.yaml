@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67507
+# highest issued: UNIT-67616
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -4633,7 +4633,7 @@ UNIT-4644: "core/tests/test_install.py::test_make_env_still_asks_when_run_by_han
 UNIT-4645: "core/tests/test_install.py::test_make_env_takes_the_token_from_a_file_and_refuses_a_bad_hostname"
 UNIT-4646: "core/tests/test_install.py::test_checkout_release_puts_a_fresh_clone_at_the_newest_release_and_never_resets"
 UNIT-4647: "core/tests/test_install.py::test_curl_bootstrap_clones_the_newest_release_and_hands_over_to_its_install_script"
-UNIT-4648: "core/tests/test_install.py::test_the_bootstrap_address_is_pinned_to_a_release_tag_never_main"
+UNIT-4648: "core/tests/test_install.py::test_the_guides_install_with_a_key_and_the_code_is_a_release_never_main"
 UNIT-4649: "core/tests/test_install.py::test_install_calls_the_step_scripts_instead_of_repeating_them"
 UNIT-4650: "core/tests/test_install.py::test_new_and_changed_scripts_pass_shellcheck[install.sh]"
 UNIT-4651: "core/tests/test_install.py::test_new_and_changed_scripts_pass_shellcheck[make-env.sh]"
@@ -31312,3 +31312,20 @@ UNIT-67504: "comms/tests/test_sms_helper.py::test_its_runs_never_crowd_the_list_
 UNIT-67505: "comms/tests/test_sms_helper.py::test_a_stop_in_words_counts_even_while_held_after_a_restore"
 UNIT-67506: "comms/tests/test_sms_helper.py::test_a_failed_read_while_held_still_moves_the_start"
 UNIT-67507: "comms/tests/test_sms_helper.py::test_other_numbers_never_keep_an_emergency_from_its_answer"
+UNIT-67600: "core/tests/test_update_card.py::test_the_card_gives_the_key_to_add_until_github_knows_it"
+UNIT-67601: "core/tests/test_update_card.py::test_only_those_who_run_updates_are_asked_to_add_the_key"
+UNIT-67602: "core/tests/test_code_key.py::test_updates_move_to_the_key_only_once_github_accepts_it"
+UNIT-67603: "core/tests/test_code_key.py::test_a_key_taken_away_stops_updates_and_adding_it_again_mends_them"
+UNIT-67604: "core/tests/test_code_key.py::test_no_answer_changes_nothing"
+UNIT-67605: "core/tests/test_code_key.py::test_an_address_set_by_hand_is_left_alone"
+UNIT-67606: "core/tests/test_code_key.py::test_github_is_checked_by_its_published_key_and_no_other_setting_counts"
+UNIT-67607: "core/tests/test_code_key.py::test_only_the_public_half_leaves_the_server"
+UNIT-67608: "core/tests/test_code_key.py::test_a_key_brought_along_replaces_the_servers_own"
+UNIT-67609: "core/tests/test_code_key.py::test_the_page_asks_for_the_key_only_while_github_does_not_know_it[waiting-True]"
+UNIT-67610: "core/tests/test_code_key.py::test_the_page_asks_for_the_key_only_while_github_does_not_know_it[refused-True]"
+UNIT-67611: "core/tests/test_code_key.py::test_the_page_asks_for_the_key_only_while_github_does_not_know_it[ok-False]"
+UNIT-67612: "core/tests/test_code_key.py::test_the_page_asks_for_the_key_only_while_github_does_not_know_it[unreachable-False]"
+UNIT-67613: "core/tests/test_code_key.py::test_the_page_asks_for_the_key_only_while_github_does_not_know_it[other-False]"
+UNIT-67614: "core/tests/test_code_key.py::test_nothing_is_shown_before_the_server_reported_or_for_an_odd_value"
+UNIT-67615: "core/tests/test_install.py::test_a_new_server_installs_with_its_own_key[accepted]"
+UNIT-67616: "core/tests/test_install.py::test_a_new_server_installs_with_its_own_key[not_on_github]"

@@ -374,3 +374,27 @@ def test_system_status_never_says_up_to_date_beside_a_failed_check(client, admin
     page = " ".join(ops_page(client, "system_status").content.decode().split())
     assert "Not known: the last check did not work" in page
     assert 'data-testid="update-check-error"' in page
+
+
+# --- D-CODE-KEY: this server's own key for the portal's code -----------------------------------
+
+KEY = "ssh-ed25519 " + "A" * 68
+
+
+def test_the_card_gives_the_key_to_add_until_github_knows_it(client, admin):
+    _status(code_key_state="waiting", code_key_public=KEY)
+    card = _card(client)
+    assert 'data-testid="code-key-add"' in card and KEY in card
+    assert "https://github.com/suspicious-goose/HOA-Portal/settings/keys/new" in card
+    assert "Allow write access" in card
+    _status(code_key_state="ok", code_key_public=KEY)
+    card = _card(client)
+    assert "This server&#x27;s own key" in card
+    assert "code-key-add" not in card and KEY not in card
+
+
+def test_only_those_who_run_updates_are_asked_to_add_the_key(client):
+    _status(code_key_state="refused", code_key_public=KEY)
+    client.force_login(make_member(board=True, lots=[LotFactory()]))
+    card = _card(client)
+    assert "GitHub no longer accepts this server" in card and KEY not in card

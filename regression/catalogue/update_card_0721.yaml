@@ -20,3 +20,7 @@
   since: 0.91.2
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_update_card\\.py::test_(a_failed_check|a_working_check|a_release_older|release_is_older|system_status_never)", "^unit:core/tests/test_infra_scripts\\.py::test_any_branch_but_main", "^unit:core/tests/test_release_preview_agent\\.py::test_(install_from_another_branch|a_server_commit_on_main|a_server_left|the_release_check_offers|a_failed_release_check|a_failed_update_clears|a_failed_update_stays|the_check_clears)"]
+- feature: "Each server fetches the code with its own key (D-CODE-KEY, owner 2026-12-31): the update check makes the key, tries it on GitHub (pinned host key) and moves updates to it once accepted, never back by itself; no answer or an address set by hand changes nothing; the Portal update card says where updates come from and gives the key to those who run updates while GitHub does not know it; a new server installs with its own key into its own folder; only the public half is ever reported"
+  since: 0.240.0
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_code_key\\.py::", "^unit:core/tests/test_update_card\\.py::test_(the_card_gives_the_key|only_those_who_run)", "^unit:core/tests/test_install\\.py::test_a_new_server_installs_with_its_own_key", "^manual:a server's own key for the code"]

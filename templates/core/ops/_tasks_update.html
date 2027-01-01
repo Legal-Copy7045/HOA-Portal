@@ -5,10 +5,17 @@
         <li data-testid="update-running"><span>Running</span><span>Version {{ update.running }} <span class="small muted">(build {{ update.build }})</span></span></li>
         <li data-testid="update-newest"><span>Newest release</span><span>{{ update.newest }}</span></li>
         <li data-testid="update-checked"><span>Last checked</span><span{% if update.out_of_date %} class="status tone-warning"{% endif %}>{{ update.checked }}{% if update.out_of_date %}, out of date{% endif %}</span></li>
+        {% if update.code_key %}<li data-testid="update-code-key"><span>Updates come from</span><span{% if update.code_key.tone != "success" %} class="status tone-{{ update.code_key.tone }}"{% endif %}>{{ update.code_key.words }}</span></li>{% endif %}
         <li data-testid="update-last"><span>Last update</span><span>{{ update.last }}</span></li>
       </ul>
       <p class="small"><span class="status tone-{{ update.tone }}" data-testid="update-pill">{{ update.pill }}</span> {{ update.detail }}</p>
       {% if update.check_error and update.check_error not in update.detail %}<p class="small" data-testid="update-check-error">The last check did not work: {{ update.check_error }}</p>{% endif %}
+      {% if can_run and update.code_key.add %}<div class="alert warning" data-testid="code-key-add">{% icon "alert" %}<div><strong>Add this server's key to GitHub</strong>
+        <ol class="small"><li>Copy the key: <code class="break-all">{{ update.code_key.add }}</code></li>
+          <li>Open <a href="{{ update.code_key.add_url }}" rel="noopener noreferrer" target="_blank">Add deploy key on GitHub</a> with the login that owns the portal's code.</li>
+          <li>Title: {{ update.code_key.title }}. Paste the key, leave “Allow write access” off, and choose Add key.</li>
+          <li>Come back and press Check now. This box goes away once GitHub accepts the key.</li></ol>
+        <p class="small muted">The key only lets this server read the portal's code. It is not a secret.</p></div></div>{% endif %}
       {% include "core/partials/release_preview_box.html" with back=True %}
       {% include "core/partials/auto_install_box.html" with back=True %}
       {% if can_run %}<div class="row-actions" data-testid="update-actions">

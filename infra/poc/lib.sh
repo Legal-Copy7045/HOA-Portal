@@ -602,6 +602,113 @@ release_git() {
   fi
 }
 
+# --- This server's own key for the portal's code (D-CODE-KEY) -----------------
+# The code may be private, so each server signs in to GitHub with a key of its
+# own: made here, never leaving the server, and added by a person to the
+# repository's deploy keys, where it can only read that one repository. Until
+# GitHub accepts it, updates keep coming from the public address; from the
+# first time it is accepted they come from GitHub with the key, and nothing
+# goes back to the public address by itself.
+
+CODE_REPO="suspicious-goose/HOA-Portal"
+CODE_SSH_URL="ssh://git@ssh.github.com:443/$CODE_REPO.git"  # port 443: open wherever https is
+CODE_KEY_DIR="${HOA_CODE_KEY_DIR:-/etc/hoa-portal-code-key}"
+# GitHub's own Ed25519 host key, as GitHub publishes it (SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU).
+CODE_HOST_KEY="[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+
+# code_ssh_command: how git reaches GitHub with the key. Nothing of the user's
+# own ssh settings counts, and a host with another key is refused.
+code_ssh_command() {
+  printf 'ssh -F /dev/null -i %s/key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=%s/known_hosts' \
+    "$CODE_KEY_DIR" "$CODE_KEY_DIR"
+}
+
+# code_key_ensure <owner> [<key file to take over>]: the key, readable only by
+# the user who owns the checkout (git runs as them). An existing key is kept.
+code_key_ensure() {
+  local owner="$1" given="${2:-}" work
+  install -d -m 0755 "$CODE_KEY_DIR" || return 1
+  if [ -n "$given" ]; then
+    ssh-keygen -y -P '' -f "$given" >/dev/null 2>&1 \
+      || { echo "$given is not a private key without a passphrase." >&2; return 1; }
+  fi
+  if [ -n "$given" ] || [ ! -s "$CODE_KEY_DIR/key" ]; then
+    command -v ssh-keygen >/dev/null 2>&1 || { echo "ssh-keygen is not installed." >&2; return 1; }
+    work="$(mktemp -d "$CODE_KEY_DIR/.new.XXXXXX")" || return 1
+    if [ -n "$given" ]; then
+      ( umask 077; cat "$given" >"$work/key" )
+    else
+      ssh-keygen -q -t ed25519 -N '' -C "hoa-portal" -f "$work/key" </dev/null || { rm -rf "$work"; return 1; }
+    fi
+    chmod 400 "$work/key"
+    mv -f "$work/key" "$CODE_KEY_DIR/key" || { rm -rf "$work"; return 1; }
+    rm -rf "$work" "$CODE_KEY_DIR/key.pub"
+  fi
+  # Root may read it whoever owns it; ssh refuses a key others can read.
+  if [ "$(stat -c %U "$CODE_KEY_DIR/key")" != "$owner" ]; then chown "$owner" "$CODE_KEY_DIR/key" || return 1; fi
+  if [ ! -s "$CODE_KEY_DIR/key.pub" ]; then
+    if ! ssh-keygen -y -P '' -f "$CODE_KEY_DIR/key" >"$CODE_KEY_DIR/key.pub.new" 2>/dev/null; then
+      rm -f "$CODE_KEY_DIR/key.pub.new"
+      return 1
+    fi
+    mv -f "$CODE_KEY_DIR/key.pub.new" "$CODE_KEY_DIR/key.pub"
+    chmod 644 "$CODE_KEY_DIR/key.pub"
+  fi
+  printf '%s\n' "$CODE_HOST_KEY" >"$CODE_KEY_DIR/known_hosts"
+  chmod 644 "$CODE_KEY_DIR/known_hosts"
+}
+
+# code_key_public: the public half as one line (type and key), to add on GitHub.
+code_key_public() {
+  awk 'NR == 1 && $1 == "ssh-ed25519" && $2 ~ /^[A-Za-z0-9+\/=]+$/ { print $1, $2 }' "$CODE_KEY_DIR/key.pub" 2>/dev/null
+}
+
+# code_key_try <owner> <dir>: does GitHub let this key read the code? Prints
+# ok, refused (not added, or removed) or unreachable (no answer, try later).
+code_key_try() {
+  local out
+  if out="$(release_git "$1" "$2" -c core.sshCommand="$(code_ssh_command)" \
+        ls-remote "$CODE_SSH_URL" refs/heads/main 2>&1 </dev/null)" \
+      && grep -qE '^[0-9a-f]{40}[[:space:]]refs/heads/main$' <<<"$out"; then
+    echo ok
+  elif grep -qiE 'permission denied|repository not found|access denied' <<<"$out"; then
+    echo refused
+  else
+    echo unreachable
+  fi
+}
+
+# code_source_refresh <owner> <dir>: make the key when there is none, try it
+# and use it once GitHub accepts it. Sets CODE_KEY_STATE:
+#   ok       updates come from GitHub with this server's key
+#   waiting  the key is not on GitHub yet; updates use the public address
+#   refused  the key was in use and GitHub refuses it now
+#   unreachable, no-key (could not be made), other (an address set by hand: left alone)
+# shellcheck disable=SC2034  # read by portal-agent.sh
+code_source_refresh() {
+  local owner="$1" dir="$2" remote answer
+  remote="$(release_git "$owner" "$dir" remote get-url origin 2>/dev/null)" || remote=""
+  case "$remote" in
+    "$CODE_SSH_URL"|https://updates.oakcreekhoa.com/HOA-Portal|https://updates.oakcreekhoa.com/HOA-Portal.git) ;;
+    "https://github.com/$CODE_REPO"|"https://github.com/$CODE_REPO.git") ;;
+    *) CODE_KEY_STATE=other; return 0 ;;
+  esac
+  code_key_ensure "$owner" || { CODE_KEY_STATE=no-key; return 0; }
+  answer="$(code_key_try "$owner" "$dir")"
+  if [ "$answer" = ok ]; then
+    if release_git "$owner" "$dir" config core.sshCommand "$(code_ssh_command)" \
+       && release_git "$owner" "$dir" remote set-url origin "$CODE_SSH_URL"; then
+      CODE_KEY_STATE=ok
+    else
+      CODE_KEY_STATE=no-key
+    fi
+  elif [ "$answer" = refused ] && [ "$remote" != "$CODE_SSH_URL" ]; then
+    CODE_KEY_STATE=waiting
+  else
+    CODE_KEY_STATE="$answer"
+  fi
+}
+
 # checkout_release <dir> <user>: put the checkout's main branch at the newest
 # release tag on origin/main (D90, the same pick_release_tag as
 # update-portal.sh and the agent). The one code path for the first checkout

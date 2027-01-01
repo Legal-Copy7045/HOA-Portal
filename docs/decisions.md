@@ -6422,3 +6422,15 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 **Choices made**: balances, payments, requests and everything else about a person or home are never texted, as before: the answer is a link to sign in. Meetings, events, announcements, the guides and the governing documents are answered in the text. Only a confirmed number gets answers; an unknown one is told once a month how to confirm it. "Thanks" and "OK" get no answer. A question that can't be answered is sent to the board without asking first, at most 5 a day per person. The board's reply is announced by a text with its link, never its words, as in the email. The question itself is not kept with the login. A message that sounds like an emergency is answered with "call 911" first. One board member turns the feature on.
 
 **Trade-off**: a sender's number can be faked. The answer still goes to the real owner of the number, so nothing leaks, but someone could use up a neighbor's questions or put a request to the board in their name; the request says that it came by text. Twilio keeps the words of texts in its own log. The Twilio registration describes notices, not conversations; its use case, Low Volume Mixed, allows several kinds of messages, and people write first.
+
+## D-CODE-KEY. Each server fetches the code with a key of its own (owner, 2026-12-31)
+
+The owner chose to make the repository private. Both servers fetched it without signing in, so this comes first.
+
+1. **The key.** Each server makes an Ed25519 key that never leaves it. A person adds the public half to the repository's deploy keys, where it reads that one repository, can't write, and doesn't expire. Cancelling one server's key leaves the other alone.
+2. **No step on the server.** The agent makes and tries the key with every update check. The Portal update card shows it to sysadmins until GitHub accepts it; then updates move to it by themselves.
+3. **Never back by itself.** Once a server used its key it doesn't return to the public address: a key taken away stops updates, and the card says so. Adding it again mends it at the next check.
+4. **A new server** makes its own key before the install; someone with the GitHub login adds it. *Not chosen*: a third key in the recovery kit. The kit is opened in the portal, which a new server doesn't have yet, and a shared key is one more secret to keep.
+5. **The emergency sheet** therefore always lists the GitHub login, and its commands fetch nothing from the public address. Repairing runs the installer the server already has.
+
+This ends the trade-off of D-UPDATES-ADDRESS for a server with a key: whoever controls the association's web address can no longer choose what it installs. In exchange a rebuild needs the GitHub login. A renamed GitHub account is followed by GitHub's own redirect, as long as nobody takes the old name.

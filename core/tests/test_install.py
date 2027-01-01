@@ -592,12 +592,13 @@ def test_curl_bootstrap_clones_the_newest_release_and_hands_over_to_its_install_
     assert result.returncode == 1 and "No tunnel token" in result.stderr
 
 
-def test_the_bootstrap_address_is_pinned_to_a_release_tag_never_main():
+def test_the_guides_install_with_a_key_and_the_code_is_a_release_never_main():
     readme = (POC / "README.md").read_text()
     script = (POC / "install.sh").read_text()
-    pinned = r"https://updates\.oakcreekhoa\.com/raw/HOA-Portal/v[0-9<]"
-    assert re.search(pinned + r"[^ ]*/infra/poc/install\.sh \| sudo bash", readme)
-    assert re.search(pinned + r"[^ ]*/infra/poc/install\.sh \| sudo bash", script)
+    guide = (POC.parent.parent / "docs" / "manual" / "sysadmin-setup.md").read_text()
+    for text in (readme, guide):  # D-CODE-KEY: nothing is fetched without the server's key
+        assert "--code-key /root/key" in text
+        assert not re.search(r"curl[^\n]*HOA-Portal", text)
     for text in (readme, script, (POC / "provision-vm.sh").read_text()):
         assert "HOA-Portal/main/" not in text
     # The checkout follows the same release picker as update-portal.sh.
@@ -617,10 +618,10 @@ def test_no_install_or_recovery_address_names_the_old_github_account():
     assert len(files) > 10
     old = [str(p.relative_to(root)) for p in files if "legal-copy7045" in p.read_text().lower()]
     assert old == []
-    # An example release older than 0.216.1 still clones from the old name (EXP-001).
+    # An example release older than 0.216.1 would still clone from the old name (EXP-001).
     for guide in ("infra/poc/README.md", "docs/manual/sysadmin-setup.md"):
         tags = re.findall(r"\bv(\d+)\.(\d+)\.(\d+)\b", (root / guide).read_text())
-        assert tags and all(tuple(map(int, t)) >= (0, 216, 1) for t in tags), guide
+        assert all(tuple(map(int, t)) >= (0, 216, 1) for t in tags), guide
 
 
 @pytest.mark.skipif(GIT is None, reason="git not installed")
@@ -682,6 +683,68 @@ def test_a_first_download_falls_back_to_github_only_from_the_default_address(
     else:
         assert f"Could not fetch the code from {gone}" in result.stderr
         assert not (target / "VERSION").exists()
+
+
+@pytest.mark.skipif(GIT is None, reason="git not installed")
+@pytest.mark.parametrize("known", [True, False], ids=["accepted", "not_on_github"])
+def test_a_new_server_installs_with_its_own_key(tmp_path, known):
+    """D-CODE-KEY: from a clone made with the key, the portal goes to its own folder at the newest
+    release, and that checkout keeps the key for its later updates."""
+    from core.tests.test_code_key import FAKE_KEYGEN, FAKE_SSH, SSH
+
+    origin = _origin(tmp_path)
+    clone = tmp_path / "portal"
+    _git("clone", "-q", str(origin), str(clone), cwd=tmp_path)  # main's tip, unreleased
+    box = Box(tmp_path / "box")
+    key, accepted = tmp_path / "codekey", tmp_path / "known"
+    key.write_text("PRIVATE AAAAnewserver\n")
+    accepted.write_text(key.read_text() if known else "")
+    ssh = FAKE_SSH.format(
+        log=tmp_path / "ssh.log", down=tmp_path / "down", known=accepted, origin=origin
+    )
+    for name, body in (("ssh", ssh), ("ssh-keygen", FAKE_KEYGEN)):
+        (box.bin / name).write_text(body)
+        (box.bin / name).chmod(0o755)
+    target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
+    result = subprocess.run(  # noqa: S603  # nosec B603
+        [
+            BASH,
+            str(clone / "infra" / "poc" / "install.sh"),
+            "--code-key",
+            str(key),
+            "--skip-first-officer",
+        ],
+        capture_output=True,
+        text=True,
+        env=script_env(
+            {
+                "PATH": f"{box.bin}:/usr/sbin:/usr/bin:/sbin:/bin",
+                "HOA_INSTALL_LOG": str(box.log),
+                "HOA_INSTALL_STATE_DIR": str(box.state),
+                "HOA_OS_RELEASE": str(box.os_release),
+                "HOA_MEMINFO": str(box.meminfo),
+                "HOA_CHECK_WAIT": "0",
+                "HOA_EGRESS_BIN": str(box.bin / "hoa-egress-firewall"),
+                "HOA_CODE_KEY_DIR": str(keys),
+                "HOME": str(tmp_path),
+                "APP_DIR": str(target),
+                "APP_USER": "root",
+            }
+        ),
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+        timeout=3 * 3600,
+    )
+    assert result.returncode == 1
+    if not known:
+        assert f"Could not fetch the code from {SSH}" in result.stderr
+        return
+    assert "No tunnel token" in result.stderr, result.stderr  # the release's install.sh took over
+    assert (target / "VERSION").read_text() == "0.10.0\n"
+    assert not (target / "UNRELEASED").exists()
+    assert _git("remote", "get-url", "origin", cwd=target).strip() == SSH
+    assert str(keys / "key") in _git("config", "core.sshCommand", cwd=target)
 
 
 def test_install_calls_the_step_scripts_instead_of_repeating_them():

@@ -59,9 +59,12 @@ UNSTORED_GRACE = datetime.timedelta(days=1)  # before an unconfirmed print is em
 
 DEFAULT_DIR = "/opt/hoa-portal"  # the installer's own (infra/poc/install.sh)
 COMPOSE = "sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml"
-INSTALLER = "https://updates.oakcreekhoa.com/raw/HOA-Portal/{tag}/infra/poc/install.sh"
-# What to type in place of the first with the second, for a day the association's domain is down.
-INSTALLER_SWAP = ("updates.oakcreekhoa.com/raw", "raw.githubusercontent.com/suspicious-goose")
+INSTALLER = "infra/poc/install.sh"  # in the portal's folder, and in a clone of its code
+CODE_REPO = "suspicious-goose/HOA-Portal"
+CODE = f"git@github.com:{CODE_REPO}.git"
+CODE_KEY = "/root/key"  # a new server's own key for the code (D-CODE-KEY)
+CODE_CLONE = "/root/portal"
+GITHUB_PRINT = "+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"  # GitHub's published host key
 
 
 class SheetError(ValueError):
@@ -119,8 +122,9 @@ ALWAYS: dict[str, str] = {
     "vault": "Shared password manager",
     "github": "GitHub (the portal's program)",
 }
-# Not every association has these: "we don't have one" leaves the line out.
-OPTIONAL = frozenset({"vault", "github"})
+# Not every association has this: "we don't have one" leaves the line out. GitHub is never
+# left out: a new server gets the portal's program with that login (D-CODE-KEY).
+OPTIONAL = frozenset({"vault"})
 KIT_LINES = {"kit": "The kit is kept", "kit_words": "Its passphrase is kept"}
 PEOPLE_LINES = {
     "envelope_1": "Can open this envelope (name, phone)",
@@ -235,23 +239,38 @@ def signin_command(email: str, actor: str) -> list[str]:
     ]
 
 
-def install_command(tag: str, *, address: str = "", repair: bool = False) -> list[str]:
-    """Repair this server, or set up a new one at ``address``."""
-    options = "--repair" if repair else f"--hostname {_host(address)}"
-    folder = settings.HOST_APP_DIR
-    # Repairing somewhere else than the installer's own folder would make a second copy.
-    elsewhere = repair and folder != DEFAULT_DIR
-    where = f"APP_DIR={shlex.quote(folder)} " if elsewhere else ""
-    end = f"  | sudo {where}bash -s -- {options}"
-    return ["curl -fsSL \\", f"  {INSTALLER.format(tag=tag)} \\", end]
+def repair_command() -> list[str]:
+    """Repair this server with the installer it already has."""
+    return [f"sudo bash {shlex.quote(settings.HOST_APP_DIR)}/{INSTALLER} --repair"]
+
+
+def key_commands() -> list[str]:
+    """A new server's key for the code, shown as a code to scan with a phone."""
+    return [
+        f"sudo ssh-keygen -q -t ed25519 -N '' -f {CODE_KEY}",
+        "sudo apt-get update; sudo apt-get install -y git qrencode",
+        f"sudo cat {CODE_KEY}.pub | tee /dev/tty | qrencode -t UTF8",
+    ]
+
+
+def install_commands(address: str) -> list[str]:
+    """Set up a new server at ``address`` with that key."""
+    return [
+        f'sudo GIT_SSH_COMMAND="ssh -i {CODE_KEY}" git clone \\',
+        f"  {CODE} {CODE_CLONE}",
+        *_fitting(f"sudo bash {CODE_CLONE}/{INSTALLER} --code-key {CODE_KEY}", address),
+    ]
+
+
+def _fitting(command: str, address: str) -> list[str]:
+    """One line, or two when the portal's address is too long for it."""
+    option = f"--hostname {_host(address)}"
+    whole = f"{command} {option}"
+    return [whole] if len(whole) <= LINE_CHARS else [f"{command} \\", f"  {option}"]
 
 
 def _host(address: str) -> str:
     return address.split("://", 1)[-1].split("/", 1)[0]
-
-
-def _tag() -> str:
-    return f"v{settings.APP_RELEASE}"
 
 
 @dataclass(frozen=True)
@@ -274,7 +293,7 @@ PAGES: tuple[Page, ...] = (
 )
 
 
-def _steps(address: str, email: str, tag: str) -> list:
+def _steps(address: str, email: str) -> list:
     """The four situations. ``steps_text`` fingerprints this with stand-ins,
     so only a change of the words or commands counts as a change here."""
 
@@ -290,13 +309,12 @@ def _steps(address: str, email: str, tag: str) -> list:
             "Use the portal. One board member opens **People**, the person's page, "
             "**Start a sign-in reset**. A different board member opens **Decisions waiting for "
             "you**, presses **Approve for the board and show code** and reads the code to the "
-            "person by phone or face to face. The person signs in with their email address and "
-            "types the code."
+            "person, who signs in with their email address and types it."
         ),
         ("formhead", "B. Nobody can approve a reset"),
         step(
-            "1. Open the server's console (the login is on the other side) and type this. It "
-            "removes the person's old passkeys, apps and recovery codes, and the board is emailed."
+            "1. Open the server's console (login: other side) and type this. It removes the "
+            "person's passkeys, apps and codes."
         ),
         *typed(signin_command(email, email)),
         step(
@@ -306,8 +324,8 @@ def _steps(address: str, email: str, tag: str) -> list:
         ),
         step(
             "3. If it answers that two other board members can sign in, use A. If they can't sign "
-            f"in or be reached either, type it again with {LOCKED_OUT} at the end. That is logged "
-            "and emailed to the whole board; tell them too."
+            f"in or be reached either, type it again with {LOCKED_OUT} at the end. The whole "
+            "board is emailed."
         ),
         ("formhead", "C. The sysadmin is gone for good"),
         step(
@@ -319,23 +337,25 @@ def _steps(address: str, email: str, tag: str) -> list:
         step(
             f"Look from another connection at {address}, and at cloudflarestatus.com: if "
             "Cloudflare is down, wait. If the server is there, restart it from its provider's "
-            "page. Still down after 15 minutes: type this on its console. It repairs and loses "
-            f"nothing. Here and below, if {INSTALLER_SWAP[0]} fails, type {INSTALLER_SWAP[1]} "
-            "instead."
+            "page. Still down after 15 minutes: type this there."
         ),
-        *typed(install_command(tag, repair=True)),
+        *typed(repair_command()),
         step(
             "**If the server is lost**, get a new one (Ubuntu 24.04 LTS, 2 CPUs, 4 GB memory, "
-            "40 GB disk) and a tunnel token (Cloudflare, Zero Trust, Networks, Tunnels, the "
-            "portal's tunnel). On its console type this. When asked, paste the token and give "
-            "your name and email:"
+            "40 GB disk) and a tunnel token (Cloudflare, Zero Trust, Networks, Tunnels). Type "
+            "this on its console; it shows a key:"
         ),
-        *typed(install_command(tag, address=address)),
+        *typed(key_commands()),
+        step(
+            f"Add that key at github.com/{CODE_REPO}/settings/keys "
+            "(GitHub login: other side), without write access. Type this. Say yes only to a "
+            f"fingerprint starting {GITHUB_PRINT[:12]}. Paste the token if asked:"
+        ),
+        *typed(install_commands(address)),
         step(
             "Open the link it shows. Under System administration choose **Restore from a recovery "
-            "kit** (you need the kit and its passphrase), then **Restore from a backup** and the "
-            "newest off-site one from before the loss. Sign in again and **Make this the "
-            "production site**, or owners get no email."
+            "kit**, then **Restore from a backup** and the newest off-site one from before the "
+            "loss. Then **Make this the production site**, so email goes out."
         ),
     ]
 
@@ -412,10 +432,10 @@ def parts(facts: Facts | None = None) -> list[Part]:
 
 
 def steps_text() -> str:
-    """The words and commands themselves. The release tag is left out: the
-    installer of any release fetches the newest one, so a new release alone
-    never makes a printed sheet wrong."""
-    return json.dumps(_steps("ADDRESS", "EMAIL", "TAG") + _storage_notes())
+    """The words and commands themselves. No release is named: the
+    installer fetches the newest one, so a new release alone never makes a
+    printed sheet wrong."""
+    return json.dumps(_steps("ADDRESS", "EMAIL") + _storage_notes())
 
 
 def _fingerprint(part: Part, salt: str) -> str:
@@ -465,7 +485,7 @@ def render(number: str, printed_at, printed_by: str, facts: Facts | None = None)
         ("normal", f"**Portal:** {pdf.plain(address)}"),
         ("normal", f"**Sysadmin{'s' if len(people) > 1 else ''}:** {named}"),
         ("gap", ""),
-        *_steps(pdf.plain(address), actor, _tag()),
+        *_steps(pdf.plain(address), actor),
     ]
     if any(style == "mono" and len(line) > LINE_CHARS for style, line in front):
         raise SheetError(
