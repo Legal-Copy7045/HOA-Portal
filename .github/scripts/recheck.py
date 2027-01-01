@@ -12,7 +12,7 @@ import time
 import urllib.request
 
 API = "https://api.github.com"
-WAITS = 120  # times 15 seconds: half an hour
+WAITS = 20  # times 15 seconds: five minutes
 
 
 def call(path: str, method: str = "GET"):
@@ -60,12 +60,18 @@ def recheck(repo: str, pr: str, sha: str, call=call, sleep=time.sleep) -> tuple[
         if run["status"] == "completed":
             break
         job = result(run)
-        if run["run_attempt"] == 1 and (job is None or job["status"] != "completed"):
+        # Not started, whichever attempt: it may be waiting for the very runner this job holds.
+        # In a first attempt one that runs was left alone before as well: it reads them at its end.
+        if (
+            job is None
+            or job["status"] not in ("completed", "in_progress")
+            or (run["run_attempt"] == 1 and job["status"] != "completed")
+        ):
             return 0, "CI is still running: its ci-result will read the conversations."
         sleep(15)
         run = latest() or run
     if run["status"] != "completed":
-        return 1, "The CI run is still going 30 minutes after its ci-result."
+        return 1, "The CI run is still going five minutes after its ci-result."
     if newer():  # a push during the wait
         return 0, gone
     job = result(run)

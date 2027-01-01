@@ -154,6 +154,8 @@ RERUN = ["repos/o/r/actions/jobs/7/rerun"]
         (["abc", "new"], [("in_progress", 1), ("completed", 1)], "completed", 0, []),
         (["abc"], [("in_progress", 1)], "completed", 1, []),  # never ends: red, nothing re-run
         (["abc"], [("completed", 1)], None, 0, []),
+        # Waiting for a runner, maybe this one: never hold it.
+        (["abc"], [("in_progress", 2)], "queued", 0, []),
     ],
     ids=[
         "ended",
@@ -166,6 +168,7 @@ RERUN = ["repos/o/r/actions/jobs/7/rerun"]
         "pushed-meanwhile",
         "never-ends",
         "no-gate",
+        "rerun-waiting",
     ],
 )
 def test_the_recheck_reruns_ci_result_alone_and_only_when_it_has_ended(

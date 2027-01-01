@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67655
+# highest issued: UNIT-67663
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31368,3 +31368,11 @@ UNIT-67652: "core/tests/test_template_db.py::test_what_cannot_be_told_from_the_t
 UNIT-67653: "core/tests/test_template_db.py::test_what_cannot_be_told_from_the_text_counts_the_whole_file[missing]"
 UNIT-67654: "core/tests/test_template_db.py::test_what_cannot_be_told_from_the_text_counts_the_whole_file[from-a-star]"
 UNIT-67655: "core/tests/test_template_db.py::test_every_module_todays_migrations_import_is_read_by_name"
+UNIT-67656: "core/tests/test_ci_local_runner.py::test_no_job_leaves_the_pcs_shared_checkout_without_file_contents"
+UNIT-67657: "core/tests/test_ci_aikido_last.py::test_the_recheck_reruns_ci_result_alone_and_only_when_it_has_ended[rerun-waiting]"
+UNIT-67658: "core/tests/test_full_check_workflow.py::test_the_pcs_folder_names_never_reach_the_public_artifact"
+UNIT-67659: "core/tests/test_template_db.py::test_a_statement_that_fills_what_a_migration_uses_counts[loop]"
+UNIT-67660: "core/tests/test_template_db.py::test_a_statement_that_fills_what_a_migration_uses_counts[comprehension]"
+UNIT-67661: "core/tests/test_template_db.py::test_a_statement_that_fills_what_a_migration_uses_counts[helper]"
+UNIT-67662: "core/tests/test_template_db.py::test_a_statement_that_fills_what_a_migration_uses_counts[decorator]"
+UNIT-67663: "core/tests/test_template_db.py::test_a_statement_that_fills_what_a_migration_uses_counts[assigned]"

@@ -39,7 +39,10 @@ jobs:
       github.event.check_run.app.slug == 'coderabbitai' &&
       github.event.check_run.pull_requests[0] != null)
     # The owner's PC (D-CI-BRUCE): up to some hundred runs a day, each billed a whole minute on GitHub's.
-    runs-on: ${{ vars.LOCAL_RUNNER != 'off' && fromJSON('["self-hosted","hoa-local"]') || 'ubuntu-24.04' }}
+    # Never for a Dependabot pull request: its copy of this file may pin a new version of an action.
+    runs-on: >-
+      ${{ vars.LOCAL_RUNNER != 'off' && github.event.pull_request.user.login != 'dependabot[bot]'
+      && fromJSON('["self-hosted","hoa-local"]') || 'ubuntu-24.04' }}
     timeout-minutes: 180  # owner 2026-12-04: no job limit under 3 hours; the step takes ~30 s
     permissions:
       actions: write  # re-run the job ci-result

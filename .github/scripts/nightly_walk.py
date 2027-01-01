@@ -311,7 +311,7 @@ def main(argv: list[str]) -> int:
             return 0
         line = (
             f"This commit's last walk{f' on {when}' if when else ''} failed; see that run's report "
-            "(kept 7 days) or run with force"
+            "(kept 1 day) or run with force, which makes the report again"
         )
         print(f"::error::{line}")
         summary = os.environ.get("GITHUB_STEP_SUMMARY")

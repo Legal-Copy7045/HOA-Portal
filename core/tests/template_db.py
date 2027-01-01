@@ -319,6 +319,10 @@ def _from_elsewhere(node: ast.stmt, made: set[str]) -> set[str]:
     return {n.id for n in names} - own - made - set(dir(builtins))
 
 
+def _names_in(node: ast.AST) -> set[str]:
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
 def _used_of(path: Path, names: set[str]) -> str | None:
     """A hash of ``names`` in the module at ``path`` and of every other definition of that
     module they use, or None when one of them is not plainly there."""
@@ -347,21 +351,40 @@ def _used_of(path: Path, names: set[str]) -> str | None:
                 for n in ast.walk(node)
                 if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
             }
-            # ``X.y = ...`` and ``X.update(...)`` change X: they count as part of it.
-            found |= (
-                {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} if not found else set()
-            )
         for name in found:
             made.setdefault(name, []).append(node)
+    # ``X.update(...)``, a loop that fills X, a call or a decorator that does: each statement counts
+    # as part of everything of this module it reaches, whatever it does with it.
+    plain = (ast.Import, ast.ImportFrom)
+    own = {n for n, nodes in made.items() if not any(isinstance(x, plain) for x in nodes)}
+    reads = {n: set().union(*(_names_in(x) for x in made[n])) & own for n in own}
+    definition = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    for node in body:
+        if isinstance(node, plain):
+            continue
+        parts_read = node.decorator_list if isinstance(node, definition) else [node]
+        reached = set().union(*(_names_in(x) for x in parts_read)) & own
+        if not isinstance(node, ast.Assign | ast.AnnAssign) or any(
+            isinstance(n, ast.Call) for n in ast.walk(node)
+        ):
+            todo_reach = list(reached)
+            while todo_reach:
+                more = reads[todo_reach.pop()] - reached
+                reached |= more
+                todo_reach += more
+        for name in reached:
+            if node not in made[name]:
+                made[name].append(node)
     if not names <= set(made):
         return None
     todo, seen = sorted(names), set(names)
-    parts: dict[int, str] = {}
+    parts: dict[int, str] = {}  # by place in the file
     while todo:
         for node in made[todo.pop()]:
-            if node.lineno in parts:
+            place = body.index(node)
+            if place in parts:
                 continue
-            parts[node.lineno] = ast.dump(node)
+            parts[place] = ast.dump(node)
             used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} & set(made)
             # A name inside a text counts too (getattr, a model named by its text).
             used |= {
@@ -379,7 +402,7 @@ def _used_of(path: Path, names: set[str]) -> str | None:
             return None
         if seen & set(re.findall(r"^(?:def|class|)\s*(\w+)", source.read_text("utf-8"), re.M)):
             return None
-    text = "\0".join(parts[line] for line in sorted(parts))
+    text = "\0".join(parts[place] for place in sorted(parts))
     return "names:" + hashlib.sha256(text.encode()).hexdigest()
 
 

@@ -133,7 +133,7 @@
   since: "0.57.0"
   docs: docs/claude/development.md
   match: ["^unit:regression/tests/test_parallel_runs\\.py::test_"]
-- feature: "Tests on the owner's PC (D160): the CI test job runs on the self-hosted runner hoa-local as one job over every core for this repository's own branches and the weekly and manual runs; forks, Dependabot and LOCAL_RUNNER=off use GitHub's runners in two shards; its Postgres on 127.0.0.1:55432; everything else stays on GitHub and ci-result is unchanged"
+- feature: "Tests on the owner's PC (D160): the CI test job runs on the self-hosted runner hoa-local as one job over every core for this repository's own branches and the weekly and manual runs; forks, Dependabot and LOCAL_RUNNER=off use GitHub's runners in two shards; its Postgres on 127.0.0.1:55432; the other jobs follow it except the audit and the image scan (D-CI-BRUCE)"
   since: "0.57.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:core/tests/test_ci_local_runner\\.py::test_", "^unit:core/tests/test_ci_shards\\.py::test_ci_runs_every_shard"]

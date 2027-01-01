@@ -563,6 +563,26 @@ def test_what_cannot_be_told_from_the_text_counts_the_whole_file(
     assert template_db._imported_marks([file])["a/models.py"] == sha
 
 
+@pytest.mark.parametrize(
+    "fill",
+    [
+        "for a in ({}):\n    X.append(a)\n",
+        "X.extend([k for k in ({})])\n",
+        "def fill():\n    X.extend(({}))\nfill()\n",
+        "def reg(f):\n    X.append(f)\n    return f\n@reg\ndef other():\n    return ({})\n",
+        "GOT = X.extend(({}))\n",
+    ],
+    ids=["loop", "comprehension", "helper", "decorator", "assigned"],
+)
+def test_a_statement_that_fills_what_a_migration_uses_counts(tmp_path, fill):
+    file = tmp_path / "models.py"
+    marks = []
+    for values in ("1, 2", "1, 2, 3"):
+        file.write_text("X = []\n" + fill.format(values))
+        marks.append(template_db._used_of(file, {"X"}))
+    assert None not in marks and marks[0] != marks[1]
+
+
 def test_every_module_todays_migrations_import_is_read_by_name():
     """A new migration that makes a whole models file count again costs a release ten minutes."""
     marks = template_db._imported_marks(template_db._migration_files())

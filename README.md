@@ -125,7 +125,7 @@ scripts/check.sh
 `scripts/check.sh` runs `python3 regression/run.py check` (the owner's
 project standard, D90). CI (`ci-result` is the one required check) runs ruff,
 bandit, the version check, the privacy guard and gitleaks on every ready pull
-request, and the tests in two shards, pip-audit, the image build with a Trivy
+request, and the tests, pip-audit, the image build with a Trivy
 scan and the regression page crawl when the pull request touches what they
 test; everything weekly; CodeQL weekly. A merged version bump is the release
 (tag `v<VERSION>`), and the server installs only releases.

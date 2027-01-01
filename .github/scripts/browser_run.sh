@@ -33,7 +33,7 @@ while IFS= read -r variable; do
   pass+=(-e "$variable")
 done < <(compgen -e | grep -E '^(HOA_|POSTGRES_|REGRESSION_|WALK_|DJANGO_|DB_APP_|FONTCONFIG_FILE$|PGPASSWORD$|CI$|GITHUB_(ACTIONS|SHA|REF|REF_NAME|EVENT_NAME|REPOSITORY|RUN_ID|WORKSPACE)$|PATH$|LD_LIBRARY_PATH$|pythonLocation$)')
 work="${GITHUB_WORKSPACE:-$PWD}"
-docker run --rm --init --name "$name" --network "$PG_NAME" --shm-size=4g \
+docker run --rm --init --name "$name" --label hoa-test-database --network "$PG_NAME" --shm-size=4g \
   --user "$(id -u):$(id -g)" --workdir "$work" \
   -v "$work:$work" -v "$pythonLocation:$pythonLocation:ro" \
   --tmpfs /home/job:rw,exec,mode=1777 -e HOME=/home/job -e USER=job \

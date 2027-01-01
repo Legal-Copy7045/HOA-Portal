@@ -123,8 +123,12 @@ jobs:
       - id: images
         if: steps.c.outputs.walk == 'true'  # the page crawl's script picks its own (browser_run.sh)
         env:
+          BASE: ${{ github.event.pull_request.base.sha }}
           PG_IMAGE: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-        run: echo "walk_pg_image=$(bash .github/scripts/mirror_ref.sh "$PG_IMAGE")" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          # The base's own copy, as the rules above: nothing of the pull request runs in this job.
+          git show "${BASE:-HEAD}:.github/scripts/mirror_ref.sh" > "$RUNNER_TEMP/mirror_ref.sh"
+          echo "walk_pg_image=$(bash "$RUNNER_TEMP/mirror_ref.sh" "$PG_IMAGE")" | tee -a "$GITHUB_OUTPUT"
 
   # Every quick check in one job (D-CI-BRUCE; was lint, docker, privacy and secrets, four machines set up for about
   # two minutes of work): each step runs whatever the one before found, so one run names every problem.
@@ -143,6 +147,8 @@ jobs:
       # The privacy guard, the standard's job of that name (privacy.yml): the script is main's, so a pull
       # request cannot weaken it.
       - name: privacy guard
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}  # none by hand or weekly: the script then picks
         run: |
           git show "origin/${DEFAULT_BRANCH}:.github/scripts/privacy_guard.py" > "$RUNNER_TEMP/privacy_guard.py"
           python3 "$RUNNER_TEMP/privacy_guard.py"
@@ -735,7 +741,7 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false, sparse-checkout: regression/flaky.py, sparse-checkout-cone-mode: false}
+        with: {persist-credentials: false}  # never sparse on the PC (D-CI-BRUCE): see ci-result
       - name: Record timing failures
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -792,8 +798,9 @@ jobs:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          # The whole tree: a sparse checkout makes the folder the PC's jobs share a partial clone for good,
+          # and the secret scan of a later run would then miss contents.
           persist-credentials: false
-          sparse-checkout: .github/scripts
       - name: Review conversations answered
         if: github.event_name == 'pull_request'
         env:

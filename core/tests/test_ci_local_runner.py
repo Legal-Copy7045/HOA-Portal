@@ -841,3 +841,15 @@ def test_compiled_python_is_kept_for_pull_requests_only(tmp_path):
     assert kept("pull_request", "test-shard").endswith("/_work/_hoa_compiled")
     assert kept("schedule", "test-shard") is None
     assert kept("push", "template") is None
+
+
+def test_no_job_leaves_the_pcs_shared_checkout_without_file_contents():
+    """A sparse checkout sets git's fetch without contents for good, and the PC keeps the folder:
+    a later full checkout there would lack old contents, and the secret scan would miss them."""
+    for name in ("ci.yml", "full-check.yml", "aikido-recheck.yml", "test-template.yml"):
+        jobs = yaml.safe_load((Path(".github/workflows") / name).read_text())["jobs"]
+        for job in jobs.values():
+            for step in job.get("steps", []):
+                given = step.get("with") or {}
+                assert "filter" not in given
+                assert "sparse-checkout" not in given or given.get("path"), name

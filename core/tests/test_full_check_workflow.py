@@ -357,6 +357,23 @@ def test_sign_in_material_and_snapshots_are_removed_before_the_check(tmp_path):
     assert not (out / "simulation").exists()
 
 
+def test_the_pcs_folder_names_never_reach_the_public_artifact(tmp_path):
+    home = "/home/morgan"
+    runner = f"{home}/actions-runner/_work"
+    (tmp_path / "logs").mkdir()
+    log = tmp_path / "logs" / "ci.log"
+    log.write_text(f"{runner}/Portal/Portal/core/x.py {runner}/_tool/python {home}/.cache\n")
+    (tmp_path / "shot.png").write_bytes(home.encode())
+    environ = {
+        "GITHUB_WORKSPACE": f"{runner}/Portal/Portal",
+        "RUNNER_WORKSPACE": f"{runner}/Portal",
+        "HOME": home,
+    }
+    assert full_check.leave_out_folders(tmp_path, environ) == 1
+    assert log.read_text() == "checkout/core/x.py runner/_tool/python home/.cache\n"
+    assert full_check.leave_out_folders(tmp_path, {"HOME": "/"}) == 0
+
+
 def test_unexpected_file_types_links_and_binaries_fail(tmp_path):
     out = _out(tmp_path)
     (out / "dump.sql.gz").write_bytes(b"\x1f\x8b")
