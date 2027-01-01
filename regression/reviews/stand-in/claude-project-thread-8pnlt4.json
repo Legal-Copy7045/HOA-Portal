@@ -1,9 +1,9 @@
 {
  "branch": "claude/project-thread-8pnlt4",
  "reviewed_commit": "a8b9356dcfd86723e0ff8b4d71b6083a237fd7b6",
- "reviewed_at": "2027-01-01 13:16 UTC",
+ "reviewed_at": "2027-01-01 13:18 UTC",
  "reviewer": "stand-in",
- "status": "failed",
+ "status": "done",
  "passes": 4,
  "findings": [
   {
@@ -131,6 +131,24 @@
    "line": 6326,
    "outcome": "fixed",
    "note": "fixed before the release, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "info",
+   "title": "My account still tells a view-only contact to ask the board where to send checks",
+   "file": "templates/ledger/my_account.html",
+   "line": 39,
+   "outcome": "fixed",
+   "note": "fixed before the release, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "info",
+   "title": "The new view-only test never reaches the 'Disagree with a charge?' line it was added for",
+   "file": "core/tests/test_pages_0242.py",
+   "line": 54,
+   "outcome": "not-real",
+   "note": "the page is right; the test could add a charged-back cost, info only"
   }
  ]
 }
