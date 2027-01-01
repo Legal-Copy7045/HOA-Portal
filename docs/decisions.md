@@ -6323,7 +6323,7 @@ The owner asked for one last review and then for its fixes ("Build the fixes int
 
 **How**: "Last ran" is read from the background jobs and each automation's own records, so nothing new is stored. An automation without a job of its own works when something comes in, and the page says so. A run that failed doesn't count as the last run; the sysadmins hear about it as before. This month's PostGrid mail of the three automations that mail is one line with the portal's estimate, counted only for what the portal sent by itself. There is still no shared limit: each automation keeps its own.
 
-**Also in 0.229.0**: on portal pages, emails and help the word is "autopay" (earlier records keep "auto-pay"). A copy without the certificate page that the file itself rules out is not offered again for a day, so nobody presses a button that can only refuse (the button went in 0.231.0, D-SIGNING-DETAILS).
+**Also in 0.229.0**: on portal pages, emails and help the word is "autopay" (earlier records keep "auto-pay"). A copy without the certificate page that the file itself rules out is not offered again for 30 days, so nobody presses a button that can only refuse (the button went in 0.231.0, D-SIGNING-DETAILS).
 
 ## D-YEAR-END-TRANSFER. An approved transfer to the reserve that was made another way (owner's list, 2026-12-29)
 

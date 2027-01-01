@@ -361,23 +361,24 @@ def steps(user, request=None) -> list[Step]:
                 action_label="See the board",
             )
         )
-    out.append(
-        Step(
-            "ask",
-            "Know how to ask the board",
-            (
-                "Questions, billing queries and problems go to the board as a request, with "
-                "replies on the portal and by email."
-                if g & policy.ACCOUNT_VIEWERS or policy.BOARD in g
-                # A tenant has no bill to query (b068, WD-HOME-013).
-                else "Questions and problems go to the board as a request, with replies on "
-                "the portal and by email."
-            ),
-            reverse("ask_board"),
-            (K.OPENED, "ask") in marks or _has_asked(user),
-            "Ask the board",
+    if policy.can(user, "request.submit"):
+        out.append(
+            Step(
+                "ask",
+                "Know how to ask the board",
+                (
+                    "Questions, billing queries and problems go to the board as a request, with "
+                    "replies on the portal and by email."
+                    if g & policy.ACCOUNT_VIEWERS or policy.BOARD in g
+                    # A tenant has no bill to query (b068, WD-HOME-013).
+                    else "Questions and problems go to the board as a request, with replies on "
+                    "the portal and by email."
+                ),
+                reverse("ask_board"),
+                (K.OPENED, "ask") in marks or _has_asked(user),
+                "Ask the board",
+            )
         )
-    )
     if policy.BOARD in g:
         out.extend(_board_steps(user, marks))
         letter = _welcome_letter_step(user, marks)

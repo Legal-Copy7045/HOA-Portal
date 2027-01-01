@@ -11,6 +11,7 @@ from django.urls import reverse
 from community import services, setup
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from community.tests.test_directory_houses_0108 import _contact
 from core import my_items
 from core.models import FeatureSetting
 
@@ -38,6 +39,19 @@ def test_ask_the_board_shows_only_to_logins_that_can_ask(client, who, asks):
     page = _html(client, user, "help")
     assert ('data-testid="help-ask-board"' in page) is asks
     assert (f'href="{reverse("ask_board")}' in page) is asks
+
+
+def test_a_view_only_contact_is_never_sent_to_a_page_that_refuses_them(client):
+    from community import checklist
+
+    lot = LotFactory()
+    make_member(lots=[lot])
+    viewer = _contact(lot, "view_only", "Vic Viewonly")
+    assert "ask" not in {s.key for s in checklist.steps(viewer)}
+    assert "ask" in {s.key for s in checklist.steps(make_member(lots=[LotFactory()]))}
+    home = _html(client, viewer, "home")
+    assert reverse("ask_board") not in home and "ask the board" not in home.lower()
+    assert reverse("ask_board") not in _html(client, viewer, "my_account")
 
 
 @pytest.mark.parametrize("state", ["portal_only", "used_up", "ready"])

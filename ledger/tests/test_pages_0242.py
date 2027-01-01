@@ -99,7 +99,7 @@ def test_the_finance_tabs_have_invoices(client, w):  # noqa: F811
         assert ('aria-current="page">Invoices<' in tabs) is (page == "invoices")
 
 
-def test_a_category_no_longer_offered_is_not_named(w):  # noqa: F811
+def test_a_category_no_longer_offered_is_not_named_and_still_counts(w):  # noqa: F811
     old = _cat("utilities")
     coding.code_line(
         _line(w["op"], datetime.date(2026, 10, 2), -4000, "RIVERBEND ELECTRIC 1"),
@@ -112,3 +112,8 @@ def test_a_category_no_longer_offered_is_not_named(w):  # noqa: F811
     type(old).objects.filter(pk=old.pk).update(active=False)
     coding.mark_coded_before([line])
     assert line.coded_before == ""
+    # Two ways before, one of them retired: still two ways.
+    coding.code_line(line, _cat("bank_fees"), actor=w["board"])
+    again = _line(w["op"], DAY, -4300, "RIVERBEND ELECTRIC 3")
+    coding.mark_coded_before([again])
+    assert again.coded_before == ""
