@@ -1200,12 +1200,13 @@ _PERIOD = iter(range(1, 10_000))
 
 # The fiscal year of these tests: on January 1 and 2 still the last one, so that a sale of
 # yesterday (_sell) comes after the year's assessment.
-FY = days_ago(2).year
+def sale_year():
+    return days_ago(2).year
 
 
 def _fy_day():
     """A day in this fiscal year after the test homes' accounts opened."""
-    return max(disb.fiscal_year_range(FY)[0], days_ago(200))
+    return max(disb.fiscal_year_range(sale_year())[0], days_ago(200))
 
 
 def _assessment(lot, cents, on=None):
@@ -1248,9 +1249,9 @@ def test_surplus_is_split_by_what_was_paid_that_year(w):
         _assessment(lot, 4000)
     _paid(w, a, 4000, "1")  # paid in full
     _paid(w, b, 2000, "2")  # paid half; c paid nothing
-    paid = {acct.lot_id: cents for acct, cents in disb.assessments_paid(FY)}
+    paid = {acct.lot_id: cents for acct, cents in disb.assessments_paid(sale_year())}
     assert paid[a.pk] == 4000 and paid[b.pk] == 2000 and c.pk not in paid
-    lines = {p["lot"].pk: p for p in disb.surplus_split(600, year=FY)}
+    lines = {p["lot"].pk: p for p in disb.surplus_split(600, year=sale_year())}
     assert lines[a.pk]["amount_cents"] == 400 and lines[b.pk]["amount_cents"] == 200
     assert c.pk not in lines
     assert all(p["method"] == "credit" for p in lines.values())
@@ -1262,7 +1263,7 @@ def test_credits_only_refuses_checks(w):
     _assessment(lot, 4000)
     _paid(w, lot, 4000, "1")
     with pytest.raises(disb.DisbursementError, match="statement credits only"):
-        disb.surplus_split(100, year=FY, by_check=[lot.pk])
+        disb.surplus_split(100, year=sale_year(), by_check=[lot.pk])
 
 
 def test_a_credit_that_stays_with_the_home_goes_to_the_buyer(w):
@@ -1274,7 +1275,7 @@ def test_a_credit_that_stays_with_the_home_goes_to_the_buyer(w):
     _sell(lot)
     buyer_account = _account(lot)
     batch = disb.propose_surplus(
-        total_cents=1000, year=FY, resolution_ref="Resolution 2026-20", actor=w["manager"]
+        total_cents=1000, year=sale_year(), resolution_ref="Resolution 2026-20", actor=w["manager"]
     )
     (line,) = _lines(batch)
     assert line.account_id == buyer_account.pk and line.method == "credit"
@@ -1291,7 +1292,7 @@ def test_a_credit_that_follows_the_owner_goes_to_the_sellers_old_account(w):
     old = _account(lot)
     _sell(lot)
     batch = disb.propose_surplus(
-        total_cents=1000, year=FY, resolution_ref="Resolution 2026-20", actor=w["manager"]
+        total_cents=1000, year=sale_year(), resolution_ref="Resolution 2026-20", actor=w["manager"]
     )
     (line,) = _lines(batch)
     assert line.account_id == old.pk and line.method == "credit"
@@ -1307,7 +1308,7 @@ def test_a_sellers_share_is_a_check_when_it_follows_the_owner_and_checks_are_all
     _assessment(lot, 4000)
     _paid(w, lot, 4000, "1")
     _sell(lot)
-    (line,) = disb.surplus_split(1000, year=FY)
+    (line,) = disb.surplus_split(1000, year=sale_year())
     assert line["former"]
     # A check when the seller has a mailing address on file, else a credit.
     assert line["method"] == ("check" if line["mail_to"] else "credit")
