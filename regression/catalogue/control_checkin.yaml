@@ -1,0 +1,9 @@
+# The daily check-in with the provider's control portal (D-CONTROL-CHECKIN).
+- feature: "Provider's control portal on Keys and connections: off until a sysadmin saves an address and a key, tested by one real check-in; the worker then sends the version, the number of homes and the month's counts once a day, never a name, an address or a balance"
+  since: "0.243.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_control_checkin\\.py::test_(nothing_is_sent|a_check_in|only_the_months|the_first_days|a_closed_month|the_first_closed|letters_are|new_entries|a_badly_formed|only_the_worker|the_test_makes|status_reads|the_page_says)", "^manual:control portal check-in"]
+- feature: "One way: the control portal's answer is never read and changes nothing here; when it is down, refuses or leads inside the network, the check-in is recorded as not sent and everything else carries on"
+  since: "0.243.0"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_control_checkin\\.py::test_(a_control_portal|a_refusal|an_answer|an_address|several_silent|after_connecting|a_server_that)"]

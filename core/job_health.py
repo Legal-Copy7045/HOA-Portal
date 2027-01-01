@@ -49,6 +49,7 @@ WORDS = {
     "growth_snapshot": "The daily storage and database size record",
     "poll_bounces": "Reading bounced email from the bounce mailbox",
     "poll_open_checkouts": "Checking online payments with Stripe",
+    "control_checkin": "Telling the provider's control portal the version and counts",
     "daily_sync": "The daily Stripe check (refunds, payouts, reconciliation)",
     "autopay": "Automatic payments",
     "bank_feed_sync": "The bank feed",

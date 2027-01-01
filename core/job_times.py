@@ -157,6 +157,7 @@ JOBS: dict[str, Job] = {
     "growth_snapshot": Job("upkeep"),
     "inbox_daily": Job("upkeep"),
     "read_service_bills": Job("upkeep"),
+    "control_checkin": Job("upkeep"),
     "records_retention_scan": Job("upkeep"),
     "contact_retention": Job("upkeep"),
     "register_import_files": Job("upkeep"),

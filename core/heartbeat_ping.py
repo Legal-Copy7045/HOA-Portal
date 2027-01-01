@@ -12,6 +12,7 @@ connections page reads ("Last ping").
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import urllib.error
 import urllib.request
@@ -21,7 +22,8 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT_SECONDS = 5
+TIMEOUT_SECONDS = 5  # for each wait
+TOTAL_SECONDS = 20  # for the whole call, however slowly the other side answers
 OK, FAILED = "outside_ping", "outside_ping_failed"
 EVERY_MINUTES = 5  # core.tasks.worker_heartbeat's cron
 
@@ -47,20 +49,40 @@ def url_problem(url: str) -> str:
     return host_problem(parts.hostname.lower())
 
 
-def _pinned_https(addresses):
+def _pinned_https(addresses, total: float = TOTAL_SECONDS):
     """An HTTPS handler that connects only to the checked ``addresses`` while
     TLS still checks the URL's host name (0.122.0 review EXP-001: resolved
     once and pinned, as the mail-server tests do, so a second lookup cannot
-    turn the ping toward an internal address)."""
+    turn the ping toward an internal address). The connection is cut after
+    ``total`` seconds: the timeout is per read, so a server that trickles its
+    answer could otherwise hold the worker for as long as it likes."""
     import http.client
+    import socket
     import ssl
+    import threading
+    import time
 
     from core.credential_checks import _connect_any
 
     class PinnedHTTPSConnection(http.client.HTTPSConnection):
         def connect(self):
-            sock = _connect_any(addresses, self.port, self.timeout)
-            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+            # The time is shared out, so several silent addresses can't add up to more.
+            began = time.monotonic()
+            sock = _connect_any(addresses, self.port, min(self.timeout, total / len(addresses)))
+            sock.settimeout(self.timeout)  # from here on each wait has its full time again
+            left = max(0.1, total - (time.monotonic() - began))
+            self.sock = self._context.wrap_socket(
+                sock, server_hostname=self.host, do_handshake_on_connect=False
+            )
+            timer = threading.Timer(left, _cut, [self.sock])
+            timer.daemon = True
+            timer.start()
+            self.sock.do_handshake()
+
+    def _cut(sock):
+        # The raw socket's own shutdown: the one waiting in a read wakes up with an error.
+        with contextlib.suppress(OSError):
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
 
     class PinnedHTTPSHandler(urllib.request.HTTPSHandler):
         def https_open(self, req):

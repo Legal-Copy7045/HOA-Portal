@@ -6459,3 +6459,17 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 - **The strip's switch uses the pill's word**: "Switch to Owner", or "Switch to My home" for an ARC member. The modes stay Board Mode and Homeowner Mode.
 - **"Documents related to my Property" stays**, the owner's own words (D-RELEASE-0108); the glossary says so.
 - The finance tabs have Invoices (it is in the menu since D89; the tabs of 2026-11-26 left it out); Month and year close tells someone who can't set up the books who does; a meeting notice names its matters by their titles.
+
+## D-CONTROL-CHECKIN. The portal reports to its provider's control portal, one way (owner, 2027-01-01)
+
+**Owner's request**: "Can you build it and connect oak creek to it?", about the control portal from which the provider manages communities, licenses and bills.
+
+**Decided**: until the community moves to the new product, this portal only reports. Once a day the worker sends the version, the number of homes and the month's counts (letters mailed by a service, helper answers, bank and card payments). No name, address, balance or message goes out. Texts are sent as unknown, because the portal keeps no list of every text Twilio sent.
+
+**One way**: only the answer's status code is looked at; its body is never read. So the control portal can't switch off, limit or change anything here, and an outage there is a check-in that wasn't sent, tried again the next day. The last month is sent again on the first three days of a month, and after them until it got through. One call ends after 30 seconds, however slowly the other side answers.
+
+**What counts**: each piece a mail service took and didn't cancel (a certified board letter is two), DocuPost's pieces once it settles, and each question the helper answered, however many AI calls it took.
+
+**Off until it is connected**: a sysadmin saves the address and the community's key on Keys and connections, after one real check-in as the test; the board is told, as for every key. One sysadmin is enough, like the outside heartbeat: nothing personal or financial is behind it. A new address needs the key typed again.
+
+**Trade-off**: an outside system learns how busy the portal is. The board should agree before the live portal is connected.

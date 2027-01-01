@@ -11,6 +11,19 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.243.0 — 2027-01-01
+
+The portal can tell its provider's control portal once a day which version it runs, how many homes the community has and how much was used. It is off until a sysadmin connects it, and the control portal can change nothing here.
+
+### Added
+
+- Keys and connections has an entry named Provider's control portal. Once its address and the community's key are saved, the portal sends the version, the number of homes and the month's number of letters, helper answers and online payments every morning. Names, addresses, balances and messages are never sent.
+- The entry's page shows when the last check-in went out. If the control portal can't be reached, the portal works as usual and tries again the next day.
+
+### Fixed
+
+- The signal to the outside monitor is given up after 20 seconds, so a slow answer can't keep the background worker waiting.
+
 ## 0.242.1 — 2027-01-01
 
 The nightly look at every page and the checks before a release now clean up fully after themselves on the project's own computer. Nothing changes on the portal.

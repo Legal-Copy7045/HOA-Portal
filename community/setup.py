@@ -1017,6 +1017,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "weather",
         # Cloudflare's bill for Outside service costs (D-SERVICE-COSTS).
         "cloudflare_billing",
+        # The daily check-in with the provider's control portal (D-CONTROL-CHECKIN).
+        "control_portal",
         # The test box's public key (D132).
         "test_box",
     ),

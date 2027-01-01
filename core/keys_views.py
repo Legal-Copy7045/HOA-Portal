@@ -442,6 +442,7 @@ def _keys_service(request, svc):
             "model_in_use": _model_in_use() if svc.key == "ai_model" else "",
             "livepatch": credential_checks.livepatch_state() if svc.key == "livepatch" else None,
             "ping": _heartbeat_status() if svc.key == "heartbeat" else None,
+            "checkin": _checkin_status() if svc.key == "control_portal" else None,
             # D-KEYS: a test the background worker ran for this person.
             "worker_test": credential_checks.worker_test_shown(request.user, svc.key),
             "lock_result": _lock_result() if svc.key == "offsite_backup" else None,
@@ -454,6 +455,13 @@ def _heartbeat_status():
     from core import heartbeat_ping
 
     return heartbeat_ping.status()
+
+
+def _checkin_status():
+    """The daily check-in with the control portal (D-CONTROL-CHECKIN): times only."""
+    from core import control_checkin
+
+    return control_checkin.status()
 
 
 def _lock_result():

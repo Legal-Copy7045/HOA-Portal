@@ -892,6 +892,19 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
         problems.append(
             "A Cloudflare API token is 30 or more letters, digits, dashes or underscores."
         )
+    url = values.get("CONTROL_PORTAL_URL")
+    if url:
+        from core import control_checkin
+
+        problem = control_checkin.address_problem(url)
+        if problem:
+            problems.append(f"The control portal's address {problem}.")
+    key = values.get("CONTROL_PORTAL_KEY")
+    if key and not re.match(r"\Ahoac_[A-Za-z0-9_-]{43}\Z", key):
+        problems.append(
+            "A community's key starts with hoac_ and has 43 letters, digits, dashes or "
+            "underscores after it."
+        )
     if service_key == "payments_live" and values.get("PAYMENTS_LIVE_ALLOWED") == "true":
         from core import browser_ops
 
@@ -1493,7 +1506,24 @@ def _cloudflare_billing() -> TestResult:
     )
 
 
+def _control_portal() -> TestResult:
+    """One real check-in for the month under way. A saved key is the worker's
+    only, so the worker runs the test then; a key just typed is tried at once."""
+    import datetime
+
+    from django.utils import timezone
+
+    from core import control_checkin
+
+    body = control_checkin.report(timezone.now().astimezone(datetime.UTC).date())
+    accepted, words = control_checkin.send(body)
+    if not accepted:
+        return failed("refused", words + " Check the address and the key.")
+    return passed(words + " It goes again every day once both entries are saved.")
+
+
 TESTERS = {
+    "control_portal": _control_portal,
     "cloudflare_billing": _cloudflare_billing,
     "livepatch": _livepatch,
     "heartbeat": _heartbeat,

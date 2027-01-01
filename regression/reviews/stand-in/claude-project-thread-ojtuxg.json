@@ -1,0 +1,200 @@
+{
+ "branch": "claude/project-thread-ojtuxg",
+ "reviewed_commit": "b95eb9d37becf61486338e41290bf55b166f72db",
+ "reviewed_at": "2027-01-01 19:29 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "medium",
+   "title": "Letters mailed through DocuPost are never counted: reported as 0",
+   "file": "core/control_checkin.py",
+   "line": 73,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "One helper question can be counted as two answers, and scoring runs are counted too",
+   "file": "core/control_checkin.py",
+   "line": 85,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "A certified board letter counts as one letter, the same mailing by paper mail as two",
+   "file": "core/control_checkin.py",
+   "line": 76,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "BUG-004",
+   "severity": "low",
+   "title": "The manual says the worker runs the first test and to reload the page; the web server runs it at once",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 508,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "BUG-005",
+   "severity": "low",
+   "title": "The page promises a test sends nothing, but testing this entry posts the month's real figures",
+   "file": "templates/core/keys_service.html",
+   "line": 82,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "BUG-006",
+   "severity": "low",
+   "title": "After a repair the page still says Not sent until the next morning",
+   "file": "core/control_checkin.py",
+   "line": 183,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "A slow answer from the control portal can hold a worker slot far past the 10-second limit",
+   "file": "core/control_checkin.py",
+   "line": 143,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Pressing Test sends the real counts before anything is saved, though the entry says it is off until both are saved",
+   "file": "core/credential_checks.py",
+   "line": 1509,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The security reference's list of worker-only secrets misses the new key and earlier ones",
+   "file": "docs/claude/security.md",
+   "line": 43,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A control portal that answers slowly can hold a worker slot and force a worker restart, despite the 10-second timeout",
+   "file": "core/control_checkin.py",
+   "line": 142,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Pressing Test sends the real counts to any typed address, before anything is saved and without the board being told",
+   "file": "core/credential_checks.py",
+   "line": 1509,
+   "outcome": "fixed",
+   "note": "17d58f023: the page and the manual say the test sends this month's counts to the address typed; only totals leave, and only a sysadmin with a fresh check can press it"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The first test, with the key typed, runs in the web server and not in the worker as the comment and manual say",
+   "file": "core/credential_checks.py",
+   "line": 1509,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "An address ending in '?' or '#' passes the check, and the report goes to the site's front page",
+   "file": "core/control_checkin.py",
+   "line": 54,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "AI answers that end in a person's own records are left out of ai_answers",
+   "file": "core/control_checkin.py",
+   "line": 96,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Letters PostGrid or Click2Mail canceled after accepting them are still counted as mailed",
+   "file": "core/control_checkin.py",
+   "line": 94,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: 17d58f023"
+   ],
+   "note": "Board letters canceled after acceptance only; a count, no charge depends on it yet",
+   "issue": "#867"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A month's final counts are lost when the first three days' check-ins all fail",
+   "file": "core/control_checkin.py",
+   "line": 212,
+   "outcome": "catch-up",
+   "history": [
+    "fixed: 17d58f023"
+   ],
+   "note": "Needs a key saved again after the month or an outage over two month ends",
+   "issue": "#867"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "Status stays 'Waiting' for ever when no check-in runs after the entries are saved",
+   "file": "core/control_checkin.py",
+   "line": 217,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "low",
+   "title": "The total limit does not cover connecting, so a call can outlast the promised 20 or 30 seconds",
+   "file": "core/heartbeat_ping.py",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "17d58f023"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "After a reconnection the check-in sends a month in which it was switched off",
+   "file": "core/control_checkin.py",
+   "line": 212,
+   "outcome": "catch-up",
+   "note": "Counts of a month it was off, only after a reconnection",
+   "issue": "#867"
+  },
+  {
+   "id": "SIR-507",
+   "severity": "info",
+   "title": "The operations reference still says last month is sent again only on the first 3 days",
+   "file": "docs/claude/operations.md",
+   "line": 35,
+   "outcome": "catch-up",
+   "note": "Wording in the reference",
+   "issue": "#867"
+  }
+ ]
+}

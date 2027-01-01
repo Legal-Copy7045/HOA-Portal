@@ -90,6 +90,16 @@ def read_service_bills(timestamp: int) -> int:
     return read
 
 
+@schedule.local("41 4 * * *")  # daily (community time); the 1st's before the provider's invoices
+@app.task(queue="maintenance", queueing_lock="control_checkin", lock="control_checkin")
+def control_checkin(timestamp: int) -> str:
+    """D-CONTROL-CHECKIN: version, homes and counts of use to the provider's control portal,
+    once its address and key are saved. Nothing comes back."""
+    from core import control_checkin as checkin
+
+    return checkin.check_in()
+
+
 @app.periodic(cron="47 * * * *")  # hourly
 @app.task(queue="maintenance", queueing_lock="expire_update_logs")
 def expire_update_logs(timestamp: int) -> int:

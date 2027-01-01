@@ -181,6 +181,9 @@ JOBS: dict[str, Work] = {
         "Ask a sysadmin to start it again on Server tasks.",
         "server_tasks",
     ),
+    "control_checkin": _next(
+        "The provider's control portal shows older counts. Nothing here depends on it."
+    ),
     "read_service_bills": _again(
         "The outside services' costs are not up to date.", "service_costs"
     ),

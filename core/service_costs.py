@@ -359,6 +359,7 @@ NO_COST = {
     "push": "made here",
     "payments_live": "a switch",
     "test_box": "made here",
+    "control_portal": "the provider's own portal",
 }
 
 
