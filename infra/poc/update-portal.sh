@@ -37,6 +37,7 @@
 #   15 release-gone (--release-commit names no release on main)
 #   17 half-restored (a restore did not finish; restore-portal.sh first)
 #   18 backup-failed (the backup taken before a release that changes the database)
+#   19 key-refused (GitHub doesn't accept this server's key), github-identity
 #   2 a bad option; anything else: a step failed (see the messages above it).
 set -euo pipefail
 trap 'echo "ERROR: update-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
@@ -123,6 +124,14 @@ if [ -f .env ]; then
 fi
 cloudflared_edge_only
 
+# key_stop <git's output>: an answer that trying again can't change (D-CODE-KEY).
+key_stop() {
+  case "$(code_key_answer "$1")" in
+    refused) stop 19 key-refused "GitHub doesn't accept this server's key for the code." ;;
+    mismatch) stop 19 github-identity "The server that answered is not the GitHub this server knows; nothing was fetched." ;;
+  esac
+}
+
 # Run git as the user who owns the checkout (avoids git's "dubious ownership"
 # refusal and keeps file ownership unchanged).
 REPO_OWNER="$(stat -c %U "$APP_DIR")"
@@ -145,8 +154,12 @@ if [ -n "$PREVIEW" ]; then
   # left at the release, so the plain update goes back to it).
   echo "==> Fetching the preview $PREVIEW (now at $OLD on $BRANCH)"
   REFS=""
+  GIT_SAID="$(mktemp)"
+  trap 'rm -f "$GIT_SAID"' EXIT
   for attempt in 1 2 3 4; do
-    if REFS="$(g ls-remote --tags origin 'refs/tags/preview/*')"; then break; fi
+    if REFS="$(g ls-remote --tags origin 'refs/tags/preview/*' 2>"$GIT_SAID")"; then break; fi
+    cat "$GIT_SAID" >&2
+    key_stop "$(cat "$GIT_SAID")"
     [ "$attempt" -lt 4 ] || stop 5 github-unreachable "Could not reach GitHub after 4 tries."
     sleep $((attempt * 2))
   done
@@ -176,6 +189,7 @@ for attempt in 1 2 3 4; do
   # 0.118 review EXP-001: a release tag moved on GitHub fails the fetch.
   MOVED="$(clobbered_tag "$FETCH_OUT")"
   [ -z "$MOVED" ] || stop 13 tag-moved "Refusing: $MOVED on GitHub points at different code than when this server first saw it."
+  key_stop "$FETCH_OUT"
   [ "$attempt" -lt 4 ] || stop 5 github-unreachable "Could not reach GitHub after 4 tries."
   sleep $((attempt * 2))
 done

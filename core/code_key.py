@@ -20,6 +20,7 @@ _WORDS = {
     "ok": ("success", "This server's own key"),
     "waiting": ("warning", "The public address; this server's key is not on GitHub yet"),
     "refused": ("danger", "Stopped: GitHub no longer accepts this server's key"),
+    "mismatch": ("danger", "The server that answered could not prove that it is GitHub"),
     "unreachable": ("warning", "GitHub did not answer the last time; it is tried again"),
     "no-key": ("warning", "This server could not set up its key; it is tried again"),
     "other": ("warning", "An address set by hand on the server"),

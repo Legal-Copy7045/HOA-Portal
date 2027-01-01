@@ -26,6 +26,7 @@ PUB = "ssh-ed25519 " + "A" * 68
 FAKE_SSH = """#!/usr/bin/env bash
 # Like GitHub: known keys may read, nobody else; the address must be the one we expect.
 echo "$*" >>"{log}"
+if [ -e "{down}.other" ]; then echo "Host key verification failed." >&2; exit 255; fi
 if [ -e "{down}" ]; then echo "ssh: connect to host: timed out" >&2; exit 255; fi
 key=""
 while [ $# -gt 1 ]; do [ "$1" = -i ] && key="$2"; shift; done
@@ -157,6 +158,36 @@ def test_no_answer_changes_nothing(server):
     assert server.refresh() == "ok"
     server.down.write_text("")
     assert server.refresh() == "unreachable" and server.remote == SSH
+
+
+def test_a_server_that_is_not_github_is_told_apart_and_never_used(server):
+    server.refresh()
+    server.accept()
+    Path(f"{server.down}.other").write_text("")
+    assert server.refresh() == "mismatch" and server.remote == PUBLIC
+    assert (
+        "prove that it is GitHub" in code_key.row(UpdateStatus(code_key_state="mismatch"))["words"]
+    )
+
+
+def test_a_check_that_changes_nothing_writes_nothing_under_etc(server):
+    """The nightly check of the system's files (AIDE) reports any file touched there."""
+
+    def stamps():
+        return {
+            p: (p.stat().st_ino, p.stat().st_mtime_ns, p.stat().st_ctime_ns)
+            for p in (server.keys, *server.keys.iterdir())
+        }
+
+    server.refresh()
+    before = stamps()
+    assert {p.name for p in before} == {server.keys.name, "key", "key.pub", "known_hosts"}
+    server.refresh()
+    assert stamps() == before
+    # GitHub's new host key, put there by hand until a release brings it.
+    (server.keys / "host_key").write_text("[ssh.github.com]:443 ssh-ed25519 AAAAnew\n")
+    server.refresh()
+    assert (server.keys / "known_hosts").read_text().split()[2] == "AAAAnew"
 
 
 def test_an_address_set_by_hand_is_left_alone(server):

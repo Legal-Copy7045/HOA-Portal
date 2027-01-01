@@ -729,6 +729,26 @@ def test_a_release_taken_back_on_github_is_not_installed(releases, tmp_path):
     assert refused.returncode == 5 and "REASON: github-unreachable" in refused.stdout
 
 
+@needs_git
+@pytest.mark.parametrize(
+    ("said", "reason"),
+    [
+        ("git@ssh.github.com: Permission denied (publickey).", "key-refused"),
+        ("Host key verification failed.", "github-identity"),
+    ],
+)
+def test_an_install_github_refuses_says_so_at_once(said, reason):
+    """D-CODE-KEY: trying four times can't change it, and the network is not to blame."""
+    text = _text("update-portal.sh")
+    key_stop = text[text.index("key_stop() {") : text.index("# Run git as the user")]
+    done = _bash(
+        f'source {POC}/lib.sh; stop() {{ echo "REASON: $2"; exit "$1"; }}\n'
+        f"{key_stop}\nkey_stop 'could not resolve host'; echo retried; key_stop '{said}'"
+    )
+    assert done.returncode == 19 and done.stdout.split("\n")[:2] == ["retried", f"REASON: {reason}"]
+    assert text.count('key_stop "$') == 2  # a release and a preview
+
+
 def test_a_pinned_install_never_rebuilds_a_newer_checkout():
     text = _text("update-portal.sh")
     newer = text.index("# main's tip was deployed on purpose (--ref main)")

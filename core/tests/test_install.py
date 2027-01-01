@@ -599,8 +599,9 @@ def test_the_guides_install_with_a_key_and_the_code_is_a_release_never_main():
     for text in (readme, guide):  # D-CODE-KEY: nothing is fetched without the server's key
         assert "--code-key /root/key" in text
         assert not re.search(r"curl[^\n]*HOA-Portal", text)
+        assert "  ssh://git@ssh.github.com:443/suspicious-goose/HOA-Portal.git /root/portal" in text
     for text in (readme, script, (POC / "provision-vm.sh").read_text()):
-        assert "HOA-Portal/main/" not in text
+        assert "HOA-Portal/main/" not in text and "PLACEHOLDER" not in text
     # The checkout follows the same release picker as update-portal.sh.
     lib = (POC / "lib.sh").read_text()
     assert "tag --merged origin/main --list 'v*' | pick_release_tag" in lib
@@ -706,37 +707,44 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
         (box.bin / name).write_text(body)
         (box.bin / name).chmod(0o755)
     target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
-    result = subprocess.run(  # noqa: S603  # nosec B603
-        [
-            BASH,
-            str(clone / "infra" / "poc" / "install.sh"),
-            "--code-key",
-            str(key),
-            "--skip-first-officer",
-        ],
-        capture_output=True,
-        text=True,
-        env=script_env(
-            {
-                "PATH": f"{box.bin}:/usr/sbin:/usr/bin:/sbin:/bin",
-                "HOA_INSTALL_LOG": str(box.log),
-                "HOA_INSTALL_STATE_DIR": str(box.state),
-                "HOA_OS_RELEASE": str(box.os_release),
-                "HOA_MEMINFO": str(box.meminfo),
-                "HOA_CHECK_WAIT": "0",
-                "HOA_EGRESS_BIN": str(box.bin / "hoa-egress-firewall"),
-                "HOA_CODE_KEY_DIR": str(keys),
-                "HOME": str(tmp_path),
-                "APP_DIR": str(target),
-                "APP_USER": "root",
-            }
-        ),
-        cwd=tmp_path,
-        stdin=subprocess.DEVNULL,
-        start_new_session=True,
-        timeout=3 * 3600,
-    )
+
+    def install(given):
+        return subprocess.run(  # noqa: S603  # nosec B603
+            [
+                BASH,
+                str(clone / "infra" / "poc" / "install.sh"),
+                "--code-key",
+                str(given),
+                "--skip-first-officer",
+            ],
+            capture_output=True,
+            text=True,
+            env=script_env(
+                {
+                    "PATH": f"{box.bin}:/usr/sbin:/usr/bin:/sbin:/bin",
+                    "HOA_INSTALL_LOG": str(box.log),
+                    "HOA_INSTALL_STATE_DIR": str(box.state),
+                    "HOA_OS_RELEASE": str(box.os_release),
+                    "HOA_MEMINFO": str(box.meminfo),
+                    "HOA_CHECK_WAIT": "0",
+                    "HOA_EGRESS_BIN": str(box.bin / "hoa-egress-firewall"),
+                    "HOA_CODE_KEY_DIR": str(keys),
+                    "HOME": str(tmp_path),
+                    "APP_DIR": str(target),
+                    "APP_USER": "root",
+                }
+            ),
+            cwd=tmp_path,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+            timeout=3 * 3600,
+        )
+
+    result = install(key)
     assert result.returncode == 1
+    # The clone was at main's tip: the newest release's own installer does the work (CLM-048).
+    assert "Going on with release v0.10.0" in result.stdout
+    assert not (clone / "UNRELEASED").exists()
     if not known:
         assert f"Could not fetch the code from {SSH}" in result.stderr
         return
@@ -745,6 +753,15 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     assert not (target / "UNRELEASED").exists()
     assert _git("remote", "get-url", "origin", cwd=target).strip() == SSH
     assert str(keys / "key") in _git("config", "core.sshCommand", cwd=target)
+    # On a server that has the portal, another key replaces the one it used, and only if it works.
+    other = tmp_path / "otherkey"
+    other.write_text("PRIVATE AAAAreplacement\n")
+    refused = install(other)
+    assert "GitHub does not accept the key" in refused.stderr
+    accepted.write_text(other.read_text())
+    again = install(other)
+    assert "Updates come from GitHub with this server's key" in again.stdout, again.stderr
+    assert (keys / "key").read_text() == other.read_text()
 
 
 def test_install_calls_the_step_scripts_instead_of_repeating_them():

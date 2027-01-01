@@ -6431,6 +6431,7 @@ The owner chose to make the repository private. Both servers fetched it without 
 2. **No step on the server.** The agent makes and tries the key with every update check. The Portal update card shows it to sysadmins until GitHub accepts it; then updates move to it by themselves.
 3. **Never back by itself.** Once a server used its key it doesn't return to the public address: a key taken away stops updates, and the card says so. Adding it again mends it at the next check.
 4. **A new server** makes its own key before the install; someone with the GitHub login adds it. *Not chosen*: a third key in the recovery kit. The kit is opened in the portal, which a new server doesn't have yet, and a shared key is one more secret to keep.
-5. **The emergency sheet** therefore always lists the GitHub login, and its commands fetch nothing from the public address. Repairing runs the installer the server already has.
+5. **GitHub must prove itself** with the one host key pinned in `lib.sh`; anything else stops with its own words on the card. If GitHub ever replaces that key, the new one can be put on the server by hand (`docs/runbook.md`).
+6. **The emergency sheet** therefore always lists the GitHub login, and its commands fetch nothing from the public address. Repairing runs the installer the server already has.
 
 This ends the trade-off of D-UPDATES-ADDRESS for a server with a key: whoever controls the association's web address can no longer choose what it installs. In exchange a rebuild needs the GitHub login. A renamed GitHub account is followed by GitHub's own redirect, as long as nobody takes the old name.

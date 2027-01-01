@@ -281,8 +281,10 @@ preflight() {
       || fail "The server is too small: $problems" "Give it at least 2 CPUs, 4 GB of memory and 40 GB of disk, then run this again."
   fi
   note "CPUs $(nproc 2>/dev/null || echo ?), memory $(( $(memory_kb) / 1024 )) MB, free disk $(( $(free_disk_kb "$APP_DIR") / 1048576 )) GB"
-  can_reach github.com 443 \
-    || fail "The server cannot reach GitHub (github.com, port 443)." "Check its internet access and DNS, then run this again."
+  local github=github.com
+  [ -z "$CODE_KEY" ] || github=ssh.github.com  # where a key is used (lib.sh CODE_SSH_URL)
+  can_reach "$github" 443 \
+    || fail "The server cannot reach GitHub ($github, port 443)." "Check its internet access and DNS, then run this again."
   if [ "$INSTALL_STATE" = "fresh" ]; then
     can_reach download.docker.com 443 \
       || fail "The server cannot reach Docker's packages (download.docker.com, port 443)." "Check its internet access, then run this again."
@@ -351,6 +353,21 @@ app_user() {
   fi
 }
 
+# use_release_of_clone <clone> <args...>: a clone is at main's tip; go on with the newest
+# release's own install.sh instead, before anything is changed on the server (D90, CLM-048).
+use_release_of_clone() {
+  local clone="$1" newest
+  shift
+  newest="$(git -C "$clone" tag --merged origin/main --list 'v*' \
+    | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)" || newest=""
+  [ -n "$newest" ] || fail "GitHub has no release of the portal yet." "Wait for the first release (a v<VERSION> tag), then run this again."
+  [ "$(git -C "$clone" rev-parse HEAD)" != "$(git -C "$clone" rev-parse "$newest^{commit}")" ] || return 0
+  run_logged git -C "$clone" checkout --quiet --detach "$newest" \
+    || fail "Could not go to release $newest in $clone." "Remove $clone, clone it again, then run this again."
+  say "Going on with release $newest"
+  exec bash "$clone/infra/poc/install.sh" "$@"
+}
+
 bootstrap() {
   local user newest script
   user="$(app_user)"
@@ -374,6 +391,10 @@ bootstrap() {
     REPO_URL="$CODE_SSH_URL"
     MIRROR_URL=""
     CLONE_OPTIONS=(-c "core.sshCommand=$(code_ssh_command)")
+    if [ -d "$APP_DIR/.git" ]; then  # an earlier try stopped halfway, perhaps without a key
+      release_git "$user" "$APP_DIR" config core.sshCommand "$(code_ssh_command)"
+      release_git "$user" "$APP_DIR" remote set-url origin "$CODE_SSH_URL"
+    fi
   fi
   if [ ! -d "$APP_DIR/.git" ]; then
     say "Fetching the portal's code into $APP_DIR"
@@ -714,7 +735,7 @@ first_officer() {
 
 main() {
   parse_args "$@"
-  [ "$(id -u)" -eq 0 ] || { echo "Run it with sudo: curl ... | sudo bash   (or sudo bash install.sh)" >&2; exit 1; }
+  [ "$(id -u)" -eq 0 ] || { echo "Run it with sudo: sudo bash install.sh" >&2; exit 1; }
   start_log
   # Any unexpected failure, also inside a function, ends with a plain message
   # (only in this shell: a failing check inside $(...) is handled where it is).
@@ -734,6 +755,7 @@ main() {
   if [ -n "$CODE_KEY" ] && [ "$in_checkout" -eq 1 ] \
      && [ "$(readlink -f "$POC/../..")" != "$(readlink -m "${APP_DIR:-/opt/hoa-portal}")" ]; then
     in_checkout=0
+    use_release_of_clone "$(readlink -f "$POC/../..")" "$@"
   fi
   if [ "$in_checkout" -eq 1 ]; then
     APP_DIR="$(cd "$POC/../.." && pwd)"
@@ -757,6 +779,17 @@ main() {
   image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
+  if [ -n "$CODE_KEY" ]; then
+    # Also on a server that has the portal already: this key replaces the one it used.
+    run_logged code_key_ensure "$USER_NAME" "$CODE_KEY" || fail "Could not use the key $CODE_KEY." "Check the path, then run this again."
+    code_source_refresh "$USER_NAME" "$APP_DIR"
+    case "$CODE_KEY_STATE" in
+      ok) say "Updates come from GitHub with this server's key" ;;
+      waiting|refused) fail "GitHub does not accept the key $CODE_KEY." "Add its public half to the repository's deploy keys on GitHub, then run this again." ;;
+      other) fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key." ;;
+      *) fail "Could not try the key $CODE_KEY with GitHub." "Check the server's internet access, then run this again." ;;
+    esac
+  fi
 
   preflight
   case "$INSTALL_STATE" in

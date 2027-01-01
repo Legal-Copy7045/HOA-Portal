@@ -160,6 +160,15 @@ reach GitHub says so on System administration instead of leaving "Last checked" 
 stale, and a failed update is cleared once the server runs the newest release
 anyway (for example after `update-portal.sh` was run by hand).
 
+The portal's code comes from GitHub with this server's own key (D-CODE-KEY), and only from
+a server that proves to be GitHub with the host key pinned in `infra/poc/lib.sh`. When
+System administration says it could not prove that, compare what GitHub publishes as its
+Ed25519 fingerprint ("GitHub's SSH key fingerprints" in GitHub's documentation). Only if
+GitHub announced a new key, put the published line in place by hand, starting with
+`[ssh.github.com]:443 ssh-ed25519`, as root in `/etc/hoa-portal-code-key/host_key`, and
+press Check now. Remove the file once a release brought the new key. In any other case
+someone may be in between: leave it and look at the server's network first.
+
 `update-portal.sh` runs `start-portal.sh`, which stops the containers first
 (data volumes are kept), so expect a few seconds of downtime.
 The `migrate` service applies migrations (as the

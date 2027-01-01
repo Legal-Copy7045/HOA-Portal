@@ -1,0 +1,109 @@
+{
+ "branch": "claude/project-thread-rb7l1l",
+ "reviewed_commit": "d31ad0617c96e41ca27ca1697d262bf33d836abc",
+ "reviewed_at": "2027-01-01 02:38 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The key check rewrites known_hosts under /etc at every update check, so the nightly integrity check reports a change every night",
+   "file": "infra/poc/lib.sh",
+   "line": 657,
+   "outcome": "fixed",
+   "note": "Nothing is written unless it changes; tested by inode, mtime and ctime"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A GitHub line once marked 'we don't have one' is still left off the printed emergency sheet",
+   "file": "core/emergency_sheet.py",
+   "line": 505,
+   "outcome": "fixed",
+   "note": "An unused answer counts only for optional lines; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The documented new-server install runs main's tip as root, not a release tag (CLM-048)",
+   "file": "core/emergency_sheet.py",
+   "line": 259,
+   "outcome": "fixed",
+   "note": "install.sh goes to the newest release in the clone first; claim reworded; tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The GitHub Releases link disappears once a server uses its key",
+   "file": "infra/poc/release_notes.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "releases_url knows the key's address; tested"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The printed clone needs outgoing port 22",
+   "file": "core/emergency_sheet.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "All three guides print the port 443 address; the install checks it first"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "--code-key is silently ignored when the portal is already installed",
+   "file": "infra/poc/install.sh",
+   "line": 747,
+   "outcome": "fixed",
+   "note": "The key is applied to an installed portal, or it stops with the reason; tested"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A wrong GitHub host key is reported as GitHub not answering",
+   "file": "infra/poc/lib.sh",
+   "line": 668,
+   "outcome": "fixed",
+   "note": "Own state, words and exit reason; runbook says how to replace the host key; tested"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "provision-vm.sh's header tells people to run 'curl -fsSLO PLACEHOLDER'",
+   "file": "infra/poc/provision-vm.sh",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "Header rewritten; the guide test refuses PLACEHOLDER"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Add the key below' is shown where no key is below it",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "Reworded so it is true on every page"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An install with a refused key says 'Could not reach GitHub after 4 tries'",
+   "file": "infra/poc/update-portal.sh",
+   "line": 179,
+   "outcome": "fixed",
+   "note": "update-portal.sh stops at once with reason key-refused; tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The manual install check and the sudo message still give the old curl command",
+   "file": "regression/manual.yaml",
+   "line": 445,
+   "outcome": "fixed",
+   "note": "Both rewritten"
+  }
+ ]
+}

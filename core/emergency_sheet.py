@@ -61,7 +61,8 @@ DEFAULT_DIR = "/opt/hoa-portal"  # the installer's own (infra/poc/install.sh)
 COMPOSE = "sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml"
 INSTALLER = "infra/poc/install.sh"  # in the portal's folder, and in a clone of its code
 CODE_REPO = "suspicious-goose/HOA-Portal"
-CODE = f"git@github.com:{CODE_REPO}.git"
+# Port 443, as the servers fetch it: open wherever the web is (infra/poc/lib.sh CODE_SSH_URL).
+CODE = f"ssh://git@ssh.github.com:443/{CODE_REPO}.git"
 CODE_KEY = "/root/key"  # a new server's own key for the code (D-CODE-KEY)
 CODE_CLONE = "/root/portal"
 GITHUB_PRINT = "+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"  # GitHub's published host key
@@ -502,7 +503,12 @@ def render(number: str, printed_at, printed_by: str, facts: Facts | None = None)
             "type the marked ones again, then print."
         )
     lines = {slot_for(label): label for label in logins}
-    lines = {s: label for s, label in lines.items() if not answers.get(s, _BLANK).unused}
+    # "We don't have one" counts only where it may be said: GitHub's line could be left out once.
+    lines = {
+        s: label
+        for s, label in lines.items()
+        if s not in OPTIONAL or not answers.get(s, _BLANK).unused
+    }
     # Room to write on every line, and still one side of paper with every service on.
     line = 20.0 if len(lines) <= 16 else 16.0
 

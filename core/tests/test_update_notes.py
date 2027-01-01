@@ -112,6 +112,8 @@ def test_releases_between_running_and_latest_newest_first():
 def test_releases_url_never_keeps_credentials_or_odd_hosts():
     assert agent.releases_url("https://github.com/o/r.git") == "https://github.com/o/r/releases"
     assert agent.releases_url("git@github.com:o/r.git") == "https://github.com/o/r/releases"
+    own_key = "ssh://git@ssh.github.com:443/o/r.git"  # a server with its own key (D-CODE-KEY)
+    assert agent.releases_url(own_key) == "https://github.com/o/r/releases"
     assert agent.releases_url("https://tok:x@github.com/o/r") == "https://github.com/o/r/releases"
     # The association's own address (D-UPDATES-ADDRESS): the agent and the page allow the same.
     own = agent.releases_url("https://updates.oakcreekhoa.com/HOA-Portal.git")

@@ -86,7 +86,7 @@ Then install:
 
 ```bash
 sudo GIT_SSH_COMMAND="ssh -i /root/key" git clone \
-  git@github.com:suspicious-goose/HOA-Portal.git /root/portal
+  ssh://git@ssh.github.com:443/suspicious-goose/HOA-Portal.git /root/portal
 sudo bash /root/portal/infra/poc/install.sh --code-key /root/key
 ```
 

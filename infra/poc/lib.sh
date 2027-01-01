@@ -623,14 +623,33 @@ code_ssh_command() {
     "$CODE_KEY_DIR" "$CODE_KEY_DIR"
 }
 
+# code_host_key: the host key GitHub must show. If GitHub ever replaces it, root
+# can put the new line in $CODE_KEY_DIR/host_key by hand, so the release that
+# brings it here can still be fetched (docs/runbook.md).
+code_host_key() {
+  if [ -s "$CODE_KEY_DIR/host_key" ]; then head -n 1 "$CODE_KEY_DIR/host_key"
+  else printf '%s\n' "$CODE_HOST_KEY"; fi
+}
+
+# code_key_answer <git's output>: refused (the key is not on GitHub), mismatch
+# (the other side did not prove to be GitHub) or unreachable (anything else).
+code_key_answer() {
+  if grep -qi 'host key verification failed' <<<"$1"; then echo mismatch
+  elif grep -qiE 'permission denied|repository not found|access denied' <<<"$1"; then echo refused
+  else echo unreachable; fi
+}
+
 # code_key_ensure <owner> [<key file to take over>]: the key, readable only by
 # the user who owns the checkout (git runs as them). An existing key is kept.
+# Runs with every update check, so nothing is written unless it changes: the
+# nightly check of the system's files would report it (harden-host.sh, AIDE).
 code_key_ensure() {
   local owner="$1" given="${2:-}" work
-  install -d -m 0755 "$CODE_KEY_DIR" || return 1
+  [ -d "$CODE_KEY_DIR" ] || install -d -m 0755 "$CODE_KEY_DIR" || return 1
   if [ -n "$given" ]; then
     ssh-keygen -y -P '' -f "$given" >/dev/null 2>&1 \
       || { echo "$given is not a private key without a passphrase." >&2; return 1; }
+    if cmp -s "$given" "$CODE_KEY_DIR/key"; then given=""; fi
   fi
   if [ -n "$given" ] || [ ! -s "$CODE_KEY_DIR/key" ]; then
     command -v ssh-keygen >/dev/null 2>&1 || { echo "ssh-keygen is not installed." >&2; return 1; }
@@ -654,8 +673,10 @@ code_key_ensure() {
     mv -f "$CODE_KEY_DIR/key.pub.new" "$CODE_KEY_DIR/key.pub"
     chmod 644 "$CODE_KEY_DIR/key.pub"
   fi
-  printf '%s\n' "$CODE_HOST_KEY" >"$CODE_KEY_DIR/known_hosts"
-  chmod 644 "$CODE_KEY_DIR/known_hosts"
+  if [ "$(cat "$CODE_KEY_DIR/known_hosts" 2>/dev/null)" != "$(code_host_key)" ]; then
+    code_host_key >"$CODE_KEY_DIR/known_hosts.new" && chmod 644 "$CODE_KEY_DIR/known_hosts.new" \
+      && mv -f "$CODE_KEY_DIR/known_hosts.new" "$CODE_KEY_DIR/known_hosts" || return 1
+  fi
 }
 
 # code_key_public: the public half as one line (type and key), to add on GitHub.
@@ -664,17 +685,15 @@ code_key_public() {
 }
 
 # code_key_try <owner> <dir>: does GitHub let this key read the code? Prints
-# ok, refused (not added, or removed) or unreachable (no answer, try later).
+# ok, or what code_key_answer makes of git's words.
 code_key_try() {
   local out
   if out="$(release_git "$1" "$2" -c core.sshCommand="$(code_ssh_command)" \
         ls-remote "$CODE_SSH_URL" refs/heads/main 2>&1 </dev/null)" \
       && grep -qE '^[0-9a-f]{40}[[:space:]]refs/heads/main$' <<<"$out"; then
     echo ok
-  elif grep -qiE 'permission denied|repository not found|access denied' <<<"$out"; then
-    echo refused
   else
-    echo unreachable
+    code_key_answer "$out"
   fi
 }
 
@@ -683,6 +702,7 @@ code_key_try() {
 #   ok       updates come from GitHub with this server's key
 #   waiting  the key is not on GitHub yet; updates use the public address
 #   refused  the key was in use and GitHub refuses it now
+#   mismatch the other side did not prove to be GitHub; the key is not used there
 #   unreachable, no-key (could not be made), other (an address set by hand: left alone)
 # shellcheck disable=SC2034  # read by portal-agent.sh
 code_source_refresh() {
@@ -849,6 +869,10 @@ update_reason_message() {
       echo "Not installed: a version newer than this release was put on the server on purpose, but that update did not finish, so the portal runs $running or not every part of it is running. Whoever manages the server should finish it. $see" ;;
     5:github-unreachable)
       echo "Not installed: the server could not reach GitHub to fetch the release. Check the server's internet connection, then install it again." ;;
+    19:key-refused)
+      echo "Not installed: GitHub no longer accepts this server's key. A sysadmin adds it on GitHub again: System administration, Updates shows the key and the steps. Then install it again." ;;
+    19:github-identity)
+      echo "Not installed: the server that answered could not prove that it is GitHub, so nothing was fetched. Whoever manages the server should look at it before the next update. $see" ;;
     6:local-edits)
       echo "Not installed: the portal's code on the server has local changes, and an update never overwrites them. Whoever manages the server should look at them. $see" ;;
     7:diverged)

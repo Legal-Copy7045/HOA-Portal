@@ -210,7 +210,9 @@ def test_the_printed_install_commands_match_the_installer(admin):
     assert install[:3] == ["sudo", "bash", f"{clone[-1]}/infra/poc/install.sh"]
     assert install[3:] == ["--code-key", made, "--hostname", host]
     lib = (ROOT / "infra/poc/lib.sh").read_text()
-    repository = emergency_sheet.CODE.split(":", 1)[1].removesuffix(".git")
+    repository = emergency_sheet.CODE_REPO
+    address = emergency_sheet.CODE.replace(repository, "$CODE_REPO")
+    assert f'CODE_SSH_URL="{address}"' in lib
     assert f'CODE_REPO="{repository}"' in lib  # the servers fetch the same one
     assert emergency_sheet.GITHUB_PRINT in lib
     front = " ".join(_text(data)[0].split())
@@ -824,3 +826,14 @@ def test_after_a_restore_a_newer_unconfirmed_sheet_counts_too(admin, director):
     call_command("start_record_chain", reason="restore")
     [item] = emergency_sheet.board_items(director)
     assert f"no. {old.number} or no. {newer.number}, a sysadmin" in item.detail
+
+
+def test_github_is_listed_though_it_was_once_marked_as_not_had(admin):
+    """A new server needs that login now (D-CODE-KEY); the old answer no longer hides the line."""
+    from core.models import EmergencySheetAnswer
+
+    for slot in ("github", "vault"):
+        EmergencySheetAnswer.objects.create(slot=slot, copies={}, unused=True, by=admin)
+    back = _text(_print(admin)[1])[1]
+    assert emergency_sheet.ALWAYS["github"] in back
+    assert emergency_sheet.ALWAYS["vault"] not in back

@@ -349,7 +349,9 @@ check() {
       # 0.118 review EXP-001: never "out of date" for a moved release tag.
       record_check_error "Release $moved on GitHub points at different code than this server's copy: updates are refused until someone checks it."
     elif [ "$CODE_KEY_STATE" = refused ]; then
-      record_check_error "GitHub no longer accepts this server's key. Add the key below to GitHub again; the next check then works."
+      record_check_error "GitHub no longer accepts this server's key. A sysadmin adds it on GitHub again: System administration, Updates shows the key."
+    elif [ "$CODE_KEY_STATE" = mismatch ]; then
+      record_check_error "The server that answered could not prove that it is GitHub, so nothing was fetched from it."
     else
       record_check_error "Could not fetch ${TRACK:0:60} from GitHub, so the newest release shown may be out of date."
     fi
