@@ -6466,7 +6466,9 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 
 **Decided**: until the community moves to the new product, this portal only reports. Once a day the worker sends the version, the number of homes and the month's counts (letters mailed by a service, helper answers, bank and card payments). No name, address, balance or message goes out. Texts are sent as unknown, because the portal keeps no list of every text Twilio sent.
 
-**One way**: only the answer's status code is looked at; its body is never read. So the control portal can't switch off, limit or change anything here, and an outage there is a check-in that wasn't sent, tried again the next day.
+**One way**: only the answer's status code is looked at; its body is never read. So the control portal can't switch off, limit or change anything here, and an outage there is a check-in that wasn't sent, tried again the next day. The last month is sent again on the first three days of a month, and after them until it got through. One call ends after 30 seconds, however slowly the other side answers.
+
+**What counts**: each piece a mail service took and didn't cancel (a certified board letter is two), DocuPost's pieces once it settles, and each question the helper answered, however many AI calls it took.
 
 **Off until it is connected**: a sysadmin saves the address and the community's key on Keys and connections, after one real check-in as the test; the board is told, as for every key. One sysadmin is enough, like the outside heartbeat: nothing personal or financial is behind it. A new address needs the key typed again.
 

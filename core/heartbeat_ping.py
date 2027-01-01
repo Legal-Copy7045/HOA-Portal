@@ -60,16 +60,20 @@ def _pinned_https(addresses, total: float = TOTAL_SECONDS):
     import socket
     import ssl
     import threading
+    import time
 
     from core.credential_checks import _connect_any
 
     class PinnedHTTPSConnection(http.client.HTTPSConnection):
         def connect(self):
-            sock = _connect_any(addresses, self.port, self.timeout)
+            # The time is shared out, so several silent addresses can't add up to more.
+            began = time.monotonic()
+            sock = _connect_any(addresses, self.port, min(self.timeout, total / len(addresses)))
+            left = max(0.1, total - (time.monotonic() - began))
             self.sock = self._context.wrap_socket(
                 sock, server_hostname=self.host, do_handshake_on_connect=False
             )
-            timer = threading.Timer(total, _cut, [self.sock])
+            timer = threading.Timer(left, _cut, [self.sock])
             timer.daemon = True
             timer.start()
             self.sock.do_handshake()

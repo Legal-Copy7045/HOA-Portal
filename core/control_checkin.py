@@ -65,7 +65,8 @@ def _month(day: datetime.date) -> tuple[datetime.datetime, datetime.datetime]:
 
 def counts(start, end) -> dict[str, int | None]:
     """What was used from ``start`` up to ``end``, as numbers. None: not known here."""
-    from comms.models import ProviderMailing, ProviderSettlement
+    from comms.models import ProviderMailing, ProviderPieceEvent, ProviderSettlement
+    from comms.print_mail import CANCELED
     from community.models import AssistantQuestion, AssistantTally
     from documents.models import BoardLetterEvent, BoardLetterEventKind
     from payments.models import Method, StripePayment
@@ -74,6 +75,14 @@ def counts(start, end) -> dict[str, int | None]:
         pieces = ProviderMailing.objects.filter(
             live=True, sent_at__gte=start, sent_at__lt=end
         ).aggregate(n=Sum("pieces_count"))["n"]
+        # Taken by the service and canceled by it later: nobody gets it.
+        canceled = ProviderPieceEvent.objects.filter(
+            field=ProviderPieceEvent.ERROR,
+            value=CANCELED,
+            piece__provider_mailing__live=True,
+            piece__provider_mailing__sent_at__gte=start,
+            piece__provider_mailing__sent_at__lt=end,
+        ).count()
         # DocuPost says only at the end how many pieces were mailed outside its Sandbox Mode.
         settled = ProviderSettlement.objects.filter(
             settled_at__gte=start, settled_at__lt=end
@@ -93,13 +102,16 @@ def counts(start, end) -> dict[str, int | None]:
         # the community's own day.
         answers = AssistantTally.objects.filter(
             dimension="outcome",
-            value=AssistantQuestion.Outcome.ANSWERED,
+            value__in=(
+                AssistantQuestion.Outcome.ANSWERED,
+                AssistantQuestion.Outcome.MINE,  # from the person's own records
+            ),
             day__gte=start.date(),
             day__lt=end.date(),
         ).aggregate(n=Sum("count"))["n"]
     bank = paid.pop(Method.BANK, 0)
     return {
-        "letters": (pieces or 0) + (settled or 0) + letters,
+        "letters": max(0, (pieces or 0) - canceled) + (settled or 0) + letters,
         # Twilio sends them and the portal keeps no list of every text it sent.
         "texts": None,
         "ai_answers": answers or 0,
@@ -180,7 +192,10 @@ def check_in(now=None) -> str:
             return "off"
         today = now.astimezone(datetime.UTC).date()
         days = [today]
-        if today.day <= SETTLE_DAYS:
+        # The last month again in the first days, and after them until it got through.
+        settled = datetime.datetime(today.year, today.month, SETTLE_DAYS, tzinfo=datetime.UTC)
+        last_ok = Heartbeat.objects.filter(name=OK).values_list("at", flat=True).first()
+        if today.day <= SETTLE_DAYS or (last_ok and last_ok < settled):
             days.insert(0, today.replace(day=1) - datetime.timedelta(days=1))
         # Every month is tried, also after one was refused.
         sent = [send(report(day))[0] for day in days]
@@ -207,6 +222,7 @@ def status(now=None) -> dict:
     beats = Heartbeat.objects.filter(name__in=(OK, FAILED))
     rows = {h.name: h.at for h in beats if not changed or h.at >= changed}
     last_ok, last_failed = rows.get(OK), rows.get(FAILED)
+    since = last_ok or changed  # saved entries that never sent anything are late too
     failing = bool(last_failed and (not last_ok or last_failed > last_ok))
     return {
         "configured": credentials.is_set("CONTROL_PORTAL_URL")
@@ -214,5 +230,5 @@ def status(now=None) -> dict:
         "last_ok": last_ok,
         "last_failed": last_failed,
         "failing": failing,
-        "late": bool(last_ok and not failing and (now or timezone.now()) - last_ok > LATE),
+        "late": bool(since and not failing and (now or timezone.now()) - since > LATE),
     }

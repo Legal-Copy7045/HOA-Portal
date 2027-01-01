@@ -116,6 +116,7 @@ def test_only_the_months_answered_questions_count():
     for day, value, count in [
         (datetime.date(2027, 1, 1), "answered", 2),
         (datetime.date(2027, 1, 31), "answered", 3),
+        (datetime.date(2027, 1, 31), "mine", 4),
         (datetime.date(2027, 2, 1), "answered", 10),
         (datetime.date(2026, 12, 31), "answered", 20),
         (datetime.date(2027, 1, 5), "not_found", 40),
@@ -126,12 +127,12 @@ def test_only_the_months_answered_questions_count():
         day=datetime.date(2027, 1, 5), dimension="topic", value="answered", count=160
     )
     AIUsage.objects.create(at=NOON, feature="assistant", model="m", ok=True)
-    assert control_checkin.report(NOON.date())["counts"]["ai_answers"] == 5
+    assert control_checkin.report(NOON.date())["counts"]["ai_answers"] == 9
 
 
 def test_letters_are_the_pieces_really_mailed(monkeypatch):
     """Paper mail by piece, DocuPost by what it settled, a certified board letter as two."""
-    from comms.models import ProviderMailing, ProviderSettlement
+    from comms.models import ProviderMailing, ProviderPieceEvent, ProviderSettlement
     from documents.models import BoardLetterEvent
 
     asked = {}
@@ -147,16 +148,20 @@ def test_letters_are_the_pieces_really_mailed(monkeypatch):
         def aggregate(self, n):
             return {"n": self.total}
 
+        def count(self):
+            return self.total
+
         def values_list(self, *fields, flat):
             assert fields == ("provider_orders",) and flat
             return self.orders
 
     monkeypatch.setattr(ProviderMailing, "objects", Rows("mail", 5))
+    monkeypatch.setattr(ProviderPieceEvent, "objects", Rows("canceled", 2))
     monkeypatch.setattr(ProviderSettlement, "objects", Rows("settled", 7))
     monkeypatch.setattr(
         BoardLetterEvent, "objects", Rows("board", orders=["letter_1", "letter_2 letter_3", ""])
     )
-    assert control_checkin.report(NOON.date())["counts"]["letters"] == 5 + 7 + 4
+    assert control_checkin.report(NOON.date())["counts"]["letters"] == (5 - 2) + 7 + 4
     assert asked["mail"]["live"] is True and asked["board"]["live"] is True
     start, end = control_checkin._month(NOON.date())
     assert asked["settled"] == {"settled_at__gte": start, "settled_at__lt": end}
@@ -168,6 +173,15 @@ def test_the_first_days_of_a_month_send_the_last_one_again(control, saved):
     control.sent.clear()
     control_checkin.check_in(datetime.datetime(2027, 1, 4, 9, tzinfo=datetime.UTC))
     assert [b["month"] for b in _bodies(control)] == ["2027-01"]
+
+
+def test_a_closed_month_is_sent_until_it_got_through(control, saved):
+    Heartbeat.objects.create(
+        name=control_checkin.OK, at=datetime.datetime(2026, 12, 31, 9, tzinfo=datetime.UTC)
+    )
+    control_checkin.check_in(datetime.datetime(2027, 1, 8, 9, tzinfo=datetime.UTC))
+    control_checkin.check_in(datetime.datetime(2027, 1, 9, 9, tzinfo=datetime.UTC))
+    assert [b["month"] for b in _bodies(control)] == ["2026-12", "2027-01", "2027-01"]
 
 
 @pytest.mark.parametrize(
@@ -278,7 +292,33 @@ def test_new_entries_start_with_a_clean_slate(saved):
         requested_by=make_member(roles=[Role.SYSADMIN]),
     )
     now = control_checkin.status(NOON + datetime.timedelta(hours=2))
-    assert not now["failing"] and now["last_failed"] is None and now["last_ok"] is None
+    assert (
+        not now["failing"]
+        and now["last_failed"] is None
+        and now["last_ok"] is None
+        and not now["late"]
+    )
+    assert control_checkin.status(NOON + datetime.timedelta(hours=51))["late"]
+
+
+def test_several_silent_addresses_share_the_time(monkeypatch):
+    import urllib.request
+
+    from core import heartbeat_ping
+
+    waits = []
+
+    def silent(addresses, port, timeout):
+        waits.append((len(addresses), timeout))
+        raise TimeoutError
+
+    monkeypatch.setattr(credential_checks, "_connect_any", silent)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), heartbeat_ping._pinned_https(["192.0.2.1"] * 4, total=20)
+    )
+    with pytest.raises(urllib.error.URLError):
+        opener.open("https://control.example.org/", timeout=10)
+    assert waits == [(4, 5)]
 
 
 def test_a_server_that_trickles_its_answer_is_cut_off(monkeypatch):
