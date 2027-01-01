@@ -1094,7 +1094,7 @@ Server → **Error reports** lists the last 7 days of server errors, failed emai
 
 ### 9.4 Repair
 
-When neither the update agent nor the health check timer has reported, System administration shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as [docs/disaster-recovery.md](../disaster-recovery.md) step A4 describes. It repairs and changes nothing that is set up.
+When neither the update agent nor the health check timer has reported, System administration shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as the emergency sheet describes. It repairs and changes nothing that is set up.
 
 ### 9.5 Disk space and updates (Free disk space)
 

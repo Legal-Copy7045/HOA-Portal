@@ -713,6 +713,16 @@ code_key_works() (
   if code_key_ensure "$1" "$2"; then code_key_try "$1" /; else echo no-key; fi
 )
 
+# code_source_ours <owner> <dir>: does this checkout fetch from one of the portal's own
+# addresses, not one set by hand?
+code_source_ours() {
+  case "$(release_git "$1" "$2" remote get-url origin 2>/dev/null || true)" in
+    "$CODE_SSH_URL"|https://updates.oakcreekhoa.com/HOA-Portal|https://updates.oakcreekhoa.com/HOA-Portal.git) ;;
+    "https://github.com/$CODE_REPO"|"https://github.com/$CODE_REPO.git") ;;
+    *) return 1 ;;
+  esac
+}
+
 # code_source_refresh <owner> <dir>: make the key when there is none, try it
 # and use it once GitHub accepts it. Sets CODE_KEY_STATE:
 #   ok       updates come from GitHub with this server's key
@@ -722,13 +732,8 @@ code_key_works() (
 #   unreachable, no-key (could not be made), other (an address set by hand: left alone)
 # shellcheck disable=SC2034  # read by portal-agent.sh
 code_source_refresh() {
-  local owner="$1" dir="$2" remote answer
-  remote="$(release_git "$owner" "$dir" remote get-url origin 2>/dev/null)" || remote=""
-  case "$remote" in
-    "$CODE_SSH_URL"|https://updates.oakcreekhoa.com/HOA-Portal|https://updates.oakcreekhoa.com/HOA-Portal.git) ;;
-    "https://github.com/$CODE_REPO"|"https://github.com/$CODE_REPO.git") ;;
-    *) CODE_KEY_STATE=other; return 0 ;;
-  esac
+  local owner="$1" dir="$2" answer
+  code_source_ours "$owner" "$dir" || { CODE_KEY_STATE=other; return 0; }
   code_key_ensure "$owner" || { CODE_KEY_STATE=no-key; return 0; }
   answer="$(code_key_try "$owner" "$dir")"
   if [ "$answer" = ok ]; then
@@ -738,7 +743,7 @@ code_source_refresh() {
     else
       CODE_KEY_STATE=no-key
     fi
-  elif [ "$answer" = refused ] && [ "$remote" != "$CODE_SSH_URL" ]; then
+  elif [ "$answer" = refused ] && [ "$(release_git "$owner" "$dir" remote get-url origin)" != "$CODE_SSH_URL" ]; then
     CODE_KEY_STATE=waiting
   else
     CODE_KEY_STATE="$answer"

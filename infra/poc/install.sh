@@ -799,10 +799,10 @@ main() {
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
   if [ -n "$CODE_KEY" ]; then
+    code_source_ours "$USER_NAME" "$APP_DIR" \
+      || fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key."
     use_code_key "$USER_NAME"
     code_source_refresh "$USER_NAME" "$APP_DIR"
-    [ "$CODE_KEY_STATE" != other ] \
-      || fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key."
     [ "$CODE_KEY_STATE" = ok ] \
       || fail "Could not fetch the code with the key $CODE_KEY." "Run this again; if it repeats, see the log."
     say "Updates come from GitHub with this server's key"

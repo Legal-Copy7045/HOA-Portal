@@ -946,8 +946,8 @@ def test_repair_offers_and_the_installer_card_only_when_nothing_answers(client, 
     _status(agent_seen_at=old, watchdog_seen_at=old)
     page = client.get(reverse("system_repair")).content.decode()
     assert 'data-testid="repair-by-installer"' in page
-    assert "re-run the portal's installer in repair mode" in page and "(step A4)" in page
-    # D117: the page names no command or script, only the guide's step.
+    assert "re-run the portal's installer in repair mode" in page and "the emergency sheet describes" in page
+    # D117: the page names no command or script, only the sheet.
     assert "sudo" not in page and ".sh" not in page and "curl" not in page
     assert 'data-testid="repair-install"' in ops_page(client, "system_status").content.decode()
 

@@ -777,6 +777,11 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     again = install(other)
     assert "Updates come from GitHub with this server's key" in again.stdout, again.stderr
     assert (keys / "key").read_text() == other.read_text()
+    # An address set by hand: no key is used there, and the saved one stays.
+    _git("remote", "set-url", "origin", "https://example.org/fork.git", cwd=target)
+    by_hand = install(key)
+    assert "an address set by hand, so the key is not used" in by_hand.stderr
+    assert (keys / "key").read_text() == other.read_text()
 
 
 def test_install_calls_the_step_scripts_instead_of_repeating_them():

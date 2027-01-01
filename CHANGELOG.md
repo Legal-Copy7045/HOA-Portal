@@ -18,6 +18,7 @@ The checks before a release now run on the project's own computer instead of Git
 ### Fixed
 
 - Installing with a key accepts only the kind of key the Portal update card can show, and a copy that is cut off leaves the working key in place.
+- The Repair page points to the emergency sheet for running the installer again, where those steps now are.
 - Installing from a copy of the code that is already in the portal's own folder also goes to the newest release.
 
 ### Maintenance

@@ -22,6 +22,7 @@ def call(path: str, method: str = "GET"):
         headers={
             "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
             "Accept": "application/vnd.github+json",
+            "User-Agent": "hoa-portal-recheck",
         },
     )
     with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310  # nosec B310

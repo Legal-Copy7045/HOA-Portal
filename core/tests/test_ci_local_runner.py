@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from core.child_env import child_env
+
 CI = Path(".github/workflows/ci.yml")
 BASH = shutil.which("bash")
 LOCAL = ["self-hosted", "hoa-local"]
@@ -784,13 +786,15 @@ def test_what_decides_about_changed_pins_is_the_bases_own_copy(tmp_path):
     done = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-e", "-c", step["run"]],
         cwd=repo,
-        env={
-            **{k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"},
-            "EVENT": "pull_request",
-            "BASE": base,
-            "HEAD": run("rev-parse", "HEAD"),
-            "RUNNER_TEMP": str(tmp_path),
-        },
+        env=child_env(
+            {
+                **{k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"},
+                "EVENT": "pull_request",
+                "BASE": base,
+                "HEAD": run("rev-parse", "HEAD"),
+                "RUNNER_TEMP": str(tmp_path),
+            }
+        ),
         capture_output=True,
         text=True,
     )

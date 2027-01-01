@@ -101,7 +101,7 @@ apt-get install -y -qq --no-install-recommends auditd >/dev/null
 # The folders this script or a later step fills are made first, so they are watched
 # from the first run on.
 install -d -m 0755 /etc/hoa-portal /etc/docker
-install -d -m 0700 /root/.ssh
+install -d -m 0700 /root/.ssh /etc/hoa-portal-code-key
 if [ -n "$APP_HOME" ] && [ -d "$APP_HOME" ] && [ ! -e "$APP_HOME/.ssh" ]; then
   install -d -m 0700 -o "$APP_USER" -g "$(id -gn "$APP_USER")" "$APP_HOME/.ssh"
 fi
