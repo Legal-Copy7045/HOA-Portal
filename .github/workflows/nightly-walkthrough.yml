@@ -287,7 +287,7 @@ jobs:
           rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/page-sessions.json \
             regression/out/passkey-user.json regression/out/effort-spec.json regression/out/flow-people.json
           rm -rf .venv regression/node_modules
-          bash .github/scripts/clear_unpacked.sh
+          if [ -f .github/scripts/clear_unpacked.sh ]; then bash .github/scripts/clear_unpacked.sh; fi  # not in a branch from before 0.242.1
           if [ -d "$RUNNER_TOOL_CACHE" ] && [ -f "$RUNNER_TEMP/tool-cache-before.txt" ]; then
             find "$RUNNER_TOOL_CACHE" -mindepth 1 -maxdepth 3 | sort | comm -13 "$RUNNER_TEMP/tool-cache-before.txt" - \
               | while IFS= read -r added; do
