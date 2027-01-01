@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-rb7l1l",
- "reviewed_commit": "8c24a0b20e4f82fad3357587e00eae353231e4e7",
- "reviewed_at": "2027-01-01 04:31 UTC",
+ "reviewed_commit": "5a1d0531f36f74d1d17a04d385ea71010f5cc7bd",
+ "reviewed_at": "2027-01-01 06:54 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -215,6 +215,123 @@
    "line": 797,
    "outcome": "catch-up",
    "issue": "#860"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "high",
+   "title": "harden-host.sh closes the code key's folder to the user who fetches updates, so updates stop",
+   "file": "infra/poc/harden-host.sh",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "Folder kept 0755 by both scripts and opened again by the next check; tested"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "medium",
+   "title": "A key install stops with 'GitHub has no release' when the portal's folder belongs to another user than the one running sudo",
+   "file": "infra/poc/install.sh",
+   "line": 777,
+   "outcome": "fixed",
+   "note": "Git runs as the clone's owner; tested"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "The closing note can tell people to delete the live portal's own folder",
+   "file": "infra/poc/install.sh",
+   "line": 873,
+   "outcome": "fixed",
+   "note": "The closing note names only the key file"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "high",
+   "title": "harden-host.sh closes the key's folder to the user who fetches updates, so every later update check fails",
+   "file": "infra/poc/harden-host.sh",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "Same as the folder fault; tested"
+  },
+  {
+   "id": "SIR-705",
+   "severity": "medium",
+   "title": "An install cloned in the portal's own folder is left on a detached HEAD, which update-portal.sh refuses",
+   "file": "infra/poc/install.sh",
+   "line": 777,
+   "outcome": "fixed",
+   "note": "The portal's own folder stays on main; tested"
+  },
+  {
+   "id": "SIR-706",
+   "severity": "medium",
+   "title": "A new install run from a root login stops with 'GitHub has no release of the portal yet'",
+   "file": "infra/poc/install.sh",
+   "line": 777,
+   "outcome": "fixed",
+   "note": "Git runs as the clone's owner; tested"
+  },
+  {
+   "id": "SIR-707",
+   "severity": "low",
+   "title": "The starter is still offered Approve on a reset in their own household",
+   "file": "core/decisions.py",
+   "line": 433,
+   "outcome": "fixed",
+   "note": "No finish button for someone in the household; tested"
+  },
+  {
+   "id": "SIR-708",
+   "severity": "low",
+   "title": "The break-glass enrollment code still counts a household member as a board member who can reset",
+   "file": "accounts/management/commands/breakglass_enrollment_code.py",
+   "line": 56,
+   "outcome": "fixed",
+   "note": "Household members don't count as able to reset; tested"
+  },
+  {
+   "id": "SIR-709",
+   "severity": "low",
+   "title": "An in-place clone already at the newest release but on a detached HEAD stays detached",
+   "file": "infra/poc/install.sh",
+   "line": 368,
+   "outcome": "fixed",
+   "note": "Goes to main also when the clone is at the release by its tag; tested"
+  },
+  {
+   "id": "SIR-710",
+   "severity": "low",
+   "title": "A git failure in the clone is reported as 'GitHub has no release of the portal yet'",
+   "file": "infra/poc/install.sh",
+   "line": 367,
+   "outcome": "fixed",
+   "note": "Says that the clone can't be read as its owner"
+  },
+  {
+   "id": "SIR-711",
+   "severity": "low",
+   "title": "The sign-in link command still counts board logins that cannot sign in (older than this change)",
+   "file": "accounts/management/commands/breakglass_signin_link.py",
+   "line": 42,
+   "outcome": "fixed",
+   "note": "One rule for both commands (accounts/mfa_reset.py); suspended and waiting ones don't count; tested"
+  },
+  {
+   "id": "SIR-712",
+   "severity": "info",
+   "title": "The commands' descriptions and the runbook do not mention the household rule",
+   "file": "docs/runbook.md",
+   "line": 492,
+   "outcome": "fixed",
+   "note": "Runbook, command texts and security rules say so"
+  },
+  {
+   "id": "SIR-713",
+   "severity": "info",
+   "title": "Sysadmin set-up manual still gives the old sign-in link rule",
+   "file": "docs/manual/sysadmin-setup.md",
+   "line": 128,
+   "outcome": "fixed",
+   "note": "The sentence says so now"
   }
  ]
 }

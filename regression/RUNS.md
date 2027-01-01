@@ -8,6 +8,7 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2027-01-01 06:54 | `5a1d0531f` | 0.241.0 | full (security review) | - | - | - | - | no stages run | 2 high, 3 medium, 17 low, 8 info (found before release) | [review](reviews/release-02410.md) |
 | 2027-01-01 02:51 | `ceb83284d` | 0.240.0 | full (security review) | - | - | - | - | no stages run | 5 medium, 12 low, 4 info (found before release) | [review](reviews/release-02400.md) |
 | 2026-12-31 20:49 | `ace0dac` | 0.238.0 | full (security review) | - | - | - | - | no stages run | 2 medium, 14 low, 1 info (found before release) | [review](reviews/release-02380.md) |
 | 2026-12-30 14:10 | `f7e77ba30` | 0.237.0 | full (security review) | - | - | - | - | no stages run | 5 medium, 20 low, 1 info (found before release) | [review](reviews/release-02370.md) |
