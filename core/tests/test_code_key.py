@@ -210,6 +210,19 @@ def test_a_closed_key_folder_is_opened_again_for_the_checkouts_owner(server):
     assert made == ["install -d -m 0755 /etc/hoa-portal-code-key"]
 
 
+def test_the_key_in_use_is_told_apart_from_a_copy_that_may_be_deleted(server, tmp_path):
+    """The installer names the file it was given as one to delete, never the key itself."""
+    server.refresh()
+    (tmp_path / "link").symlink_to(server.keys / "key")
+    (tmp_path / "copy").write_text((server.keys / "key").read_text())
+    ask = "if code_key_is_ours '{}'; then echo ours; else echo copy; fi"
+    said = [server.run(ask.format(p)) for p in (server.keys / "key", tmp_path / "link")]
+    assert said == ["ours", "ours"]
+    assert server.run(ask.format(tmp_path / "copy")) == "copy"
+    install = (POC / "install.sh").read_text()
+    assert '! code_key_is_ours "$CODE_KEY"; then\n    printf' in install
+
+
 def test_another_key_is_tried_apart_with_the_same_host_key(server, tmp_path):
     given = tmp_path / "given"
     given.write_text("PRIVATE AAAAgiven\n")

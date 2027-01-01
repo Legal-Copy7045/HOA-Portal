@@ -688,6 +688,11 @@ code_key_ensure() {
   fi
 }
 
+# code_key_is_ours <file>: is this the key in use itself, also through a link?
+code_key_is_ours() {
+  [ "$1" -ef "$CODE_KEY_DIR/key" ]
+}
+
 # code_key_public: the public half as one line (type and key), to add on GitHub.
 code_key_public() {
   awk 'NR == 1 && $1 == "ssh-ed25519" && $2 ~ /^[A-Za-z0-9+\/=]+$/ { print $1, $2 }' "$CODE_KEY_DIR/key.pub" 2>/dev/null

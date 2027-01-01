@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-rb7l1l",
  "reviewed_commit": "5a1d0531f36f74d1d17a04d385ea71010f5cc7bd",
- "reviewed_at": "2027-01-01 06:54 UTC",
+ "reviewed_at": "2027-01-01 07:06 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -332,6 +332,33 @@
    "line": 128,
    "outcome": "fixed",
    "note": "The sentence says so now"
+  },
+  {
+   "id": "SIR-714",
+   "severity": "medium",
+   "title": "The weekly full check's simulation looked for its database on localhost, where the browser container has none",
+   "file": ".github/workflows/full-check.yml",
+   "line": 94,
+   "outcome": "fixed",
+   "note": "SIM_DATABASE_BASE names the database container; tested"
+  },
+  {
+   "id": "SIR-715",
+   "severity": "low",
+   "title": "The closing note could name the server's own key as a file to delete",
+   "file": "infra/poc/install.sh",
+   "line": 888,
+   "outcome": "fixed",
+   "note": "Nothing is said for the key in use; tested"
+  },
+  {
+   "id": "SIR-716",
+   "severity": "low",
+   "title": "code_key_is_ours, the helper for the closing note",
+   "file": "infra/poc/lib.sh",
+   "line": 690,
+   "outcome": "fixed",
+   "note": "As SIR-715"
   }
  ]
 }
