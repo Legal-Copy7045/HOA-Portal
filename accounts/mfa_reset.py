@@ -143,13 +143,29 @@ def _person_of(login: User):
         return Person.objects.filter(user_id=login.pk).first()
 
 
-def resetters(subject: User, logins) -> list[User]:
-    """Those of ``logins`` who could decide a reset of ``subject``: nobody in their household
-    (the break-glass commands ask whether the board can still do it)."""
+def board_can_reset(subject: User) -> bool:
+    """Whether two other board members can sign in and may reset this login (D5), so that the
+    break-glass commands aren't needed. A passkey or app still in its 24-hour hold doesn't
+    count, as at sign-in, nor does anyone in the subject's household."""
+    from accounts.new_methods import has_active
+    from community.models import BoardSeat
     from core import conflicts
+    from core.scoping import system_access
 
-    person = _person_of(subject)
-    return [u for u in logins if not conflicts.shares_a_home(u, person, override=False)]
+    with system_access("break-glass: can the board reset this login"):
+        person = _person_of(subject)
+        seated = (
+            BoardSeat.objects.active()
+            .exclude(person__user=subject)
+            .values_list("person__user_id", flat=True)
+        )
+        others = User.objects.filter(pk__in=[u for u in seated if u], is_active=True)
+        able = [
+            u
+            for u in others
+            if has_active(u) and not conflicts.shares_a_home(u, person, override=False)
+        ]
+    return len(able) >= 2
 
 
 def household_bars(actor, subject: User, *, page: bool = False) -> bool:

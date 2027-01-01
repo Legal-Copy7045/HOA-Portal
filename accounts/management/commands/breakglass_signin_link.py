@@ -6,7 +6,7 @@ passwordless for everyone, the first sysadmin too, so this must not need email).
         --actor you@example.org --reason "lost my only passkey after install"
 
 Same gate as breakglass_enrollment_code: only while fewer than two *other* board
-members have a passkey or app (otherwise the two-board-member assisted reset is
+members outside the person's household can sign in (otherwise the two-board-member assisted reset is
 the way, D5). Those two may have lost their passkeys too, or be out of reach, and the
 portal cannot tell: ``--board-locked-out`` says so and goes ahead (owner 2026-12-22,
 D-EMERGENCY-SHEET); the audit record and the board's email say that it was used.
@@ -16,36 +16,16 @@ works once within an hour (accounts.console_link), emails the person and the boa
 is audited.
 """
 
-from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.core.management.base import CommandError
 from django.db import transaction
 
 from accounts import console_link
-from accounts.mfa_reset import resetters
+from accounts.mfa_reset import board_can_reset
 from accounts.models import User
-from community.models import BoardSeat
 from community.services import person_and_homes
 from core.breakglass import BreakGlassCommand
 from core.scoping import system_access
-
-
-def board_can_reset(subject: User) -> bool:
-    """Two other board members, none in the same household, can sign in with a passkey or
-    app (D5)."""
-    with system_access("break-glass sign-in link"):
-        seated = (
-            BoardSeat.objects.active()
-            .exclude(person__user=subject)
-            .values_list("person__user_id", flat=True)
-        )
-        enrolled = User.objects.filter(
-            pk__in=Authenticator.objects.filter(
-                user_id__in=[u for u in seated if u],
-                type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN],
-            ).values("user_id")
-        )
-        return len(resetters(subject, enrolled)) >= 2
 
 
 class Command(BreakGlassCommand):

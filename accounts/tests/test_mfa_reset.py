@@ -333,6 +333,9 @@ def test_a_household_member_on_the_board_does_not_count_as_able_to_reset(command
     subject = make_member(board=True, roles=[Role.SYSADMIN], lots=[home])
     make_member(board=True, lots=[home])
     make_member(board=True)
+    suspended = make_member(board=True)  # can't sign in, so can't reset anyone either
+    suspended.is_active = False
+    suspended.save(update_fields=["is_active"])
     who = {"email": subject.email}
     if command == "breakglass_enrollment_code":
         Authenticator.objects.filter(user=subject).delete()

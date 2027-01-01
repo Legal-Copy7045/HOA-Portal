@@ -358,21 +358,27 @@ app_user() {
 # Git runs as the clone's owner: it refuses another user's folder. With IN_PLACE=1 the clone is
 # the portal's own folder, whose updates need its branch main, never a detached HEAD.
 use_release_of_clone() {
-  local clone="$1" newest owner to=(--detach)
+  local clone="$1" newest owner at_release=0 to=(--detach)
   shift
   owner="$(stat -c %U "$clone")"
   clone_git() { release_as "$owner" git -C "$clone" "$@"; }
+  clone_git rev-parse --quiet --verify HEAD >/dev/null \
+    || fail "Could not read the code in $clone as its owner, $owner." "Remove $clone and clone it again as the install guide shows, then run this again."
   newest="$(clone_git tag --merged origin/main --list 'v*' \
     | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)" || newest=""
   [ -n "$newest" ] || fail "GitHub has no release of the portal yet." "Wait for the first release (a v<VERSION> tag), then run this again."
-  [ "$(clone_git rev-parse HEAD)" != "$(clone_git rev-parse "$newest^{commit}")" ] || return 0
+  [ "$(clone_git rev-parse HEAD)" != "$(clone_git rev-parse "$newest^{commit}")" ] || at_release=1
   if [ "${IN_PLACE:-0}" -eq 1 ]; then
+    [ "$at_release" -eq 0 ] || [ "$(clone_git rev-parse --abbrev-ref HEAD)" != main ] || return 0
     clone_git merge-base --is-ancestor HEAD origin/main \
       || fail "The code in $clone has commits of its own." "Move $clone away, clone it again, then run this again."
     to=(-B main)
+  elif [ "$at_release" -eq 1 ]; then
+    return 0
   fi
   run_logged clone_git checkout --quiet "${to[@]}" "$newest" \
     || fail "Could not go to release $newest in $clone." "Remove $clone, clone it again, then run this again."
+  [ "${IN_PLACE:-0}" -eq 0 ] || clone_git branch --quiet --set-upstream-to=origin/main main
   say "Going on with release $newest"
   exec bash "$clone/infra/poc/install.sh" "$@"
 }

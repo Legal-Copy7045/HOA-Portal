@@ -66,16 +66,16 @@
   "import_data": {uses: 1, reason: "keep logins import: a kept role's end date, written by the system"}
   "kept_users": {uses: 1, reason: "keep_logins: find demo people"}
 "accounts/management/commands/breakglass_enrollment_code.py":
-  "Command.handle": {uses: 2, reason: "break-glass enrollment code"}
+  "Command.handle": {uses: 1, reason: "break-glass enrollment code"}
 "accounts/management/commands/breakglass_signin_link.py":
   "Command.handle": {uses: 1, reason: "break-glass sign-in link: the login named on the server console"}
-  "board_can_reset": {uses: 1, reason: "break-glass sign-in link: whether two other board members have a passkey or app (D5 gate)"}
 "accounts/management/commands/print_invitation_link.py":
   "Command.handle": {uses: 1, reason: "print_invitation_link"}
 "accounts/mfa_reset.py":
   "_person_of": {uses: 1, reason: "the person behind a login, to refuse a reset in the actor's own household (ids only)"}
   "approve_reset": {uses: 1, reason: "mfa reset"}
   "approved_reset_pending": {uses: 1, reason: "mfa reset: the approver's pending code"}
+  "board_can_reset": {uses: 1, reason: "break-glass commands: whether two other board members could reset this login (D5 gate)"}
   "cancel_reset": {uses: 1, reason: "mfa reset"}
   "changed_contact_recently": {uses: 1, reason: "mfa reset: recent contact change"}
   "open_reset_for": {uses: 1, reason: "open reset check"}

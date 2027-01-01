@@ -689,8 +689,8 @@ def test_a_first_download_falls_back_to_github_only_from_the_default_address(
 @pytest.mark.skipif(GIT is None, reason="git not installed")
 @pytest.mark.parametrize(
     ("known", "in_place"),
-    [(True, False), (False, False), (True, True)],
-    ids=["accepted", "not_on_github", "cloned_in_its_own_folder"],
+    [(True, False), (False, False), (True, True), (True, "v0.10.0")],
+    ids=["accepted", "not_on_github", "cloned_in_its_own_folder", "cloned_there_by_its_tag"],
 )
 def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     """D-CODE-KEY: from a clone made with the key, the portal goes to its own folder at the newest
@@ -700,7 +700,9 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     origin = _origin(tmp_path)
     target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
     clone = target if in_place else tmp_path / "portal"
-    _git("clone", "-q", str(origin), str(clone), cwd=tmp_path)  # main's tip, unreleased
+    # Main's tip, unreleased, or the release itself: a detached HEAD.
+    tag = ("-b", in_place) if isinstance(in_place, str) else ()
+    _git("clone", "-q", *tag, str(origin), str(clone), cwd=tmp_path)
     if in_place:
         from core.tests.test_code_key import PUBLIC
 
@@ -728,7 +730,8 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     _fake(
         box.bin,
         "stat",
-        f'[ "$*" != "-c %U {clone}" ] || [ {int(in_place)} -eq 1 ] || {{ echo casey; exit 0; }}\n'
+        f'[ {int(bool(in_place))} -eq 1 ] || [ "$*" != "-c %U {clone}" ] '
+        "|| { echo casey; exit 0; }\n"
         'exec /usr/bin/stat "$@"\n',
     )
 

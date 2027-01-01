@@ -4,8 +4,8 @@ when the board cannot run an assisted reset.
     python manage.py breakglass_enrollment_code --user 12 --actor you@example.org \
         --reason "first officer missed the setup window"
 
-Only while fewer than two *other* board members have an authenticator (for
-example right after bootstrap): otherwise the two-board-member assisted reset
+Only while fewer than two *other* board members outside the person's household
+can sign in (for example right after bootstrap): otherwise the two-board-member assisted reset
 is the only way (decision D5). The code is printed once, works once within
 the reset code lifetime, and must be given to the person directly. Audited
 and shown on the board's sysadmin activity page.
@@ -21,7 +21,6 @@ from django.utils import timezone
 from accounts import mfa_reset
 from accounts.auth import has_strong_authenticator
 from accounts.models import MfaReset, User, VerificationMethod
-from community.models import BoardSeat
 from core.breakglass import BreakGlassCommand
 from core.scoping import system_access
 
@@ -41,19 +40,7 @@ class Command(BreakGlassCommand):
             raise CommandError("No active login with that ID.")
         if has_strong_authenticator(subject):
             raise CommandError("That login already has a passkey or authenticator app.")
-        with system_access("break-glass enrollment code"):
-            seated = (
-                BoardSeat.objects.active()
-                .exclude(person__user=subject)
-                .values_list("person__user_id", flat=True)
-            )
-            # Board logins that can sign in now: a passkey or app still in its 24-hour
-            # hold doesn't count, as at sign-in (CodeRabbit sweep signin-security F006).
-            from accounts.new_methods import has_active
-
-            others = User.objects.filter(pk__in=[u for u in seated if u], is_active=True)
-            enrolled = sum(1 for user in mfa_reset.resetters(subject, others) if has_active(user))
-        if enrolled >= 2:
+        if mfa_reset.board_can_reset(subject):
             raise CommandError(
                 "Two other board members can sign in: use the assisted reset in the portal."
             )
