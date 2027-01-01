@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-rb7l1l",
  "reviewed_commit": "5a1d0531f36f74d1d17a04d385ea71010f5cc7bd",
- "reviewed_at": "2027-01-01 07:06 UTC",
+ "reviewed_at": "2027-01-01 07:12 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 1,
@@ -359,6 +359,33 @@
    "line": 690,
    "outcome": "fixed",
    "note": "As SIR-715"
+  },
+  {
+   "id": "SIR-717",
+   "severity": "low",
+   "title": "The sole board member's household reset read the fresh check from the bound request only",
+   "file": "accounts/mfa_reset.py",
+   "line": 189,
+   "outcome": "fixed",
+   "note": "The step's own request is bound for the check; tested"
+  },
+  {
+   "id": "SIR-718",
+   "severity": "low",
+   "title": "The made-up community can't be loaded while a kept first charge date waits for opening balances",
+   "file": "community/management/commands/seed_demo_operations.py",
+   "line": 271,
+   "outcome": "catch-up",
+   "issue": "#860"
+  },
+  {
+   "id": "SIR-719",
+   "severity": "low",
+   "title": "A statement that changes an imported name through an assignment or a loop isn't part of the template's mark",
+   "file": "core/tests/template_db.py",
+   "line": 362,
+   "outcome": "catch-up",
+   "issue": "#860"
   }
  ]
 }

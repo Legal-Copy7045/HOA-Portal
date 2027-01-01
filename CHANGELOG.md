@@ -29,7 +29,7 @@ The checks before a release now run on the project's own computer instead of Git
 
 ### Maintenance
 
-- Every check of a release, except the scans of the finished program and its packages, runs on the project's own computer, so a private copy of the code needs few of GitHub's included minutes.
+- Every check of a release, except the scans of the finished program and its packages, runs on the project's own computer, so a private copy of the code needs few of GitHub's included minutes. A release that changes the building blocks the portal is made with is still checked on GitHub's.
 - The tests start about three minutes sooner, and rarely have to rebuild their database first.
 - Pictures from the nightly check of every page are kept for one day.
 

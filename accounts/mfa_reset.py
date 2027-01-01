@@ -184,9 +184,12 @@ def household_bars(actor, subject: User, *, page: bool = False) -> bool:
 def _refuse_household(actor, subject: User, *, action: str, request) -> None:
     """Refuse and audit. Called outside the step's transaction, which would take the audit
     record back with it."""
-    from core import conflicts
+    from core import conflicts, sole_board
 
-    if household_bars(actor, subject):
+    # The sole board member's fresh check is read from the request this step was given.
+    with sole_board.serving(request if sole_board.current_request() is None else None):
+        barred = household_bars(actor, subject)
+    if barred:
         conflicts.audit_refusal(
             actor, _person_of(subject), area="mfa_reset", action=action, request=request
         )

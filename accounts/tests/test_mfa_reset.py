@@ -285,6 +285,19 @@ def test_nobody_approves_a_reset_in_their_own_household(couple, board_a, board_b
     assert mfa_reset.approve_reset(reset, actor=board_b)
 
 
+def test_the_sole_board_member_resets_their_own_household_on_record(couple):
+    """D177, with the request handed to the step (nothing bound it before)."""
+    from core.models import SoloApproval
+    from core.tests.test_sole_board import fresh, stale
+
+    member, partner = couple
+    how = {"subject": partner, "verification_method": PHONE, "actor": member}
+    with pytest.raises(mfa_reset.MfaResetError):
+        mfa_reset.start_reset(**how, request=stale(member))
+    assert mfa_reset.start_reset(**how, request=fresh(member)).started_by == member
+    assert SoloApproval.objects.exists()
+
+
 def test_the_pages_offer_no_reset_in_ones_own_household(client, couple, board_a, board_b):
     from core import decisions
     from core.my_items import items_for
