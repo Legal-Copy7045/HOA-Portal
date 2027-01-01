@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-rb7l1l",
- "reviewed_commit": "d31ad0617c96e41ca27ca1697d262bf33d836abc",
- "reviewed_at": "2027-01-01 02:38 UTC",
+ "reviewed_commit": "bb13f1ab7d3c8c0de81daa726fdee3a1c5d605c6",
+ "reviewed_at": "2027-01-01 02:40 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -65,9 +65,12 @@
    "severity": "low",
    "title": "A wrong GitHub host key is reported as GitHub not answering",
    "file": "infra/poc/lib.sh",
-   "line": 668,
+   "line": 637,
    "outcome": "fixed",
-   "note": "Own state, words and exit reason; runbook says how to replace the host key; tested"
+   "history": [
+    "fixed: Own state, words and exit reason; runbook says how to replace the host key; tested"
+   ],
+   "note": "Another host key type counts as not GitHub too, and install.sh says so; tested"
   },
   {
    "id": "SIR-008",
@@ -104,6 +107,24 @@
    "line": 445,
    "outcome": "fixed",
    "note": "Both rewritten"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "install.sh --code-key overwrites a server's working key before trying the new one",
+   "file": "infra/poc/install.sh",
+   "line": 784,
+   "outcome": "fixed",
+   "note": "The new key is tried from a folder of its own; the one in use stays until GitHub accepts the new one; tested"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Any local 'Permission denied' in git's output is reported as GitHub refusing the key",
+   "file": "infra/poc/lib.sh",
+   "line": 638,
+   "outcome": "fixed",
+   "note": "Only ssh's and GitHub's own words count; tested with a local permission error"
   }
  ]
 }

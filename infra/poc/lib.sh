@@ -634,8 +634,9 @@ code_host_key() {
 # code_key_answer <git's output>: refused (the key is not on GitHub), mismatch
 # (the other side did not prove to be GitHub) or unreachable (anything else).
 code_key_answer() {
-  if grep -qi 'host key verification failed' <<<"$1"; then echo mismatch
-  elif grep -qiE 'permission denied|repository not found|access denied' <<<"$1"; then echo refused
+  # ssh's and GitHub's own words only: git says "Permission denied" about a file here too.
+  if grep -qiE 'host key verification failed|no matching host key type' <<<"$1"; then echo mismatch
+  elif grep -qiE 'permission denied \(publickey|^error: repository not found' <<<"$1"; then echo refused
   else echo unreachable; fi
 }
 
@@ -696,6 +697,15 @@ code_key_try() {
     code_key_answer "$out"
   fi
 }
+
+# code_key_works <owner> <dir> <key file>: code_key_try with another key, from a folder of its
+# own, so the key in use stays as it is.
+code_key_works() (
+  CODE_KEY_DIR="$(mktemp -d)" || { echo unreachable; exit 0; }
+  trap 'rm -rf "$CODE_KEY_DIR"' EXIT
+  chmod 755 "$CODE_KEY_DIR"
+  if code_key_ensure "$1" "$3"; then code_key_try "$1" "$2"; else echo no-key; fi
+)
 
 # code_source_refresh <owner> <dir>: make the key when there is none, try it
 # and use it once GitHub accepts it. Sets CODE_KEY_STATE:

@@ -756,7 +756,9 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     # On a server that has the portal, another key replaces the one it used, and only if it works.
     other = tmp_path / "otherkey"
     other.write_text("PRIVATE AAAAreplacement\n")
+    before = (keys / "key").read_text()
     refused = install(other)
+    assert (keys / "key").read_text() == before  # the working one stays
     assert "GitHub does not accept the key" in refused.stderr
     accepted.write_text(other.read_text())
     again = install(other)

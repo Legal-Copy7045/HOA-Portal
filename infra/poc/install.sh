@@ -780,12 +780,18 @@ main() {
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
   if [ -n "$CODE_KEY" ]; then
-    # Also on a server that has the portal already: this key replaces the one it used.
-    run_logged code_key_ensure "$USER_NAME" "$CODE_KEY" || fail "Could not use the key $CODE_KEY." "Check the path, then run this again."
-    code_source_refresh "$USER_NAME" "$APP_DIR"
+    # Also on a server that has the portal already: this key replaces the one it used, once
+    # GitHub accepts it.
+    CODE_KEY_STATE="$(code_key_works "$USER_NAME" "$APP_DIR" "$CODE_KEY")"
+    if [ "$CODE_KEY_STATE" = ok ]; then
+      code_key_ensure "$USER_NAME" "$CODE_KEY" || fail "Could not put the key $CODE_KEY in place." "Run this again; if it repeats, see the log."
+      code_source_refresh "$USER_NAME" "$APP_DIR"
+    fi
     case "$CODE_KEY_STATE" in
       ok) say "Updates come from GitHub with this server's key" ;;
-      waiting|refused) fail "GitHub does not accept the key $CODE_KEY." "Add its public half to the repository's deploy keys on GitHub, then run this again." ;;
+      no-key) fail "Could not use the key $CODE_KEY." "Check the path, then run this again." ;;
+      mismatch) fail "The server that answered could not prove that it is GitHub, so the key was not used." "Look at the server's network before you run this again." ;;
+      refused) fail "GitHub does not accept the key $CODE_KEY." "Add its public half to the repository's deploy keys on GitHub, then run this again." ;;
       other) fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key." ;;
       *) fail "Could not try the key $CODE_KEY with GitHub." "Check the server's internet access, then run this again." ;;
     esac

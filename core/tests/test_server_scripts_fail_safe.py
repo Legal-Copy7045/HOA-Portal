@@ -735,6 +735,7 @@ def test_a_release_taken_back_on_github_is_not_installed(releases, tmp_path):
     [
         ("git@ssh.github.com: Permission denied (publickey).", "key-refused"),
         ("Host key verification failed.", "github-identity"),
+        ("no matching host key type found. Their offer: ssh-rsa", "github-identity"),
     ],
 )
 def test_an_install_github_refuses_says_so_at_once(said, reason):
@@ -743,7 +744,9 @@ def test_an_install_github_refuses_says_so_at_once(said, reason):
     key_stop = text[text.index("key_stop() {") : text.index("# Run git as the user")]
     done = _bash(
         f'source {POC}/lib.sh; stop() {{ echo "REASON: $2"; exit "$1"; }}\n'
-        f"{key_stop}\nkey_stop 'could not resolve host'; echo retried; key_stop '{said}'"
+        f"{key_stop}\nkey_stop 'could not resolve host'; "
+        "key_stop 'error: cannot open .git/FETCH_HEAD: Permission denied'; echo retried; "
+        f"key_stop '{said}'"
     )
     assert done.returncode == 19 and done.stdout.split("\n")[:2] == ["retried", f"REASON: {reason}"]
     assert text.count('key_stop "$') == 2  # a release and a preview

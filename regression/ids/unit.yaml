@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67625
+# highest issued: UNIT-67626
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31338,3 +31338,4 @@ UNIT-67622: "core/tests/test_update_reasons.py::test_each_outcome_reads_in_plain
 UNIT-67623: "core/tests/test_update_reasons.py::test_each_outcome_reads_in_plain_words[19-github-identity-could not prove that it is GitHub]"
 UNIT-67624: "core/tests/test_server_scripts_fail_safe.py::test_an_install_github_refuses_says_so_at_once[git@ssh.github.com: Permission denied (publickey).-key-refused]"
 UNIT-67625: "core/tests/test_server_scripts_fail_safe.py::test_an_install_github_refuses_says_so_at_once[Host key verification failed.-github-identity]"
+UNIT-67626: "core/tests/test_server_scripts_fail_safe.py::test_an_install_github_refuses_says_so_at_once[no matching host key type found. Their offer: ssh-rsa-github-identity]"
