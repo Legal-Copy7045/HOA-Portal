@@ -20,6 +20,7 @@ changed.
 
 | Date (UTC) | Commit | Version | Roles | Pages | UX checks failing | Findings | Report |
 |---|---|---|---|---|---|---|---|
+| 2027-01-01 09:32 | `7c4ed4462` | 0.239.0 | 11 | 1432 | 1 | 39 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-17 05:27 | `36170284` | 0.121.0 | 0 | 0 | 18 | 37 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-11 19:09 | `2bd32b0` | 0.95.0 (0.98.0 branch) | 11 | 1158 | 75 | none (no reviewers: coverage run) | not published; baseline `regression/baselines/walk.json` |
 | 2026-12-03 16:02 | `d1c268e` | 0.66.1 | 11 | 1075 | 79 | 119 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |
