@@ -111,6 +111,7 @@ ACCOUNTS: dict[str, str] = {
     "weather": "Pirate Weather",
     "cloudflare_billing": "",  # Cloudflare is always listed below
     "payments_live": "",
+    "control_portal": "",  # the portal runs without it
     "test_box": "",
 }
 # Always listed: the portal cannot run or be reached without them. The key is

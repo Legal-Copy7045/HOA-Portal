@@ -838,6 +838,35 @@ SERVICES: tuple[Service, ...] = (
         ),
         endpoint=("CLOUDFLARE_BILLING_ACCOUNT_ID",),
     ),
+    # D-CONTROL-CHECKIN (owner 2027-01-01): counts go out, nothing comes in.
+    # One sysadmin, like the heartbeat. The worker's only.
+    Service(
+        "control_portal",
+        "Provider's control portal",
+        "Once a day the portal tells its provider's control portal which version runs here, how "
+        "many homes the community has, and how many letters, helper answers and online payments "
+        "the month had. Only these numbers go out: no names, addresses, balances or messages. "
+        "Nothing comes back: the control portal can't switch off, limit or change anything here, "
+        "and if it is down this portal carries on as usual. Off until you save both entries.",
+        (
+            Field(
+                "CONTROL_PORTAL_URL",
+                "Address",
+                TEXT,
+                "The control portal's address, starting with https:// and with nothing after the "
+                "name.",
+                max_length=200,
+            ),
+            Field(
+                "CONTROL_PORTAL_KEY",
+                "This community's key",
+                SECRET,
+                "Control portal -> the community -> Make a key. It is shown once.",
+                max_length=60,
+            ),
+        ),
+        endpoint=("CONTROL_PORTAL_URL",),
+    ),
     Service(
         "payments_live",
         "Allow live payments",
@@ -1057,6 +1086,8 @@ WORKER_ONLY = frozenset(
         "PIRATE_WEATHER_API_KEY",
         # D-SERVICE-COSTS: the worker reads the bill (core.service_bills).
         "CLOUDFLARE_BILLING_TOKEN",
+        # D-CONTROL-CHECKIN: the worker checks in (core.control_checkin).
+        "CONTROL_PORTAL_KEY",
     }
 )
 # Owner decision 2026-12-02 (D-KEYS): every bank connection's secret (each

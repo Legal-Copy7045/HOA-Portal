@@ -2865,3 +2865,7 @@
   check: "On each portal's Portal update card, add the key shown to the repository's deploy keys on GitHub (write access off) and press Check now: within a minute Updates come from reads This server's own key and the box is gone; GitHub lists the key as Read-only. Install the next release from there. Then, once, set up a practice server from the printed emergency sheet, typing its lines as printed: GitHub shows the fingerprint on the sheet, and the portal comes up (MAN-1830, D-CODE-KEY)."
   steps: "Test site first, then the live site: a sysadmin login, the GitHub login that owns the code; an empty Ubuntu 24.04 server."
   last: "not done yet"
+- key: "control portal check-in"
+  check: "On the test portal: make a key for a test community in the control portal, enter its address and the key on Keys and connections -> Provider's control portal and press Test and save; the control portal shows the version and the number of homes of the test portal. The next morning Last check-in says Working. Remove the key in the control portal: the next check-in reads Not sent, and every page of the test portal works as before (MAN-1840, D-CONTROL-CHECKIN)."
+  steps: "Test portal first, then the live one after the board was told; a sysadmin login; the control portal."
+  last: "not done yet"
