@@ -734,6 +734,7 @@ def test_prepare_uses_adopted_reserve_plan(w):
     assert new.proposed_monthly_cents is not None
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_budget_prepare_pages(client, w):
     budget, *_ = _budget(w)
     client.force_login(w["board"])

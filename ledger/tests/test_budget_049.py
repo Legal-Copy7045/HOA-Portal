@@ -235,6 +235,7 @@ def test_manager_drafts_but_cannot_adopt_or_restate_owner_cannot_edit(w):
         )
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_adoption_keeps_version_one_and_locks_lines(w):
     _lines(w)
     bv.ensure_balanced(w["budget"], actor=w["manager"])
