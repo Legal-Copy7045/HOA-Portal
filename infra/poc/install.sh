@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Installs the whole portal on a fresh Ubuntu server in one command (D94).
 #
-#   curl -fsSL https://updates.oakcreekhoa.com/raw/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
+#   sudo bash /root/portal/infra/poc/install.sh --code-key /root/key
 #
-# (always a release tag in that address, never main), or from a checkout:
+# (a clone made with that key, D-CODE-KEY; infra/poc/README.md has every line),
+# or, to repair or check an installed portal:
 #
 #   sudo bash /opt/hoa-portal/infra/poc/install.sh
 #
@@ -36,6 +37,8 @@
 #   --skip-first-officer    do not create the first officer now
 #   --admin-cidr <cidr>     keep SSH open from this address, e.g. 192.0.2.10/32
 #   --close-ssh             go ahead although you are connected over SSH
+#   --code-key <file>       this server's key for the code on GitHub, when the code is
+#                           private (run from a clone made with the same key)
 #   --new-token             replace the tunnel token in .env (asked, or --token-file)
 #   --repair                run every step again (each is safe to re-run)
 #   --yes                   do not ask before continuing an earlier install
@@ -74,6 +77,8 @@ REPAIR=0
 YES=0
 TOKEN=""
 CHECK_HOST=""
+CODE_KEY=""
+CLONE_OPTIONS=()
 
 # --- Output and the log --------------------------------------------------------------
 # The screen and the log get every line the steps print, with anything that
@@ -161,7 +166,7 @@ confirm() {
   case "${answer,,}" in n|no) return 1 ;; *) return 0 ;; esac
 }
 
-usage() { sed -n '2,41p' "${BASH_SOURCE[0]:-/dev/null}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,44p' "${BASH_SOURCE[0]:-/dev/null}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
 
 parse_args() {
   while [ $# -gt 0 ]; do
@@ -177,6 +182,8 @@ parse_args() {
       --skip-first-officer) SKIP_OFFICER=1 ;;
       --admin-cidr) [ $# -ge 2 ] || { echo "--admin-cidr needs an address, e.g. 192.0.2.10/32." >&2; exit 2; }
         ADMIN_CIDR="$2"; shift ;;
+      --code-key) [ $# -ge 2 ] || { echo "--code-key needs a file." >&2; exit 2; }
+        CODE_KEY="$2"; shift ;;
       --close-ssh) CLOSE_SSH=1 ;;
       --new-token) NEW_TOKEN=1 ;;
       --repair) REPAIR=1 ;;
@@ -188,6 +195,9 @@ parse_args() {
   done
   if [ -n "$TOKEN_FILE" ] && [ "$TOKEN_FILE" != "-" ]; then
     case "$TOKEN_FILE" in /*) ;; *) TOKEN_FILE="$PWD/$TOKEN_FILE" ;; esac
+  fi
+  if [ -n "$CODE_KEY" ]; then
+    case "$CODE_KEY" in /*) ;; *) CODE_KEY="$PWD/$CODE_KEY" ;; esac
   fi
   if [ -n "$ADMIN_CIDR" ] && ! [[ "$ADMIN_CIDR" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]]; then
     echo "--admin-cidr takes an IPv4 address with its prefix, e.g. 192.0.2.10/32." >&2; exit 2
@@ -271,8 +281,10 @@ preflight() {
       || fail "The server is too small: $problems" "Give it at least 2 CPUs, 4 GB of memory and 40 GB of disk, then run this again."
   fi
   note "CPUs $(nproc 2>/dev/null || echo ?), memory $(( $(memory_kb) / 1024 )) MB, free disk $(( $(free_disk_kb "$APP_DIR") / 1048576 )) GB"
-  can_reach github.com 443 \
-    || fail "The server cannot reach GitHub (github.com, port 443)." "Check its internet access and DNS, then run this again."
+  local github=github.com
+  [ -z "$CODE_KEY" ] || github=ssh.github.com  # where a key is used (lib.sh CODE_SSH_URL)
+  can_reach "$github" 443 \
+    || fail "The server cannot reach GitHub ($github, port 443)." "Check its internet access and DNS, then run this again."
   if [ "$INSTALL_STATE" = "fresh" ]; then
     can_reach download.docker.com 443 \
       || fail "The server cannot reach Docker's packages (download.docker.com, port 443)." "Check its internet access, then run this again."
@@ -287,7 +299,7 @@ preflight() {
       fail "You are connected over SSH (from ${peers% }), and this install closes inbound SSH: the portal needs none, and you would use the server's console instead." \
         "Keep SSH from your address (keys only; passwords stop working):  add --admin-cidr ${peers%% *}/32" \
         "Or close it and use the console from now on:                     add --close-ssh" \
-        "With curl, options go after 'bash -s --', e.g.  curl -fsSL <address> | sudo bash -s -- --close-ssh"
+        "Put it at the end of the install line."
     fi
   fi
 }
@@ -341,6 +353,35 @@ app_user() {
   fi
 }
 
+# use_release_of_clone <clone> <args...>: a clone is at main's tip; go on with the newest
+# release's own install.sh instead, before anything is changed on the server (D90, CLM-048).
+use_release_of_clone() {
+  local clone="$1" newest
+  shift
+  newest="$(git -C "$clone" tag --merged origin/main --list 'v*' \
+    | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)" || newest=""
+  [ -n "$newest" ] || fail "GitHub has no release of the portal yet." "Wait for the first release (a v<VERSION> tag), then run this again."
+  [ "$(git -C "$clone" rev-parse HEAD)" != "$(git -C "$clone" rev-parse "$newest^{commit}")" ] || return 0
+  run_logged git -C "$clone" checkout --quiet --detach "$newest" \
+    || fail "Could not go to release $newest in $clone." "Remove $clone, clone it again, then run this again."
+  say "Going on with release $newest"
+  exec bash "$clone/infra/poc/install.sh" "$@"
+}
+
+# use_code_key <owner>: the key from --code-key becomes this server's own, in place of the one
+# it has, once GitHub accepts it (lib.sh is loaded).
+use_code_key() {
+  case "$(code_key_works "$1" "$CODE_KEY")" in
+    ok) ;;
+    no-key) fail "Could not use the key $CODE_KEY." "Check the path, then run this again." ;;
+    mismatch) fail "The server that answered could not prove that it is GitHub, so the key was not used." "Look at the server's network before you run this again." ;;
+    refused) fail "GitHub does not accept the key $CODE_KEY." "Add its public half to the repository's deploy keys on GitHub, then run this again." ;;
+    *) fail "Could not try the key $CODE_KEY with GitHub." "Check the server's internet access, then run this again." ;;
+  esac
+  run_logged code_key_ensure "$1" "$CODE_KEY" \
+    || fail "Could not put the key $CODE_KEY in place." "Run this again; if it repeats, see the log."
+}
+
 bootstrap() {
   local user newest script
   user="$(app_user)"
@@ -354,11 +395,26 @@ bootstrap() {
     run_logged env DEBIAN_FRONTEND=noninteractive apt-get -y -q install git </dev/null \
       || fail "Could not install git." "Run: sudo apt-get update && sudo apt-get install -y git, then this again."
   fi
+  if [ -n "$CODE_KEY" ]; then
+    # D-CODE-KEY: the code comes from GitHub with this key, now and for every later update.
+    [ -f "${POC:-/nowhere}/lib.sh" ] \
+      || fail "--code-key works only from a clone of the code." "Clone it with the same key first (the install guide shows how), then run its infra/poc/install.sh."
+    # shellcheck source=/dev/null
+    source "$POC/lib.sh"
+    use_code_key "$user"
+    REPO_URL="$CODE_SSH_URL"
+    MIRROR_URL=""
+    CLONE_OPTIONS=(-c "core.sshCommand=$(code_ssh_command)")
+    if [ -d "$APP_DIR/.git" ]; then  # an earlier try stopped halfway, perhaps without a key
+      release_git "$user" "$APP_DIR" config core.sshCommand "$(code_ssh_command)"
+      release_git "$user" "$APP_DIR" remote set-url origin "$CODE_SSH_URL"
+    fi
+  fi
   if [ ! -d "$APP_DIR/.git" ]; then
     say "Fetching the portal's code into $APP_DIR"
     install -d -o "$user" -g "$(id -gn "$user")" -m 0750 "$APP_DIR"
     # No prompts: GitHub asks for a login when an address leads nowhere, and the install would wait there.
-    if ! run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$REPO_URL" "$APP_DIR" </dev/null \
+    if ! run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "${CLONE_OPTIONS[@]}" "$REPO_URL" "$APP_DIR" </dev/null \
        && [ -n "$MIRROR_URL" ]; then
       warn "Could not download from $REPO_URL; fetching from $MIRROR_URL instead."
       run_logged release_as "$user" env GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$MIRROR_URL" "$APP_DIR" </dev/null || true
@@ -693,7 +749,7 @@ first_officer() {
 
 main() {
   parse_args "$@"
-  [ "$(id -u)" -eq 0 ] || { echo "Run it with sudo: curl ... | sudo bash   (or sudo bash install.sh)" >&2; exit 1; }
+  [ "$(id -u)" -eq 0 ] || { echo "Run it with sudo: sudo bash install.sh" >&2; exit 1; }
   start_log
   # Any unexpected failure, also inside a function, ends with a plain message
   # (only in this shell: a failing check inside $(...) is handled where it is).
@@ -708,6 +764,12 @@ main() {
     if [ -f "$POC/lib.sh" ] && [ -f "$POC/../../docker-compose.tunnel.yml" ] && [ -d "$POC/../../.git" ]; then
       in_checkout=1
     fi
+  fi
+  # With a key, the clone it came in is only the way in: the portal goes to its own folder.
+  if [ -n "$CODE_KEY" ] && [ "$in_checkout" -eq 1 ] \
+     && [ "$(readlink -f "$POC/../..")" != "$(readlink -m "${APP_DIR:-/opt/hoa-portal}")" ]; then
+    in_checkout=0
+    use_release_of_clone "$(readlink -f "$POC/../..")" "$@"
   fi
   if [ "$in_checkout" -eq 1 ]; then
     APP_DIR="$(cd "$POC/../.." && pwd)"
@@ -731,6 +793,15 @@ main() {
   image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
   USER_NAME="$(stat -c %U "$APP_DIR")"
   cd "$APP_DIR"
+  if [ -n "$CODE_KEY" ]; then
+    use_code_key "$USER_NAME"
+    code_source_refresh "$USER_NAME" "$APP_DIR"
+    [ "$CODE_KEY_STATE" != other ] \
+      || fail "This server fetches the portal from an address set by hand, so the key is not used." "Run this again without --code-key."
+    [ "$CODE_KEY_STATE" = ok ] \
+      || fail "Could not fetch the code with the key $CODE_KEY." "Run this again; if it repeats, see the log."
+    say "Updates come from GitHub with this server's key"
+  fi
 
   preflight
   case "$INSTALL_STATE" in

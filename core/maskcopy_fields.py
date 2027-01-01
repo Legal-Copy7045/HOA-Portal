@@ -302,6 +302,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "check_error": K,
         # D-AUTOINSTALL: the release commit the last install went for (an identifier).
         "auto_install_commit": K,
+        # D-CODE-KEY: production's own key; the test box's agent writes its own.
+        "code_key_state": CLEAR,
+        "code_key_public": CLEAR,
     },
     "core.HostTask": {
         "kind": K,

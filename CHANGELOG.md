@@ -11,6 +11,28 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.240.0 — 2026-12-31
+
+Each server fetches the portal's updates with a key of its own, so the portal's code can later be made private.
+
+- Action needed: on each portal, open System administration, Updates. Within about 15 minutes of installing, the Portal update card shows a key. Follow the steps beside it to add the key on GitHub, then press Check now. Updates should then come from "This server's own key".
+- Action needed: print the emergency sheet again from System administration, put it in the envelope and shred the old one. Setting up a new server has new steps and needs the GitHub login, which the sheet now always lists.
+
+### Added
+
+- Each server makes its own key for the portal's code and starts using it as soon as GitHub accepts it. Until then, updates come from the same address as before.
+- The Portal update card says where updates come from, and shows the key and the steps to add it while GitHub doesn't know it.
+
+### Changed
+
+- A new server makes its key first and is installed with it. The install guide, the recovery steps and the emergency sheet describe this.
+- Repairing a server from the emergency sheet uses the program already on it, so nothing has to be fetched first.
+
+### Security
+
+- Added without write access, as the steps say, the key can only read the portal's code. The private half never leaves the server, and GitHub's identity is checked against its published fingerprint.
+- Once a server uses its key, whoever controls the association's web address can no longer choose what it installs. A key removed from GitHub, or a server that can't prove to be GitHub, stops updates with a clear message.
+
 ## 0.239.0 — 2026-12-31
 
 People can text a question to the number the portal's texts come from, and the helper they picked answers. It is off until a board member turns it on.

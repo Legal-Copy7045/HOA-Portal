@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Hardens the POC VM and installs Docker. infra/poc/install.sh runs it as its
-# first step (D94); on its own, run it INSIDE the VM, from its Proxmox
-# console, as the "hoa" user with sudo, from a release (never main):
-#   curl -fsSLO https://updates.oakcreekhoa.com/raw/HOA-Portal/v<VERSION>/infra/poc/provision-vm.sh
-#   less provision-vm.sh          # read it first
-#   sudo bash provision-vm.sh
+# first step (D94), after fetching the portal's code. To run it again on its
+# own, INSIDE the VM, from its Proxmox console, as the "hoa" user with sudo:
+#   less /opt/hoa-portal/infra/poc/provision-vm.sh          # read it first
+#   sudo bash /opt/hoa-portal/infra/poc/provision-vm.sh
+# (A new server starts with install.sh: README.md, D-CODE-KEY. Fetching the code
+# from here works only from an address that asks for no key.)
 #
 # Safe to re-run. What it does:
 #   - installs security updates and turns on automatic security updates;

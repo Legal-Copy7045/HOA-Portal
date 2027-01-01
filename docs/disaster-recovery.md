@@ -26,9 +26,10 @@ Kept outside the server — in 1Password:
    writes backups with is never in the kit. Changing either key marks the kit out
    of date on System administration: download a new one.
 3. **Cloudflare login** with access to the zone and to Zero Trust → Tunnels.
-4. **GitHub**: the repository is public; the install command downloads a release
-   tag from it, by way of `updates.oakcreekhoa.com`. If that address doesn't answer,
-   use the GitHub address printed on the emergency sheet and in `infra/poc/README.md`.
+4. **The GitHub login** that owns the portal's code. A new server makes a key of its
+   own, and someone with that login adds it to the repository's deploy keys before the
+   install can fetch the code (D-CODE-KEY). Two people should be able to reach this login:
+   write where it is kept on the emergency sheet. The lost server's key is removed there.
 5. Your **passkey or authenticator app** for the portal (passkeys keep working: the
    portal's address does not change).
 
@@ -60,9 +61,9 @@ run this whole procedure on the test box, with the kit.
    the portal's tunnel → add a connector / refresh the token. Keep the same tunnel,
    so the portal's address and DNS stay as they are. If the old server might come
    back, delete its connector there so it can never serve the portal again.
-4. **Run the one install command** on the new server (the same command as the
-   first install, D94), choosing the latest release tag and pasting the tunnel
-   token when asked. Setting up the empty database can take 15 minutes; if the command
+4. **Give the new server its key and install**, as on the emergency sheet and for the
+   first install (D94, D-CODE-KEY): it shows a key, which goes on GitHub as a read-only
+   deploy key; then run the install and paste the tunnel token when asked. Setting up the empty database can take 15 minutes; if the command
    stops with an error, run it again. When it finishes, the portal answers at its usual address
    with an empty database.
 5. **Put the keys back.** Sign in with the temporary first-officer link the
@@ -120,9 +121,8 @@ As A, with these changes:
 
 ## If Cloudflare or GitHub is down
 
-- **GitHub down:** the install command cannot fetch a release. Wait, or install
-  from a copy of the release kept elsewhere (a release's source archive can be
-  saved to 1Password or another store after each release).
+- **GitHub down:** the install command cannot fetch a release, so a lost server
+  waits until GitHub answers again. A portal that runs keeps running.
 - **Cloudflare down:** the portal cannot be reached even on a healthy server; there
   is nothing to move. Wait for Cloudflare; the portal keeps its data.
 

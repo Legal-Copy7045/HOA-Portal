@@ -6,8 +6,8 @@ connections from the internet or other VLANs.
 
 ## Install in one command (D94)
 
-Replace `v0.216.1` below with the newest release on GitHub (Releases; always a
-`v` tag, never `main`). The script then fetches the newest release itself.
+The code may be private, so a new server gets a key of its own first
+(D-CODE-KEY). The script then fetches the newest release itself.
 
 0. **Optional: make the server.** Any Ubuntu 24.04 LTS server with 2 CPUs,
    4 GB of memory and 40 GB of disk works. On Proxmox, `create-vm.sh` makes
@@ -15,9 +15,7 @@ Replace `v0.216.1` below with the newest release on GitHub (Releases; always a
    "Isolate Network" on, internet access on, mDNS off). Proxmox host, web UI
    -> node -> Shell:
 
-   ```bash
-   curl -fsSLO https://updates.oakcreekhoa.com/raw/HOA-Portal/v0.216.1/infra/poc/create-vm.sh
-   ```
+   copy `infra/poc/create-vm.sh` from the repository on GitHub there, then:
 
    ```bash
    less create-vm.sh
@@ -40,15 +38,22 @@ Replace `v0.216.1` below with the newest release on GitHub (Releases; always a
    **xterm.js**, which supports paste; log in as `hoa`):
 
    ```bash
-   curl -fsSL https://updates.oakcreekhoa.com/raw/HOA-Portal/v0.216.1/infra/poc/install.sh | sudo bash
+   sudo ssh-keygen -q -t ed25519 -N '' -f /root/key
+   sudo apt-get update; sudo apt-get install -y git qrencode
+   sudo cat /root/key.pub | tee /dev/tty | qrencode -t UTF8
    ```
 
-   The address passes the request on to GitHub. If it doesn't answer, use
-   `https://raw.githubusercontent.com/suspicious-goose/HOA-Portal/` in place
-   of `https://updates.oakcreekhoa.com/raw/HOA-Portal/`.
+   Add the key it shows to the repository on GitHub (Settings -> Deploy keys
+   -> Add deploy key, write access off). Then:
 
-   To read it first: `curl -fsSLO <the same address>`, `less install.sh`,
-   `sudo bash install.sh`.
+   ```bash
+   sudo GIT_SSH_COMMAND="ssh -i /root/key" git clone \
+     ssh://git@ssh.github.com:443/suspicious-goose/HOA-Portal.git /root/portal
+   sudo bash /root/portal/infra/poc/install.sh --code-key /root/key
+   ```
+
+   Answer yes to the question about GitHub's fingerprint only if it is
+   `+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`.
 
    It asks for the tunnel token (typing is hidden), the portal's address
    (Enter keeps `portal-dev.oakcreekhoa.com` and skips the check from
@@ -83,11 +88,7 @@ Replace `v0.216.1` below with the newest release on GitHub (Releases; always a
    Connected over SSH instead of the console? The install closes inbound
    SSH (the portal needs none) and stops first to ask you to choose:
    `--admin-cidr <your address>/32` keeps SSH from your address (keys only),
-   `--close-ssh` closes it. With curl, options go after `bash -s --`:
-
-   ```bash
-   curl -fsSL https://updates.oakcreekhoa.com/raw/HOA-Portal/v0.216.1/infra/poc/install.sh | sudo bash -s -- --close-ssh
-   ```
+   `--close-ssh` closes it. Add either at the end of the install line.
 
    **Running it again is safe**: finished steps are skipped, `.env` and its
    secrets are kept (never regenerated), no data is touched, and the checks

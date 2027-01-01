@@ -397,6 +397,7 @@ def _update_summary(now=None):
     from django.conf import settings
     from django.utils.timesince import timesince
 
+    from core import code_key
     from core.views import _update_status
 
     now = now or timezone.now()
@@ -497,6 +498,7 @@ def _update_summary(now=None):
         "checked": checked_text,
         "out_of_date": out_of_date,
         "check_error": check_error,
+        "code_key": code_key.row(s),
         "older": older,
         "agent_ok": agent_ok,
         "last": last,

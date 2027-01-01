@@ -1,0 +1,220 @@
+{
+ "branch": "claude/project-thread-rb7l1l",
+ "reviewed_commit": "8c24a0b20e4f82fad3357587e00eae353231e4e7",
+ "reviewed_at": "2027-01-01 04:31 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 1,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "The key check rewrites known_hosts under /etc at every update check, so the nightly integrity check reports a change every night",
+   "file": "infra/poc/lib.sh",
+   "line": 657,
+   "outcome": "fixed",
+   "note": "Nothing is written unless it changes; tested by inode, mtime and ctime"
+  },
+  {
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "A GitHub line once marked 'we don't have one' is still left off the printed emergency sheet",
+   "file": "core/emergency_sheet.py",
+   "line": 505,
+   "outcome": "fixed",
+   "note": "An unused answer counts only for optional lines; tested"
+  },
+  {
+   "id": "SIR-003",
+   "severity": "low",
+   "title": "The documented new-server install runs main's tip as root, not a release tag (CLM-048)",
+   "file": "core/emergency_sheet.py",
+   "line": 259,
+   "outcome": "fixed",
+   "note": "install.sh goes to the newest release in the clone first; claim reworded; tested"
+  },
+  {
+   "id": "SIR-004",
+   "severity": "low",
+   "title": "The GitHub Releases link disappears once a server uses its key",
+   "file": "infra/poc/release_notes.py",
+   "line": 105,
+   "outcome": "fixed",
+   "note": "releases_url knows the key's address; tested"
+  },
+  {
+   "id": "SIR-005",
+   "severity": "low",
+   "title": "The printed clone needs outgoing port 22",
+   "file": "core/emergency_sheet.py",
+   "line": 64,
+   "outcome": "fixed",
+   "note": "All three guides print the port 443 address; the install checks it first"
+  },
+  {
+   "id": "SIR-006",
+   "severity": "low",
+   "title": "--code-key is silently ignored when the portal is already installed",
+   "file": "infra/poc/install.sh",
+   "line": 747,
+   "outcome": "fixed",
+   "note": "The key is applied to an installed portal, or it stops with the reason; tested"
+  },
+  {
+   "id": "SIR-007",
+   "severity": "low",
+   "title": "A wrong GitHub host key is reported as GitHub not answering",
+   "file": "infra/poc/lib.sh",
+   "line": 637,
+   "outcome": "fixed",
+   "history": [
+    "fixed: Own state, words and exit reason; runbook says how to replace the host key; tested"
+   ],
+   "note": "Another host key type counts as not GitHub too, and install.sh says so; tested"
+  },
+  {
+   "id": "SIR-008",
+   "severity": "low",
+   "title": "provision-vm.sh's header tells people to run 'curl -fsSLO PLACEHOLDER'",
+   "file": "infra/poc/provision-vm.sh",
+   "line": 5,
+   "outcome": "fixed",
+   "note": "Header rewritten; the guide test refuses PLACEHOLDER"
+  },
+  {
+   "id": "SIR-506",
+   "severity": "low",
+   "title": "'Add the key below' is shown where no key is below it",
+   "file": "infra/poc/portal-agent.sh",
+   "line": 352,
+   "outcome": "fixed",
+   "note": "Reworded so it is true on every page"
+  },
+  {
+   "id": "SIR-508",
+   "severity": "low",
+   "title": "An install with a refused key says 'Could not reach GitHub after 4 tries'",
+   "file": "infra/poc/update-portal.sh",
+   "line": 179,
+   "outcome": "fixed",
+   "note": "update-portal.sh stops at once with reason key-refused; tested"
+  },
+  {
+   "id": "SIR-510",
+   "severity": "low",
+   "title": "The manual install check and the sudo message still give the old curl command",
+   "file": "regression/manual.yaml",
+   "line": 445,
+   "outcome": "fixed",
+   "note": "Both rewritten"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "medium",
+   "title": "install.sh --code-key overwrites a server's working key before trying the new one",
+   "file": "infra/poc/install.sh",
+   "line": 784,
+   "outcome": "fixed",
+   "note": "The new key is tried from a folder of its own; the one in use stays until GitHub accepts the new one; tested"
+  },
+  {
+   "id": "SIR-602",
+   "severity": "low",
+   "title": "Any local 'Permission denied' in git's output is reported as GitHub refusing the key",
+   "file": "infra/poc/lib.sh",
+   "line": 638,
+   "outcome": "fixed",
+   "note": "Only ssh's and GitHub's own words count; tested with a local permission error"
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "A key that is tried ignores the GitHub host key put there by hand",
+   "file": "infra/poc/lib.sh",
+   "line": 704,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "On a portal in another folder a new key pushes out the working one untried",
+   "file": "infra/poc/install.sh",
+   "line": 390,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "info",
+   "title": "The key's folder is not in the audit watch list",
+   "file": "infra/poc/harden-host.sh",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "Installing from a saved copy while GitHub is down cannot work",
+   "file": "docs/disaster-recovery.md",
+   "line": 124,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-002",
+   "severity": "info",
+   "title": "Repair and recovery texts still name the old install command",
+   "file": "docs/runbook.md",
+   "line": 52,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "Read-only is stated as a fact although it depends on a box left unticked",
+   "file": "templates/core/ops/_tasks_update.html",
+   "line": 18,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SEC-004",
+   "severity": "info",
+   "title": "The runbook leaves out the time before GitHub accepts the key",
+   "file": "docs/runbook.md",
+   "line": 163,
+   "outcome": "fixed",
+   "note": "Fixed before the release; see reviews/release-02400.md"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The new audit watch on the key's folder is skipped on servers where harden-host.sh ran before the key existed",
+   "file": "infra/poc/harden-host.sh",
+   "line": 125,
+   "outcome": "catch-up",
+   "issue": "#860"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "low",
+   "title": "The Repair page still sends people to step A4, which describes a new install and not repair mode",
+   "file": "templates/core/system_repair.html",
+   "line": 19,
+   "outcome": "catch-up",
+   "issue": "#860"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "info",
+   "title": "With an address set by hand, --code-key replaces the saved key and then says the key is not used",
+   "file": "infra/poc/install.sh",
+   "line": 797,
+   "outcome": "catch-up",
+   "issue": "#860"
+  }
+ ]
+}

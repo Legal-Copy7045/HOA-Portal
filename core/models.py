@@ -412,6 +412,12 @@ class UpdateStatus(models.Model):
     auto_install = models.BooleanField(default=False, db_default=False)
     auto_install_commit = models.CharField(max_length=40, blank=True, default="", db_default="")
     auto_requested = models.BooleanField(default=False, db_default=False)
+    # D-CODE-KEY: this server's own key for the portal's code on GitHub, written by the
+    # agent's check (infra/poc/lib.sh code_source_refresh): what GitHub said, the public
+    # half to add there (never the private one) and when it was last tried.
+    code_key_state = models.CharField(max_length=20, blank=True, default="", db_default="")
+    code_key_public = models.CharField(max_length=200, blank=True, default="", db_default="")
+    code_key_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"update status ({self.state})"

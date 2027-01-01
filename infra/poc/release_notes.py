@@ -107,6 +107,7 @@ def releases_url(remote: str) -> str:
     remote = remote.strip()
     remote = re.sub(r"^git@github\.com:", "https://github.com/", remote)
     remote = re.sub(r"^(ssh://)?git@github\.com/", "https://github.com/", remote)
+    remote = re.sub(r"^ssh://git@ssh\.github\.com:443/", "https://github.com/", remote)
     remote = re.sub(r"^https://[^@/]*@", "https://", remote)  # never keep credentials
     remote = re.sub(r"\.git$", "", remote).rstrip("/")
     return remote + "/releases" if URL_RE.match(remote) else ""

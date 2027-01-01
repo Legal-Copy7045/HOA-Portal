@@ -327,13 +327,31 @@ UPDATE core_updatestatus SET check_error = :'err' WHERE id = 1;
 SQL
 }
 
+# This server's own key for the code (D-CODE-KEY): made and tried with every
+# check, and its public half shown on System administration. Tolerant of a
+# database without the columns (an update pulls the agent before it migrates).
+CODE_KEY_STATE=""
+record_code_key() {
+  code_source_refresh "$REPO_OWNER" "$APP_DIR" 2>>"$LOG" || CODE_KEY_STATE=no-key
+  psql_run -v state="$CODE_KEY_STATE" -v key="$(code_key_public || true)" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET code_key_state = :'state', code_key_public = :'key', code_key_at = now()
+ WHERE id = 1;
+SQL
+}
+
 check() {
   local fetch_out moved
+  record_code_key
   if ! fetch_out="$(g fetch --tags origin "$TRACK" 2>&1)"; then
     moved="$(clobbered_tag "$fetch_out")"
     if [ -n "$moved" ]; then
       # 0.118 review EXP-001: never "out of date" for a moved release tag.
       record_check_error "Release $moved on GitHub points at different code than this server's copy: updates are refused until someone checks it."
+    elif [ "$CODE_KEY_STATE" = refused ]; then
+      record_check_error "GitHub no longer accepts this server's key. A sysadmin adds it on GitHub again: System administration, Updates shows the key."
+    elif [ "$CODE_KEY_STATE" = mismatch ]; then
+      record_check_error "The server that answered could not prove that it is GitHub, so nothing was fetched from it."
     else
       record_check_error "Could not fetch ${TRACK:0:60} from GitHub, so the newest release shown may be out of date."
     fi

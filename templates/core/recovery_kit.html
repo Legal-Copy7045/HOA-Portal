@@ -27,7 +27,7 @@
     </form>
   </section>
   <section class="card"><h2>Recovering on a new server</h2>
-    <ol class="small"><li>Install the portal on the new server with the one-time install command from the install guide (it asks for a tunnel token for the new server).</li>
+    <ol class="small"><li>Install the portal on the new server as the emergency sheet says. It needs a tunnel token for the new server, and the GitHub login that owns the portal's code.</li>
       <li>Sign in, then System administration, <a href="{% url 'recovery_kit_restore' %}">Restore from a recovery kit</a>: upload the kit and type its passphrase.</li>
       <li>The server puts the kit's off-site read-only key in place too, so System administration, Restore from a backup lists the off-site backups: choose the newest. (A kit made without a read-only key: enter the off-site keys on Keys and connections first.)</li>
       <li>Keys and connections: check the off-site keys came back with the backup, and test them.</li></ol>
