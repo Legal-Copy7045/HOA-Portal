@@ -469,7 +469,7 @@ jobs:
       - name: Remove the throwaway database
         if: always()
         run: |
-          docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+          docker rm -fv hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
           docker network rm hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
       # The weekly run's failing tests as one notice (0.120.2, owner 2026-12-16: the whole
       # suite weekly; regression/weekly_tests.py prints test ids only).
@@ -622,7 +622,7 @@ jobs:
         if: always()
         run: |
           bash .github/scripts/browser_run.sh --remove
-          docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
+          docker rm -fv "$PG_NAME" >/dev/null 2>&1 || true
           docker network rm "$PG_NAME" >/dev/null 2>&1 || true
           rm -rf regression/node_modules
           rm -f regression/out/page-sessions.json regression/out/passkey-user.json
@@ -722,6 +722,7 @@ jobs:
           rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/effort-spec.json \
             regression/out/flow-people*.json regression/out/page-sessions.json regression/out/passkey-user.json
           rm -rf .venv regression/node_modules regression/out/media "$RUNNER_TEMP/walk-tools"
+          bash .github/scripts/clear_unpacked.sh
 
   # D-TIMING (owner 2026-12-19): the tests and flows that failed from timing and did not block
   # (the "Timing failure (not blocking)" warnings of this run's jobs) are kept across runs as one

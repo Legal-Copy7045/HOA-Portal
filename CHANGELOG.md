@@ -11,6 +11,15 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.242.1 — 2027-01-01
+
+The nightly look at every page and the checks before a release now clean up fully after themselves on the project's own computer. Nothing changes on the portal.
+
+### Maintenance
+
+- The jobs that look at every page, and the weekly security scan, remove the copies of Python they unpack, which had been filling the computer's disk.
+- A check's throwaway database takes its storage with it when it is removed.
+
 ## 0.242.0 — 2027-01-01
 
 A bank line no longer starts on a category nobody chose, and a dozen pages say more plainly what is so and what to do next.
