@@ -706,6 +706,10 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known):
     for name, body in (("ssh", ssh), ("ssh-keygen", FAKE_KEYGEN)):
         (box.bin / name).write_text(body)
         (box.bin / name).chmod(0o755)
+    # As in Box.fakes: an ordinary user (GitHub's runners, the PC) can't give the key to root, and
+    # owns the checkouts itself; the real sudo would also leave the fakes on PATH behind.
+    _fake(box.bin, "chown", '[ "$(/usr/bin/id -u)" -ne 0 ] || exec /usr/bin/chown "$@"\n')
+    _fake(box.bin, "sudo", '[ "$1 $3" = "-u -H" ] || exit 1\nshift 3\nexec "$@"\n')
     target, keys = tmp_path / "opt" / "hoa-portal", tmp_path / "keys"
 
     def install(given):
