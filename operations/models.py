@@ -258,7 +258,8 @@ class Invoice(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.vendor} #{self.number}"
+        # An expense claim's bill is numbered "Reimbursement claim #2".
+        return f"{self.vendor}{', ' if '#' in self.number else ' #'}{self.number}"
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Invoices are voided, not deleted.")

@@ -6447,3 +6447,15 @@ A private repository has few free GitHub minutes (the plan's quota, for the whol
 5. **Storage.** The nightly walk's artifact (about 500 MB) is kept one day.
 
 **Trade-offs.** Two jobs that may write to GitHub (the recheck, and the record of tests that failed once) now run on the PC; only for own branches, and the recheck runs main's script. A branch's run can write the kept compiled files a later pull request's run reads, a release's too. That goes further than the kept test database, which only main writes; it is accepted because only the owner can push a branch, and has to be looked at again before anyone else can. The Sunday full check holds one of two runners for hours. CodeQL's license doesn't cover a private repository without GitHub's paid code security, so its job skips itself once the repository is private; Bandit and zizmor stay.
+
+## D-PAGES-0242. Small page fixes after the full check of 0.239.0 (2027-01-01)
+
+The thirteen clear findings of the walkthrough (issue #862); the layout choices in it wait for the owner.
+
+- **Coding a bank line starts on "Choose a category"** and is refused without one, also by the server; the form for a rule too. What people coded the same words to before is said beside the choice, never chosen for them: a preset choice books a line with one stray tap, and repeated lines already become rules.
+- **"Ask the board" shows only to logins that can ask** (`request.submit`). A former owner reads the association's mailing address in place (`{% write_to_association %}`); the manager, the auditor and the sysadmin see no offer. The page itself still explains for an old link.
+- **One count of settings that need attention** (`setup.open_rules`): a switched-off feature's settings wait until it is on; the ones set elsewhere are named on the page with their links.
+- **The bill of an approved expense claim is numbered "Reimbursement claim #2"**; bills made before keep "R-2", because a recorded bill isn't edited.
+- **The strip's switch uses the pill's word**: "Switch to Owner", or "Switch to My home" for an ARC member. The modes stay Board Mode and Homeowner Mode.
+- **"Documents related to my Property" stays**, the owner's own words (D-RELEASE-0108); the glossary says so.
+- The finance tabs have Invoices (it is in the menu since D89; the tabs of 2026-11-26 left it out); Month and year close tells someone who can't set up the books who does; a meeting notice names its matters by their titles.

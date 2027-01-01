@@ -7731,7 +7731,7 @@ def test_d_another_board_member_approves_a_claim_and_it_becomes_an_approved_invo
     assert _d_decisions(claim) == [("approve", world.user(who).pk)]
     invoice = rb.state(claim)["invoice"]
     assert (invoice.number, invoice.amount_cents, invoice.state) == (
-        f"R-{claim.pk}",
+        f"Reimbursement claim #{claim.pk}",
         4250,
         "approved",
     )

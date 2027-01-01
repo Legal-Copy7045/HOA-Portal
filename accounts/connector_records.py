@@ -571,9 +571,9 @@ def governing_rules(user, arguments: dict) -> dict:
         group_title,
         rule_origin,
         rule_with_citation,
-        rules_needing_attention,
         value_display,
     )
+    from community.setup import open_rules
     from community.terms import charge_term, term_text
 
     ct = _ct()
@@ -584,7 +584,7 @@ def governing_rules(user, arguments: dict) -> dict:
         raise ct.ToolError("about must be a few words, such as late fee.")
     words = about.casefold().split()
     rows = {r.key: r for r in GoverningRule.objects.all()}
-    waiting = {s.key for s in rules_needing_attention()}
+    waiting = {s.key for s in open_rules()}
     term = charge_term()
     found = []
     for spec in REGISTRY.values():

@@ -176,7 +176,9 @@ def test_former_owner_dashboard_and_ask_board_have_no_phone_number(client, w):  
     _sell(w, ago(20))
     home = _page(client, w["owner"], "home")
     assert "555-0100" not in home
-    assert reverse("ask_board") in home.split('data-testid="former-owner-contact"', 1)[1]
+    # Their login can't ask the board, so the address is there (WD-007).
+    assert "PO Box 12" in home.split('data-testid="former-owner-contact"', 1)[1]
+    assert reverse("ask_board") not in home
     ask = _page(client, w["owner"], "ask_board")
     assert "555-0100" not in ask and "PO Box 12" in ask.split('data-testid="former-mail-to"')[1]
 

@@ -10,7 +10,7 @@
   <section class="card setup-card" id="setup" aria-labelledby="setup-h"><h3 id="setup-h">Setup guide{% if setup_count %} <span class="badge-count" data-testid="tile-count">{{ setup_count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</h3>
     {% if not run %}
       <p>Setup has not been run yet. Before owners are invited the portal needs {{ progress.needed.total }} steps, <strong>Needed before opening</strong>: what it needs to send letters, take payments and sign people in. Those are the only steps the guide walks you through. The other {{ later_count }} steps are listed under <strong>{{ later_title }}</strong>: their defaults stand until you get to them, and their citations fill in as your documents are adopted.</p>
-      <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Start from scratch</button>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div></form>
+      <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Start setup</button>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div></form>
     {% elif finished %}
       <p><span class="status tone-success">Finished</span> Setup run {{ run }} was finished {{ last.at|short_date }}.</p>
       <p class="small muted">Running it again starts run {{ run|add:1 }}: every step shows the current values, and anything changed since run {{ run }} is marked.</p>

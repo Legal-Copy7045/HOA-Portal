@@ -16,6 +16,7 @@ from django.urls import reverse
 from community import services as community
 from community.models import Role
 from community.rules import REGISTRY, rule, rules_needing_attention
+from community.setup import open_rules
 from community.tests.factories import LotFactory, make_member
 from core import delayed
 
@@ -70,7 +71,7 @@ def test_one_info_line_and_no_stacked_alerts(client, b1):
 def test_summary_bar_counts_are_filters(client, b1):
     html = _page(client, b1)
     bar = html.split('data-testid="attention-summary"', 1)[1].split("</nav>", 1)[0]
-    attention = len(rules_needing_attention())
+    attention = len(open_rules())
     assert f"{attention} need a value or citation" in bar
     assert "use PA law fallback" in bar and "differ from the security level's preset" in bar
     assert f"All {len(REGISTRY)}" in bar

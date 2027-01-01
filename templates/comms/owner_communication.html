@@ -13,7 +13,7 @@
       <p class="small muted">Email and letter carry exactly these words. Owners who chose email notices get the email; everyone else, and anyone whose email bounces, gets the letter.</p>
       <div class="prose" data-testid="notice-body"><p><strong>{{ comm.subject }}</strong></p>{{ comm.body|linebreaks }}</div>
       {% if attachment %}<p data-testid="notice-attachment">{% icon "file" %} Goes with the email and behind each letter: <a href="{% url 'mail_attachment' attachment.pk %}">{{ attachment.words }}</a></p>{% endif %}
-      {% if comm.facts %}<h3>Facts it states</h3><ul class="small" data-testid="notice-facts">{% for k, v in comm.facts.items %}{% if v %}<li>{{ k|capfirst }}: {{ v }}</li>{% endif %}{% endfor %}</ul>{% endif %}
+      {% if facts %}<h3>Facts it states</h3><ul class="small" data-testid="notice-facts">{% for k, v in facts %}<li>{{ k|capfirst }}: {{ v }}</li>{% endfor %}</ul>{% endif %}
       <details><summary class="small">The email as sent</summary><pre class="wrap small" data-testid="notice-email">Subject: {{ email_subject }}
 
 {{ email_body }}</pre></details>

@@ -1,272 +1,154 @@
 {
  "branch": "claude/project-thread-8pnlt4",
- "reviewed_commit": "2054cdb26e52d494e14891caa4e17448fc7941e8",
- "reviewed_at": "2026-12-29 17:07 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "a8b9356dcfd86723e0ff8b4d71b6083a237fd7b6",
+ "reviewed_at": "2027-01-01 13:18 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 8,
+ "passes": 4,
  "findings": [
   {
-   "id": "BUG-001",
+   "id": "SIR-001",
    "severity": "medium",
-   "title": "With two co-owners, 'Who keeps the home?' disappears after the first Stays, so the other owner is taken off the deed unasked",
-   "file": "community/transfer_flow.py",
-   "line": 464,
+   "title": "Consecutive expense claims are flagged as possible duplicate invoices, because their new numbers are one character apart",
+   "file": "operations/reimbursements.py",
+   "line": 689,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
-   "id": "BUG-002",
+   "id": "SIR-002",
+   "severity": "medium",
+   "title": "The help assistant's panel never offers 'Ask the board', also to owners who can ask",
+   "file": "templates/community/assistant/ask_form.html",
+   "line": 3,
+   "outcome": "fixed",
+   "note": "fixed before the release, with a test where behavior changed"
+  },
+  {
+   "id": "SIR-003",
    "severity": "low",
-   "title": "A backup item closed with 'Dealt with' comes back every 24 hours (2 hours for 'no backups') while the check still fails",
-   "file": "core/failed_work.py",
-   "line": 638,
+   "title": "My history tells a former owner to write to 'the address below' when no address is recorded",
+   "file": "templates/community/my_history.html",
+   "line": 17,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
-   "id": "BUG-003",
+   "id": "SIR-004",
    "severity": "low",
-   "title": "Owners' Budget so far: one figure in the last month before the first charge brings all earlier months' budget back",
-   "file": "ledger/insights.py",
-   "line": 1216,
+   "title": "A scenario test still expects the old bill number 'R-<claim>' and now fails",
+   "file": "regression/scenarios/test_area_governance.py",
+   "line": 7734,
    "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "BUG-004",
-   "severity": "low",
-   "title": "A bank line counted for a transfer still counts as arrived after its booking is undone, and a wrongly checked line can't be taken back",
-   "file": "ledger/year_end.py",
-   "line": 972,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "BUG-005",
-   "severity": "info",
-   "title": "unpaid_by_homes counts reserve charges from before the books' start, which owed_in_all never holds",
-   "file": "ledger/reserve_due.py",
-   "line": 248,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-501",
    "severity": "medium",
-   "title": "'Who keeps the home?' disappears after the first owner is marked Stays, so a co-owner who also stays loses access",
-   "file": "community/transfer_flow.py",
-   "line": 465,
+   "title": "Renumbered expense claim bills set off the duplicate invoice check against each other",
+   "file": "operations/reimbursements.py",
+   "line": 689,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-502",
    "severity": "medium",
-   "title": "The first-year budget table and the money part of the same page now disagree on the budget so far",
-   "file": "ledger/insights.py",
-   "line": 1307,
+   "title": "A persona scenario still expects the old bill number R-<id> and fails",
+   "file": "regression/scenarios/test_area_governance.py",
+   "line": 7734,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-503",
-   "severity": "low",
-   "title": "One figure in any month before the first charge puts every earlier book month back into the budget so far",
-   "file": "ledger/insights.py",
-   "line": 1215,
+   "severity": "medium",
+   "title": "The new catalogue file is not in howto_map.yaml, so the how-to guard fails",
+   "file": "regression/catalogue/pages_0242.yaml",
+   "line": 1,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-504",
-   "severity": "medium",
-   "title": "An approved transfer stays 'arrived' after its bank line's booking is undone",
-   "file": "ledger/year_end.py",
-   "line": 972,
+   "severity": "low",
+   "title": "My history points to 'the address below' when there is no address on the page",
+   "file": "templates/community/my_history.html",
+   "line": 17,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-505",
    "severity": "low",
-   "title": "The daily matching works on expected lines read before its transactions, without the books' lock",
-   "file": "ledger/year_end.py",
-   "line": 1029,
+   "title": "'Coded before' can name a category that can no longer be chosen",
+   "file": "ledger/books/coding.py",
+   "line": 656,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-506",
    "severity": "low",
-   "title": "The vendor reminder automation says 'nothing to do' on mornings it sent reminders",
-   "file": "operations/standing_runs.py",
-   "line": 59,
+   "title": "A switched-off feature's unset setting is now tagged 'Default' on Community settings",
+   "file": "community/views.py",
+   "line": 1080,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-507",
-   "severity": "medium",
-   "title": "'Dealt with' on a backup trouble only hides it: it is back on the list, and told again, hours later",
-   "file": "core/failed_work.py",
-   "line": 638,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-508",
    "severity": "low",
-   "title": "My items links to the Reserve page even when Reserve plan is switched off (404)",
-   "file": "ledger/year_end.py",
-   "line": 1135,
+   "title": "Help still promises to say how to ask the board to people for whom that card is now hidden",
+   "file": "templates/community/help.html",
+   "line": 6,
    "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SEC-001",
-   "severity": "low",
-   "title": "After one owner is marked as staying, a co-owner is no longer asked about and leaves the deed",
-   "file": "community/transfer_flow.py",
-   "line": 464,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "EXP-001",
-   "severity": "info",
-   "title": "actions/cache v6.1.0 and the four new image digests were not checked against their publishers",
-   "file": ".github/workflows/ci.yml",
-   "line": 263,
-   "outcome": "not-real",
-   "note": "Compared with Dependabot's pull requests: equal"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-601",
    "severity": "low",
-   "title": "After a person undoes a wrongly matched transfer, the next morning's run books and matches the same line again",
-   "file": "ledger/year_end.py",
-   "line": 1040,
+   "title": "'Coded before' names one category for words that were coded two ways, when the other category is no longer offered",
+   "file": "ledger/books/coding.py",
+   "line": 658,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-602",
    "severity": "low",
-   "title": "A backup trouble closed by hand is never reported again if it recurs while another backup trouble keeps the check failing",
-   "file": "core/failed_work.py",
-   "line": 638,
+   "title": "View-only contacts are still offered 'Ask the board' in Getting started and on My account",
+   "file": "community/checklist.py",
+   "line": 364,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-603",
    "severity": "low",
-   "title": "Budget so far leaves the first months out on the board's page and in past-year words without saying so",
-   "file": "ledger/insights.py",
-   "line": 713,
+   "title": "The 0.229.0 decision text was changed from 30 days to a day, but the code remembers the refusal for 30 days",
+   "file": "docs/decisions.md",
+   "line": 6326,
    "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-604",
-   "severity": "info",
-   "title": "A person's new link counts as the vendor automation's own work",
-   "file": "operations/vendor_chase.py",
-   "line": 279,
-   "outcome": "fixed",
-   "note": "Only the portal's own links count"
-  },
-  {
-   "id": "SIR-605",
-   "severity": "info",
-   "title": "The first-year comparison reads the whole journal once for each month before the first charge",
-   "file": "ledger/insights.py",
-   "line": 1223,
-   "outcome": "catch-up",
-   "note": "First year only, speed only",
-   "issue": "#830"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-701",
-   "severity": "high",
-   "title": "Budget and money and the board's insights page crash when every month of the shown year lies before the first charge",
-   "file": "ledger/insights.py",
-   "line": 948,
+   "severity": "info",
+   "title": "My account still tells a view-only contact to ask the board where to send checks",
+   "file": "templates/ledger/my_account.html",
+   "line": 39,
    "outcome": "fixed",
-   "note": "Fixed with a test"
+   "note": "fixed before the release, with a test where behavior changed"
   },
   {
    "id": "SIR-702",
-   "severity": "low",
-   "title": "Before the first charge the board's page says the portal's figures begin in the current month",
-   "file": "ledger/insights.py",
-   "line": 948,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-703",
-   "severity": "low",
-   "title": "The board's note covers spending only, but the income table on the same page leaves months out on its own",
-   "file": "ledger/insights.py",
-   "line": 947,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-704",
-   "severity": "low",
-   "title": "The past-year note can say 'the budget from April on' beside figures compared with the whole year",
-   "file": "ledger/insights.py",
-   "line": 972,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-705",
-   "severity": "low",
-   "title": "A restore drill (or off-site) trouble closed by hand is taken as over when a more urgent backup trouble hides it, and is then reported again",
-   "file": "core/failed_work.py",
-   "line": 638,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-706",
    "severity": "info",
-   "title": "SIR-603 is only partly fixed: the past-year chart text still says 'the year's budget'",
-   "file": "templates/ledger/insights/_money_stands_body.html",
-   "line": 24,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-751",
-   "severity": "low",
-   "title": "A past year without monthly figures says the portal's figures 'have not begun yet' long after they began",
-   "file": "ledger/insights.py",
-   "line": 747,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-752",
-   "severity": "low",
-   "title": "The Income note can deny figures that the Income table shows, and names a column it does not have",
-   "file": "ledger/insights.py",
-   "line": 744,
-   "outcome": "fixed",
-   "note": "Fixed with a test"
-  },
-  {
-   "id": "SIR-851",
-   "severity": "low",
-   "title": "A slow or failed read of the PDF hides the short-copy button for 30 days, as if the file itself had said no",
-   "file": "documents/esign.py",
-   "line": 1711,
-   "outcome": "fixed",
-   "note": "A no is remembered for a day, not 30 days"
+   "title": "The new view-only test never reaches the 'Disagree with a charge?' line it was added for",
+   "file": "core/tests/test_pages_0242.py",
+   "line": 54,
+   "outcome": "not-real",
+   "note": "the page is right; the test could add a charged-back cost, info only"
   }
  ]
 }

@@ -257,7 +257,7 @@ def test_the_word_check_needs_no_database(monkeypatch):
 
 def test_a_task_without_its_own_picture_may_find_its_words_on_any_page_of_the_guide(monkeypatch):
     """0.101.0 walk: the board guide's "Board Mode and Homeowner Mode" has no picture of its
-    own; "Switch to Homeowner Mode" shows on board work pages (Inbox), not always on the
+    own; "Switch to Owner" shows on board work pages (Inbox), not always on the
     chapter's dashboard. A word on no pictured page still fails."""
     import importlib
     import sys
@@ -271,7 +271,7 @@ def test_a_task_without_its_own_picture_may_find_its_words_on_any_page_of_the_gu
         if any(t.title == "Board Mode and Homeowner Mode" for t in c.tasks)
     )
     task = next(t for t in chapter.tasks if t.title == "Board Mode and Homeowner Mode")
-    assert not task.pictures and "Switch to Homeowner Mode" in task.labels
+    assert not task.pictures and "Switch to Owner" in task.labels
     others = [p for p in board.pictures if p not in {q for t in chapter.tasks for q in t.pictures}]
     found = {p: {"ok": True, "text": "nothing", "items": []} for p in board.pictures}
     name = f"guide board: {chapter.title} / {task.title} matches the portal"
@@ -280,5 +280,5 @@ def test_a_task_without_its_own_picture_may_find_its_words_on_any_page_of_the_gu
         return next(st for check, st, _ in mod.word_checks(found) if check == name)
 
     assert status() == "fail"
-    found[others[0]]["text"] = "Board Mode Switch to Homeowner Mode"
+    found[others[0]]["text"] = "Board Mode Switch to Owner"
     assert status() == "pass"

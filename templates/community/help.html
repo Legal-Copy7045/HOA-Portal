@@ -3,7 +3,7 @@
 {% block title %}Help · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Help</h1>
-    <p class="subtitle">How the portal works, in plain words, and how to ask the board when this doesn't answer your question.</p></div></div>
+    <p class="subtitle">How the portal works, in plain words{% if user|can:"request.submit" %}, and how to ask the board when this doesn't answer your question{% endif %}.</p></div></div>
 
   {# Help is the one entry for guidance (owner, 2026-11-30): Getting started (with the welcome), the FAQ and Who can do what are its first tiles, not menu entries. #}
   <section aria-labelledby="start-h" id="start-here">
@@ -43,9 +43,9 @@
     {% if weather_credit %}<p class="small" data-testid="help-weather-credit">The weather the portal shows and its rain watch come from <a href="{{ weather_credit_url }}" rel="noopener noreferrer" target="_blank">Pirate Weather</a>, which serves NOAA's public weather data. Only the community's location, never yours, is sent.</p>{% endif %}
   </section>
 
-  <section class="card ask-board" aria-labelledby="ask-h" id="ask-the-board" data-testid="help-ask-board">
+  {% if can_ask %}<section class="card ask-board" aria-labelledby="ask-h" id="ask-the-board" data-testid="help-ask-board">
     <h2 id="ask-h">Still stuck? Ask the board</h2>
     <p>Questions and problems go straight to the board. The reply comes here, and by email.</p>
     <p><a class="btn btn-large" href="{{ ask_url }}" data-testid="help-ask-button">{% icon "message" %} Ask the board</a></p>
-  </section>
+  </section>{% endif %}
 {% endblock %}

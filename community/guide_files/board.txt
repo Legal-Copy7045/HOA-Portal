@@ -5,7 +5,7 @@ order: 2
 ## Working as a board member
 
 ### Board Mode and Homeowner Mode
-You are a homeowner first. The switch at the top of the menu moves between Board Mode (the association's work) and Homeowner Mode (your own home, as any owner sees it). Pages also show [[Switch to Homeowner Mode]] when you open board work. The mode only changes what is shown, never what you may do.
+You are a homeowner first. The switch at the top of the menu moves between Board Mode (the association's work) and Homeowner Mode (your own home, as any owner sees it). Pages also show [[Switch to Owner]] when you open board work. The mode only changes what is shown, never what you may do.
 
 ### Your dashboard
 The board dashboard starts with what needs you, then what is waiting on someone else, what is new since your last visit, and [[Money at a glance]]. [[Decisions waiting for you]] opens every decision you can make in one place.

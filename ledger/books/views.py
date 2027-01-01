@@ -127,6 +127,14 @@ def _history_close_card() -> dict | None:
     }
 
 
+def _category_chosen(request) -> GLCategory:
+    """The category picked on a coding or rule form, which starts on "Choose a category"."""
+    pk = request.POST.get("category", "")
+    if not pk:
+        raise BooksError("Choose a category.")
+    return get_object_or_404(GLCategory, pk=pk)
+
+
 @login_required
 def books_close(request):
     policy.require(request.user, "books.view")
@@ -147,6 +155,9 @@ def books_close(request):
     setup_url = first.obj if first and isinstance(first.obj, str) else reverse("books_accounts")
     # Books that are set up but lack a bank account say so, never "not set up".
     left_out = bclose.accounts_left_out(setup)
+    if policy.can(user, "books.code"):
+        waiting = next((c for c in ev.checks if c.key == "bank_lines"), None)
+        coding.mark_coded_before([i.obj for i in waiting.items if i.obj] if waiting else [])
     return render(
         request,
         "ledger/books/close.html",
@@ -170,6 +181,7 @@ def books_close(request):
             "auto_close": rule_with_citation("books.auto_close"),
             "close_day": rule_with_citation("books.close_day"),
             "can": {
+                "setup": policy.can(user, "books.setup"),
                 "code": policy.can(user, "books.code"),
                 "rules": policy.can(user, "books.rules"),
                 "balance": policy.can(user, "books.balance"),
@@ -200,7 +212,7 @@ def books_action(request):
             from ledger.bankfeeds.services import live_lines
 
             line = get_object_or_404(live_lines(), pk=request.POST.get("line") or 0)
-            category = get_object_or_404(GLCategory, pk=request.POST.get("category") or 0)
+            category = _category_chosen(request)
             coding.code_line(
                 line,
                 category,
@@ -580,7 +592,7 @@ def books_coding(request):
                 coding.save_rule(
                     name=request.POST.get("name", ""),
                     contains=request.POST.get("contains", ""),
-                    category=get_object_or_404(GLCategory, pk=request.POST.get("category") or 0),
+                    category=_category_chosen(request),
                     sign=request.POST.get("sign", LineSign.ANY),
                     connection=get_object_or_404(BankConnection, pk=conn_id) if conn_id else None,
                     min_cents=_money(request.POST.get("min"), allow_blank=True),
@@ -603,6 +615,8 @@ def books_coding(request):
         return redirect("books_coding")
     from ledger.models import BankConnection
 
+    waiting = coding.unhandled_lines()[:100]
+    coding.mark_coded_before(waiting)
     return render(
         request,
         "ledger/books/coding.html",
@@ -614,7 +628,7 @@ def books_coding(request):
             "funds": Fund.choices,
             "signs": LineSign.choices,
             "rules": CodingRule.objects.select_related("category", "connection"),
-            "waiting": coding.unhandled_lines()[:100],
+            "waiting": waiting,
             "suggestions": coding.rule_suggestions(),
             "bare_rules": coding.bare_rules(),
             "recent": GLEntry.objects.select_related(

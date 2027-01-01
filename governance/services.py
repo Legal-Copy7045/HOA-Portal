@@ -467,6 +467,25 @@ def _check_noticeable(meeting: Meeting, actor) -> None:
         raise GovernanceError("Only scheduled meetings can be noticed.")
 
 
+def named_matters(keys) -> list[str]:
+    """What a notice named, as it reads on the notice's page: the titles behind the
+    keys ``notice_matters`` gives. One deleted since is left out."""
+    from governance.models_amendments import Amendment
+
+    out = []
+    for key in keys or []:
+        kind, _, pk = str(key).partition(":")
+        if not pk.isdigit():
+            continue
+        if kind == "amendment" and (a := Amendment.objects.filter(pk=pk).first()):
+            out.append(f"Proposed amendment to the {a.get_document_display()}, section {a.section}")
+        elif kind == "vote" and (v := Vote.objects.filter(pk=pk).first()):
+            out.append(f"Owners' vote: {single_line(v.title)}")
+        elif kind == "election" and (e := Election.objects.filter(pk=pk).first()):
+            out.append(f"Election of the board: {single_line(e.title)}")
+    return out
+
+
 NOTICE_KIND = "meeting"  # comms CommunicationKind
 
 

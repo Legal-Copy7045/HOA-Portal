@@ -451,7 +451,7 @@ def test_past_term_seat_and_missing_rules_alerts_top_my_items(client, board):
     other = make_member(board=True)
     with system_access("test"):
         BoardSeat.objects.filter(person__user=other).update(term_end=days_ago(5))
-    with mock.patch("community.rules.rules_needing_attention", return_value=["x", "y"]):
+    with mock.patch("community.setup.open_rules", return_value=["x", "y"]):
         client.force_login(board)
         page = client.get(reverse("my_items")).content.decode()
     with system_access("test"):

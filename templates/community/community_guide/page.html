@@ -16,7 +16,7 @@
     <section class="card" aria-labelledby="found-h" data-testid="guide-found">
       <h2 id="found-h">{% if found %}{{ found|length }} answer{{ found|pluralize }} for “{{ q }}”{% else %}Nothing in the guide for “{{ q }}”{% endif %}</h2>
       {% if found %}{% for it in found %}{% include "community/community_guide/item.html" %}{% endfor %}
-      {% else %}<p>Try another word, or <a href="{% url 'ask_board' %}">ask the board</a>.</p>{% endif %}
+      {% else %}<p>Try another word{% if user|can:"request.submit" %}, or <a href="{% url 'ask_board' %}">ask the board</a>{% endif %}.</p>{% endif %}
     </section>
   {% elif groups %}
     <nav class="subnav" aria-label="Sections" data-testid="guide-sections">{% for g in groups %}<a href="#s-{{ g.section.key }}">{{ g.section.title }}</a>{% endfor %}</nav>
@@ -27,7 +27,7 @@
       </section>
     {% endfor %}
   {% else %}
-    <section class="card" data-testid="guide-empty"><p>The board hasn't filled in the guide yet. Questions go to the board: <a href="{% url 'ask_board' %}">Ask the board</a>.</p></section>
+    <section class="card" data-testid="guide-empty"><p>The board hasn't filled in the guide yet.{% if user|can:"request.submit" %} Questions go to the board: <a href="{% url 'ask_board' %}">Ask the board</a>.{% endif %}</p></section>
   {% endif %}
-  <p class="small muted">Something missing or out of date? <a href="{% url 'ask_board' %}">Tell the board</a>.</p>
+  {% if user|can:"request.submit" %}<p class="small muted">Something missing or out of date? <a href="{% url 'ask_board' %}">Tell the board</a>.</p>{% endif %}
 {% endblock %}

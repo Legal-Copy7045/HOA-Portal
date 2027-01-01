@@ -557,7 +557,9 @@ def test_ask_the_board_is_in_every_menu(client, w):
         assert f'href="{reverse("help")}"' in drawer, who
         # Owner, 0.52.0: Ask the board lives under Help, not the account block.
         help_page = client.get(reverse("help")).content.decode()
-        assert f'href="{reverse("ask_board")}"' in help_page, who
+        # A view-only contact can't send a request, so isn't offered it (WD-007).
+        offered = f'href="{reverse("ask_board")}"' in help_page
+        assert offered == (who != "view_only"), who
 
 
 @pytest.mark.parametrize(

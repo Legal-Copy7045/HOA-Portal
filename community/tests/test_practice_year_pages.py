@@ -48,8 +48,10 @@ def test_a_former_owner_who_owes_reads_how_to_pay(client, w, checks):  # noqa: F
     page = _history(client, w["seller"])
     assert "You still owe" in page and "$200.00" in page
     assert ("How to pay is below." in page) == checks
-    assert ("1 Lakeview Way" in page) == checks
-    assert ("Ask the board how to pay it" in page) == (not checks)
+    assert ("mail it to:" in page) == checks
+    # Their login can't ask the board: the address to write to is there (WD-007).
+    assert "1 Lakeview Way" in page.split('data-testid="ask-about-past-account"', 1)[1]
+    assert ("Write to the association to ask how to pay it" in page) == (not checks)
 
 
 def test_their_home_page_says_so_too(client, w):  # noqa: F811

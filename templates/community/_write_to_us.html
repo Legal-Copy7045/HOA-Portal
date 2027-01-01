@@ -1,0 +1,1 @@
+For {{ about }}, write to the association {% if mail_to %}at:<br><span data-testid="former-mail-to">{% for line in mail_to %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</span>{% else %}at the address on your last statement.{% endif %}

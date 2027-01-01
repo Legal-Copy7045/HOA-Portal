@@ -3,7 +3,7 @@
 {% block title %}Helper insights · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# D-HELPER-INSIGHTS (owner 2026-12-18): which helper people use, what they ask, how well it answers and what it costs. Counts only: never who asked what. #}
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'sysadmin_home' %}">System administration</a> / </nav>
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'sysadmin_home' %}">System administration</a> / Helper insights</nav>
   <div class="page-head"><div><h1>Helper insights</h1><p class="subtitle">How owners and the board use the helper. Totals only: it never shows who asked what.</p></div>
     <div class="actions"><nav class="subnav" aria-label="Period" data-testid="hi-periods">{% for d in periods %}<a href="?days={{ d }}"{% if d == window.days %} aria-current="page"{% endif %}>{% if d == 365 %}12 months{% else %}{{ d }} days{% endif %}</a>{% endfor %}</nav></div></div>
 

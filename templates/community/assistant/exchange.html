@@ -20,6 +20,6 @@
   {% if answer.follow %}<details class="assistant-more" data-testid="assistant-follow"><summary>{{ answer.follow_label }}</summary>{% include "community/assistant/mine.html" with mine=answer.follow testid="follow" %}</details>{% endif %}{% endif %}
   {% if answer.outcome == "playful" %}{# a daft question needs no board link (D-ACORN-DAFT) #}
   {% elif exchange_n and can_send %}<p class="small" data-testid="assistant-send-row">{% if answer.outcome == "answered" or answer.outcome == "mine" %}Not what you needed? {% endif %}<a href="{% url 'assistant_send' exchange_n %}" data-testid="assistant-send">Send this question to the board</a></p>
-  {% else %}<p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>{% endif %}
+  {% elif user|can:"request.submit" %}<p class="small">{% if answer.outcome == "answered" %}Still not sure? {% endif %}<a href="{% url 'ask_board' %}" data-testid="assistant-ask-board">Ask the board</a></p>{% endif %}
   {% if answer.question_id and answer.outcome == "answered" %}<form method="post" action="{% url 'assistant_feedback' answer.question_id %}" class="assistant-feedback small muted" data-assistant-feedback>{% csrf_token %}Did that help? <button type="submit" name="helpful" value="yes" class="secondary small">Yes</button><button type="submit" name="helpful" value="no" class="secondary small">No</button></form>{% endif %}
 </div></div>

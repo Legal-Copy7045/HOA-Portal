@@ -629,6 +629,7 @@
   "released_at": {uses: 1, reason: "the worker reads one released notice's email recipients or release time by its id"}
   "status": {uses: 1, reason: "owner communication"}
 "comms/owner_comms_views.py":
+  "_facts_shown": {uses: 1, reason: "only the titles of the votes, elections and amendments this notice already names, after the page checked owner_comms.view"}
   "owner_communication": {uses: 1, reason: "owner communication decisions"}
 "comms/paper_fee.py":
   "_asked": {uses: 1, reason: "paper fee: whether an owner on the letter asked for monthly paper"}

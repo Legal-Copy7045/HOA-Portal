@@ -10,8 +10,8 @@
     <li><div class="grow">Partway now (a step in the last day)</div><strong>{{ funnel.setup.now }}</strong></li>
   </ul>
   <h3>Where they leave</h3>
-  {# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide data-testid="setup-steps"><thead><tr><th scope="col">Step</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Left here</th><th scope="col">Share</th></tr></thead>
-  <tbody>{% for s in funnel.steps %}<tr><th scope="row">{{ s.label }}</th><td>{{ s.opened }}</td><td>{{ s.on }}</td><td>{{ s.left }}</td><td>{{ s.left_share }}</td></tr>{% endfor %}</tbody></table></div>
+  <div class="table-wrap"><table class="stack-sm" data-testid="setup-steps"><thead><tr><th scope="col">Step</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Left here</th><th scope="col">Share</th></tr></thead>
+  <tbody>{% for s in funnel.steps %}<tr><th scope="row" class="cell-title">{{ s.label }}</th><td data-label="Opened">{{ s.opened }}</td><td data-label="Went on">{{ s.on }}</td><td data-label="Left here">{{ s.left }}</td><td data-label="Share">{{ s.left_share }}</td></tr>{% endfor %}</tbody></table></div>
   {% else %}<p class="muted">No owner has started the setup steps yet. They start right after an owner sets up their sign-in.</p>{% endif %}
 </section>
 
@@ -66,6 +66,6 @@
 
 {% if funnel.signups %}<section class="card" data-testid="setup-signups"><h2>{% icon "list" %} Before that: signing up</h2>
   <p class="small muted">Owners who were invited, and how far they got before the setup steps. An open invitation may still be used.</p>
-  {# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Step</th><th scope="col">Owners</th><th scope="col">Did not get this far</th><th scope="col">Share</th></tr></thead>
-  <tbody>{% for r in funnel.signups %}<tr><th scope="row">{{ r.label }}</th><td>{{ r.n }}</td><td>{{ r.lost }}</td><td>{{ r.lost_share }}</td></tr>{% endfor %}</tbody></table></div>
+  <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">Step</th><th scope="col">Owners</th><th scope="col">Did not get this far</th><th scope="col">Share</th></tr></thead>
+  <tbody>{% for r in funnel.signups %}<tr><th scope="row" class="cell-title">{{ r.label }}</th><td data-label="Owners">{{ r.n }}</td><td data-label="Did not get this far">{{ r.lost }}</td><td data-label="Share">{{ r.lost_share }}</td></tr>{% endfor %}</tbody></table></div>
 </section>{% endif %}

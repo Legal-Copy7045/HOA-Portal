@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from community import forms, office_handover, services, site_time
+from community import forms, office_handover, services, setup, site_time
 from community.models import (
     BoardSeat,
     GoverningRule,
@@ -28,7 +28,6 @@ from community.models import (
     RoleAssignment,
     SysadminNomination,
 )
-from community.rules import rules_needing_attention
 from community.services import CommunityError
 from core import fresh_mfa, policy
 
@@ -1071,6 +1070,7 @@ def community_settings(request):
         group_title,
         preset_note,
         rule_origin,
+        rules_needing_attention,
         unit_suffix,
         value_display,
     )
@@ -1078,7 +1078,9 @@ def community_settings(request):
     from core import security_level
 
     rows = {r.key: r for r in GoverningRule.objects.all()}
-    needing = {s.key for s in rules_needing_attention()}
+    needing = {s.key for s in setup.open_rules()}
+    # Missing too, but of a feature that is off: not counted, and said as it is.
+    unused = {s.key for s in rules_needing_attention()} - needing
     waiting = _waiting_changes(request)
     term = charge_term()
     level = security_level.label()
@@ -1116,6 +1118,8 @@ def community_settings(request):
         # Where the value comes from, in one tag (owner 2026-12-02).
         if tags["attention"]:
             source, tone = "Needs attention", "warning"
+        elif spec.key in unused:
+            source, tone = "Its feature is off", "neutral"
         elif origin == "pa_law":
             source, tone = "PA law fallback", "info"
         elif origin == "recorded":

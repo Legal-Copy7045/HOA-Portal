@@ -26,6 +26,18 @@ def _comm(request, pk) -> OwnerCommunication:
     return get_object_or_404(OwnerCommunication.objects.for_user(request.user), pk=pk)
 
 
+def _facts_shown(comm) -> list[tuple[str, str]]:
+    """The facts the notice states, as people read them: the matters a meeting's notice
+    names are kept as keys (``vote:12``), shown by their titles (WP-005)."""
+    facts = dict(comm.facts or {})
+    if "matters" in facts:
+        from governance.services import named_matters
+
+        with system_access("titles of what a notice names"):
+            facts["matters"] = "; ".join(named_matters(facts["matters"]))
+    return [(k, v) for k, v in facts.items() if v]
+
+
 @login_required
 def owner_communications(request):
     policy.require(request.user, owner_comms.VIEW)
@@ -70,6 +82,7 @@ def owner_communication(request, pk):
         "comms/owner_communication.html",
         {
             "comm": comm,
+            "facts": _facts_shown(comm),
             "title": owner_comms.title(comm),
             "source_url": owner_comms.source_url(comm),
             "status": st,

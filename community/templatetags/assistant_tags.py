@@ -28,6 +28,7 @@ def assistant_button(context):
     # The panel's inside comes with the page (owner 2026-12-18: "Ask Acorn takes a second to
     # load on cell"), so opening him needs no trip to the server.
     out = {"assistant_state": state, "request": request, "csrf_token": context.get("csrf_token")}
+    out["user"] = user  # the panel offers "Ask the board" only to who can ask
     if state == "used_up":
         from community import assistant
 

@@ -23,7 +23,7 @@
     {% if error %}<div class="alert danger" role="alert" data-testid="config-import-error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
     <form method="post" enctype="multipart/form-data" autocomplete="off">{% csrf_token %}
       {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.errors %}<p class="error">{{ f.errors|first }}</p>{% endif %}</div>{% endfor %}
-      <div class="form-actions"><button type="submit">Import and review each step</button><a class="btn secondary" href="{% url 'settings_hub' %}">Start from scratch instead</a></div>
+      <div class="form-actions"><button type="submit">Import and review each step</button><a class="btn secondary" href="{% url 'settings_hub' %}">Set up step by step instead</a></div>
     </form>
   </section>
   {% endif %}
