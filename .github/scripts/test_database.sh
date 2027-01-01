@@ -31,7 +31,7 @@
 # through GitHub's cache (HOA_TEST_TEMPLATE_SHARED, ci.yml) serves them too.
 set -euo pipefail
 : "${PG_IMAGE:?}" "${PG_NAME:?}" "${PGPORT:?}" "${PGPASSWORD:?}"
-docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
+docker rm -fv "$PG_NAME" >/dev/null 2>&1 || true
 docker network rm "$PG_NAME" >/dev/null 2>&1 || true
 # What a killed job left on a PC that keeps its containers (catch-up #448): only this
 # script's own, found by their label, and only a day old (no run lasts that long).
@@ -39,7 +39,7 @@ day_ago="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%S)"
 for old in $(docker ps -aq --filter label=hoa-test-database 2>/dev/null); do
   made_at="$(docker inspect -f '{{.Created}}' "$old" 2>/dev/null || true)"
   if [ -n "$made_at" ] && [[ "$made_at" < "$day_ago" ]]; then
-    docker rm -f "$old" >/dev/null 2>&1 || true
+    docker rm -fv "$old" >/dev/null 2>&1 || true
   fi
 done
 docker network prune -f --filter label=hoa-test-database --filter until=24h >/dev/null 2>&1 || true

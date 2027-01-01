@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67775
+# highest issued: UNIT-67780
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31418,9 +31418,10 @@ UNIT-67702: "governance/tests/test_notice_matters_0242.py::test_a_matter_that_is
 UNIT-67703: "operations/tests/test_claim_credit.py::test_an_approved_claims_bill_is_numbered_in_words"
 UNIT-67704: "ledger/tests/test_anomalies.py::test_the_next_expense_claims_bill_is_not_a_duplicate"
 UNIT-67705: "core/tests/test_pages_0242.py::test_a_view_only_contact_is_never_sent_to_a_page_that_refuses_them"
+UNIT-67706: "core/tests/test_ci_local_runner.py::test_the_container_jobs_clear_what_the_actions_unpacked"
 UNIT-67750: "core/tests/test_control_checkin.py::test_nothing_is_sent_until_both_entries_are_saved"
 UNIT-67751: "core/tests/test_control_checkin.py::test_a_check_in_says_the_version_the_homes_and_counts_and_nothing_else"
-UNIT-67752: "core/tests/test_control_checkin.py::test_only_the_months_own_helper_answers_count"
+UNIT-67752: "core/tests/test_control_checkin.py::test_only_the_months_answered_questions_count"
 UNIT-67753: "core/tests/test_control_checkin.py::test_the_first_days_of_a_month_send_the_last_one_again"
 UNIT-67754: "core/tests/test_control_checkin.py::test_a_control_portal_that_is_down_troubles_nobody[url-error]"
 UNIT-67755: "core/tests/test_control_checkin.py::test_a_control_portal_that_is_down_troubles_nobody[timeout]"
@@ -31444,3 +31445,8 @@ UNIT-67772: "core/tests/test_control_checkin.py::test_only_the_worker_opens_the_
 UNIT-67773: "core/tests/test_control_checkin.py::test_the_test_makes_one_real_check_in"
 UNIT-67774: "core/tests/test_control_checkin.py::test_status_reads_working_failing_and_late"
 UNIT-67775: "core/tests/test_control_checkin.py::test_the_page_says_what_goes_out_to_a_sysadmin_only"
+UNIT-67776: "core/tests/test_control_checkin.py::test_letters_are_the_pieces_really_mailed"
+UNIT-67777: "core/tests/test_control_checkin.py::test_a_badly_formed_entry_is_refused[empty-query]"
+UNIT-67778: "core/tests/test_control_checkin.py::test_a_badly_formed_entry_is_refused[empty-fragment]"
+UNIT-67779: "core/tests/test_control_checkin.py::test_new_entries_start_with_a_clean_slate"
+UNIT-67780: "core/tests/test_control_checkin.py::test_a_server_that_trickles_its_answer_is_cut_off"

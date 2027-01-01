@@ -125,6 +125,6 @@ jobs:
         if: always()
         run: |
           bash .github/scripts/browser_run.sh --remove
-          docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
+          docker rm -fv "$PG_NAME" >/dev/null 2>&1 || true
           docker network rm "$PG_NAME" >/dev/null 2>&1 || true
           rm -rf regression/node_modules regression/out

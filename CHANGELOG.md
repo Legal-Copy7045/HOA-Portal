@@ -20,6 +20,19 @@ The portal can tell its provider's control portal once a day which version it ru
 - Keys and connections has an entry named Provider's control portal. Once its address and the community's key are saved, the portal sends the version, the number of homes and the month's number of letters, helper answers and online payments every morning. Names, addresses, balances and messages are never sent.
 - The entry's page shows when the last check-in went out. If the control portal can't be reached, the portal works as usual and tries again the next day.
 
+### Fixed
+
+- The signal to the outside monitor is given up after 20 seconds, so a slow answer can't keep the background worker waiting.
+
+## 0.242.1 — 2027-01-01
+
+The nightly look at every page and the checks before a release now clean up fully after themselves on the project's own computer. Nothing changes on the portal.
+
+### Maintenance
+
+- The jobs that look at every page, and the weekly security scan, remove the copies of Python they unpack, which had been filling the computer's disk.
+- A check's throwaway database takes its storage with it when it is removed.
+
 ## 0.242.0 — 2027-01-01
 
 A bank line no longer starts on a category nobody chose, and a dozen pages say more plainly what is so and what to do next.
