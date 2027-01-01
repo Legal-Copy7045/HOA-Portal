@@ -32,13 +32,14 @@ pytestmark = pytest.mark.django_db
 
 # The most reads with every automation on, a little above what each takes (the demo's
 # waiting work moves with the day it is seeded). Look for a read per row, or one that two
-# parts of the page both make, before raising one.
+# parts of the page both make, before raising one. The board's leave room for January, when its
+# pages also read the year's payments to vendors for the 1099s (about 10 reads, whoever was paid).
 MY_ITEMS = {
-    "president": 545,
-    "vice_president": 540,
-    "treasurer": 530,
-    "secretary": 530,
-    "director": 530,
+    "president": 560,
+    "vice_president": 555,
+    "treasurer": 545,
+    "secretary": 545,
+    "director": 545,
     "manager": 350,
     "arc_reviewer": 115,
     "auditor": 28,
@@ -46,7 +47,7 @@ MY_ITEMS = {
     "owner": 80,
     "tenant": 33,
 }
-FRONT_PAGE = {"president": 590, "treasurer": 580, "manager": 400, "arc_reviewer": 162, "owner": 115}
+FRONT_PAGE = {"president": 605, "treasurer": 595, "manager": 400, "arc_reviewer": 162, "owner": 115}
 
 
 @pytest.fixture(scope="module")

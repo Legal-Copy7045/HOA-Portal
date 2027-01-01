@@ -389,6 +389,7 @@ def test_a_copy_running_out_part_way_does_not_change_a_count(client, community):
     assert _measure_one(client, community, "board", "work_orders") == before
 
 
+@pytest.mark.usefixtures("fixed_day")  # January adds the 1099s: 28 reads, always the same
 def test_pages_stay_within_their_query_budget(client, community):
     over = {}
     measured = _measure(client, community)

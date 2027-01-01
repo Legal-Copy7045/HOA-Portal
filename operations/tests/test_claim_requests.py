@@ -347,7 +347,9 @@ def _claim(w):  # noqa: F811
 def _budget(lines):
     from ledger.models import Budget, BudgetLine, BudgetStatus
 
-    year = ledger.budget_position(next(iter(lines)).pk, TODAY)["fiscal_year"]
+    # The year of the day the items were bought (_row), which is last year in the first days of January.
+    spent = TODAY - datetime.timedelta(days=3)
+    year = ledger.budget_position(next(iter(lines)).pk, spent)["fiscal_year"]
     budget = Budget.objects.create(fiscal_year=year)
     for category, cents in lines.items():
         BudgetLine.objects.create(

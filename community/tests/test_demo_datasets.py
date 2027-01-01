@@ -287,3 +287,16 @@ def test_fresh_start_pages_load_for_a_board_member(client, fresh):
     client.force_login(make_member(board=True))
     for name in ("my_items", "community_settings", "lot_list", "documents", "ledger_home"):
         assert client.get(reverse(name)).status_code == 200, name
+
+
+@pytest.mark.parametrize("day", ["2027-01-01"])
+def test_the_demo_can_be_made_in_the_first_days_of_a_year(settings, day):
+    """On January 1, 2027 it could not: a policy was adopted on January 10 of the year, a day
+    still to come, and nobody was behind yet, so no collection case got its first letter."""
+    import time_machine
+
+    settings.SEED_DEMO_ALLOWED = True
+    with time_machine.travel(f"{day}T17:00:00+00:00", tick=True):
+        run("seed_demo")
+    with system_access("t"):
+        assert DemoSeed.objects.exists()

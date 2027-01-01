@@ -1623,6 +1623,15 @@ def interest_on(world):
     )
     community.set_rule(key="interest.grace_days", value="0", citation="Decl. 8.6", actor=SYSTEM)
     community.set_rule(key="interest.posting_day", value="1", citation="Decl. 8.6", actor=SYSTEM)
+    if _today().day > 1:
+        yield
+        return
+    # Nobody posts on the posting day itself (a payment sent later that day still counts), so a
+    # run on the 1st of a month does this on the 2nd.
+    import time_machine
+
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=1), tick=True):
+        yield
 
 
 @pytest.mark.scenario("finance.options")
