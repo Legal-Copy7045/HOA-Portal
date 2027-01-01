@@ -583,6 +583,16 @@ def test_a_statement_that_fills_what_a_migration_uses_counts(tmp_path, fill):
     assert None not in marks and marks[0] != marks[1]
 
 
+@pytest.mark.parametrize("change", ["X.update(a={})\n", "X['a'] = {}\n"], ids=["call", "item"])
+def test_a_statement_that_changes_an_imported_name_counts(tmp_path, change):
+    file = tmp_path / "models.py"
+    marks = []
+    for value in (1, 2):
+        file.write_text("from b import X\n" + change.format(value))
+        marks.append(template_db._used_of(file, {"X"}))
+    assert None not in marks and marks[0] != marks[1]
+
+
 def test_every_module_todays_migrations_import_is_read_by_name():
     """A new migration that makes a whole models file count again costs a release ten minutes."""
     marks = template_db._imported_marks(template_db._migration_files())

@@ -351,10 +351,13 @@ def _used_of(path: Path, names: set[str]) -> str | None:
                 for n in ast.walk(node)
                 if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
             }
+            # It makes no name: it may change one that was imported (``REG.update(...)``).
+            found = found or _names_in(node)
         for name in found:
             made.setdefault(name, []).append(node)
     # ``X.update(...)``, a loop that fills X, a call or a decorator that does: each statement counts
-    # as part of everything of this module it reaches, whatever it does with it.
+    # as part of everything of this module it reaches. (A class body or default argument
+    # that does is not followed: no module migrations use has one.)
     plain = (ast.Import, ast.ImportFrom)
     own = {n for n, nodes in made.items() if not any(isinstance(x, plain) for x in nodes)}
     reads = {n: set().union(*(_names_in(x) for x in made[n])) & own for n in own}
