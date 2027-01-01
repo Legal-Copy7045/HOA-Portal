@@ -2,7 +2,7 @@
 
 The checks of a release run on the owner's PC instead of GitHub's machines, and start sooner (D-CI-BRUCE): the workflows, `.github/scripts`, the tests' kept database, and two small fixes in the install scripts. Nothing on the portal's pages, no migration, no dependency changed.
 
-Three fresh read-only reviewers read the change on 2027-01-01 (UTC): bugs, claims and exposure. **Counts:** critical 0, high 1, medium 1, low 11, info 6 (the same finding from two reviewers counted once). The high one could have weakened a check, never the portal.
+Three fresh read-only reviewers read the change on 2027-01-01 (UTC): bugs, claims and exposure. **Counts:** critical 0, high 2, medium 3, low 17, info 8 (the same finding from two reviewers counted once). The high one could have weakened a check, never the portal.
 
 ## Fixed
 
@@ -13,6 +13,15 @@ Three fresh read-only reviewers read the change on 2027-01-01 (UTC): bugs, claim
 - **The secret scan (low, older):** neither a comment on the line nor an ignore file can allow a leak; only main's list does.
 - **The weekly artifact (low):** the PC's folder names, which hold its user's name, are left out.
 - **Smaller:** the privacy guard reads commits on manual runs again, a browser container left by a killed job is removed by a later run, and the guides say how long the nightly report is kept.
+
+## The fixes of the night
+
+Three more reviews read what was fixed after the first: the household rule for sign-in resets, the install with a key, and the made-up community in January. All of it was found before the release.
+
+- **The folder of the update key (high):** the hardening script would have closed it to the user who fetches the updates, so updates would have stopped on that server. Both scripts keep it open to read; the key itself stays readable by its owner alone.
+- **Installing with a key (two medium):** git runs as the owner of the clone, and a clone made in the portal's own folder stays on the branch the updates need.
+- **Sign-in resets in one's own household (found by the full check, medium):** refused for starting and approving, offered on no page, and a household member doesn't count as somebody who can reset for the emergency commands.
+- **Smaller (low):** the closing note names only the key file to delete; a clone that can't be read says so.
 
 ## Accepted
 
