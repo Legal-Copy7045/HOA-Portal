@@ -12,6 +12,10 @@ Four fresh read-only reviewers read the change on 2027-01-01 (UTC): bugs, securi
 - **The page (low):** says that its test sends this month's real counts, starts clean when the address or key changes, and says so when nothing has gone out since.
 - **Smaller (info):** an address ending in an empty "?" or "#" is refused; the manual and the security reference match what the code does.
 
+## Left for the catch-up release (#867)
+
+After the last fixes, CodeRabbit and two more fresh reviewers of just those fixes found low points only: canceled board letters still count as mailed, and a closed month can be sent or left out wrongly around a reconnection or a very long outage.
+
 ## Checked
 
 - One way: only the answer's status code is looked at, and its body is never read. Whatever it answers, only the time of the check-in is written.
