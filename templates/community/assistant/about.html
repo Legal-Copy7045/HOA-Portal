@@ -22,7 +22,7 @@
     <p data-testid="about-acorn-community">Ask what's coming up, which votes are open, what the board decided, who is on the board, or how the budget and reserves stand. The portal fills in what its own pages show you.{% if reads_manuals %} In Board Mode, board members can also ask which homes are past due, which bills are unpaid, what one home has open (say its lot number or address), or whose insurance is ending. Those figures, and the lot number, are never sent to the AI.{% endif %}</p>
 
     <h2>I can get things wrong</h2>
-    <p>Please don't treat my answers as fact, a board decision or legal advice. Check the linked source, and if it matters, <a href="{% url 'ask_board' %}">ask the board</a>. Under each answer, "Send this question to the board" turns your question into your own Ask the board request.</p>
+    <p>Please don't treat my answers as fact, a board decision or legal advice. Check the linked source{% if user|can:"request.submit" %}, and if it matters, <a href="{% url 'ask_board' %}">ask the board</a>. Under each answer, "Send this question to the board" turns your question into your own Ask the board request{% endif %}.</p>
 
     <h2>I never do things for you</h2>
     <p>I can take you to the page where you do something, like paying or sending an architectural request, but I never do it myself.</p>

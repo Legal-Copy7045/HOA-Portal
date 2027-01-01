@@ -2629,6 +2629,7 @@ FUNCTIONS += (
             "leftovers_0188.yaml",
             "simpler_auto_1225.yaml",
             "pages_1229.yaml",
+            "pages_0242.yaml",
         ),
         ("president", "sysadmin", "manager", "auditor", "sole_owner", "phone_only", "anonymous"),
     ),

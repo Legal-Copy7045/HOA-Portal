@@ -94,7 +94,7 @@ def test_board_pages_have_a_one_line_chip_not_the_banner(client, monkeypatch):
     html = _page(client, board, mode="board", url=reverse("people"))
     main = html.split('id="main"', 1)[1].split("<h1", 1)[0]
     strip = main.split('class="board-strip board-chip"', 1)[1].split("</div>", 1)[0]
-    assert "Board Mode" in strip and "Switch to Homeowner Mode (2 waiting)" in strip
+    assert "Board Mode" in strip and "Switch to Owner (2 waiting)" in strip
     assert "Dismiss" not in main and "items at home need you" not in main
     # A line, not a block: no wrapping, a 44 px switch on a phone.
     assert ".board-chip { flex-wrap: nowrap;" in CSS and ".board-chip button.link" in CSS

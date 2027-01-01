@@ -5,6 +5,7 @@
   <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Setup guide</a> / Needs attention</div>
   <div class="page-head"><div><h1>Settings that need attention</h1><p class="subtitle">{% if count %}{{ count }} setting{{ count|pluralize }} from every step still need{{ count|pluralize:"s," }} a value or the place it is written. Fill in what you can and save the page; the rest stays here.{% else %}Nothing needs attention: every setting has a value, and every one a document governs has its citation.{% endif %}</p>
     <p class="small">The board's own calls under its general powers need no citation. To do many at once, <a href="{% url 'rules_workbook' %}">import a workbook</a>.</p></div></div>
+  {% if elsewhere %}<div class="alert info" role="note" data-testid="needs-elsewhere">{% icon "info" %}<span>{{ elsewhere|length }} of them {% if elsewhere|length == 1 %}is{% else %}are{% endif %} set in Community settings: {% for e in elsewhere %}<a href="{% url 'community_settings' %}#rule-{{ e.key }}">{{ e.label }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
   {% if form %}
   <form method="post" class="needs-form" data-testid="setup-needs">{% csrf_token %}
     {% include "partials/form_errors.html" with form=form %}{% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}

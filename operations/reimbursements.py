@@ -686,7 +686,7 @@ def approve(
         if have >= claim.required_approvals or alone:
             invoice = Invoice.objects.create(
                 vendor=_payee_vendor(),
-                number=f"R-{claim.pk}",
+                number=f"Reimbursement claim #{claim.pk}",
                 invoice_date=claim.spent_on,
                 amount_cents=claim.amount_cents,
                 description=f"Reimbursement claim #{claim.pk}: {claim.payee}"[:500],

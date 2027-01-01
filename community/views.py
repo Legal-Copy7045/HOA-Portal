@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from community import forms, office_handover, services, site_time
+from community import forms, office_handover, services, setup, site_time
 from community.models import (
     BoardSeat,
     GoverningRule,
@@ -28,7 +28,6 @@ from community.models import (
     RoleAssignment,
     SysadminNomination,
 )
-from community.rules import rules_needing_attention
 from community.services import CommunityError
 from core import fresh_mfa, policy
 
@@ -1078,7 +1077,7 @@ def community_settings(request):
     from core import security_level
 
     rows = {r.key: r for r in GoverningRule.objects.all()}
-    needing = {s.key for s in rules_needing_attention()}
+    needing = {s.key for s in setup.open_rules()}
     waiting = _waiting_changes(request)
     term = charge_term()
     level = security_level.label()

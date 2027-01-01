@@ -639,6 +639,29 @@ def rule_suggestions() -> list[dict]:
     ]
 
 
+def mark_coded_before(lines) -> None:
+    """Set ``coded_before`` on each waiting line: the category people coded the same words
+    to before, the same way (in or out), or "" when they used more than one or the words
+    name nobody. Shown beside the choice and never chosen for the person (WP-001)."""
+    wanted = {}
+    for line in lines:
+        line.coded_before = ""
+        text = rule_text(line.description)
+        if text and names_somebody(text):
+            wanted.setdefault((text, line.amount_cents > 0), []).append(line)
+    if not wanted:
+        return
+    used: dict[tuple[str, bool], set[str]] = {}
+    for entry in coded_entries().select_related("transaction", "category"):
+        key = (rule_text(entry.transaction.description), entry.amount_cents > 0)
+        if key in wanted:
+            used.setdefault(key, set()).add(entry.category.name)
+    for key, names in used.items():
+        if len(names) == 1:
+            for line in wanted[key]:
+                line.coded_before = next(iter(names))
+
+
 # --- Automatic matching of unambiguous lines ---------------------------------------------------
 
 

@@ -11,6 +11,28 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.242.0 — 2027-01-01
+
+A bank line no longer starts on a category nobody chose, and a dozen pages say more plainly what is so and what to do next.
+
+### Changed
+
+- A bank line waiting for a category starts on "Choose a category" instead of the first one in the list. When lines with the same words always went to one category before, the line says which.
+- My items, Community settings and the setup guide give the same number of settings that need attention. The setup guide's page names the ones that are set elsewhere and links to them.
+- Invoices is one of the tabs at the top of the finance pages.
+- An approved expense claim's bill is numbered "Reimbursement claim #2" instead of "R-2". Bills already made keep their number.
+- The line at the top of board pages says "Switch to Owner" or "Switch to My home", like the two buttons in the menu.
+- The glossary names the pages for violation notices and for a property's documents the way the menu does.
+
+### Fixed
+
+- Saving a bank line or a coding rule without a category is refused with a clear message.
+- "Set up the books" shows only to people who can do it. Others read that a board member sets up the books.
+- A meeting notice's page lists its matters by their titles instead of the portal's internal codes.
+- "Ask the board" shows only to people who can send a request. Former owners get the association's mailing address instead.
+- On a phone, the sign-up table on Site use fits the screen, and the search button stands beside its box again.
+- Helper insights says where it is in the line of links at its top.
+
 ## 0.241.0 — 2027-01-01
 
 The checks before a release now run on the project's own computer instead of GitHub's, and finish sooner. On the portal, a board member can no longer reset the sign-in of someone in their own household.

@@ -354,7 +354,7 @@ def test_the_notice_names_home_items_and_due_soon(client, board, monkeypatch):
     switch(client, "board")
     html = client.get(reverse("my_items")).content.decode()
     assert "3 items at home need you (2 due soon)" in html
-    assert "Switch to Homeowner Mode" in html
+    assert "Switch to Owner" in html
 
 
 def test_items_that_are_not_urgent_show_the_count_but_no_notice(client, board, monkeypatch):

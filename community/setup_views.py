@@ -2044,31 +2044,30 @@ def _email_api_comparison() -> str:
 
 def _needs_specs():
     """Settings that still need a value or a citation, from every step, in
-    the order of the steps; the monthly assessment and the privacy setting
-    stay on their own pages (scheduled by month, D149; a fresh check, D184)."""
-    from community.rules import rules_needing_attention
-
-    needing = {s.key for s in rules_needing_attention()}
-    out = []
+    the order of the steps, and the ones of them that are set in Community
+    settings instead: the monthly assessment and the privacy setting
+    (scheduled by month, D149; a fresh check, D184)."""
+    open_ = {s.key for s in setup.open_rules()}
+    here, elsewhere = [], []
     for step in setup.STEPS:
-        if not setup.step_active(step.key):
-            continue
-        for spec in setup.visible_rules(step.key):
-            if (
-                spec.key in needing
-                and spec.key != "dues.monthly_cents"
-                and spec.key not in services.FRESH_CHECK_RULES
-            ):
-                out.append((step, spec))
-    return out
+        for spec in setup.rules_for(step.key):
+            if spec.key not in open_:
+                continue
+            if spec.key == "dues.monthly_cents" or spec.key in services.FRESH_CHECK_RULES:
+                elsewhere.append(spec)
+            else:
+                here.append((step, spec))
+    return here, elsewhere
 
 
 @login_required
 def setup_needs(request):
     """One row per setting that needs a value or citation; save the page at
     once. The same form, checks and service as the wizard's steps."""
+    from community.terms import term_text
+
     _require(request)
-    pairs = _needs_specs()
+    pairs, elsewhere = _needs_specs()
     specs = [spec for _step, spec in pairs]
     data = request.POST if request.method == "POST" else None
     form = RuleStepForm(specs, _rule_rows(), data) if specs else None
@@ -2116,5 +2115,11 @@ def setup_needs(request):
     return render(
         request,
         "community/setup/needs.html",
-        {"rows": rows, "form": form, "count": len(rows)},
+        {
+            "rows": rows,
+            "form": form,
+            # The same number as Settings, My items and Community settings (WD-015).
+            "count": len(rows) + len(elsewhere),
+            "elsewhere": [{"key": s.key, "label": term_text(s.label)} for s in elsewhere],
+        },
     )

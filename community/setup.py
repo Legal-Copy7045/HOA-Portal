@@ -1208,6 +1208,23 @@ def visible_rules(step_key: str, states=None) -> list:
     return [spec for spec in assign_rules()[step_key] if rule_active(spec, states)]
 
 
+def open_rules(states=None) -> list:
+    """The rules that still need a value or a citation, in the steps' order: the one set
+    Settings, My items, Community settings and Settings that need attention all count
+    (WD-015). A switched-off feature's rules wait until it is on."""
+    from community.rules import rules_needing_attention
+
+    states = _feature_states(states)
+    needing = {s.key for s in rules_needing_attention()}
+    return [
+        spec
+        for key, specs in assign_rules().items()
+        if step_active(key, states)
+        for spec in specs
+        if spec.key in needing and rule_active(spec, states)
+    ]
+
+
 def step_rule_counts(states=None) -> dict[str, dict[str, int]]:
     """B4 (0.104.0): step key -> how many settings it holds today and how
     many still need attention (a value or citation missing, or a proposal

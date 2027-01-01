@@ -1459,12 +1459,11 @@ def items_for(user) -> list[Item]:
             )
     if can(user, "community.manage_rules"):
         from community import setup
-        from community.rules import rules_needing_attention
 
         # The setup wizard (D51) until a run is finished, and while a rerun is
         # open: one banner for the one job, with the rules still missing a
         # value or citation in it (WT-004).
-        missing = len(rules_needing_attention())
+        missing = len(setup.open_rules())
         rules_text = (
             f"{missing} rule{'' if missing == 1 else 's'} missing a value or citation"
             if missing

@@ -174,7 +174,7 @@ def test_a_board_page_has_one_line_chip_with_the_switch(client, board, monkeypat
     assert 'data-testid="cross-notice"' not in main and "Dismiss" not in main
     strip = main.split('class="board-strip board-chip"', 1)[1].split("</div>", 1)[0]
     assert "Board Mode" in strip and 'data-testid="chip-switch"' in strip
-    assert "Switch to Homeowner Mode (2 waiting)" in strip
+    assert "Switch to Owner (2 waiting)" in strip
     assert "items at home need you" not in strip
 
 
@@ -293,7 +293,7 @@ def _ratio(a: str, b: str) -> float:
 
 
 def test_board_strip_switch_link_is_readable_in_light_and_dark():
-    """Owner 2026-12-04: "Switch to Homeowner Mode" was dark green on the
+    """Owner 2026-12-04: "Switch to Owner" was dark green on the
     dark purple strip in dark mode. It now uses the strip's ink, which meets
     WCAG AA (4.5:1) on the strip in both themes."""
     import re

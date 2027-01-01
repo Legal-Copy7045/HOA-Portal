@@ -198,6 +198,18 @@ def section_link(user, topic: Topic, request=None) -> tuple[str, str] | None:
     return None
 
 
+def association_address() -> list[str]:
+    """Where someone who can't ask on the portal (a former owner) writes to: the
+    association's name and mailing address, no phone number (owner 2026-12-03); empty
+    while the board has recorded no address."""
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    lines = [line.strip() for line in (profile.remit_to or "").splitlines() if line.strip()]
+    name = (profile.legal_name or "").strip()
+    return [name, *lines] if name and lines else lines
+
+
 def ask_url(topic: Topic | None = None) -> str:
     url = reverse("ask_board")
     if topic and topic.ask_about != "general":

@@ -721,3 +721,11 @@ def test_a_credit_holds_notices_only_when_it_would_pay_all_the_home_owes(w, owed
     with system_access("t"):
         concerns = collection_auto.payment_concerns([w.home.pk])
     assert (concerns.get(w.home.pk) == collection_auto.CREDIT) is held
+
+
+def test_an_approved_claims_bill_is_numbered_in_words(w):
+    """No letter prefix (glossary, WD-012): "Reimbursement claim #2", not "R-2"."""
+    claim = _claim(w)
+    invoice = claim.invoice_link.invoice
+    assert invoice.number == f"Reimbursement claim #{claim.pk}"
+    assert str(invoice) == f"{invoice.vendor}, {invoice.number}"

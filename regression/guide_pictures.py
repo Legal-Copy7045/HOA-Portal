@@ -111,7 +111,7 @@ def word_checks(found: dict) -> list[tuple[str, str, str]]:
                 missing = [label for label in task.labels if _norm(label) not in text]
                 if missing and not task.pictures:
                     # A task with no picture of its own speaks of the role's pages in general
-                    # ("pages also show Switch to Homeowner Mode when you open board work"):
+                    # ("pages also show Switch to Owner when you open board work"):
                     # any page this guide pictures may show it (0.101.0 walk: whether the
                     # chapter's dashboard showed the switch depended on the demo's data).
                     every_text = " | ".join(

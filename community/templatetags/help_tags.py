@@ -9,6 +9,15 @@ from django.utils.html import format_html
 register = template.Library()
 
 
+@register.inclusion_tag("community/_write_to_us.html")
+def write_to_association(about: str):
+    """ "For <about>, write to the association at:" and its address (WD-007): for a
+    former owner, whose login can't ask the board."""
+    from community import help as helpdocs
+
+    return {"about": about, "mail_to": helpdocs.association_address()}
+
+
 @register.simple_tag(takes_context=True)
 def how_it_works(context, slug: str):
     from community import help as helpdocs

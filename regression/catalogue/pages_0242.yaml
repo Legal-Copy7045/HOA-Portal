@@ -1,0 +1,9 @@
+# Pages that say what is so, to whom it is so (D-PAGES-0242, issue #862).
+- feature: "A bank line and a coding rule start with no category chosen, one without a category is refused, and a line says which category lines like it went to before"
+  since: "0.242.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_pages_0242\\.py::"]
+- feature: "Buttons show only to people who can use them (Set up the books, Ask the board), former owners get the mailing address, settings that need attention are counted once, and a meeting notice's page names its matters"
+  since: "0.242.0"
+  docs: docs/manual/board.md
+  match: ["^unit:core/tests/test_pages_0242\\.py::", "^unit:governance/tests/test_notice_matters_0242\\.py::"]
