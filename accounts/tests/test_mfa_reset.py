@@ -301,3 +301,47 @@ def test_the_pages_offer_no_reset_in_ones_own_household(client, couple, board_a,
     for user, shown in ((member, False), (board_b, True)):
         client.force_login(user)
         assert ("Start a sign-in reset" in client.get(url).content.decode()) is shown
+
+
+def test_ones_own_proposal_for_someone_who_moved_in_can_only_be_cancelled(
+    couple, board_b, monkeypatch
+):
+    """Started before they shared a home: the button to finish it alone is gone too."""
+    from core import approval_rules, decisions
+
+    member, partner = couple
+    reset = mfa_reset.start_reset(subject=partner, verification_method=PHONE, actor=board_b)
+    MfaReset.objects.unscoped("t").filter(pk=reset.pk).update(started_by=member)
+    other = mfa_reset.start_reset(
+        subject=make_member(lots=[LotFactory()]), verification_method=PHONE, actor=member
+    )
+    monkeypatch.setattr(approval_rules, "starter_could_finish", lambda *a, **k: True)
+
+    def row(pk):
+        cancel = reverse("reset_decide", args=[pk, "cancel"])
+        return next(r for r in decisions.own_proposals(member) if r["url"] == cancel)
+
+    assert "finish_url" not in row(reset.pk) and "finish_url" in row(other.pk)
+
+
+@pytest.mark.parametrize("command", ["breakglass_signin_link", "breakglass_enrollment_code"])
+def test_a_household_member_on_the_board_does_not_count_as_able_to_reset(command):
+    """They may not reset this login, so the board can't: the emergency command goes ahead."""
+    from django.core.management import CommandError, call_command
+
+    home = LotFactory()
+    subject = make_member(board=True, roles=[Role.SYSADMIN], lots=[home])
+    make_member(board=True, lots=[home])
+    make_member(board=True)
+    who = {"email": subject.email}
+    if command == "breakglass_enrollment_code":
+        Authenticator.objects.filter(user=subject).delete()
+        who = {"user": subject.pk}
+
+    def run():
+        call_command(command, **who, actor=subject.email, reason="lost the only passkey I had")
+
+    run()
+    make_member(board=True)
+    with pytest.raises(CommandError, match="assisted reset"):
+        run()

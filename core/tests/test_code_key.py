@@ -193,6 +193,23 @@ def test_a_check_that_changes_nothing_writes_nothing_under_etc(server):
     assert (server.keys / "known_hosts").read_text().split()[2] == "AAAAnew"
 
 
+def test_a_closed_key_folder_is_opened_again_for_the_checkouts_owner(server):
+    """Git runs as the user who owns the checkout: a folder closed to them stops every update
+    (stand-in review of 0.241.0, SIR-001)."""
+    server.refresh()
+    server.keys.chmod(0o700)
+    server.refresh()
+    assert server.keys.stat().st_mode & 0o777 == 0o755
+    assert (server.keys / "key").stat().st_mode & 0o777 == 0o400
+    # The hardening script, run after the key was made, leaves it open too.
+    made = [
+        line
+        for line in (POC / "harden-host.sh").read_text().splitlines()
+        if line.startswith("install -d") and "/etc/hoa-portal-code-key" in line
+    ]
+    assert made == ["install -d -m 0755 /etc/hoa-portal-code-key"]
+
+
 def test_another_key_is_tried_apart_with_the_same_host_key(server, tmp_path):
     given = tmp_path / "given"
     given.write_text("PRIVATE AAAAgiven\n")

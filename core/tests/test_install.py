@@ -718,7 +718,19 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     # As in Box.fakes: an ordinary user (GitHub's runners, the PC) can't give the key to root, and
     # owns the checkouts itself; the real sudo would also leave the fakes on PATH behind.
     _fake(box.bin, "chown", '[ "$(/usr/bin/id -u)" -ne 0 ] || exec /usr/bin/chown "$@"\n')
-    _fake(box.bin, "sudo", '[ "$1 $3" = "-u -H" ] || exit 1\nshift 3\nexec "$@"\n')
+    ran = tmp_path / "sudo.log"
+    _fake(
+        box.bin,
+        "sudo",
+        f'[ "$1 $3" = "-u -H" ] || exit 1\necho "$*" >>"{ran}"\nshift 3\nexec "$@"\n',
+    )
+    # A clone that belongs to somebody else: git runs as them (it refuses another user's folder).
+    _fake(
+        box.bin,
+        "stat",
+        f'[ "$*" != "-c %U {clone}" ] || [ {int(in_place)} -eq 1 ] || {{ echo casey; exit 0; }}\n'
+        'exec /usr/bin/stat "$@"\n',
+    )
 
     def install(given):
         return subprocess.run(  # noqa: S603  # nosec B603
@@ -757,6 +769,15 @@ def test_a_new_server_installs_with_its_own_key(tmp_path, known, in_place):
     # The clone was at main's tip: the newest release's own installer does the work (CLM-048).
     assert "Going on with release v0.10.0" in result.stdout
     assert not (clone / "UNRELEASED").exists()
+    if in_place:  # the updates go on from main, never from a detached HEAD
+        assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone).strip() == "main"
+        assert _git("rev-parse", "--abbrev-ref", "main@{upstream}", cwd=clone).strip() == (
+            "origin/main"
+        )
+    else:
+        said = ran.read_text()
+        assert f"-u casey -H git -C {clone} tag" in said
+        assert f"-u casey -H git -C {clone} checkout" in said
     if not known:
         assert "GitHub does not accept the key" in result.stderr
         assert not (keys / "key").exists() and not target.exists()

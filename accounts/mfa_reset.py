@@ -143,6 +143,15 @@ def _person_of(login: User):
         return Person.objects.filter(user_id=login.pk).first()
 
 
+def resetters(subject: User, logins) -> list[User]:
+    """Those of ``logins`` who could decide a reset of ``subject``: nobody in their household
+    (the break-glass commands ask whether the board can still do it)."""
+    from core import conflicts
+
+    person = _person_of(subject)
+    return [u for u in logins if not conflicts.shares_a_home(u, person, override=False)]
+
+
 def household_bars(actor, subject: User, *, page: bool = False) -> bool:
     """Whether ``subject`` is someone in ``actor``'s own household, whose sign-in another
     board member resets (own matters, D65): whoever approves is shown the code that lets

@@ -52,7 +52,7 @@ class Command(BreakGlassCommand):
             from accounts.new_methods import has_active
 
             others = User.objects.filter(pk__in=[u for u in seated if u], is_active=True)
-            enrolled = sum(1 for user in others if has_active(user))
+            enrolled = sum(1 for user in mfa_reset.resetters(subject, others) if has_active(user))
         if enrolled >= 2:
             raise CommandError(
                 "Two other board members can sign in: use the assisted reset in the portal."

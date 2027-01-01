@@ -147,7 +147,8 @@ def test_scheduled_test_is_requested_once_when_due(offsite):
     # Not again within RETRY_HOURS, and never twice a quarter once one ran.
     assert dr_test.schedule_due(_local(2027, 1, 3, 9)) is None
     dr_test.record(HostTask.objects.get(pk=task.pk), {"outcome": "failed", "reason": "x"})
-    assert dr_test.done_this_quarter()
+    # Recorded today, which in a quarter's first days is before its slot: seen from two weeks ago.
+    assert dr_test.done_this_quarter(timezone.now() - datetime.timedelta(days=14))
 
 
 def test_no_scheduled_test_when_switched_off(offsite, monkeypatch):

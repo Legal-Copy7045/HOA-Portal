@@ -358,7 +358,7 @@ def own_proposals(user) -> list[dict]:
     its withdraw or cancel button (the old Second approvals page had them)."""
     from django.urls import reverse
 
-    from accounts.mfa_reset import CONTACT_RULE, changed_contact_recently
+    from accounts.mfa_reset import CONTACT_RULE, changed_contact_recently, household_bars
     from accounts.mfa_reset import RULE as RESET_RULE
     from community.services import SEAT_RULE, SYSADMIN_RULE
     from core import approval_rules, delayed
@@ -430,7 +430,9 @@ def own_proposals(user) -> list[dict]:
                     "button": "Cancel",
                     "confirm": "Cancel this sign-in reset? Nothing is changed.",
                     **(
-                        finish(RESET_RULE, r.started_at, "reset_decide", r.pk)
+                        {}
+                        if household_bars(user, r.subject, page=True)
+                        else finish(RESET_RULE, r.started_at, "reset_decide", r.pk)
                         if not changed_contact_recently(user, r.subject)
                         or finish(CONTACT_RULE, r.started_at, "reset_decide", r.pk)
                         else {}

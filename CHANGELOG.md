@@ -25,6 +25,7 @@ The checks before a release now run on the project's own computer instead of Git
 ### Security
 
 - A sign-in reset for someone in a board member's own household is started and approved by another board member. The only board member can still do it, and it is recorded as done alone.
+- The emergency sign-in steps go ahead when the only board members left to help live with the person who is locked out.
 
 ### Maintenance
 

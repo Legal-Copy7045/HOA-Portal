@@ -646,7 +646,11 @@ code_key_answer() {
 # nightly check of the system's files would report it (harden-host.sh, AIDE).
 code_key_ensure() {
   local owner="$1" given="${2:-}" work
-  [ -d "$CODE_KEY_DIR" ] || install -d -m 0755 "$CODE_KEY_DIR" || return 1
+  # Open to read, also one made or closed by something else: git runs as <owner>, and the key
+  # itself is theirs alone.
+  if [ "$(stat -c %a "$CODE_KEY_DIR" 2>/dev/null)" != 755 ]; then
+    install -d -m 0755 "$CODE_KEY_DIR" || return 1
+  fi
   if [ -n "$given" ]; then
     # Ed25519 like the ones made here: the Portal update card shows no other kind (code_key_public).
     case "$(ssh-keygen -y -P '' -f "$given" 2>/dev/null)" in

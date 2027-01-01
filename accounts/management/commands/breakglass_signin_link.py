@@ -22,6 +22,7 @@ from django.core.management.base import CommandError
 from django.db import transaction
 
 from accounts import console_link
+from accounts.mfa_reset import resetters
 from accounts.models import User
 from community.models import BoardSeat
 from community.services import person_and_homes
@@ -30,23 +31,21 @@ from core.scoping import system_access
 
 
 def board_can_reset(subject: User) -> bool:
-    """Two other board members can sign in with a passkey or app (D5)."""
+    """Two other board members, none in the same household, can sign in with a passkey or
+    app (D5)."""
     with system_access("break-glass sign-in link"):
         seated = (
             BoardSeat.objects.active()
             .exclude(person__user=subject)
             .values_list("person__user_id", flat=True)
         )
-        enrolled = (
-            Authenticator.objects.filter(
+        enrolled = User.objects.filter(
+            pk__in=Authenticator.objects.filter(
                 user_id__in=[u for u in seated if u],
                 type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN],
-            )
-            .values("user_id")
-            .distinct()
-            .count()
+            ).values("user_id")
         )
-    return enrolled >= 2
+        return len(resetters(subject, enrolled)) >= 2
 
 
 class Command(BreakGlassCommand):
