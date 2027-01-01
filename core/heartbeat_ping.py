@@ -69,6 +69,7 @@ def _pinned_https(addresses, total: float = TOTAL_SECONDS):
             # The time is shared out, so several silent addresses can't add up to more.
             began = time.monotonic()
             sock = _connect_any(addresses, self.port, min(self.timeout, total / len(addresses)))
+            sock.settimeout(self.timeout)  # from here on each wait has its full time again
             left = max(0.1, total - (time.monotonic() - began))
             self.sock = self._context.wrap_socket(
                 sock, server_hostname=self.host, do_handshake_on_connect=False

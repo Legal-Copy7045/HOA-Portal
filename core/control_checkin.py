@@ -179,6 +179,18 @@ def send(body: dict) -> tuple[bool, str]:
     return False, f"The control portal answered {status}."
 
 
+def _changed_at():
+    """When the address or the key was last saved or removed here, or None."""
+    from core.models import CredentialChange
+
+    return (
+        CredentialChange.objects.filter(service="control_portal")
+        .order_by("-requested_at")
+        .values_list("requested_at", flat=True)
+        .first()
+    )
+
+
 def check_in(now=None) -> str:
     """The daily check-in: "off", "sent" or "failed". Never raises."""
     from core import credentials
@@ -195,7 +207,10 @@ def check_in(now=None) -> str:
         # The last month again in the first days, and after them until it got through.
         settled = datetime.datetime(today.year, today.month, SETTLE_DAYS, tzinfo=datetime.UTC)
         last_ok = Heartbeat.objects.filter(name=OK).values_list("at", flat=True).first()
-        if today.day <= SETTLE_DAYS or (last_ok and last_ok < settled):
+        connected = _changed_at()
+        # Nothing got through yet: last month too, if the entries were in use in it.
+        waiting = last_ok < settled if last_ok else connected and connected < _month(today)[0]
+        if today.day <= SETTLE_DAYS or waiting:
             days.insert(0, today.replace(day=1) - datetime.timedelta(days=1))
         # Every month is tried, also after one was refused.
         sent = [send(report(day))[0] for day in days]
@@ -210,15 +225,10 @@ def check_in(now=None) -> str:
 def status(now=None) -> dict:
     """What Keys and connections shows: set or not, and when it last worked and failed."""
     from core import credentials
-    from core.models import CredentialChange, Heartbeat
+    from core.models import Heartbeat
 
     # What an earlier address or key did says nothing about the entries in use now.
-    changed = (
-        CredentialChange.objects.filter(service="control_portal")
-        .order_by("-requested_at")
-        .values_list("requested_at", flat=True)
-        .first()
-    )
+    changed = _changed_at()
     beats = Heartbeat.objects.filter(name__in=(OK, FAILED))
     rows = {h.name: h.at for h in beats if not changed or h.at >= changed}
     last_ok, last_failed = rows.get(OK), rows.get(FAILED)

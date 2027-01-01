@@ -1276,6 +1276,9 @@
   "person_ties": {uses: 1, reason: "own matter: a person's homes"}
 "core/context_processors.py":
   "navigation": {uses: 1, reason: "sidebar display name"}
+"core/control_checkin.py":
+  "counts": {uses: 1, reason: "control portal check-in (D-CONTROL-CHECKIN): how many letters, answers and payments the month had, as totals; no row leaves the function"}
+  "report": {uses: 1, reason: "control portal check-in (D-CONTROL-CHECKIN): the number of homes, nothing about any of them"}
 "core/credentials.py":
   "make_push_keys": {uses: 1, reason: "push keys rotated (D136)"}
 "core/dashboard.py":

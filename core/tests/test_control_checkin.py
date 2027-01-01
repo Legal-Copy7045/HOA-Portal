@@ -184,6 +184,19 @@ def test_a_closed_month_is_sent_until_it_got_through(control, saved):
     assert [b["month"] for b in _bodies(control)] == ["2026-12", "2027-01", "2027-01"]
 
 
+def test_the_first_closed_month_waits_too_when_nothing_got_through_yet(control, saved):
+    from core.models import CredentialChange
+
+    connected = CredentialChange.objects.create(
+        service="control_portal",
+        requested_at=datetime.datetime(2026, 12, 20, tzinfo=datetime.UTC),
+        requested_by=make_member(roles=[Role.SYSADMIN]),
+    )
+    assert connected.pk
+    control_checkin.check_in(datetime.datetime(2027, 1, 4, 9, tzinfo=datetime.UTC))
+    assert [b["month"] for b in _bodies(control)] == ["2026-12", "2027-01"]
+
+
 @pytest.mark.parametrize(
     "error",
     [urllib.error.URLError("down"), TimeoutError(), OSError("reset"), RuntimeError(KEY)],
@@ -319,6 +332,38 @@ def test_several_silent_addresses_share_the_time(monkeypatch):
     with pytest.raises(urllib.error.URLError):
         opener.open("https://control.example.org/", timeout=10)
     assert waits == [(4, 5)]
+
+
+def test_after_connecting_each_wait_has_its_full_time(monkeypatch):
+    """Sharing out the time to connect never shortens the wait for an answer."""
+    import ssl
+    import urllib.request
+
+    from core import heartbeat_ping
+
+    class Stop(Exception):
+        pass
+
+    seen = []
+
+    class Sock:
+        def settimeout(self, seconds):
+            seen.append(seconds)
+
+    class Context:
+        check_hostname, verify_mode = True, ssl.CERT_REQUIRED
+
+        def wrap_socket(self, sock, **kwargs):
+            raise Stop
+
+    monkeypatch.setattr(credential_checks, "_connect_any", lambda *a: Sock())
+    monkeypatch.setattr(ssl, "create_default_context", lambda *a, **k: Context())
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), heartbeat_ping._pinned_https(["192.0.2.1"] * 8, total=20)
+    )
+    with pytest.raises(Stop):
+        opener.open("https://control.example.org/", timeout=5)
+    assert seen == [5]
 
 
 def test_a_server_that_trickles_its_answer_is_cut_off(monkeypatch):
