@@ -454,7 +454,11 @@ def test_close_shows_five_exceptions_and_folds_the_rest(client, w, monkeypatch):
     from ledger.books import views as books_views
 
     items = [
-        bclose.Item(f"line-{n}", f"Bank line {n}", obj=SimpleNamespace(pk=1000 + n))
+        bclose.Item(
+            f"line-{n}",
+            f"Bank line {n}",
+            obj=SimpleNamespace(pk=1000 + n, description="", amount_cents=-100),
+        )
         for n in range(8)
     ]
     check = bclose.Check("bank_lines", "Every bank line is matched or coded", True, "ok", items)

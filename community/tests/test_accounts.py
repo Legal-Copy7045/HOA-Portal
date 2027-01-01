@@ -359,7 +359,8 @@ def test_my_history_has_running_balance_statement_and_whom_to_ask(client, sold):
     # the page gives the address to write to (WD-007).
     assert reverse("ask_board") not in html and "treasurer@example.org" not in html
     assert "555-0100" not in html
-    assert "PO Box 12" in html.split('data-testid="ask-about-past-account"', 1)[1]
+    asked = html.split('data-testid="ask-about-past-account"', 1)[1].split("</p>", 1)[0]
+    assert "PO Box 12" in asked
     assert "PO Box 12" in html
     # Read-only: contact details only, no form and no links into current pages.
     section = html[html.index('data-testid="balance-questions"') :]

@@ -495,22 +495,22 @@ def test_posting_dues_from_the_month_picker(client, w):
 
 
 def test_every_finance_page_shows_the_same_tabs(client, w):
-    """Streamlining 2026-11-26: tabs only across Owner accounts, Collections,
-    Accounting and Reports; the rest of Finance is in the sidebar."""
+    """Streamlining 2026-11-26, with Invoices since 0.242.0 (WD-013): tabs only across
+    these; the rest of Finance is in the sidebar."""
     client.force_login(w["board"])
-    tabs = ["Owner accounts", "Collections", "Accounting", "Reports"]
-    for name in ("ledger_home", "accounting", "collections", "reports", "reconcile"):
+    tabs = ["Owner accounts", "Invoices", "Collections", "Accounting", "Reports"]
+    for name in ("ledger_home", "invoices", "accounting", "collections", "reports", "reconcile"):
         page = client.get(reverse(name)).content.decode()
         nav = page.split('aria-label="Finance"')[1].split("</nav>")[0]
         assert [t for t in tabs if f">{t}</a>" in nav] == tabs, name
-        assert ">Invoices</a>" not in nav and ">Letters</a>" not in nav
+        assert ">Letters</a>" not in nav
 
 
 def test_finance_tabs_leave_out_switched_off_features(client, w):
-    """Pages outside the four (other Finance pages, Maintenance) have no tab
+    """Pages outside the tabs (other Finance pages, Maintenance) have no tab
     bar at all: the sidebar is the one menu."""
     client.force_login(w["board"])
-    for name in ("invoices", "contracts", "vendors", "work_orders", "budgets", "letters_settings"):
+    for name in ("contracts", "vendors", "work_orders", "budgets", "letters_settings"):
         page = client.get(reverse(name)).content.decode()
         assert 'aria-label="Finance"' not in page, name
 

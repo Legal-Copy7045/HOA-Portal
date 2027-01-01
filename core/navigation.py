@@ -1826,9 +1826,10 @@ def _cross_side(request, mode: str, label: str) -> dict:
         if row["n"] != 1:
             where = where.replace("item", "items")
         verb = "needs" if row["n"] == 1 else "need"
+        home_words = "My home" if label == COMMITTEE else "Owner"  # as the pill says it
         out["notice"] = {
             "text": f"{row['n']} {where} {verb} you ({', '.join(parts)})",
-            "switch": f"Switch to {label if other == BOARD_MODE else 'Homeowner'} Mode",
+            "switch": f"Switch to {f'{label} Mode' if other == BOARD_MODE else home_words}",
             "mode": other,
         }
     return out

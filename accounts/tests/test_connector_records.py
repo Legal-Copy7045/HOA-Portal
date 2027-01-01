@@ -255,14 +255,15 @@ def test_vendors_show_insurance_and_licenses_and_no_contact_details(board):
 
 
 def test_governing_rules_give_values_citations_and_what_is_missing(board):
-    from community.rules import REGISTRY, rules_needing_attention
+    from community.rules import REGISTRY
+    from community.setup import open_rules
 
     GoverningRule.objects.update_or_create(
         key="vote.quorum_percent", defaults={"value": "20", "citation": "Bylaws §4.3"}
     )
     out = _call(board, "governing_rules")
     assert out["total"] == len(REGISTRY) and out["shown"] == connector_tools.MAX_ROWS
-    assert out["need_a_value_or_citation"] == len(rules_needing_attention())
+    assert out["need_a_value_or_citation"] == len(open_rules())
     assert out["items"][0]["needs"] in ("a value", "a citation")
     seen, start = 0, 0
     while start is not None:
@@ -271,7 +272,7 @@ def test_governing_rules_give_values_citations_and_what_is_missing(board):
         start = part["next_start"]
     assert seen == len(REGISTRY)
     only = _call(board, "governing_rules", needs_attention=True)
-    assert only["total"] == len(rules_needing_attention())
+    assert only["total"] == len(open_rules())
     rows = _call(board, "governing_rules", about="quorum")["items"]
     assert {"20%", "Bylaws §4.3"} <= {x for r in rows for x in (r["value"], r["citation"])}
 

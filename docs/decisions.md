@@ -6458,4 +6458,4 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 - **The bill of an approved expense claim is numbered "Reimbursement claim #2"**; bills made before keep "R-2", because a recorded bill isn't edited.
 - **The strip's switch uses the pill's word**: "Switch to Owner", or "Switch to My home" for an ARC member. The modes stay Board Mode and Homeowner Mode.
 - **"Documents related to my Property" stays**, the owner's own words (D-RELEASE-0108); the glossary says so.
-- The finance tabs have Invoices; Month and year close tells someone who can't set up the books who does; a meeting notice names its matters by their titles.
+- The finance tabs have Invoices (it is in the menu since D89; the tabs of 2026-11-26 left it out); Month and year close tells someone who can't set up the books who does; a meeting notice names its matters by their titles.
