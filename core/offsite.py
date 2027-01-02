@@ -265,6 +265,16 @@ def push(name: str, stream) -> int:
         raise OffsiteError(f"Off-site upload failed: {_code(exc)}") from exc
 
 
+def stored_size(name: str) -> int | None:
+    """The size of one file in the bucket; None when it isn't there or can't be read."""
+    key = _check_name(name)
+    client = _client()
+    try:
+        return client.head_object(Bucket=bucket(), Key=key)["ContentLength"]
+    except Exception:
+        return None
+
+
 def stamps(read_only: bool = False) -> list[str]:
     """Stamps of complete backups (all four files present), oldest first."""
     return stamps_and_kept(read_only)[0]

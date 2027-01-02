@@ -208,7 +208,7 @@ def test_a_clean_up_cut_off_once_is_tried_again(tmp_path):
 
 @pytest.mark.parametrize(
     ("code", "words"),
-    [(137, "memory ran out or it restarted"), (1, "the background worker did not finish it")],
+    [(137, "memory ran out or the server stopped it"), (1, "it ended without a word")],
 )
 def test_a_clean_up_cut_off_twice_says_so_with_the_code(tmp_path, code, words):
     done, asked = _clean_up(tmp_path, [(code, ""), (code, "")])

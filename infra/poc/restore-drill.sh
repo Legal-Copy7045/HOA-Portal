@@ -45,7 +45,7 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   # live portal's off-site settings; it is then checked like any other.
   LIVE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
   # The newest backup not dated in the future (others are skipped with a warning).
-  REMOTE="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --list \
+  REMOTE="$("${LIVE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --list \
     | offsite_pick "$(date -u +%Y-%m-%dT%H%MZ)")" || REMOTE=""
   [ -n "$REMOTE" ] || { echo "No complete backup found in the off-site bucket." >&2; exit 1; }
   SRC="$(mktemp -d /root/hoa-offsite-drill.XXXXXX)"; chmod 700 "$SRC"
@@ -53,14 +53,14 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   trap 'rm -rf "$OFFSITE_DIR"' EXIT
   echo "==> Downloading off-site backup $REMOTE"
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
-    "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-$f" > "$SRC/$f"
+    "${LIVE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --name "$REMOTE-$f" > "$SRC/$f"
   done
   # The version label and the row-count manifest (older off-site backups have
   # neither). The manifest is signed when there is one (D137): the keyed
   # checksum below refuses the backup if it did not arrive.
-  "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-APP_VERSION" \
+  "${LIVE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --name "$REMOTE-APP_VERSION" \
     > "$SRC/APP_VERSION" 2>/dev/null || rm -f "$SRC/APP_VERSION"
-  "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-MANIFEST.json" \
+  "${LIVE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --name "$REMOTE-MANIFEST.json" \
     > "$SRC/MANIFEST.json" 2>/dev/null || rm -f "$SRC/MANIFEST.json"
 fi
 if [ -z "$SRC" ]; then

@@ -11,6 +11,17 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.243.1 — 2027-01-02
+
+Backups reach the off-site storage also when the portal's background worker is using most of its memory. Nothing needs to be done after installing.
+
+### Fixed
+
+- The steps that use the off-site storage (sending a backup, listing and removing old ones, the lock check, fetching one for a restore or a recovery test) no longer share the background worker's memory. Together they could pass its limit; the server then stopped the worker, and the backup's off-site copy failed even for a very small file.
+- The list of off-site backups, read every 15 minutes, can no longer stop the background worker in the same way.
+- A file that doesn't reach the off-site storage is sent once more after 20 seconds before the backup is reported as failed.
+- A nightly backup or one you start yourself that can't find out whether off-site storage is set up is reported as failed, no longer as a backup without off-site storage. The backup made before an update or a restore warns and goes on, because the copy on the server is enough there.
+
 ## 0.243.0 — 2027-01-01
 
 The portal can tell its provider's control portal once a day which version it runs, how many homes the community has and how much was used. It is off until a sysadmin connects it, and the control portal can change nothing here.

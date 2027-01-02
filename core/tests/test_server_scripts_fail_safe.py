@@ -122,6 +122,13 @@ PS = "dc() { printf '%s\\n' \"$PS_OUT\"; }; COMPOSE=(dc)\n"
         ("postgres|running|healthy\nweb|running|healthy\nworker|exited|", "worker"),
         ("postgres|running|healthy\nweb|running|starting\nworker|restarting|", "web worker"),
         ("", "postgres web worker"),
+        # An off-site step's own container is not the worker (D-OFFSITE-OWN-MEMORY).
+        pytest.param(
+            "postgres|running||p-postgres-1\nweb|running||p-web-1\nworker|exited||p-worker-1\n"
+            "worker|running||p-worker-run-0a1b2c",
+            "worker",
+            id="a-one-off-container-is-not-the-worker",
+        ),
     ],
 )
 def test_services_that_are_not_running_are_named(out, missing):
