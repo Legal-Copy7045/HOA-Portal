@@ -177,3 +177,6 @@ features:
   claude_connector.yaml@0.236.0: ["Connect Claude to the portal"]
   help_assistant.yaml@0.234.0: nothing_to_do
   alerts.yaml@0.239.0: ["Text a question to the helper"]
+  alerts.yaml@0.244.0: ["Turn text messages on or off"]
+  inbox_views_090.yaml@0.244.0: ["Check whether an email or letter was delivered
+Reply to an owner's question"]
