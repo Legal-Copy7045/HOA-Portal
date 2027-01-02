@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8t19cq",
- "reviewed_commit": "654fb927789d5b32e268b552feceff167d545b69",
- "reviewed_at": "2027-01-02 15:44 UTC",
+ "reviewed_commit": "c8fe84775c7445c3bb36d542c5b5bdd137cbfd90",
+ "reviewed_at": "2027-01-02 15:46 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -224,6 +224,15 @@
    "line": 22,
    "outcome": "fixed",
    "note": "since 0.244.0 added"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "low",
+   "title": "A sort shown once follows a phone's View change into other views",
+   "file": "comms/inbox_list.py",
+   "line": 378,
+   "outcome": "fixed",
+   "note": "The wording now says so: like the search words, a sort shown once follows the View select; nothing is saved"
   }
  ]
 }

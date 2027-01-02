@@ -367,7 +367,7 @@ def take_sort(user, params) -> tuple[dict, bool]:
     The toolbar always sends Sort, also when someone only searched or changed the view, so it
     says with ``sort_was`` which order the page was showing: only another one is a choice. A
     link with ``?sort=`` shows that order without saving it, and ``sort_once`` carries it
-    through the next search."""
+    through the next search or change of the View select."""
     if "sort_was" not in params:
         return params, False
     params = params.copy()
