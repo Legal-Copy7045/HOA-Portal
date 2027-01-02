@@ -417,6 +417,13 @@ def _lines_kept(text: str) -> str:
     return "\n".join(_fold(line) for line in text.split("\n"))
 
 
+def _without_item_numbers(text: str) -> str:
+    """Numbered steps ("1. Open ... 2. Choose ...") without their numbers: they name no home."""
+    if re.search(r"(?:^|[:\n])\s*1\.\s", text) and re.search(r"[\n;:.]\s*2\.\s", text):
+        return re.sub(r"(^|[:\n;])\s*\d{1,2}\.\s", r"\1 ", text)
+    return text
+
+
 def _lists_lots(said: str) -> bool:
     """A list or a table of lots by number, in the words as written (its lines too)."""
     for sentence in re.split(r"(?<=[.;])(?<!\d\.)\s|\n", said):
@@ -436,6 +443,7 @@ def tells_of_another(
     nothing explains, or a name that is an everyday word too, is a home."""
     from community import assistant
 
+    text = _without_item_numbers(text)
     said = _without_own(user, text)
     if assistant.REMOVED in said or _a_lot().search(said) or _and_more().search(said):
         return True

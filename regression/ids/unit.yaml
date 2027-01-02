@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68475
+# highest issued: UNIT-68476
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31841,3 +31841,4 @@ UNIT-68472: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document
 UNIT-68473: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Questions go to Karen O'Malley at the annual meeting.]"
 UNIT-68474: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Homes are to be painted every 10 years.]"
 UNIT-68475: "comms/tests/test_own_home.py::test_a_lettered_item_is_checked_with_its_heading"
+UNIT-68476: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Find a home or an owner: 1. Open Homes and owners.\\n2. Search by name.\\n3. Open the home.]"

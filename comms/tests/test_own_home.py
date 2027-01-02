@@ -641,6 +641,7 @@ def test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal(regist
 
 
 ORDINARY = [
+    "Find a home or an owner: 1. Open Homes and owners.\n2. Search by name.\n3. Open the home.",
     "A late fee applies per Lot, 30 days after the due date.",
     "Dues are paid per lot, 12 monthly payments a year.",
     "There is one vote for each home: 44 votes in all.",
