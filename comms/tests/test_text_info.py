@@ -165,6 +165,15 @@ def test_the_boards_own_logo_is_the_cards_picture_in_every_scheme(
         assert img.convert("RGB").getpixel((96, 96)) == (200, 30, 30)
 
 
+def test_a_logo_without_a_picture_file_leaves_the_persons_leaf(w, number, monkeypatch):
+    """An uploaded SVG alone has no picture a phone can show (SIR-101)."""
+    monkeypatch.setattr(branding, "current_logo", lambda: object())
+    monkeypatch.setattr(branding, "has_custom_icons", lambda: False)
+    w["owner"].color_scheme = "rose"
+    leaf = branding.STATIC_DIR / "schemes" / "rose" / "icon-192.png"
+    assert text_info._picture(w["owner"]) == leaf.read_bytes()
+
+
 def test_the_contact_card_is_for_signed_in_people_while_texts_are_on(client, w, fake, number):
     client.force_login(w["owner"])
     assert client.get(reverse("text_contact")).status_code == 404  # texts off

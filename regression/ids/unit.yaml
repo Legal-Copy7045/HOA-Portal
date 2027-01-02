@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-67831
+# highest issued: UNIT-67832
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31478,3 +31478,4 @@ UNIT-67820: "core/tests/test_email_colors.py::test_every_scheme_reads_well[rose]
 UNIT-67821: "core/tests/test_email_colors.py::test_every_scheme_reads_well[contrast]"
 UNIT-67830: "comms/tests/test_text_info.py::test_the_cards_picture_has_the_persons_own_color_scheme"
 UNIT-67831: "comms/tests/test_text_info.py::test_the_boards_own_logo_is_the_cards_picture_in_every_scheme"
+UNIT-67832: "comms/tests/test_text_info.py::test_a_logo_without_a_picture_file_leaves_the_persons_leaf"

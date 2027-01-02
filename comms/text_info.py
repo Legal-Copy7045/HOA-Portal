@@ -83,7 +83,7 @@ def _picture(user) -> bytes:
     from core import palettes
 
     scheme = user.color_scheme
-    if scheme in palettes.BY_KEY and branding.current_logo() is None:
+    if scheme in palettes.BY_KEY and not branding.has_custom_icons():
         return (branding.STATIC_DIR / "schemes" / scheme / f"icon-{LOGO_SIZE}.png").read_bytes()
     return branding.icon_png(LOGO_SIZE)
 
