@@ -1,0 +1,152 @@
+{
+ "branch": "claude/project-thread-8t19cq",
+ "reviewed_commit": "e4a35cd830a2918e194af512c437631a66992496",
+ "reviewed_at": "2027-01-02 15:16 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "An address two logins share is drawn in one person's colors when the other signs in with it",
+   "file": "community/services.py",
+   "line": 6053,
+   "outcome": "fixed",
+   "note": "two logins on one address now always get the green; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "In System mode on a dark device the main button and header keep the light colors, so a button almost vanishes",
+   "file": "templates/email/base.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "the button has its dark color in the style block, 3:1 tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A held Annual Board Letter goes out in the colors of the day it was held",
+   "file": "governance/presidents_letter.py",
+   "line": 1096,
+   "outcome": "not-real",
+   "note": "accepted: cosmetic, the letter is kept as built; written in D-EMAIL-COLORS"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "No VERSION bump or CHANGELOG entry for two changes people notice",
+   "file": "VERSION",
+   "line": 1,
+   "outcome": "not-real",
+   "note": "VERSION and CHANGELOG are added when the release slot opens, after 0.243.1"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "comms.md still calls every email brand green",
+   "file": "docs/claude/comms.md",
+   "line": 51,
+   "outcome": "fixed",
+   "history": [
+    "fixed: comms.md says green or the reader's own scheme"
+   ],
+   "note": "both places in comms.md corrected"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "With an SVG logo uploaded without a PNG, the contact card shows the green leaf, neither the board's logo nor the person's scheme",
+   "file": "comms/text_info.py",
+   "line": 86,
+   "outcome": "fixed",
+   "note": "asks has_custom_icons(); tested"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "With an SVG logo that has no PNG, the contact card shows the green leaf: neither the board's logo nor the person's scheme",
+   "file": "comms/text_info.py",
+   "line": 86,
+   "outcome": "fixed",
+   "note": "asks has_custom_icons(); tested"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The contact-card note is hidden from people who text the helper with every text switch off",
+   "file": "comms/text_info.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The stale-picture test misses a changed color: source_hash leaves out the shared gradients",
+   "file": "comms/helper_pictures.py",
+   "line": 65,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "Going back to the community's choice never says that the saved card keeps the old helper",
+   "file": "templates/comms/partials/helper_card_note.html",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "The owners' manual still says Add to contacts saves the association's logo",
+   "file": "docs/manual/owners.md",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The to-do shows in the visit that runs the setup steps for everyone without a finished owner setup",
+   "file": "community/checklist.py",
+   "line": 780,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "During the pre-launch message hold people are told to review texts, but their code is refused",
+   "file": "community/checklist.py",
+   "line": 780,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "After an account recovery the to-do asks for a change the services refuse until the lock ends",
+   "file": "community/checklist.py",
+   "line": 779,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "The optional texts to-do takes the yellow top step over Finish setting up, and ranks above undated board work",
+   "file": "community/checklist.py",
+   "line": 784,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "low",
+   "title": "Dismiss on My items drops the side the person was looking at",
+   "file": "comms/pwa_views.py",
+   "line": 313,
+   "outcome": "open"
+  }
+ ]
+}

@@ -89,20 +89,30 @@ def progress(user, *, create: bool = False):
     return row
 
 
-def finished_at(user):
-    """When this login's person finished the owner setup steps, or None (one
+def _times(user) -> tuple:
+    """(finished, last step) of this login's person, each a time or None (one
     query a page)."""
     from core import request_cache
 
     def read():
         with system_access("owner setup: progress"):
             return (
-                OwnerSetupProgress.objects.filter(person__user=user, finished_at__isnull=False)
-                .values_list("finished_at", flat=True)
+                OwnerSetupProgress.objects.filter(person__user=user)
+                .values_list("finished_at", "last_step_at")
                 .first()
-            )
+            ) or (None, None)
 
-    return request_cache.remember(f"owner_setup.finished_at:{user.pk}", read)
+    return request_cache.remember(f"owner_setup.times:{user.pk}", read)
+
+
+def finished_at(user):
+    """When this login's person finished the owner setup steps, or None."""
+    return _times(user)[0]
+
+
+def last_step_at(user):
+    """When this login's person last passed or skipped an owner setup step, or None."""
+    return _times(user)[1]
 
 
 def due(user) -> bool:

@@ -3010,7 +3010,7 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 
 **The tab.** The development site (amber) and the test box (red) tint the browser's toolbar color (`theme-color`) and put a dot of that color on the tab icon, over any scheme. The live portal has no tint. There is no bar on the page.
 
-**The leaf in each scheme.** `static/img/schemes/<scheme>/` holds the rounded tile in the scheme's accent with the white leaf: `logo.svg`, `favicon.svg`, and the PNGs the site already ships (`logo.png` 512, `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`), drawn by `scripts/make_scheme_icons.py` (Pillow) so they can be regenerated. The header logo and the tab icon (`/scheme-icon.svg`) follow the person's scheme (an uploaded logo is shown as uploaded); the installed app's manifest, icons and home-screen icon follow the site default (an installed app cannot change per person). PDFs, emails and printed letters keep the Oak Green letterhead (house style).
+**The leaf in each scheme.** `static/img/schemes/<scheme>/` holds the rounded tile in the scheme's accent with the white leaf: `logo.svg`, `favicon.svg`, and the PNGs the site already ships (`logo.png` 512, `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`), drawn by `scripts/make_scheme_icons.py` (Pillow) so they can be regenerated. The header logo and the tab icon (`/scheme-icon.svg`) follow the person's scheme (an uploaded logo is shown as uploaded); the installed app's manifest, icons and home-screen icon follow the site default (an installed app cannot change per person). PDFs, emails and printed letters keep the Oak Green letterhead (house style; emails follow their reader since D-EMAIL-COLORS).
 
 **Not an elevated action.** None of this loosens or tightens security, so none of it is on the Approval rules page (D181).
 
@@ -4223,7 +4223,9 @@ The owner used meetings and amendment ballots for real and asked for eight fixes
 
 **Dues reminders** go `texts.dues_reminder_days` days ahead (3; the board changes it, 0 turns them off), one per person and month, only when something will be left to pay by hand. **Payment messages** say a payment went through, didn't, or came back. Neither names an amount, a home or the payment supplier. Routine texts go from 9 AM to 8 PM; federal quiet hours (47 CFR 64.1200(c)(1)) cover sales messages only, so this is courtesy. Urgent notices still go at any hour, with a warning to the board at night. A text is sent at most once: a missed one is covered by the email, a doubled one is a nuisance. Under the message hold they are dropped, not kept, since a late reminder would be wrong.
 
-**The number and the contact card**: the card shows the sending number and a vCard (version 3.0, which iPhones, Android phones and computers open) with the association's name, logo, number, portal address and the board's email when the Community settings have one. Signed-in only.
+**The number and the contact card**: the card shows the sending number and a vCard (version 3.0, which iPhones, Android phones and computers open) with the association's name, logo, number, portal address and the board's email when the Community settings have one. Signed-in only. The association's name is the card's first name, with no last name and no company (owner 2027-01-02, "can we put the 'Oak Creek Farms HOA' name in the first name on the vCard?"): a company line with the same words would show the name twice. Its picture is the leaf in the color scheme the person picked under My profile, Appearance (owner 2027-01-02, "can we have the vCard use the member's color theme preference too?"): the board's own logo stays as uploaded, and someone who never picked a scheme gets the green. A card already saved keeps its picture until it is added again.
+
+**The helper on the card** (owner 2027-01-02, "can the vCard / text message logo update with whatever helper's picture they pick, rather than the logo?"): a person who picked a helper themselves (D-HELPERS) gets its everyday picture, on a light tint of their color scheme, in place of the logo or the leaf; Duncan and Lilly are both in one picture. The community's default is nobody's own pick, so those people keep the logo or the leaf, and so does everyone while the help assistant is off. The name stays the association's. A phone never updates a saved contact, so the helper's card on My profile and the last setup page say so and offer Add to contacts again, to people who get our texts. The pictures (`static/img/helpers/`) are drawn from the portal's own drawings by `scripts/make_helper_pictures.py`; a test fails when a drawing changed since.
 
 **The public page** (`/texting/`): phone companies refuse to carry texts from a sender without a privacy promise and terms they can open, so the page needs no sign-in and answers before texting is switched on. Fixed words, no form, nothing about an owner; it shows the association's name, the sending number and the sign-in help contact.
 
@@ -6473,3 +6475,27 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 **Off until it is connected**: a sysadmin saves the address and the community's key on Keys and connections, after one real check-in as the test; the board is told, as for every key. One sysadmin is enough, like the outside heartbeat: nothing personal or financial is behind it. A new address needs the key typed again.
 
 **Trade-off**: an outside system learns how busy the portal is. The board should agree before the live portal is connected.
+
+## D-EMAIL-COLORS. An email has its reader's own colors (owner, 2027-01-02)
+
+**Owner's request**: "can we have the color of the email backgrounds match the individual's theme color choice?" This replaces the part of D182 that kept every email green; PDFs and printed letters still have the green letterhead.
+
+**Decided**: an email to the address of one login is drawn in the scheme that person picked under My profile, Appearance: the background, card, panels, header, buttons and links (`core/email_colors.py`, from the same palettes as the pages).
+
+**Who keeps the green**: anyone without a login, anyone who never picked a scheme, an address two logins share, and an email to several people at once, which would otherwise show one person's choice to the rest. The site's default scheme is for its pages only, so the test box's blue never reaches an email.
+
+**Light and dark**: System sends the light colors, with the scheme's dark ones for a mail program that follows the device, as before (the main button now gets its lighter dark-mode color too, the green one included). Light leaves the dark ones out; Dark writes them on every part.
+
+**What keeps its color**: the strip and label of official notices, board emails and account emails, which say what kind of email it is. The uploaded logo and the plain text are unchanged.
+
+**Trade-off**: an Annual Board Letter kept by the message hold goes out in the colors of the day it was held. Mail programs have the last word. Gmail and Outlook may recolor an email in their own dark mode, whatever was picked here.
+
+## D-TEXTS-TODO. Everyone is asked once to review their text settings (owner, 2027-01-02)
+
+**Owner's request**: "add something to the onboarding actions for each person to review their SMS settings - not part of the initial sign up, but an activity in the to-do list on the dashboard - they can dismiss it and it'll never come back".
+
+**Decided**: a to-do of its own, "Review your text message settings", on the dashboard and in My items, for everyone who may choose texts (`sms.opt_in`: owners, household members, view-only contacts, tenants, the board and the manager). It opens the Text messages card on My profile. It shows only while Urgent text messages is on and texts can really be sent, and not while someone sets up (eight hours from a new login or the last setup step). It is also held back while the message hold would stop the code that confirms a number, and during the lock after a recovered sign-in, because the change would be refused. It is optional, so it comes after everything else that waits.
+
+**Gone for good**: Dismiss stores one mark for that login, and so does reviewing: saving the choices, confirming or removing a number on My profile, or replying STOP. No thanks on Getting started's text step is the same answer. Nothing brings it back. It is not part of Finish setting up, so hiding that list doesn't hide this.
+
+**Urgent texts agreed to in the setup steps are not a review**: those steps offer urgent texts alone, and the other kinds are chosen only on My profile.

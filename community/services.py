@@ -3878,6 +3878,7 @@ def stop_sms(*, user=None, number: str = "", before=None) -> int:
     """Turn urgent texts off: for one login (their choice), or for every
     profile with ``number`` (the carrier reported a STOP reply), confirmed
     no later than ``before`` when given."""
+    from community import checklist
     from community.models import ContactProfile
 
     with transaction.atomic(), system_access("stop sms"):
@@ -3898,6 +3899,8 @@ def stop_sms(*, user=None, number: str = "", before=None) -> int:
             profile.sms_payments = False
             profile.save()
             changed += 1
+            if profile.person.user_id:  # they decided: never asked to review texts again
+                checklist.texts_reviewed(profile.person.user)
     return changed
 
 
@@ -3961,6 +3964,7 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
     """Save which texts the signed-in person wants. Only for a number they
     already proved; the number stays on file with every switch off. A kind they
     may not choose is always off."""
+    from community import checklist
     from community.models import ContactProfile
     from core import policy
 
@@ -3985,6 +3989,7 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
                 target=profile,
                 metadata={**after, "version": TEXT_CHOICES_VERSION},
             )
+        checklist.texts_reviewed(user)
     return after
 
 
@@ -6038,6 +6043,28 @@ def lot_letter_recipient(
     else:
         address = home_mailing_address(lot)
     return names, salutation, [x.strip() for x in address.splitlines() if x.strip()]
+
+
+def login_at(address: str):
+    """The one active login mail to this address reaches: it signs in with the
+    address, or asked to get notices there. None when nobody does, or when two
+    logins share the address."""
+    from accounts.models import User
+
+    address = (address or "").strip()
+    if not address:
+        return None
+    with system_access("email colors: the reader's own choice"):
+        people = ContactMethod.objects.filter(
+            value__iexact=address,
+            kind=ContactMethodKind.EMAIL,
+            notices=True,
+            person__user__is_active=True,
+        ).values("person__user")
+        found = list(
+            User.objects.filter(Q(email__iexact=address) | Q(pk__in=people), is_active=True)[:2]
+        )
+    return found[0] if len(found) == 1 else None
 
 
 def address_has_login(address: str) -> bool:

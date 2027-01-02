@@ -574,6 +574,12 @@ def hold_push(user_ids, *, path: str = "", title: str = "", reminder: str = "") 
     return kept
 
 
+def number_code_held(user) -> bool:
+    """Would a text with the code that confirms this login's cell number be held now (the
+    hold is on, sign-ups are closed, and it is no board member or sysadmin)? Counts nothing."""
+    return active() and not signups_open() and not user_allowed(user)
+
+
 def holds_code(user) -> bool:
     """A sign-in code by phone for this login is held (counted)."""
     if not active() or user_allowed(user) or signups_open():

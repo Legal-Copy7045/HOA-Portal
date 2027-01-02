@@ -8,7 +8,8 @@ line of its own, bullet lists and a signature trimmed off. The theme
 (D-EMAIL-THEME, owner 2026-12-17) adds a header with the kind of email and the
 subject as its title, fact panels for "Label: value" lines, large codes,
 headings over lists and link rows (``theme_blocks``), phone layout and dark
-mode. Names come from the community settings: the legal name, and the short
+mode, in the reader's own color scheme (``core.email_colors``,
+D-EMAIL-COLORS). Names come from the community settings: the legal name, and the short
 name in a phone's header. The plain-text part
 stays exactly as written (multipart/alternative).
 
@@ -30,6 +31,8 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.template.loader import render_to_string
 
+from core import email_colors
+
 URL_RE = re.compile(r"https?://[^\s<>\"']+")
 # The portal's own way to stop a conversation's emails (comms.thread_people.stop_link); an
 # address a person typed stays as they typed it.
@@ -38,10 +41,7 @@ LINK_RE = re.compile(rf"{STOP_LINK}|https?://[^\s<>\"']+")  # in a sentence
 LONE_URL_RE = re.compile(r"^\s*(https?://[^\s<>\"']+)\s*$")
 SIGNATURE_RE = re.compile(r"\n-- ?\n.*\Z", re.DOTALL)
 
-BRAND = "#1f5a43"  # --green-700 (static/css/site.css); Branding has no colour setting yet
-BRAND_SOFT = "#f1f7f3"  # --green-50
-BRAND_DEEP = "#12392b"  # --green-900: the header's gradient runs deep -> brand -> light
-BRAND_LIGHT = "#2a6f53"  # --green-600
+BRAND = email_colors.OAK_LIGHT["head"]  # the association's green; a reader's own: email_colors
 
 # D-EMAIL-THEME: each kind of email has a label over its title and an accent
 # strip under the header (the second colour is the label's, on the dark header).
@@ -352,6 +352,7 @@ def render_html(
     content_html: str = "",
     account: bool = True,
     replies: bool = False,
+    look: dict | None = None,
 ) -> str:
     """``buttons`` names the button of a link (url -> words, e.g. "Create
     your Account"); a paragraph whose text is in ``small`` is set as a small
@@ -359,7 +360,9 @@ def render_html(
     the kind's label over the title. ``content_html`` (already escaped, e.g.
     the Annual Board Letter) replaces the blocks built from ``body``.
     ``account``: the reader has one (``has_account``); ``replies``: an answer
-    to it is read (``takes_replies``)."""
+    to it is read (``takes_replies``). ``look``: the reader's colors
+    (``email_colors.for_message``); none given is the association's green."""
+    look = look or email_colors.look()
     name = association_name()
     title = email_title(subject)
     blocks = blocks_from_text(body)
@@ -370,6 +373,7 @@ def render_html(
             b.kind = "small"
     blocks = theme_blocks(blocks, title)
     label, accent, accent_on_dark = KIND_STYLE.get(kind, KIND_STYLE["other"])
+    accent, accent_on_dark = email_colors.strip(look["c"], accent, accent_on_dark)
     first = next((b.text for b in blocks if b.kind == "p"), "")
     return render_to_string(
         "email/base.html",
@@ -386,10 +390,7 @@ def render_html(
             "account": account,
             "replies": replies,
             "profile_url": profile_url(),
-            "brand": BRAND,
-            "brand_soft": BRAND_SOFT,
-            "brand_deep": BRAND_DEEP,
-            "brand_light": BRAND_LIGHT,
+            **look,
             "accent": accent,
             "accent_on_dark": accent_on_dark,
             "portal_url": settings.PORTAL_BASE_URL,
@@ -443,6 +444,7 @@ def add_html(message, kind: str = "other") -> None:
             eyebrow=getattr(message, "portal_eyebrow", None),
             account=has_account(message),
             replies=takes_replies(message),
+            look=email_colors.for_message(message),
         ),
         "text/html",
     )

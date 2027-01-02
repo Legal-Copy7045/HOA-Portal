@@ -1036,13 +1036,18 @@ def verify(published: PublishedLetter) -> bool:
 # --- Email -------------------------------------------------------------------------------
 
 
-def email_html(published: PublishedLetter, link: str, logo_src: str = "") -> str:
+def email_html(
+    published: PublishedLetter, link: str, logo_src: str = "", look: dict | None = None
+) -> str:
     """The letter in the branded email layout (core.email_html, D-EMAIL-THEME):
     the title as the header, the letter's escaped text inside, the logo when
-    the message carries it."""
+    the message carries it, in the reader's colors (``look``)."""
     from django.template.loader import render_to_string
 
+    from core import email_colors
     from core import email_html as branded
+
+    look = look or email_colors.look()
 
     inner = render_to_string(
         "governance/email/presidents_letter.html",
@@ -1050,9 +1055,12 @@ def email_html(published: PublishedLetter, link: str, logo_src: str = "") -> str
             "letter_html": letter_draft.highlighted(published.body),
             "signature": published.signature,
             "link": link,
+            "c": look["c"],
         },
     )
-    return branded.render_html(published.title, "", "notice", logo_src=logo_src, content_html=inner)
+    return branded.render_html(
+        published.title, "", "notice", logo_src=logo_src, content_html=inner, look=look
+    )
 
 
 def send_emails(published_id: int) -> dict:
@@ -1061,6 +1069,7 @@ def send_emails(published_id: int) -> dict:
     from django.core.mail import EmailMultiAlternatives
 
     from community.services import owner_notice_recipients
+    from core import email_colors
     from core import email_html as branded
     from core.email import NOTICE, mail_about, mail_kind
 
@@ -1084,9 +1093,13 @@ def send_emails(published_id: int) -> dict:
         with mail_kind(NOTICE), mail_about("presidents_letter", published.pk):
             for address in emails:
                 message = EmailMultiAlternatives(subject, text, None, [address])
-                message.attach_alternative(
-                    email_html(published, link, branded.logo_src(message)), "text/html"
+                html = email_html(
+                    published,
+                    link,
+                    branded.logo_src(message),
+                    email_colors.for_message(message),
                 )
+                message.attach_alternative(html, "text/html")
                 sent += message.send(fail_silently=True)
         PublishedLetterDelivery.objects.create(published=published, emailed=sent, paper=len(paper))
         record_event(

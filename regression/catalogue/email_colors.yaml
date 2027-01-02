@@ -1,0 +1,5 @@
+# D-EMAIL-COLORS (owner 2027-01-02): an email has its reader's own colors.
+- feature: "An email to one login's address is drawn in the color scheme and mode that person picked on My profile (background, card, panels, header, buttons, links; the Annual Board Letter too); no login, no pick, a shared address or several recipients keep the green; Light and Dark hold whatever the device says; every scheme's text passes AA; the plain text unchanged"
+  since: "0.244"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_email_colors\\.py::test_", "^manual:emails in your own colors in real mail programs$"]

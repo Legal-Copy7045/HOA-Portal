@@ -17,6 +17,7 @@
     <a href="{% url 'my_items' %}?show=overdue{% if side_q %}&amp;{{ side_q }}{% endif %}"{% if only_overdue %} aria-current="true"{% endif %}>Overdue ({{ overdue_count }})</a>
   </nav>{% endif %}
   {% if counts|length > 1 %}<nav class="jump-links small" aria-label="Groups on this page" data-testid="my-items-summary">{% for p in parts %}{% if split %}<span class="jump-part">{% if p.key == "board" %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %}:</span> {% endif %}{% for g in p.groups %}<a href="#{{ g.id }}">{{ g.kind }} {{ g.count }}{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</nav>{% endif %}
+  {% if texts_todo %}{% include "partials/texts_dismiss_form.html" with from="my_items" %}{% endif %}
   {% for p in parts %}
     {% if split %}<h2 class="my-items-part" id="part-{{ p.key }}">{% if p.key == "board" %}<span class="board-badge">{{ nav.work_label }}</span> {% endif %}{{ p.title }}{% for k, n in side_counts.items %}{% if k == p.key %} <span class="small muted" data-testid="part-{{ p.key }}-count">{{ n }} need{{ n|pluralize:"s," }} you</span>{% endif %}{% endfor %}</h2>{% endif %}
     {# D100, WT-027 (0.54.0): grouped by kind, most urgent first within each; each group folds; the first group and any with overdue items start open, and a long group shows its first items with "Show N more". #}

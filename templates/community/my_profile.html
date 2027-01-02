@@ -300,12 +300,13 @@
       </fieldset>
       <div class="form-actions"><button type="submit" class="secondary" data-testid="helper-save">Save helper</button></div>
     </form>
+    {% include "comms/partials/helper_card_note.html" %}
   </section>{% endif %}
 
   {# Appearance (D182) and the weather's units (D-WEATHER-WIDGET) in one card across the page #}
   {# (owner 2026-12-20: "Put Units and Appearance in the same box"); each keeps its own Save. #}
   <section class="card appearance-strip" id="appearance" data-testid="appearance-card">
-    <div><h2>Appearance{% if units %} and units{% endif %}</h2><p class="small muted">How the portal looks for you only, on every device. This changes colors only, never what you can do.</p></div>
+    <div><h2>Appearance{% if units %} and units{% endif %}</h2><p class="small muted">How the portal and the emails it sends you look, for you only, on every device. This changes colors only, never what you can do.</p></div>
     <form method="post" action="{% url 'appearance_save' %}" data-appearance-form>{% csrf_token %}
       <fieldset class="segmented"><legend class="sr-only">Mode</legend>
         {% for value, words in appearance_modes %}<label for="theme-mode-{{ value }}"><input id="theme-mode-{{ value }}" type="radio" name="theme_mode" value="{{ value }}" data-preview-mode="{{ value }}"{% if value == appearance_mode %} checked{% endif %}> {{ words }}</label>{% endfor %}
