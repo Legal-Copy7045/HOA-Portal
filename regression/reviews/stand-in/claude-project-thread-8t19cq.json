@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8t19cq",
- "reviewed_commit": "a913d39cde660e5035b71df878df176a75f22eba",
- "reviewed_at": "2027-01-02 14:58 UTC",
+ "reviewed_commit": "e4a35cd830a2918e194af512c437631a66992496",
+ "reviewed_at": "2027-01-02 15:16 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -107,6 +107,46 @@
    "line": 210,
    "outcome": "fixed",
    "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-801",
+   "severity": "low",
+   "title": "The to-do shows in the visit that runs the setup steps for everyone without a finished owner setup",
+   "file": "community/checklist.py",
+   "line": 780,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-802",
+   "severity": "low",
+   "title": "During the pre-launch message hold people are told to review texts, but their code is refused",
+   "file": "community/checklist.py",
+   "line": 780,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-803",
+   "severity": "low",
+   "title": "After an account recovery the to-do asks for a change the services refuse until the lock ends",
+   "file": "community/checklist.py",
+   "line": 779,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-804",
+   "severity": "low",
+   "title": "The optional texts to-do takes the yellow top step over Finish setting up, and ranks above undated board work",
+   "file": "community/checklist.py",
+   "line": 784,
+   "outcome": "open"
+  },
+  {
+   "id": "SIR-805",
+   "severity": "low",
+   "title": "Dismiss on My items drops the side the person was looking at",
+   "file": "comms/pwa_views.py",
+   "line": 313,
+   "outcome": "open"
   }
  ]
 }
