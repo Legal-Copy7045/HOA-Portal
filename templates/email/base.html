@@ -1,11 +1,11 @@
-{# D117 / D-EMAIL-THEME: the one base template of every outgoing HTML email. Table layout and inline CSS (mail clients ignore most stylesheets), 600 px wide, one fluid column on a phone, system fonts, no scripts; the only picture is the association's logo (0.48.0: inline by Content-ID, else the portal's own address). The one <style> block only adds the phone layout and dark mode: a client that drops it still shows the full light layout. Names come from the community settings (legal name; short name in a phone's header). Blocks come from core.email_html.theme_blocks. #}<!doctype html>
+{# D117 / D-EMAIL-THEME: the one base template of every outgoing HTML email. Table layout and inline CSS (mail clients ignore most stylesheets), 600 px wide, one fluid column on a phone, system fonts, no scripts; the only picture is the association's logo (0.48.0: inline by Content-ID, else the portal's own address). The one <style> block only adds the phone layout and dark mode: a client that drops it still shows the full light layout. Colors come from core.email_colors: c on every part, d for a device in dark mode (D-EMAIL-COLORS). Names come from the community settings (legal name; short name in a phone's header). Blocks come from core.email_html.theme_blocks. #}<!doctype html>
 <html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
-<meta name="color-scheme" content="light dark">
-<meta name="supported-color-schemes" content="light dark">
+<meta name="color-scheme" content="{{ color_scheme }}">
+<meta name="supported-color-schemes" content="{{ color_scheme }}">
 <title>{{ subject }}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
@@ -25,29 +25,29 @@ a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important
 .name-full{display:none!important;}
 .name-short{display:inline!important;max-height:none!important;overflow:visible!important;}
 }
-@media (prefers-color-scheme:dark){
-.bg{background:#0f1a15!important;}
-.card{background:#17241e!important;border-color:#2a3a32!important;}
-.ink{color:#e6efe9!important;}
-.muted{color:#a7b8ae!important;}
-.panel{background:#1d2e26!important;border-color:#2f4339!important;}
-.codebox{background:#0f1a15!important;border-color:#3d5c4d!important;color:#e6efe9!important;}
-.link{color:#8fd3ae!important;}
-.foot{background:#13201a!important;border-color:#2a3a32!important;}
-.rule{border-color:#2a3a32!important;}
+{% if d %}@media (prefers-color-scheme:dark){
+.bg{background:{{ d.page }}!important;}
+.card{background:{{ d.card }}!important;border-color:{{ d.card_line }}!important;}
+.ink{color:{{ d.ink }}!important;}
+.muted{color:{{ d.muted }}!important;}
+.panel{background:{{ d.panel }}!important;border-color:{{ d.panel_line }}!important;}
+.codebox{background:{{ d.code }}!important;border-color:{{ d.code_line }}!important;color:{{ d.ink }}!important;}
+.link{color:{{ d.link }}!important;}
+.foot{background:{{ d.foot }}!important;border-color:{{ d.rule }}!important;}
+.rule{border-color:{{ d.rule }}!important;}
 }
-[data-ogsc] .ink{color:#e6efe9!important;}
-[data-ogsc] .muted{color:#a7b8ae!important;}
-[data-ogsc] .link{color:#8fd3ae!important;}
-</style>
+[data-ogsc] .ink{color:{{ d.ink }}!important;}
+[data-ogsc] .muted{color:{{ d.muted }}!important;}
+[data-ogsc] .link{color:{{ d.link }}!important;}
+{% endif %}</style>
 </head>
-<body class="bg" style="margin:0;padding:0;background:#eaf1ec;word-spacing:normal;">
+<body class="bg" style="margin:0;padding:0;background:{{ c.page }};word-spacing:normal;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">{{ preheader }}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
-<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eaf1ec;">
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{{ c.page }};">
 <tr><td align="center" class="shell" style="padding:28px 12px;">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border:1px solid #d8e3dc;border-radius:16px;border-collapse:separate;overflow:hidden;">
-<tr><td bgcolor="{{ brand }}" style="background:{{ brand }};background-image:linear-gradient(135deg,{{ brand_deep }} 0%,{{ brand }} 55%,{{ brand_light }} 100%);padding:0;">
+<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:{{ c.card }};border:1px solid {{ c.card_line }};border-radius:16px;border-collapse:separate;overflow:hidden;">
+<tr><td bgcolor="{{ c.head }}" style="background:{{ c.head }};background-image:linear-gradient(135deg,{{ c.head_deep }} 0%,{{ c.head }} 55%,{{ c.head_light }} 100%);padding:0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td class="px" style="padding:20px 28px 0 28px;">
 {# The logo and the name in two cells of their own, both valign="middle", so the name's centre lines up with the logo's in every client (Outlook's Word engine and Gmail ignore an image's margin and vertical-align); the gap is the logo cell's right padding, never the image's. #}
@@ -60,35 +60,35 @@ a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important
 </table>
 </td></tr>
 <tr><td bgcolor="{{ accent }}" style="height:5px;line-height:5px;font-size:0;background:{{ accent }};">&nbsp;</td></tr>
-<tr><td class="px ink" style="padding:24px 28px 12px 28px;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1b2a23;">
+<tr><td class="px ink" style="padding:24px 28px 12px 28px;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:{{ c.ink }};">
 {% if content_html %}{{ content_html }}{% else %}{% for b in blocks %}{% if b.kind == "button" and b.secondary %}
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px 0;"><tr><td class="panel" style="border:2px solid {{ brand }};border-radius:10px;background:#ffffff;"><a class="link" href="{{ b.url }}" style="display:inline-block;padding:10px 20px;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;font-weight:bold;line-height:20px;color:{{ brand }};text-decoration:none;">{{ b.label|default:"Open the link" }}</a></td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px 0;"><tr><td class="panel" style="border:2px solid {{ c.link }};border-radius:10px;background:{{ c.card }};"><a class="link" href="{{ b.url }}" style="display:inline-block;padding:10px 20px;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;font-weight:bold;line-height:20px;color:{{ c.link }};text-decoration:none;">{{ b.label|default:"Open the link" }}</a></td></tr></table>
 {% elif b.kind == "button" %}
-<table role="presentation" class="btn-table" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 6px 0;"><tr><td align="center" bgcolor="{{ brand }}" style="background:{{ brand }};border-radius:10px;padding:14px 28px;"><a class="btn-a" href="{{ b.url }}" style="display:inline-block;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;font-weight:bold;line-height:20px;color:#ffffff;text-decoration:none;">{{ b.label|default:"Open the link" }}</a></td></tr></table>
-<p class="muted" style="margin:0 0 22px 0;font-size:12px;line-height:1.45;color:#6b7a72;word-break:break-all;">If the button does not work, copy this address into your browser: {{ b.url }}</p>
+<table role="presentation" class="btn-table" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 6px 0;"><tr><td align="center" bgcolor="{{ c.button }}" style="background:{{ c.button }};border-radius:10px;padding:14px 28px;"><a class="btn-a" href="{{ b.url }}" style="display:inline-block;font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:16px;font-weight:bold;line-height:20px;color:#ffffff;text-decoration:none;">{{ b.label|default:"Open the link" }}</a></td></tr></table>
+<p class="muted" style="margin:0 0 22px 0;font-size:12px;line-height:1.45;color:{{ c.small }};word-break:break-all;">If the button does not work, copy this address into your browser: {{ b.url }}</p>
 {% elif b.kind == "facts" %}
-<table role="presentation" class="panel" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px 0;background:#f3f8f5;border:1px solid #dbe7e0;border-radius:12px;border-collapse:separate;"><tr><td style="padding:8px 0;">
+<table role="presentation" class="panel" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px 0;background:{{ c.panel }};border:1px solid {{ c.panel_line }};border-radius:12px;border-collapse:separate;"><tr><td style="padding:8px 0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 {% for row in b.rows %}<tr>
-<td class="fact-l muted" valign="middle" style="padding:9px 8px 9px 18px;width:40%;font-size:14px;line-height:20px;color:#5b6b63;">{{ row.label }}</td>
-<td class="fact-v ink" valign="middle" style="padding:9px 18px 9px 8px;font-size:{% if row.strong %}21px{% else %}15px{% endif %};line-height:{% if row.strong %}26px{% else %}20px{% endif %};font-weight:bold;color:{% if row.strong %}{{ brand }}{% else %}#14231c{% endif %};">{{ row.value }}</td>
+<td class="fact-l muted" valign="middle" style="padding:9px 8px 9px 18px;width:40%;font-size:14px;line-height:20px;color:{{ c.muted }};">{{ row.label }}</td>
+<td class="fact-v ink" valign="middle" style="padding:9px 18px 9px 8px;font-size:{% if row.strong %}21px{% else %}15px{% endif %};line-height:{% if row.strong %}26px{% else %}20px{% endif %};font-weight:bold;color:{% if row.strong %}{{ c.link }}{% else %}{{ c.value }}{% endif %};">{{ row.value }}</td>
 </tr>{% endfor %}
 </table></td></tr></table>
 {% elif b.kind == "code" %}
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px 0;"><tr><td class="codebox" style="padding:14px 26px;background:#f3f8f5;border:2px dashed #9cc3ad;border-radius:12px;font-family:Consolas,Menlo,Courier New,monospace;font-size:32px;line-height:38px;font-weight:bold;letter-spacing:8px;color:#14231c;">{{ b.text }}</td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px 0;"><tr><td class="codebox" style="padding:14px 26px;background:{{ c.code }};border:2px dashed {{ c.code_line }};border-radius:12px;font-family:Consolas,Menlo,Courier New,monospace;font-size:32px;line-height:38px;font-weight:bold;letter-spacing:8px;color:{{ c.value }};">{{ b.text }}</td></tr></table>
 {% elif b.kind == "heading" %}
-<p class="link" style="margin:6px 0 8px 0;font-size:13px;line-height:18px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;color:{{ brand }};">{{ b.text }}</p>
+<p class="link" style="margin:6px 0 8px 0;font-size:13px;line-height:18px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;color:{{ c.link }};">{{ b.text }}</p>
 {% elif b.kind == "links" %}
-<table role="presentation" class="panel" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;background:#ffffff;border:1px solid #dbe7e0;border-radius:12px;border-collapse:separate;">{% for text, url in b.links %}<tr><td class="rule" style="padding:13px 16px;{% if not forloop.last %}border-bottom:1px solid #e3ebe6;{% endif %}font-size:15px;line-height:1.4;"><a class="ink" href="{{ url }}" style="color:#14231c;text-decoration:none;font-weight:bold;">{{ text }}</a></td><td class="rule" align="right" style="padding:13px 16px 13px 0;{% if not forloop.last %}border-bottom:1px solid #e3ebe6;{% endif %}width:20px;"><a class="link" aria-hidden="true" tabindex="-1" href="{{ url }}" style="color:{{ brand }};text-decoration:none;font-size:18px;font-weight:bold;">&rsaquo;</a></td></tr>{% endfor %}</table>
-{% elif b.kind == "small" %}<p class="muted" style="margin:0 0 18px 0;font-size:13px;line-height:1.5;color:#6b7a72;">{{ b.text|linebreaksbr }}</p>
+<table role="presentation" class="panel" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;background:{{ c.card }};border:1px solid {{ c.panel_line }};border-radius:12px;border-collapse:separate;">{% for text, url in b.links %}<tr><td class="rule" style="padding:13px 16px;{% if not forloop.last %}border-bottom:1px solid {{ c.rule }};{% endif %}font-size:15px;line-height:1.4;"><a class="ink" href="{{ url }}" style="color:{{ c.value }};text-decoration:none;font-weight:bold;">{{ text }}</a></td><td class="rule" align="right" style="padding:13px 16px 13px 0;{% if not forloop.last %}border-bottom:1px solid {{ c.rule }};{% endif %}width:20px;"><a class="link" aria-hidden="true" tabindex="-1" href="{{ url }}" style="color:{{ c.link }};text-decoration:none;font-size:18px;font-weight:bold;">&rsaquo;</a></td></tr>{% endfor %}</table>
+{% elif b.kind == "small" %}<p class="muted" style="margin:0 0 18px 0;font-size:13px;line-height:1.5;color:{{ c.small }};">{{ b.text|linebreaksbr }}</p>
 {% elif b.kind == "list" %}<ul style="margin:0 0 20px 0;padding-left:22px;">{% for i in b.items %}<li style="margin:0 0 6px 0;">{{ i }}</li>{% endfor %}</ul>
-{% else %}<p style="margin:0 0 18px 0;overflow-wrap:anywhere;word-break:break-word;">{% for text, url in b.parts %}{% if url %}<a class="link" href="{{ url }}" style="color:{{ brand }};font-weight:bold;word-break:break-all;">{{ text }}</a>{% else %}{{ text|linebreaksbr }}{% endif %}{% endfor %}</p>
+{% else %}<p style="margin:0 0 18px 0;overflow-wrap:anywhere;word-break:break-word;">{% for text, url in b.parts %}{% if url %}<a class="link" href="{{ url }}" style="color:{{ c.link }};font-weight:bold;word-break:break-all;">{{ text }}</a>{% else %}{{ text|linebreaksbr }}{% endif %}{% endfor %}</p>
 {% endif %}{% endfor %}{% endif %}
 </td></tr>
-<tr><td class="foot px" style="background:#f5f8f6;padding:22px 28px 24px 28px;border-top:1px solid #e3ebe6;font-family:Segoe UI,Helvetica,Arial,sans-serif;">
-<p class="muted" style="margin:0 0 10px 0;font-size:13px;line-height:1.55;color:#5b6b63;">{{ footer }}</p>
-<p style="margin:0;font-size:13px;line-height:1.55;"><a class="link" href="{{ portal_url }}" style="color:{{ brand }};font-weight:bold;text-decoration:none;">Open the portal</a>{% if account %}<span class="muted" style="color:#a3b2aa;">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span><a class="link" href="{{ profile_url }}" style="color:{{ brand }};font-weight:bold;text-decoration:none;">Change your notices (My profile)</a>{% endif %}</p>
-<p class="muted" style="margin:12px 0 0 0;font-size:13px;line-height:1.5;color:#5b6b63;">{{ association }}{% if not replies %} &middot; Please do not reply to this message.{% endif %}</p>
+<tr><td class="foot px" style="background:{{ c.foot }};padding:22px 28px 24px 28px;border-top:1px solid {{ c.rule }};font-family:Segoe UI,Helvetica,Arial,sans-serif;">
+<p class="muted" style="margin:0 0 10px 0;font-size:13px;line-height:1.55;color:{{ c.muted }};">{{ footer }}</p>
+<p style="margin:0;font-size:13px;line-height:1.55;"><a class="link" href="{{ portal_url }}" style="color:{{ c.link }};font-weight:bold;text-decoration:none;">Open the portal</a>{% if account %}<span class="muted" style="color:{{ c.dot }};">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span><a class="link" href="{{ profile_url }}" style="color:{{ c.link }};font-weight:bold;text-decoration:none;">Change your notices (My profile)</a>{% endif %}</p>
+<p class="muted" style="margin:12px 0 0 0;font-size:13px;line-height:1.5;color:{{ c.muted }};">{{ association }}{% if not replies %} &middot; Please do not reply to this message.{% endif %}</p>
 </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

@@ -2,6 +2,8 @@
 
 Every outgoing email's HTML part uses one theme (D-EMAIL-THEME, `core/email_html.py` `theme_blocks` + `templates/email/base.html`): bold green header with the kind of email and the subject as title, legal name (short name on a phone) from the community settings, fact panels for "Label: value" lines, large codes, link rows, phone layout and dark mode; write plain text with "Label: value" lines for facts and a link alone on its line for a button.
 
+Its colors are the reader's own (D-EMAIL-COLORS, `core/email_colors.py`): a message to the address of one login uses that login's scheme and mode from My profile; no login, no scheme picked, several recipients or a shared address keep the green. Never write a color in an email template: `c.<name>` on the part, `d.<name>` in the dark style block. A sender that builds its own HTML passes `look=email_colors.for_message(message)` to `render_html`.
+
 Every outgoing email, with its trigger, recipients, subject, what it says and where it is sent from: `docs/emails.md` (0.60.0; each email names the item, the outcome, what to do and the link; `comms/tests/test_email_inventory.py` fails on a sender without a row).
 
 Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and reference, unchanged, read when a task touches this area. A rule here binds exactly as one in CLAUDE.md, which stays the source of truth (if a task conflicts with either, stop and ask).

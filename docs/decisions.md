@@ -3010,7 +3010,7 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 
 **The tab.** The development site (amber) and the test box (red) tint the browser's toolbar color (`theme-color`) and put a dot of that color on the tab icon, over any scheme. The live portal has no tint. There is no bar on the page.
 
-**The leaf in each scheme.** `static/img/schemes/<scheme>/` holds the rounded tile in the scheme's accent with the white leaf: `logo.svg`, `favicon.svg`, and the PNGs the site already ships (`logo.png` 512, `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`), drawn by `scripts/make_scheme_icons.py` (Pillow) so they can be regenerated. The header logo and the tab icon (`/scheme-icon.svg`) follow the person's scheme (an uploaded logo is shown as uploaded); the installed app's manifest, icons and home-screen icon follow the site default (an installed app cannot change per person). PDFs, emails and printed letters keep the Oak Green letterhead (house style).
+**The leaf in each scheme.** `static/img/schemes/<scheme>/` holds the rounded tile in the scheme's accent with the white leaf: `logo.svg`, `favicon.svg`, and the PNGs the site already ships (`logo.png` 512, `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`), drawn by `scripts/make_scheme_icons.py` (Pillow) so they can be regenerated. The header logo and the tab icon (`/scheme-icon.svg`) follow the person's scheme (an uploaded logo is shown as uploaded); the installed app's manifest, icons and home-screen icon follow the site default (an installed app cannot change per person). PDFs, emails and printed letters keep the Oak Green letterhead (house style; emails follow their reader since D-EMAIL-COLORS).
 
 **Not an elevated action.** None of this loosens or tightens security, so none of it is on the Approval rules page (D181).
 
@@ -6473,3 +6473,17 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 **Off until it is connected**: a sysadmin saves the address and the community's key on Keys and connections, after one real check-in as the test; the board is told, as for every key. One sysadmin is enough, like the outside heartbeat: nothing personal or financial is behind it. A new address needs the key typed again.
 
 **Trade-off**: an outside system learns how busy the portal is. The board should agree before the live portal is connected.
+
+## D-EMAIL-COLORS. An email has its reader's own colors (owner, 2027-01-02)
+
+**Owner's request**: "can we have the color of the email backgrounds match the individual's theme color choice?" This replaces the part of D182 that kept every email green; PDFs and printed letters still have the green letterhead.
+
+**Decided**: an email to the address of one login is drawn in the scheme that person picked under My profile, Appearance: the background, card, panels, header, buttons and links (`core/email_colors.py`, from the same palettes as the pages).
+
+**Who keeps the green**: anyone without a login, anyone who never picked a scheme, an address two logins share, and an email to several people at once, which would otherwise show one person's choice to the rest. The site's default scheme is for its pages only, so the test box's blue never reaches an email.
+
+**Light and dark**: System sends the light colors, with the scheme's dark ones for a mail program that follows the device, as before. Light leaves the dark ones out; Dark writes them on every part.
+
+**What keeps its color**: the strip and label of official notices, board emails and account emails, which say what kind of email it is. The uploaded logo and the plain text are unchanged.
+
+**Trade-off**: mail programs have the last word. Gmail and Outlook may recolor an email in their own dark mode, whatever was picked here.
