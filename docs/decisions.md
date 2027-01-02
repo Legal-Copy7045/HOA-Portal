@@ -6518,3 +6518,5 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 - **Records requests follow it too.** Someone who chose Newest first no longer sees the nearest deadline first there; the due date stays on each row and on the view's count.
 - **Only changing Sort is a choice.** The toolbar sends Sort with every search and view change, so it also says which order the page was showing; the same one saves nothing, nor does a link with a sort.
 - **Show isn't kept**: a filter nobody remembers setting would hide mail.
+
+**Accepted**: the choice is saved on a GET, so a link from another site could change a signed-in person's own sort. It is a display order only, and choosing again undoes it.
