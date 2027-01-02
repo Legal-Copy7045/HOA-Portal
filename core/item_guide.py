@@ -120,6 +120,7 @@ KINDS: dict[str, Guide] = {
     "ballot": Guide(2, "your ballot or answer is not in yet."),
     "ballot_group": Guide(2, "your ballot or answer is not in yet."),
     "checklist": Guide(5, "it finishes setting up your account."),
+    "texts": Guide(2, "only you can choose which texts you get."),
 }
 
 DEFAULT = Guide(5, "it waits on you.")

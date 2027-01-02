@@ -239,6 +239,7 @@ urlpatterns = [
     path("account/push/unsubscribe/", pwa_views.push_unsubscribe, name="push_unsubscribe"),
     path("account/texts/start/", pwa_views.sms_start, name="sms_start"),
     path("account/texts/verify/", pwa_views.sms_verify, name="sms_verify"),
+    path("account/texts/dismiss/", pwa_views.texts_todo_dismiss, name="texts_todo_dismiss"),
     path("account/texts/choices/", pwa_views.sms_choices, name="sms_choices"),
     path("account/texts/contact.vcf", text_info_views.text_contact, name="text_contact"),
     # D-TEXT-CHOICES: no sign-in (fixed words; phone companies read it).

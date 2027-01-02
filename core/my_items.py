@@ -91,6 +91,9 @@ class Item:
 
 
 HOME, BOARD_SIDE = "home", "board"
+# "Review your text message settings" (community.checklist.texts_item): its Dismiss button posts
+# the page's ``texts-dismiss`` form (partials/texts_dismiss_form.html).
+TEXTS_KIND = "texts"
 # Areas whose items carry a deadline set by law or the governing documents
 # (records requests under the Act, statutory recurring deadlines, official
 # notices that need a paper copy): a shortened list (the dashboard) never
@@ -1914,6 +1917,12 @@ def items_for(user) -> list[Item]:
         from community import checklist
 
         out.extend(checklist.my_items(user))
+    if can(user, "sms.opt_in"):
+        from community import checklist
+
+        review = checklist.texts_item(user)
+        if review is not None:
+            out.append(review)
     # 0.55.0: a bank signer who left the board (update the bank).
     if can(user, "signers.manage"):
         from ledger.signers import my_items as signer_items

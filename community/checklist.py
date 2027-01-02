@@ -61,6 +61,9 @@ def first_visit(user, now=None) -> bool:
 
 
 DISMISSIBLE = frozenset({"texts", "autopay"})
+# "Review your text message settings" (owner 2027-01-02): this login's texts mark hides it for
+# good, whether they dismissed it, said No thanks on the Getting started step or reviewed them.
+TEXTS = "texts"
 # Pages opened from the checklist that count as the step done.
 OPENABLE = {"board": "board_and_committees"}
 
@@ -328,7 +331,7 @@ def steps(user, request=None) -> list[Step]:
                 "you sign up.",
                 reverse("my_profile") + "#texts",
                 bool(profile and profile.sms_opt_in and profile.sms_verified_at)
-                or (K.DISMISSED, "texts") in marks,
+                or texts_settled(marks),
                 "Sign up on My profile",
                 dismissible=True,
                 optional=True,
@@ -738,6 +741,55 @@ def payment_item(user, request=None):
         nav="",
         side=HOME,
         action_label="Set up",
+        action_url=url,
+    )
+
+
+def texts_settled(marks) -> bool:
+    """This login reviewed its text settings or doesn't want to be asked."""
+    from community.models import HelpMark
+
+    K = HelpMark.Kind
+    return (K.DISMISSED, TEXTS) in marks or (K.CONFIRMED, TEXTS) in marks
+
+
+def texts_reviewed(user) -> None:
+    """They saved, confirmed or stopped texts on their own: the to-do is done, for good."""
+    from community.models import HelpMark
+
+    mark(user, HelpMark.Kind.CONFIRMED, TEXTS)
+
+
+def dismiss_texts(user) -> None:
+    from community.models import HelpMark
+
+    mark(user, HelpMark.Kind.DISMISSED, TEXTS)
+
+
+def texts_item(user, request=None):
+    """My items' "Review your text message settings" (owner 2027-01-02: "for each person",
+    "not part of the initial sign up", "they can dismiss it and it'll never come back"), or
+    None. For everyone who may choose texts, while texts can really be sent; a later visit
+    than the setup steps (``first_visit``). Agreeing to urgent texts in the setup steps does
+    not count as a review: the other kinds are chosen on My profile only."""
+    from comms import sms
+    from core.my_items import HOME, TEXTS_KIND, Item
+
+    if not (policy.can(user, "sms.opt_in") and sms.available(request)):
+        return None
+    if texts_settled(_marks(user)) or first_visit(user) or not sms.can_send():
+        return None
+    url = reverse("my_profile") + "#text-choices"
+    return Item(
+        "My home",
+        "Review your text message settings",
+        "Choose which texts you want from the portal, if any",
+        url,
+        "info",
+        icon="message",
+        side=HOME,
+        kind=TEXTS_KIND,
+        action_label="Review",
         action_url=url,
     )
 

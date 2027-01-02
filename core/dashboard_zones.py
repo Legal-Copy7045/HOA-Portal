@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from core import item_guide, policy
 from core.dates import short_date
+from core.my_items import TEXTS_KIND
 
 WEEK_LIMIT = 5  # "the N things" in This week
 SOON_DAYS = 7  # "due soon" in This week
@@ -1425,6 +1426,7 @@ def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | N
         # (owner 2026-12-03: one card, never the same step twice).
         "row": r,
         "checklist": item.kind == "checklist",
+        "texts": item.kind == TEXTS_KIND,
     }
 
 

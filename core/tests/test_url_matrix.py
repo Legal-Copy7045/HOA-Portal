@@ -186,6 +186,8 @@ OWN_ACCOUNT = {
     # D-TEXT-CHOICES: the signed-in login's own switches, and the sending
     # number's contact card (nothing about any person); no id in either URL.
     "sms_choices",
+    # Owner 2027-01-02: Dismiss on the signed-in login's own text settings to-do.
+    "texts_todo_dismiss",
     "text_contact",
     "sms_start",
     "sms_verify",

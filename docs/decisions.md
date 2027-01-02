@@ -6473,3 +6473,13 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 **Off until it is connected**: a sysadmin saves the address and the community's key on Keys and connections, after one real check-in as the test; the board is told, as for every key. One sysadmin is enough, like the outside heartbeat: nothing personal or financial is behind it. A new address needs the key typed again.
 
 **Trade-off**: an outside system learns how busy the portal is. The board should agree before the live portal is connected.
+
+## D-TEXTS-TODO. Everyone is asked once to review their text settings (owner, 2027-01-02)
+
+**Owner's request**: "add something to the onboarding actions for each person to review their SMS settings - not part of the initial sign up, but an activity in the to-do list on the dashboard - they can dismiss it and it'll never come back".
+
+**Decided**: a to-do of its own, "Review your text message settings", on the dashboard and in My items, for everyone who may choose texts (`sms.opt_in`: owners, household members, view-only contacts, tenants, the board and the manager). It opens the Text messages card on My profile. It shows only while Urgent text messages is on and texts can really be sent, and not in the visit that ran the setup steps (the same eight hours as Finish setting up).
+
+**Gone for good**: Dismiss stores one mark for that login, and so does reviewing: saving the choices, confirming or removing a number on My profile, or replying STOP. No thanks on Getting started's text step is the same answer. Nothing brings it back. It is not part of Finish setting up, so hiding that list doesn't hide this.
+
+**Urgent texts agreed to in the setup steps are not a review**: those steps offer urgent texts alone, and the other kinds are chosen only on My profile.
