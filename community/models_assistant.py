@@ -8,7 +8,7 @@
   built from.
 * ``AssistantQuestion``: a question as asked, with personal details removed
   and WITHOUT who asked, kept ``assistant.keep_days`` days for the board to
-  see what people ask, then deleted.
+  see what people ask, then deleted. One that came by text keeps the reply too.
 * ``AssistantUse``: one row per person per day, a count only (no text, no
   time of day), for the per-person daily and monthly limits; deleted after
   40 days. One counter, not a row per question, so nothing lines a
@@ -90,6 +90,10 @@ class AssistantQuestion(models.Model):
     # that answered, so a later "Helpful" tap lands on the right counts.
     topic = models.CharField(max_length=24, blank=True)
     helper = models.CharField(max_length=24, blank=True)
+    # Asked by text message (D-SMS-HELPER), and then the reply that went out (owner 2027-01-02:
+    # "Include replies"), without the asker's home or any link.
+    by_text = models.BooleanField(default=False)
+    reply = models.CharField(max_length=1000, blank=True)
 
     class Meta:
         ordering = ["-asked_at", "-id"]

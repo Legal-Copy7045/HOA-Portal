@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal saved_replies %}
+{% load portal saved_replies app_alerts %}
 {% block title %}Urgent texts · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Urgent texts</h1>
@@ -27,6 +27,7 @@
       </ul>
       <p class="small muted">Each text costs a little; a long one counts as two or more. People choose their own texts on My profile; reminders and payment messages are only for owners and household members. Security texts and sign-in codes aren't counted here.</p>
     </section>
+    {% helper_status_panel %}
     <section class="card"><h3>Sent</h3>
       {% if notices %}<ul class="list">{% for n in notices %}<li><div class="grow"><div>{{ n.message }}</div>
         <div class="small muted">{{ n.created_at|date:"M j, Y g:i A" }} · {{ n.recipients }} opted in{% if n.withdrawn %} · not sent: its announcement was taken down first{% elif n.finished_at %} · {{ n.sent_count }} sent{% if n.failed_count %}, {{ n.failed_count }} failed{% endif %}{% else %} · sending{% endif %}</div></div></li>{% endfor %}</ul>

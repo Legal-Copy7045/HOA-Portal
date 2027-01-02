@@ -1559,6 +1559,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "sources": TEXT,
         "topic": K,
         "helper": K,
+        "reply": TEXT,
     },
     "community.AssistantSynonym": {"word": TEXT, "terms": TEXT},
     "community.AssistantTally": {"dimension": K, "value": K},

@@ -119,6 +119,8 @@ WORD = re.compile(r"[a-z0-9]+")
 class AssistantError(Exception):
     """Refused; the message is safe to show."""
 
+    kept_id: int | None = None  # as ``Answer.kept_id``
+
 
 # --- Availability ----------------------------------------------------------------------------
 
@@ -1703,7 +1705,8 @@ class Answer:
     quotes: list[Quote] = field(default_factory=list)
     note: str = ""  # the named document is silent
     next_step: tuple[str, str] | None = None  # (label, url)
-    question_id: int | None = None
+    question_id: int | None = None  # to rate it
+    kept_id: int | None = None  # its row in What people asked, also where nothing is rated
     mine: object = None  # community.assistant_mine.Mine: filled by the portal
     off_topic: bool = False  # nothing in the library or the person's records came close
     serious: bool = False  # about money owed, fines or legal matters: no playful line
@@ -2280,7 +2283,7 @@ def _silent_note(question: str, cited: list) -> str:
 
 
 def _record_question(
-    text, audience, outcome, cited, *, actor=None, request=None, guidance=()
+    text, audience, outcome, cited, *, actor=None, request=None, guidance=(), by_text=False
 ) -> int | None:
     from community import assistant_insights
     from community.community_guide import guidance_marks
@@ -2321,8 +2324,26 @@ def _record_question(
         else "; ".join(p.label for p in cited)[:500],
         topic=topic,
         helper=kept,
+        by_text=by_text,
     )
     return row.pk
+
+
+def keep_reply(question_id: int | None, reply: str, *, actor) -> None:
+    """The reply a texted question got, for What people asked: links out (one may open the
+    person's own request) and their homes' addresses and lots, since the page never says who
+    asked."""
+    from community.models import AssistantQuestion, Lot
+
+    if question_id is None:
+        return
+    reply = re.sub(r"https?://\S+", "(link)", reply)
+    homes = Lot.objects.for_user(actor).filter(pk__in=policy.roles_for(actor).account_lot_ids)
+    for number, address in homes.values_list("number", "street_address"):
+        if address:
+            reply = re.sub(re.escape(address), "(their home)", reply, flags=re.I)
+        reply = re.sub(rf"\blot {re.escape(str(number))}\b", "(their lot)", reply, flags=re.I)
+    AssistantQuestion.objects.filter(pk=question_id, by_text=True).update(reply=reply[:1000])
 
 
 def thinking() -> str:
@@ -2416,10 +2437,13 @@ def _from_manuals(
     return found, cited
 
 
-def ask(question: str, *, actor, request=None, documents: bool = False) -> Answer:
+def ask(
+    question: str, *, actor, request=None, documents: bool = False, by_text: bool = False
+) -> Answer:
     """Answer one question. Raises AssistantError for a refusal. ``documents``
     is "See more from the governing documents" under a quick answer: the AI
-    reads the documents even though the portal could answer alone."""
+    reads the documents even though the portal could answer alone. ``by_text``: the answer
+    goes to the person's phone (D-SMS-HELPER), so their records are read for that."""
     from core import ai, ai_usage, features
 
     policy.require(actor, PERMISSION)
@@ -2456,38 +2480,44 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
         # usual way, so the answer is the same as before, only quicker.
-        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.instead(
-            actor, quick, request
-        )
+        mine = assistant_mine.answer(
+            quick, actor, request, raw, by_text=by_text
+        ) or assistant_mine.instead(actor, quick, request)
         if mine is not None:
-            _record_question(
+            kept = _record_question(
                 scrub_unknown_names(scrub(typed)),
                 _audience(actor),
                 "mine",
                 [],
                 actor=actor,
                 request=request,
+                by_text=by_text,
             )
-            return Answer("mine", mine=mine, quick=True)
+            return Answer("mine", mine=mine, quick=True, kept_id=kept)
     if not ai_usage.usable():
         from community import helpers
 
+        kept = None
         near = _near(scrub(typed), actor, request)  # the portal's own steps need no AI
         # Counted with the ones it couldn't answer, so an outage shows (#333 SIR-604): a
         # person's first ones each day, as none of them counts against their own limit.
         if not rate_limit.over(f"assistant-failed:{actor.pk}", FAILED_KEPT, window=86400):
             ensure_library()  # the names to take out are found with its words
-            _record_question(
+            kept = _record_question(
                 scrub_unknown_names(scrub(typed)),
                 _audience(actor),
                 "failed",
                 [],
                 actor=actor,
                 request=request,
+                by_text=by_text,
             )
         if near is not None:
+            near.kept_id = kept
             return near
-        raise AssistantError(acorn_lines.unavailable(helpers.visit(whose).helper))
+        refused = AssistantError(acorn_lines.unavailable(helpers.visit(whose).helper))
+        refused.kept_id = kept
+        raise refused
     ensure_library()
     clean = scrub(typed)
     audience = _audience(actor)
@@ -2616,7 +2646,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
                 # As typed: the portal reads the lot number the AI was never sent.
-                mine = assistant_mine.answer(intent, actor, request, raw)
+                mine = assistant_mine.answer(intent, actor, request, raw, by_text=by_text)
                 if mine is None and (answer.outcome != "answered" or answer.guided):
                     # An account question from a login with no home's account: said plainly,
                     # and never counted as a gap the guide could fill (owner 2026-12-21).
@@ -2640,7 +2670,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 if related in assistant_mine.FOLLOW_LABELS:
                     # Their open requests only ("Your open ARCs", owner 2026-12-19).
                     key = "my_open_arc" if related == "my_arc" else related
-                    follow = assistant_mine.answer(key, actor, request, raw)
+                    follow = assistant_mine.answer(key, actor, request, raw, by_text=by_text)
                     if follow is not None:
                         answer.follow = follow
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
@@ -2666,9 +2696,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # never counted as a gap the guide could fill (owner 2026-12-21).
         kind = assistant_mine.quick_for(actor, raw)
         if kind:
-            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.instead(
-                actor, kind, request
-            )
+            mine = assistant_mine.answer(
+                kind, actor, request, raw, by_text=by_text
+            ) or assistant_mine.instead(actor, kind, request)
             if mine is not None:
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
     unanswered = answer.outcome == "not_found" and answer.mine is None
@@ -2681,7 +2711,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         answer.near = [_steps(h, actor) for h in shown.howtos]
         answer.others = shown.others
     answer.documents_asked = documents
-    answer.question_id = _record_question(
+    answer.kept_id = answer.question_id = _record_question(
         scrub_unknown_names(clean),
         audience,
         # Told where the steps are: no gap for the board to fill.
@@ -2690,6 +2720,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         actor=actor,
         request=request,
         guidance=guidance,
+        by_text=by_text,
     )
     if answer.board_mode or (answer.mine is not None and answer.outcome == "mine"):
         answer.question_id = None  # nothing to rate: the portal's own figures

@@ -30,9 +30,10 @@ def text_alerts_panel(context):
     shows the number field, and the number must be proved with a texted code
     (comms.sms). Nothing about texts shows while the "sms" feature is off,
     except a number still stored, which can always be removed (R2-008)."""
-    from comms import sms, text_info
+    from comms import sms, sms_helper, text_info
     from community.services import sms_settings, text_choices, text_kinds
     from core import policy
+    from core.needs import Need
 
     request = context["request"]
     user = request.user
@@ -46,10 +47,26 @@ def text_alerts_panel(context):
         # Also while texts are on: the code for a changed number.
         out["sms_pending"] = sms.pending(user)
         out["pays"] = "dues" in text_kinds(user)
-        out["note"] = request.session.pop(sms.NOTE_KEY, None)
+        note = out["note"] = request.session.pop(sms.NOTE_KEY, None)
+        if note and note.get("text") == sms.REFUSED_WORDS["no_test_phone"]:
+            # A sysadmin gets the link to where it is set (owner 2027-01-02).
+            out["note_need"] = Need(note["text"], "testers")
         out["sms_ready"] = sms.can_send()
+        out["helper_on"] = sms_helper.available(request)
         out["text_from"] = text_info.shown_number() if out["sms_ready"] else ""
     return out
+
+
+@register.inclusion_tag("comms/partials/helper_status.html", takes_context=True)
+def helper_status_panel(context):
+    """Is Text the helper ready here, what is missing, and what became of the last texts
+    (owner 2027-01-02): for the board and sysadmins, without numbers or words."""
+    from comms import sms_helper
+
+    request = context["request"]
+    if not sms_helper.may_see_status(request.user):
+        return {"helper": None}
+    return {"request": request, "helper": sms_helper.status(request.user, request)}
 
 
 @register.simple_tag(takes_context=True)

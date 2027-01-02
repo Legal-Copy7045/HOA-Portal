@@ -367,6 +367,10 @@ OPEN_ARC = ("neighbors", "submitted", "in_review", "permit_review", "changes_req
 class Line:
     text: str
     url: str = ""
+    # In an answer by text (D-SMS-HELPER): other words, "" to leave the line out, None as it is.
+    by_text: str | None = None
+    # Only says that there is more on the page: a text gives the page's link instead.
+    more: bool = False
 
 
 @dataclass
@@ -514,12 +518,14 @@ def _day(d: datetime.date | datetime.datetime) -> str:
     return f"{d:%B} {d.day}, {d.year}"
 
 
-def _arc_line(r, request) -> Line:
+def _arc_line(r, request, homes: int = 1) -> Line:
     from arc import shown
 
+    words = f"{r.title}: {shown.label(r)} (sent {_day(r.created_at)})"
     return Line(
-        f"{r.title}: {shown.label(r)} (sent {_day(r.created_at)})",
+        words,
         _url("arc_detail", r.pk, request=request),
+        by_text=f"{r.lot.street_address}: {words}" if homes > 1 else None,
     )
 
 
@@ -629,11 +635,13 @@ def _next_payment(user, request) -> Mine | None:
             amount = info.get("next_cents") or 0
             how = f", from the {info['autopay_method']}" if info["autopay_method"] else ""
             words = (
-                f"Autopay takes {_money(amount)} on {_day(info['next_on'])}{how}"
+                f"Autopay takes {_money(amount)} on {_day(info['next_on'])}"
                 if amount
                 else f"Autopay's next date is {_day(info['next_on'])}, and your credit covers it"
             )
-            out.lines.append(Line(f"{where}{words}."))
+            # How they pay stays out of a text.
+            full = f"{where}{words}{how if amount else ''}."
+            out.lines.append(Line(full, by_text=f"{where}{words}."))
         elif info["autopay"] == "paused":
             out.lines.append(Line(f"{where}Autopay is paused: the last payment didn't go through."))
         elif info["autopay"] == "off":
@@ -687,23 +695,23 @@ def _my_arc(user, request, open_only: bool = False) -> Mine | None:
         # The follow-on under a general ARC question (owner 2026-12-19: "your open ARCs").
         out = Mine("my_arc", "Your open ARCs")
         for r in rows[:MAX_LINES]:
-            out.lines.append(_arc_line(r, request))
+            out.lines.append(_arc_line(r, request, len(roles.account_lot_ids)))
         if not rows:
             out.lines.append(Line("You have no open ARCs just now."))
         elif len(rows) > MAX_LINES:
-            out.lines.append(Line("More are on the Architectural requests page."))
+            out.lines.append(Line("More are on the Architectural requests page.", more=True))
         link = _url("arc_list", request=request)
         out.link = ("See all your ARCs", link + "?mine=1") if link else None
         return out
     out = Mine("my_arc", "Your architectural requests")
     for r in rows[:MAX_LINES]:
-        out.lines.append(_arc_line(r, request))
+        out.lines.append(_arc_line(r, request, len(roles.account_lot_ids)))
     if not rows:
         out.lines.append(
             Line("I don't see any architectural requests from your time at your home.")
         )
     elif len(rows) > MAX_LINES:
-        out.lines.append(Line("Older ones are on the Architectural requests page."))
+        out.lines.append(Line("Older ones are on the Architectural requests page.", more=True))
     out.link = _link("Open Architectural requests", "arc_list", request)
     return out
 
@@ -732,10 +740,14 @@ def _my_requests(user, request, question: str = "") -> Mine | None:
     )
     out = Mine("my_requests", "Your requests" if every else "Your open requests")
     for r in rows[:MAX_LINES]:
+        words = f"{r.subject}: {r.get_state_display()} (sent {_day(r.created_at)})"
         out.lines.append(
             Line(
-                f"{r.subject}: {r.get_state_display()} (sent {_day(r.created_at)})",
+                words,
                 _url("request_detail", r.pk, request=request),
+                by_text=f"{r.lot.street_address}: {words}"
+                if r.lot_id and len(roles.account_lot_ids) > 1
+                else None,
             )
         )
     if not rows:
@@ -746,7 +758,7 @@ def _my_requests(user, request, question: str = "") -> Mine | None:
         )
         out.lines.append(Line(none))
     elif len(rows) > MAX_LINES:
-        out.lines.append(Line("More are on the Requests page."))
+        out.lines.append(Line("More are on the Requests page.", more=True))
     out.link = _link("Open Requests", "requests", request)
     return out
 
@@ -938,7 +950,7 @@ def _vendors(user, request, question: str) -> Mine | None:
     if not out.lines:
         what = " for " + ", ".join(t.name for t in trades) if trades else ""
         out.lines.append(Line(f"No resident has published a review{what} yet."))
-    out.lines.append(Line(VENDOR_NOTE))
+    out.lines.append(Line(VENDOR_NOTE, by_text=""))  # a text opens with it
     out.link = _link("Open Vendor reviews", "vendor_reviews", request)
     return out
 
@@ -1008,13 +1020,67 @@ _TWO_VIEWS = (
 )
 
 
-def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
+# Where nothing board-only, committee-only or from an executive session may show: the answers
+# that every owner gets the same way.
+COMMUNITY = ("next_meeting", "events", "announcements", "decisions", "open_votes", "vendors")
+COMMUNITY += ("funds", "budget_status", "board")
+# The person's own, of each home on their account.
+OF_A_HOME = frozenset(
+    {"balance", "next_payment", "my_payments", "my_home", "my_violations", "my_arc", "my_requests"}
+    | {"statement_delivery"}
+)
+# What a text to the person's own phone may say (D-SMS-HELPER, owner 2027-01-02: "The purpose is
+# to be able to get info, not links"). Any other kind is a link to sign in; a new one too.
+TEXTED = frozenset(COMMUNITY) | OF_A_HOME
+
+
+def _by_text(intent: str, user, question: str) -> Mine | None:
+    """``answer`` for a text: what the person sees as a homeowner, and of the community's
+    records only what every owner can see. A kind that isn't texted has the page's link and no
+    lines, for someone the page is open to."""
+    if intent in TEXTED:
+        if intent in _OWNERS_ONLY:
+            return _OWNERS_ONLY[intent](user, None, question, owners_only=True)
+        return _answer(intent, user, None, question, False)
+    if intent == "waiting":
+        return Mine(intent, "Waiting for you", link=_link("Open My items", "my_items"))
+    if intent == "home":  # one home by its lot or address: never by text, whoever asks
+        return Mine(intent, "One home")
+    if intent in BOARD_NEEDS:
+        permission, page = BOARD_NEEDS[intent]
+        link = _link("", page)
+        if not policy.can(user, permission) or link is None:
+            return None
+        return Mine(intent, "For the board", link=link, board=True)
+    found = _answer(intent, user, None, question, False)
+    if found is not None and found.link is not None:
+        found.lines = []
+    return found
+
+
+def _lookup(name: str):
+    def read(*args, **kw):
+        from community import assistant_lookups
+
+        return getattr(assistant_lookups, name)(*args, **kw)
+
+    return read
+
+
+_OWNERS_ONLY = {k: _lookup(k) for k in ("events", "announcements", "decisions", "open_votes")}
+
+
+def answer(
+    intent: str, user, request=None, question: str = "", *, by_text: bool = False
+) -> Mine | None:
     """The portal's own answer for ``intent``, or None when it doesn't apply to
     this person here (no permission, or a board question in the homeowner
     view). Only reads, so each setting is read once, as on a page (D-SPEED-SHARED)."""
     from core import request_cache
 
     with request_cache.reading():
+        if by_text:
+            return _by_text(intent, user, question)
         board = board_side(user, request)
         out = _answer(intent, user, request, question, board)
     if out is not None and intent in _TWO_VIEWS and (board or _has_two_sides(user)):

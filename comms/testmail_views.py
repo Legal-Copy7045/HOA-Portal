@@ -41,6 +41,16 @@ def _page(request):
                     phone=request.POST.get("phone", ""),
                 )
                 messages.success(request, "Tester added.")
+            elif action == "phone":
+                has_one = testmail.set_phone(
+                    actor=request.user,
+                    request=request,
+                    tester_id=request.POST.get("tester", ""),
+                    phone=request.POST.get("phone", ""),
+                )
+                messages.success(
+                    request, "Tester's phone saved." if has_one else "Tester's phone removed."
+                )
             elif action == "test_phone":
                 last4 = testphone.save(
                     actor=request.user, request=request, raw=request.POST.get("number", "")
@@ -101,9 +111,13 @@ def person_add_tester(request, pk):
         messages.error(request, str(exc))
         return redirect(back)
     if row.phone:
-        messages.success(request, "Added to the Testers list, with their cell number for texts.")
+        messages.success(
+            request,
+            f"Added to the Testers list. Texts go to their phone ending {row.phone[-4:]}.",
+        )
     else:
         messages.success(
-            request, "Added to the Testers list. They have no cell number for texts on file."
+            request,
+            "Added to the Testers list, without a phone: no cell number is on their record.",
         )
     return redirect(back)

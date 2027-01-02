@@ -3,7 +3,7 @@
 <div class="reach-section text-alerts" id="texts">
   <h3>Text alerts</h3>
   {# The answer to what was just pressed, here and not at the top of the page: this section is far down and folded. #}
-  {% if note %}<div class="alert {{ note.level }}" role="{% if note.level == 'danger' %}alert{% else %}status{% endif %}" data-testid="texts-note">{% if note.level == "danger" %}{% icon "alert" %}{% else %}{% icon "check" %}{% endif %}<span>{{ note.text }}</span></div>{% endif %}
+  {% if note %}<div class="alert {{ note.level }}" role="{% if note.level == 'danger' %}alert{% else %}status{% endif %}" data-testid="texts-note">{% if note.level == "danger" %}{% icon "alert" %}{% else %}{% icon "check" %}{% endif %}<span>{% if note_need %}{% need note_need %}{% else %}{{ note.text }}{% endif %}</span></div>{% endif %}
   {% if sms_pending and sms_ready %}
     <form method="post" action="{% url 'sms_verify' %}" data-testid="texts-code">{% csrf_token %}
       <p><label for="sms-code">Code for your number ending in {{ sms_pending.number|slice:"-4:" }} <span class="required-mark" aria-hidden="true">*</span></label>
@@ -12,7 +12,7 @@
       <div class="form-actions"><button type="submit">Confirm</button></div>
     </form>
   {% endif %}
-  <p class="small muted">Optional. Urgent community notices (a water main break, a road closure), with a link to sign in for details, never your balance or anything personal. {% if pays %}Once your number is confirmed you can also turn on {% term "term" %} reminders and payment messages. {% endif %}You can also remove your number here to turn them all off. {% include "comms/partials/text_consent.html" %}</p>
+  <p class="small muted">Optional. Urgent community notices (a water main break, a road closure), with a link to sign in for details. These never carry your balance or anything personal. {% if helper_on %}If you text the portal's helper about your account or home, its answer shows what you asked for. {% endif %}{% if pays %}Once your number is confirmed you can also turn on {% term "term" %} reminders and payment messages. {% endif %}You can also remove your number here to turn them all off. {% include "comms/partials/text_consent.html" %}</p>
   {% include "comms/partials/text_sender.html" %}
   {% if sms_number %}
     <p class="small">Texts go to your number {{ sms_number }}. <a href="#text-choices">Choose which texts you get</a>.</p>

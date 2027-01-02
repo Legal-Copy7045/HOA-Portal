@@ -137,7 +137,7 @@
       <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
         <ul class="list setup-features">{% for row in group.rows %}<li>
           <label class="choice" for="feature-{{ row.feature.key }}"><input type="checkbox" id="feature-{{ row.feature.key }}" name="feature__{{ row.feature.key }}" value="on"{% if row.on %} checked{% endif %} aria-describedby="feature-{{ row.feature.key }}-text"> {{ row.feature.label }}</label>
-          <div class="small muted" id="feature-{{ row.feature.key }}-text">{{ row.feature.description }}{% if row.is_default %} · default ({% if row.feature.default %}on{% else %}off{% endif %}){% endif %}{% if row.changed %} · <span class="status tone-info">Changed since the last setup</span>{% endif %}</div>
+          <div class="small muted" id="feature-{{ row.feature.key }}-text">{{ row.feature.description }}{% if row.note %} <strong>{{ row.note }}</strong>{% endif %}{% if row.is_default %} · default ({% if row.feature.default %}on{% else %}off{% endif %}){% endif %}{% if row.changed %} · <span class="status tone-info">Changed since the last setup</span>{% endif %}</div>
         </li>{% endfor %}</ul>
       </fieldset></details>
     {% endfor %}{% endif %}

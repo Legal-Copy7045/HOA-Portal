@@ -3,10 +3,11 @@
 {% block title %}What people asked · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>What people asked</h1>
-    <p class="subtitle">Questions put to the help assistant in the last {{ keep_days }} days, without who asked. Use the ones it couldn't answer to improve the guides or answer in a news post.</p></div></div>
+    <p class="subtitle">Questions put to the help assistant in the last {{ keep_days }} days, without who asked. One that came by text shows the reply it got. Use the ones it couldn't answer to improve the guides or answer in a news post.</p></div></div>
   <section class="card" data-testid="assistant-asked">
     <div class="subnav-row"><nav class="subnav" aria-label="Show">
-      <a href="{% url 'assistant_asked' %}"{% if not outcome %} aria-current="page"{% endif %}>All</a>
+      <a href="{% url 'assistant_asked' %}"{% if not outcome and not texted %} aria-current="page"{% endif %}>All</a>
+      {% if texts or texted %}<a href="?by=text"{% if texted %} aria-current="page"{% endif %} data-testid="asked-filter-text">By text ({{ texts }})</a>{% endif %}
       <a href="?outcome=unanswered"{% if outcome == "unanswered" %} aria-current="page"{% endif %} data-testid="asked-filter-unanswered">Couldn't answer</a>
       {% for value, label in outcomes %}<a href="?outcome={{ value }}"{% if outcome == value %} aria-current="page"{% endif %} data-testid="asked-filter-{{ value }}">{{ label }} ({{ totals|get_item:value|default:0 }})</a>{% endfor %}
     </nav></div>
@@ -18,7 +19,7 @@
       <tbody>{% for q in rows %}<tr>
         <td data-label="Asked">{{ q.asked_at|date:"M j" }}</td>
         <td data-label="By">{{ q.audience|capfirst }}</td>
-        <td data-label="Question">{{ q.text }}</td>
+        <td data-label="Question">{{ q.text }}{% if q.by_text %} <span class="badge tone-neutral">By text</span>{% if q.reply %}<div class="small muted" data-testid="asked-reply">Reply: {{ q.reply }}</div>{% endif %}{% endif %}</td>
         <td data-label="Result">{{ q.get_outcome_display }}</td>
         <td data-label="From" class="small">{{ q.sources|default:"—" }}</td>
         <td data-label="Helpful">{% if q.helpful is True %}Yes{% elif q.helpful is False %}No{% else %}—{% endif %}</td>

@@ -41,7 +41,7 @@ def on(page: str, request) -> bool:
 
 def more(out: Mine, total: int, shown: int, where: str) -> None:
     if total > shown:
-        out.lines.append(Line(f"{total - shown} more {where}."))
+        out.lines.append(Line(f"{total - shown} more {where}.", more=True))
 
 
 # --- Which days a question is about -----------------------------------------------------------
@@ -167,6 +167,7 @@ def my_payments(user, request, question: str = "") -> Mine | None:
         entries = services.owner_statement(lot.pk, since).entries
         undone = {e.reverses_id for e in entries if e.reverses_id}
         paid = [e for e in entries if e.kind in (EntryKind.PAYMENT, EntryKind.REFUND)]
+        told = False  # a text stops at the last payment that counts
         for e in reversed(paid[-MAX_LINES:]):
             amount = _money(abs(e.amount_cents))
             if e.kind == EntryKind.REFUND and e.pk in undone:
@@ -177,12 +178,14 @@ def my_payments(user, request, question: str = "") -> Mine | None:
                 words = f"{amount} on {_day(e.posted_on)} was taken back, so it doesn't count"
             else:
                 words = f"{amount} was received on {_day(e.posted_on)}"
-            out.lines.append(Line(f"{where}{words}."))
+            out.lines.append(Line(f"{where}{words}.", by_text="" if told else None))
+            told = told or (e.kind == EntryKind.PAYMENT and e.pk not in undone)
         if not paid and not coming:
             out.lines.append(Line(f"{where}I don't see a payment on your account yet."))
         info = payments.payment_method_summary(user, lot)
         if info and info["autopay"] == "paused":
-            out.lines.append(Line(f"{where}Autopay is paused: the last payment didn't go through."))
+            paused = f"{where}Autopay is paused: the last payment didn't go through."
+            out.lines.append(Line(paused, by_text=""))
     if not out.lines:
         out.lines.append(Line("I don't see an account in your name today."))
     out.link = _link("Open My account", "my_account", request)
@@ -209,8 +212,11 @@ def to_do(user, request) -> Mine | None:
 # --- What the community has on ----------------------------------------------------------------
 
 
-def events(user, request, question: str = "", *, board: bool = False) -> Mine | None:
+def events(
+    user, request, question: str = "", *, board: bool = False, owners_only: bool = False
+) -> Mine | None:
     from comms import services
+    from comms.models import Audience
     from governance.models import MeetingKind, MeetingStatus
     from governance.services import upcoming_meetings_off_calendar
 
@@ -218,9 +224,12 @@ def events(user, request, question: str = "", *, board: bool = False) -> Mine | 
         return None
     now = timezone.now()
     span = coming_days(question, timezone.localdate())
+    found = services.upcoming(user).filter(cancelled=False)
+    if owners_only:
+        found = found.filter(audience=Audience.MEMBERS)
     rows = [
         (e.starts_at, e.title, e.location, _url("event_detail", e.pk, request=request))
-        for e in services.upcoming(user).filter(cancelled=False)
+        for e in found
     ]
     if policy.can(user, "meeting.view") and on("meetings", request):
         meetings = upcoming_meetings_off_calendar(user, now).filter(status=MeetingStatus.SCHEDULED)
@@ -245,21 +254,30 @@ def events(user, request, question: str = "", *, board: bool = False) -> Mine | 
     return out
 
 
-def open_votes(user, request, question: str = "") -> Mine | None:
+def open_votes(user, request, question: str = "", *, owners_only: bool = False) -> Mine | None:
     """Open votes, elections and surveys as the Voting page lists them, with when each closes:
-    never a draft, a count or how anyone voted."""
+    never a draft, a count or how anyone voted. ``owners_only`` (a text, which has no request):
+    never a committee's own survey."""
     from governance import voting_views
 
-    if request is None or not on("voting", request):
+    if (request is None and not owners_only) or not on("voting", request):
         return None
-    shown = voting_views._shown(request)
+    shown = voting_views._shown(user, request)
     if not any(shown.values()):
         return None
-    rows = [r for r in voting_views._rows(request, shown, False) if r["bucket"] == "open"]
+    rows = [r for r in voting_views._rows(user, shown, False) if r["bucket"] == "open"]
+    if owners_only:
+        rows = [r for r in rows if not getattr(r["target"], "committee_id", None)]
     rows.sort(key=lambda r: not r["waiting"])
     out = Mine("open_votes", "Open votes and surveys")
     for r in rows[:MAX_LINES]:
-        out.lines.append(Line(f"{r['title']}: {r['meta']}", r["url"]))
+        out.lines.append(
+            Line(
+                f"{r['title']}: {r['meta']}",
+                r["url"],
+                by_text=f"{r['title']}: {r['meta'].replace(' · ', ', ')}",
+            )
+        )
     if not rows:
         out.lines.append(Line("No vote, election or survey is open right now."))
     more(out, len(rows), MAX_LINES, "on the voting page")
@@ -267,13 +285,15 @@ def open_votes(user, request, question: str = "") -> Mine | None:
     return out
 
 
-def announcements(user, request, question: str = "") -> Mine | None:
-    from comms.models import Announcement
+def announcements(user, request, question: str = "", *, owners_only: bool = False) -> Mine | None:
+    from comms.models import Announcement, Audience
 
     if not policy.can(user, "announcement.view") or not on("announcements", request):
         return None
     rows = Announcement.objects.for_user(user).filter(taken_down=False, corrected_by=None)
     rows = rows.filter(Q(expires_at=None) | Q(expires_at__gt=timezone.now()))
+    if owners_only:
+        rows = rows.filter(audience=Audience.MEMBERS)
     out = Mine("announcements", "The latest announcements")
     for a in rows.order_by("-published_at", "-pk")[:MAX_LINES]:
         out.lines.append(
@@ -288,11 +308,13 @@ def announcements(user, request, question: str = "") -> Mine | None:
     return out
 
 
-def decisions(user, request, question: str = "", *, board: bool = False) -> Mine | None:
+def decisions(
+    user, request, question: str = "", *, board: bool = False, owners_only: bool = False
+) -> Mine | None:
     """What the board decided: the adopted resolutions and policies in force, and the minutes
     the board has approved. The board's own view adds its last meeting's motions."""
     from community import assistant_board
-    from documents.models import Document
+    from documents.models import Document, Visibility
     from governance import services
     from governance.models import Meeting, MeetingKind
 
@@ -318,6 +340,8 @@ def decisions(user, request, question: str = "", *, board: bool = False) -> Mine
         held = held.exclude(kind=MeetingKind.EXECUTIVE).exclude(minutes_document=None)
         if span:
             held = held.filter(starts_at__date__gte=span[0], starts_at__date__lte=span[1])
+        if owners_only:
+            held = held.filter(minutes_document__visibility=Visibility.OWNERS)
         done = (m for m in held.order_by("-starts_at") if services.minutes_approval(m) is not None)
         approved = list(itertools.islice(done, MINUTES + 1))
         readable = set(
@@ -334,7 +358,7 @@ def decisions(user, request, question: str = "", *, board: bool = False) -> Mine
                     )
                 )
         if len(approved) > MINUTES:
-            out.lines.append(Line("Older minutes are on Meetings."))
+            out.lines.append(Line("Older minutes are on Meetings.", more=True))
         out.link = out.link or _link("Open Meetings", "meetings", request)
     if not may_read:
         return None

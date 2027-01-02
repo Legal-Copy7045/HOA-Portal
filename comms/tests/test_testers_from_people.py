@@ -94,6 +94,39 @@ def test_a_person_without_a_login_or_mobile_is_added_from_their_record_without_t
     assert any("no cell number" in m for m in messages)
 
 
+def _phone(person, value, kind):
+    from community.models import ContactMethod
+
+    with system_access("test setup"):
+        ContactMethod.objects.create(person=person, kind="phone", value=value, phone_type=kind)
+
+
+def test_the_cell_phone_on_the_record_is_used_when_none_is_confirmed(client, test_system, board):
+    """Owner 2027-01-02: their cell number did not come along, and it could not
+    be confirmed before they were a tester with a phone."""
+    person = PersonFactory(display_name="Finn Field", email="finn@example.com")
+    _phone(person, "+16105550141", "home")
+    page = client.get(reverse("person_detail", args=[person.pk])).content.decode()
+    assert "No cell number is on it" in page  # a home phone is never used
+    _phone(person, "+16105550142", "")
+    assert testmail.phone_of(board, person) == "+16105550142"
+    _phone(person, "+16105550143", "mobile")
+    page = client.get(reverse("person_detail", args=[person.pk])).content.decode()
+    assert "their phone ending 0143 are taken" in page
+    response = _add(client, person)
+    assert Tester.objects.unscoped("test").get().phone == "+16105550143"
+    assert any("phone ending 0143" in str(m) for m in response.wsgi_request._messages)
+    page = client.get(reverse("person_detail", args=[person.pk])).content.decode()
+    assert "Texts go to their phone ending 0143" in page
+
+
+def test_a_confirmed_number_wins_over_the_record(test_system, board):
+    person = PersonFactory(email="finn@example.com")
+    _phone(person, "+16105550143", "mobile")
+    _mobile(person, "+16105550188")
+    assert testmail.phone_of(board, person) == "+16105550188"
+
+
 def test_a_person_without_any_email_is_refused_cleanly(client, test_system, board):
     person = PersonFactory(email="")
     page = client.get(reverse("person_detail", args=[person.pk])).content.decode()
