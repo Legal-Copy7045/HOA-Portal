@@ -2194,6 +2194,26 @@ def supported(summary: str, passages: list, question: str = "") -> bool:
     return hits * 100 >= len(words) * 60
 
 
+def _whole_sections(passages: list) -> list[str]:
+    """The passages with their titles and the rest of their sections: "Lots 7 and 9 are subject
+    to the following" stands above the lettered item that was cited (D-SMS-HELPER)."""
+    from community.models import AssistantPassage
+
+    texts = []
+    for p in passages:
+        texts += [p.title, p.label, p.text]
+        if p.source != "document" or p.document_id is None:
+            continue
+        rows = AssistantPassage.objects.filter(source=p.source, document_id=p.document_id)
+        if p.section:
+            base = _base(p.section)
+            near = [r for r in rows.filter(section__startswith=base) if _base(r.section) == base]
+        else:
+            near = list(rows.filter(position__range=(p.position - 2, p.position + 1)))
+        texts += ["\n".join(r.text for r in near)]
+    return list(dict.fromkeys(t for t in texts if t))
+
+
 def _quote(p) -> Quote:
     text = p.text.strip()
     cut = len(text) > QUOTE_CHARS
@@ -2437,6 +2457,7 @@ def _from_manuals(
         summary=summary,
         quotes=[_quote(p) for p in cited],
         note=MANUAL_LINE,
+        rests_on=_whole_sections(cited),
         next_step=_next_step(str(result.get("next_step") or ""), actor, request),
     )
     return found, cited
@@ -2596,7 +2617,10 @@ def ask(
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
             # The guidance notes the summary rests on: checked like passages, never quoted.
-            by_note = {n["id"]: SimpleNamespace(text=n["text"]) for n in notes}
+            by_note = {
+                n["id"]: SimpleNamespace(text=n["text"], written=g.note)
+                for n, g in zip(notes, guidance, strict=True)
+            }
             note_ids = [i for i in result.get("guidance") or [] if isinstance(i, str)]
             used = [by_note[i] for i in dict.fromkeys(note_ids) if i in by_note]
             # Checked against the passages as written, shown in American spelling (Aikido PR 240);
@@ -2628,7 +2652,7 @@ def ask(
                     if any(h.side == "board" for h in shown.howtos)
                     else _not_my_call(raw, summary, whose),
                     guided=bool(used),
-                    rests_on=[p.text for p in [*cited, *used]],
+                    rests_on=[*_whole_sections(cited), *(n.written for n in used)],
                 )
             elif shown.howtos or (shown.others and not shown.board_mode):
                 # The how-tos answer it: the portal's own line stands over their steps.

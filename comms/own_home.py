@@ -38,6 +38,12 @@ _MEASURE = (
     r"(?:\.\d|%|\s*(?:st|nd|rd|th)\b|[\s-]*(?:acres?|feet|ft|inches|yards|miles|sq\.?\s*ft|"
     r"square\s+(?:feet|foot|yards)|stor(?:y|ies)|levels|floors|colou?rs|percent)\b)"
 )
+# "late fee per Lot, 30 days after", "one vote for each home: 44 votes", "the Lot: 1. Keep", "Lots
+# (1) shall": after a mark, a count or the number of an item.
+_AFTER_A_MARK = (
+    r"(?<!\bmy)\s*(?:[,:]\s*\d+\s+(?:days?|months?|monthly|years?|votes?|payments?|hours?|installments?)\b|"
+    r":\s*\d+[.)]\s|\s\(\d\)\s)"
+)
 # The same after any other number: a count too.
 _UNIT = (
     r"(?:\.\d|%|\s*(?:st|nd|rd|th)\b|[\s-]*(?:acres?|feet|foot|ft|inch(?:es)?|yards?|miles?|mph|sq\w*|"
@@ -53,7 +59,7 @@ _UNIT = (
 def _named(words: str) -> str:
     """A home by its number: "lot 7", "lot number seven", "unit #7", "Lot A7", "lot (7)"."""
     return (
-        rf"(?<!\ba )(?<!parking )\b{_KIND}(?:\s*{_NO}){{0,3}}[\s\"'(,/-]*"
+        rf"(?<!\ba )(?<!parking )\b{_KIND}(?!{_AFTER_A_MARK})(?:\s*{_NO}){{0,3}}[\s\"'(,/-]*"
         rf"(?:(?:[a-z][\s-]?)?\d{{1,6}}(?!\d)(?!{_MEASURE})|(?!one\b)(?:{words})\b(?!{_MEASURE}|\s+(?:of|vote|each|more|per)\b))"
     )
 
@@ -62,13 +68,32 @@ _ORDINAL_LOT = (
     r"\b(?:\d+(?:st|nd|rd|th)|first|second|third|(?:\w+(?:ty|y)[\s-])?(?:four|fif|six|seven|eigh|nin|"
     r"ten|eleven|twelf|\w+teen|\w+tie)th)\s+lot\b"
 )
+# "lots with an easement: 7, 9 and 15", "the lots at the basin (7 and 9)", "owners of 7 and 9".
+_LISTED = re.compile(
+    r"\b(?:lots|units|homes|houses|properties|parcels|driveways?|easements?|variances?|owners?)\b"
+    r"[^.;\n]*?(?::|\(|\b(?:are|is|being|namely|including|numbered|as|serves?|of|to|for|at|on)\b)\s*"
+    rf"(?:#|nos?\.?|numbers?)?\s*(?<![\d.])\d{{1,4}}[a-z]?\b(?!\s*\))(?!\.\s+(?-i:[a-z]))(?!{_UNIT})",
+    re.I,
+)
+# An exhibit's table: a heading about lots, then lines that begin with a number.
+_TABLE = re.compile(
+    r"\b(?:lots?|units?|homes?)\b[^\n]*\n(?:[^\n]*\n){0,2}?\s*\d{1,4}[a-z]?\s+[^\s\n][^\n]*\n\s*\d{1,4}[a-z]?\s",
+    re.I,
+)
+# What a sentence about somebody's home is about.
+_MATTER = (
+    r"(?:fences?|sheds?|decks?|pools?|patios?|roofs?|driveways?|additions?|variances?|requests?|"
+    r"violations?|fine[sd]?|owe[sd]?|balance|approved|granted|denied|liens?|hearings?|appeals?|"
+    r"easements?|foreclosure|delinquent|complaints?)"
+)
 # "#7", "number 7", "no. 7" without what it counts; only after ``_COUNTED`` is out.
 _BARE = re.compile(r"(?:#|\bnumbers?\b|\bnos?\.)\s*[a-z]?\d", re.I)
 # Numbers that name no home: rules, requests, years, dates, times, amounts.
 _COUNTED = re.compile(
     r"(?:\b(?:rule|section|sec|article|art|resolution|item|invoice|check|exhibit|paragraph|page|"
     r"phase|step|request|question|violation|form|route|account|acct|ref|reference|chapter|"
-    r"amendment|bylaw|version|year)s?\.?|\u00a7+)\s*(?:#|no\.?|number)?\s*\d+(?:[.-]\d+)*"
+    r"amendment|bylaw|version|year|plan|document|instrument|deed\s+book|book|colou?r|permit|ticket|"
+    r"policy|project|parcel\s+id)s?\.?|\u00a7+)\s*(?:#|no\.?|number)?\s*\d+(?:[.-]\d+)*"
     r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\b"
     r"|\b(?:19|20)\d\d\b|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b\d{1,2}:\d\d\b"
     r"|\$\s?\d[\d,]*(?:\.\d+)?|\b(?:last|next|past|top|latest|first)\s+\d+\b",
@@ -388,6 +413,20 @@ def asks_of_others(question: str) -> bool:
     )
 
 
+def _lines_kept(text: str) -> str:
+    return "\n".join(_fold(line) for line in text.split("\n"))
+
+
+def _lists_lots(said: str) -> bool:
+    """A list or a table of lots by number, in the words as written (its lines too)."""
+    for sentence in re.split(r"(?<=[.;])(?<!\d\.)\s|\n", said):
+        if re.search(r"\b(?:lots|units|parcels)\b[^:]*:\s*\d{1,4}/\d{1,4}\b", sentence, re.I):
+            return True
+        if _LISTED.search(_numbers_out(sentence)):
+            return True
+    return bool(_TABLE.search(said))
+
+
 def tells_of_another(
     user, text: str, *, names: bool = True, board: bool = True, strict: bool = False
 ) -> bool:
@@ -400,7 +439,7 @@ def tells_of_another(
     said = _without_own(user, text)
     if assistant.REMOVED in said or _a_lot().search(said) or _and_more().search(said):
         return True
-    if re.search(_ORDINAL_LOT, said, re.I):
+    if re.search(_ORDINAL_LOT, said, re.I) or _lists_lots(_lines_kept(text)):
         return True
     plain = _numbers_out(said)
     if _BARE.search(plain) or (strict and re.search(r"\d", plain)):
@@ -412,20 +451,26 @@ def tells_of_another(
     low = said.lower()
     for _number, address in [*_others(mine), *mine.values()]:
         house, name = _street(address)
+        bare = re.escape(house)
+        if len(house) >= 3 and re.search(
+            rf"\b(?:at|for|of|by)\s+{bare}\b(?!{_UNIT})|\b{bare}(?:'s\b|\s+(?:may|was|is|has|owes?)\b)",
+            plain,
+            re.I,
+        ):
+            return True
         if len(name) < 2 or name.split()[0] not in low:
             continue
         street = re.escape(name)
         kind = rf"(?:\s+(?:{assistant.STREET_WORDS})\b\.?)?"
         if re.search(
             rf"\b{number}{between}{street}\b|\b{street}{kind}{between}{number}\b(?!{_UNIT})"
-            rf"|\b{street}{kind}\s+(?:house|home|residence|lot)s?\b"
+            rf"|\b{street}{kind}\s+(?:corner\s+)?(?:house|home|residence|lot)s?\b"
+            rf"|\b(?:house|home|lot|foreclosure|variance|hearing)s?\b[^.;:]{{0,20}}\bon\s+{street}\b"
             rf"|\b{re.escape(house)}{between}{re.escape(name.split()[0])}\b"
             rf"|\b{re.escape(house[:-1])}[\s-]*{re.escape(house[-1:])}{between}{street}\b",
             said,
             re.I,
         ):
-            return True
-        if len(house) >= 3 and re.search(rf"\bat\s+{re.escape(house)}\b", plain, re.I):
             return True
     return names and _names_someone(user, mine, said, board=board, strict=strict)
 
@@ -460,7 +505,16 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
                 re.I,
             ):
                 return True
-            if known or key in ours:
+            if known:  # a board member's name, unless it is about their own home
+                if re.search(
+                    rf"\b{w}(?:'s|s')?\b[^.;\n]{{0,60}}\b{_MATTER}\b|"
+                    rf"\b{_MATTER}\b[^.;\n]{{0,30}}\b(?:of|for|by|from|at)\s+(?:\w+\s+)?{w}\b",
+                    said,
+                    re.I if key not in _EVERYDAY else 0,
+                ):
+                    return True
+                continue
+            if key in ours:
                 continue
             if key in _EVERYDAY or key in streets or key in assistant.COMMON:
                 if strict and re.search(

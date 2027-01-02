@@ -611,6 +611,55 @@ def test_a_rule_goes_out(register, words):
     assert not own_home.tells_of_another(None, words)
 
 
+PASSAGES = [
+    "Lots subject to a drainage easement along the rear lot line: 7, 9, 15 and 22.",
+    "Lots subject to a drainage easement along the rear lot line are 7, 9, 15 and 22.",
+    "The following lots have a drainage easement: 7, 9 and 15.",
+    "Lots with a conservation easement are 7, 9 and 15.",
+    "The lots bordering the basin (7, 9 and 15) may not build in the rear 20 feet.",
+    "Lots numbered 7 and 9 share the private drive.",
+    "Lots identified on the Plan as 7 and 9 share it.",
+    "Lots benefited: 7, 9, 15",
+    "Lots exempt from this rule: 7.",
+    "Lots exempt: 7. All others pay.",
+    "Units benefited are 7, 9 and 15.",
+    "Owners of 7 and 9 maintain the drive.",
+    "Lots with shared driveways: 7/9, 15/16",
+    "The fence at 212 was approved.",
+    "212 may keep its shed.",
+    "Lot   Easement\n7   Drainage, rear 20 feet\n9   Sewer, 30 feet",
+    "Variance, corner lot on Orchard Way",
+    "Karen O'Malley's fence request was approved; she recused herself.",
+    "Karen O'Malley was granted a variance for her shed.",
+    "The O'Malley deck was approved.",
+]
+
+
+@pytest.mark.parametrize("words", PASSAGES)
+def test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal(register, words):
+    assert own_home.tells_of_another(None, words)
+
+
+ORDINARY = [
+    "A late fee applies per Lot, 30 days after the due date.",
+    "Dues are paid per lot, 12 monthly payments a year.",
+    "There is one vote for each home: 44 votes in all.",
+    "The owner of each Lot: 1. keeps the grass cut; 2. keeps the walk clear.",
+    "The plan is recorded as Plan No. 12345.",
+    "Use paint color No. 7005 on all doors.",
+    "Owners pay within 30 days of the notice.",
+    "Easements are 20 feet wide along the rear lot line.",
+    "Karen O'Malley: President",
+    "Questions go to Karen O'Malley at the annual meeting.",
+    "Homes are to be painted every 10 years.",
+]
+
+
+@pytest.mark.parametrize("words", ORDINARY)
+def test_ordinary_sentences_of_a_document_go_out(register, words):
+    assert not own_home.tells_of_another(None, words)
+
+
 @pytest.mark.parametrize(
     "words",
     [
@@ -710,3 +759,30 @@ def test_a_real_document_that_names_a_home_is_a_link_by_text(on, next_door, fake
     assert seen and ADDRESS not in " ".join(seen)
     said = _said(fake)
     assert "I can't put that answer in a text" in said and "rear line" not in said
+
+
+def test_a_lettered_item_is_checked_with_its_heading(on, next_door, fake, phone):
+    """The heading names the homes; the item that was cited doesn't."""
+    from community import docread
+    from community.tests.test_assistant_b import _txt
+
+    number = next_door["lot"].number
+    words = (
+        f"Section 6.4 Easements. Lot {number} is subject to the following: (a) a drainage easement "
+        "twenty feet wide along the rear lot line; (b) no fence, shed or other structure within "
+        "thirty feet of the basin."
+    )
+    docread.upload("declaration", _txt(words, "d.txt"), actor=on["board"])
+
+    def answered(question, passages, pages, **_kw):
+        cited = [p["id"] for p in passages if "twenty feet" in p["text"]]
+        summary = "There is a drainage easement twenty feet wide along the rear lot line."
+        reply = {"found": True, "summary": summary, "passages": cited[-1:], "next_step": "none"}
+        return reply | {"intent": "none"}
+
+    fake.sent.clear()
+    phone.add("Is there a drainage easement along the rear line?")
+    with mock.patch("core.ai.answer_question", side_effect=answered):
+        sms_helper.poll()
+    said = _said(fake)
+    assert "I can't put that answer in a text" in said and "twenty feet" not in said
