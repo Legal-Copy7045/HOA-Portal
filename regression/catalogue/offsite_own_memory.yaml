@@ -1,4 +1,4 @@
 # Off-site steps in a container of their own (D-OFFSITE-OWN-MEMORY).
-- feature: "No step that opens the off-site storage runs inside the background worker, and an upload that fails is tried once more; a backup never reads as done when the off-site question could not be asked"
+- feature: "The off-site steps run outside the background worker (except the set-up script run by hand and the download that opens the masked test copy), and an upload that fails is tried once more; a nightly backup or one started by hand fails when the off-site question could not be asked (one before an update or a restore warns)"
   since: "0.243.1"
   match: ["^unit:core/tests/test_safety_backup_offsite\\.py::test_(an_upload_|no_off_site_step|a_question_|a_database_that_is_away|a_second_try)"]

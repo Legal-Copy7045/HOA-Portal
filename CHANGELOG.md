@@ -20,7 +20,7 @@ Backups reach the off-site storage also when the portal's background worker is u
 - The steps that use the off-site storage (sending a backup, listing and removing old ones, the lock check, fetching one for a restore or a recovery test) no longer share the background worker's memory. Together they could pass its limit; the server then stopped the worker, and the backup's off-site copy failed even for a very small file.
 - The list of off-site backups, read every 15 minutes, can no longer stop the background worker in the same way.
 - A file that doesn't reach the off-site storage is sent once more after 20 seconds before the backup is reported as failed.
-- A backup that couldn't find out whether off-site storage is set up is reported as failed, no longer as a backup without off-site storage.
+- A nightly backup or one you start yourself that can't find out whether off-site storage is set up is reported as failed, no longer as a backup without off-site storage. The backup made before an update or a restore warns and goes on, because the copy on the server is enough there.
 
 ## 0.243.0 — 2027-01-01
 
