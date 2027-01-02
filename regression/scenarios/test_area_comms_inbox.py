@@ -356,6 +356,13 @@ def test_inbox_views_090_each_reader_sees_the_views_and_what_waits(
     count = my_items.nav_counts(user).get("inbox", 0)
     assert count == (0 if who == "auditor" else inbox_list.counts(user)["needs"])
     assert effects.nothing_changed(), effects.changes()
+    # The sort they chose last opens every view for them, and only them (D-INBOX-SORT).
+    chosen = {"view": "unknown", "sort": "newest", "sort_was": "oldest"}
+    assert client.get(reverse("inbox"), chosen)["Location"].endswith("?view=unknown")
+    newest = '<option value="newest" selected>'
+    assert newest in page(client, reverse("inbox"), {"view": "needs"})
+    other = "manager" if who != "manager" else "president"
+    assert newest not in page(as_(other), reverse("inbox"), {"view": "needs"})
 
 
 @pytest.mark.scenario("inbox.access", persona="auditor")

@@ -25,6 +25,7 @@ from django.db.models import Count, Min, Q
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.services import set_inbox_sort
 from comms import inbox_one
 from core import policy
 from core.scoping import system_access
@@ -345,8 +346,39 @@ def default_sort(view: str, *, closed: bool = False) -> str:
     return "oldest"
 
 
-def clean_sort(value, view: str, *, closed: bool = False) -> str:
-    return value if value in dict(SORTS) else default_sort(view, closed=closed)
+def own_sort(user, view: str, *, closed: bool = False) -> str:
+    """The order a view opens in for this login (D-INBOX-SORT): the sort they chose last, in any
+    view, else the view's own. Nothing is due in Filed, Junk, Everything, Snoozed and closed
+    questions, so "Reply due soonest" leaves those as they were."""
+    chosen = getattr(user, "inbox_sort", "")
+    if chosen not in dict(SORTS) or (chosen == "due" and (view in NOT_WAITING or closed)):
+        return default_sort(view, closed=closed)
+    return chosen
+
+
+def clean_sort(value, user, view: str, *, closed: bool = False) -> str:
+    return value if value in dict(SORTS) else own_sort(user, view, closed=closed)
+
+
+def take_sort(user, params) -> tuple[dict, bool]:
+    """The toolbar's GET without its sort fields, and whether its sort was a new choice, now
+    saved for this login (D-INBOX-SORT).
+
+    The toolbar always sends Sort, also when someone only searched or changed the view, so it
+    says with ``sort_was`` which order the page opens in by itself: only another one is a
+    choice. A link with ``?sort=`` alone shows that order once and saves nothing."""
+    if "sort_was" not in params:
+        return params, False
+    params = params.copy()
+    was = params.pop("sort_was")[-1]
+    sort = params.get("sort", "")
+    params.pop("sort", None)
+    if sort not in dict(SORTS) or sort == was:
+        return params, False
+    set_inbox_sort(user, sort)
+    if sort != own_sort(user, params.get("view", ""), closed=params.get("closed") == "1"):
+        params["sort"] = sort  # "due" where nothing is due: shown this once
+    return params, True
 
 
 def clean_show(value) -> str:
