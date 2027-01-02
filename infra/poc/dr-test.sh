@@ -149,7 +149,7 @@ if pgrep -f 'infra/poc/(backup|restore-portal|restore-drill|reseed-demo)\.sh' >/
 fi
 dr_teardown >/dev/null 2>&1 || true   # a copy an earlier test left behind
 NOW="$(date -u +%Y-%m-%dT%H%MZ)"
-LISTED="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --list 2>/dev/null)" \
+LISTED="$("${LIVE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --read-only --list 2>/dev/null)" \
   || stop refused preflight "The off-site bucket could not be listed with the read-only key (is it saved on Keys and connections?)."
 REMOTE="$(printf '%s\n' "$LISTED" | offsite_pick "$NOW")" \
   || stop failed download "No complete backup was found in the off-site bucket."
@@ -158,7 +158,7 @@ check preflight 1 "nothing else running; read-only key lists the bucket"
 STEP=disk_space
 # An unknown size is never taken for an empty backup: the download shares the
 # live portal's disk.
-SIZE_KB="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --size "$REMOTE" 2>/dev/null)" || SIZE_KB=""
+SIZE_KB="$("${LIVE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --read-only --size "$REMOTE" 2>/dev/null)" || SIZE_KB=""
 SIZE_KB="$(printf '%s' "$SIZE_KB" | tr -d '[:space:]')"
 [[ "$SIZE_KB" =~ ^[1-9][0-9]{0,11}$ ]] \
   || stop refused disk_space "The backup's size could not be read from the off-site bucket, so the disk space it needs is not known. Nothing was downloaded; run the test again."
@@ -176,7 +176,7 @@ T0="$(date +%s)"
 echo "==> Downloading off-site backup $REMOTE with the read-only key"
 DL="$(mktemp -d "$DR_DOWNLOAD_ROOT/hoa-dr-test.XXXXXX")"; chmod 700 "$DL"
 for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 MANIFEST.json APP_VERSION; do
-  if ! "${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --name "$REMOTE-$f" >"$DL/$f" 2>/dev/null; then
+  if ! "${LIVE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --read-only --name "$REMOTE-$f" >"$DL/$f" 2>/dev/null; then
     rm -f "$DL/$f"
     case "$f" in MANIFEST.json|APP_VERSION) ;; *) stop failed download "$f could not be fetched with the read-only key." ;; esac
   fi

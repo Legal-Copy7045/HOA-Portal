@@ -994,13 +994,15 @@ pending_services_words() {
 
 # services_not_ready <service>...: the named services that are not running (or
 # not healthy, where they have a health check), space separated (needs
-# COMPOSE). Every one of them when docker compose cannot say.
+# COMPOSE). Every one of them when docker compose cannot say. A one-off container (an off-site
+# step's, named <project>-worker-run-<id>) never stands in for the service.
 services_not_ready() {
-  local out want svc state health found missing=""
-  out="$("${COMPOSE[@]}" ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' </dev/null 2>/dev/null)" || out=""
+  local out want svc state health name found missing=""
+  out="$("${COMPOSE[@]}" ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.Name}}' </dev/null 2>/dev/null)" || out=""
   for want in "$@"; do
     found=0
-    while IFS='|' read -r svc state health _; do
+    while IFS='|' read -r svc state health name; do
+      [[ "$name" != *-"$want"-run-* ]] || continue
       if [ "$svc" = "$want" ] && [ "$state" = "running" ] \
          && { [ -z "$health" ] || [ "$health" = "healthy" ]; }; then found=1; fi
     done <<<"$out"

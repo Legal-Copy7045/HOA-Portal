@@ -20,9 +20,18 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--name", required=True)
+        parser.add_argument(
+            "--again",
+            type=int,
+            metavar="BYTES",
+            help="a second try: done when a file of this size is there already",
+        )
 
-    def handle(self, *args, name, **opts):
+    def handle(self, *args, name, again=None, **opts):
         try:
+            if again is not None and offsite.stored_size(name) == again:
+                self.stdout.write(f"{name} was off-site already ({again} bytes).")
+                return
             size = offsite.push(name, sys.stdin.buffer)
         except offsite.OffsiteError as exc:
             raise CommandError(str(exc)) from exc

@@ -11,6 +11,32 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.244.0 — 2027-01-02
+
+The portal follows more of each person's own choices: emails come in the colors they picked, the contact card for its texts shows the helper they picked, and the Inbox keeps the order they chose last. Everyone is also asked once to review their text message settings. Nothing needs to be done after installing.
+
+### Added
+
+- The dashboard and My items have a to-do, Review your text message settings, for everyone who can receive texts while texts are turned on. Reviewing the settings or pressing Dismiss removes it for good.
+- The Inbox keeps the order each person chose last under Sort, in every view and on every device. Until someone chooses, each view keeps its usual order.
+
+### Changed
+
+- Emails are drawn in the color scheme and the light or dark mode their reader picked under My profile, Appearance. People without a login or without a pick, an address two logins share and emails to several people at once keep the green. Some mail programs change an email's colors in their own dark mode.
+- The main button in green emails is a lighter green when a mail program shows the email dark.
+- The contact card for the number our texts come from has the association's name as its first name, and its picture is the helper each person picked; without a pick it is the board's logo, or the leaf in the person's color scheme. My profile offers the card again beside the helper, because a phone keeps the old one.
+
+## 0.243.1 — 2027-01-02
+
+Backups reach the off-site storage also when the portal's background worker is using most of its memory. Nothing needs to be done after installing.
+
+### Fixed
+
+- The steps that use the off-site storage (sending a backup, listing and removing old ones, the lock check, fetching one for a restore or a recovery test) no longer share the background worker's memory. Together they could pass its limit; the server then stopped the worker, and the backup's off-site copy failed even for a very small file.
+- The list of off-site backups, read every 15 minutes, can no longer stop the background worker in the same way.
+- A file that doesn't reach the off-site storage is sent once more after 20 seconds before the backup is reported as failed.
+- A nightly backup or one you start yourself that can't find out whether off-site storage is set up is reported as failed, no longer as a backup without off-site storage. The backup made before an update or a restore warns and goes on, because the copy on the server is enough there.
+
 ## 0.243.0 — 2027-01-01
 
 The portal can tell its provider's control portal once a day which version it runs, how many homes the community has and how much was used. It is off until a sysadmin connects it, and the control portal can change nothing here.

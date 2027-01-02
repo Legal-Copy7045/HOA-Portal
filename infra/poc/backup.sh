@@ -126,7 +126,11 @@ MADE="$DEST"
 remove_unfinished() { [ -f "$MADE/HMAC-SHA256" ] || rm -rf -- "$MADE"; }
 trap remove_unfinished EXIT
 read -ra WEB <<<"$(service_command web)"
-read -ra WORKER <<<"$(service_command worker)"
+# What opens the off-site bucket never runs inside the worker: that needs about 160 MB, and
+# with both over the worker's limit the server kills the larger one, the worker, and the
+# upload with it (D-OFFSITE-OWN-MEMORY). Its own container has the worker's keys and limits.
+WORKER=(run --rm -T --no-deps worker)
+export COMPOSE_PROGRESS=quiet  # no "Container ... Created" lines in the task's output
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY_FILE"; }
 
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
@@ -191,14 +195,23 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 # HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
 NOT_SENT=""  # which file did not go, and why where the upload could not say so itself
 copy_offsite() {
-  local f rc
+  local f rc try again
   for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
-    "${COMPOSE[@]}" "${WORKER[@]}" python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" && continue
-    rc=$?
+    again=()
+    for try in 1 2; do
+      rc=0
+      "${COMPOSE[@]}" "${WORKER[@]}" python manage.py push_backup --name "$STAMP-$f" "${again[@]}" \
+        < "$DEST/$f" || rc=$?
+      [ "$rc" -ne 0 ] || continue 2
+      [ "$try" -eq 1 ] || break
+      echo "    $f did not go (exit $rc). Trying once more."
+      again=(--again "$(stat -c %s "$DEST/$f")")  # there after all? The lock lets nothing replace it
+      sleep "${OFFSITE_RETRY_SECONDS:-20}"
+    done
     NOT_SENT="Not sent: $f"
     # Killed from outside: the upload had no chance to print a reason.
-    [ "$rc" -ne 137 ] || NOT_SENT="$NOT_SENT (the server stopped the upload, most likely because the worker's memory ran out)"
+    [ "$rc" -ne 137 ] || NOT_SENT="$NOT_SENT (the server stopped the upload, most likely because memory ran out)"
     return 1
   done
 }
@@ -207,10 +220,17 @@ offsite_is() { "${COMPOSE[@]}" "${WORKER[@]}" python manage.py offsite_configure
 # Off-site backups are set up on Keys and connections (D136; the keys are
 # read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
 WRITE_KEY=0
+BUCKET=3
 offsite_is --for-upload || WRITE_KEY=$?
-# 1 is "no write key here". Anything else is no answer (the release before this one still runs
-# after a failed update and doesn't know the question): try the copy, as before.
-if [ "$WRITE_KEY" -eq 0 ] || { [ "$WRITE_KEY" -ne 1 ] && offsite_is; }; then
+# 3 is "no". Anything else is no answer (the container could not start, the database is away):
+# try the copy, which then fails and says so. A backup never passes as "no bucket set up"
+# because the question could not be asked. (0.243.0 and older say "no" with 1: after an update
+# that stopped halfway, a server without a bucket reports a failed copy until the next one.)
+if [ "$WRITE_KEY" -eq 3 ]; then
+  BUCKET=0
+  offsite_is || BUCKET=$?
+fi
+if [ "$WRITE_KEY" -ne 3 ] || { [ "$BUCKET" -ne 0 ] && [ "$BUCKET" -ne 3 ]; }; then
   echo "==> Copying off-site"
   if copy_offsite; then
     if ! "${COMPOSE[@]}" "${WEB[@]}" python manage.py backup_heartbeat --kind offsite; then
@@ -223,7 +243,7 @@ if [ "$WRITE_KEY" -eq 0 ] || { [ "$WRITE_KEY" -ne 1 ] && offsite_is; }; then
     [ "$HERE_IS_ENOUGH" -eq 1 ] || { echo "ERROR: the off-site copy failed; the copy on this server is complete. $NOT_SENT." >&2; exit 1; }
     echo "WARNING: the off-site copy failed; this backup is on this server only. $NOT_SENT."
   fi
-elif offsite_is; then
+elif [ "$BUCKET" -eq 0 ]; then
   # A new server with the recovery kit's read-only key.
   if [ "$HERE_IS_ENOUGH" -eq 1 ]; then
     echo "    (the off-site bucket's write key is not on this server; local copy only)"
