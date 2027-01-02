@@ -114,7 +114,8 @@
    "title": "The to-do shows in the visit that runs the setup steps for everyone without a finished owner setup",
    "file": "community/checklist.py",
    "line": 780,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "ded707e65, tested"
   },
   {
    "id": "SIR-802",
@@ -122,7 +123,8 @@
    "title": "During the pre-launch message hold people are told to review texts, but their code is refused",
    "file": "community/checklist.py",
    "line": 780,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "ded707e65, tested"
   },
   {
    "id": "SIR-803",
@@ -130,7 +132,8 @@
    "title": "After an account recovery the to-do asks for a change the services refuse until the lock ends",
    "file": "community/checklist.py",
    "line": 779,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "ded707e65, tested"
   },
   {
    "id": "SIR-804",
@@ -138,7 +141,8 @@
    "title": "The optional texts to-do takes the yellow top step over Finish setting up, and ranks above undated board work",
    "file": "community/checklist.py",
    "line": 784,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "ded707e65, tested"
   },
   {
    "id": "SIR-805",
@@ -146,7 +150,8 @@
    "title": "Dismiss on My items drops the side the person was looking at",
    "file": "comms/pwa_views.py",
    "line": 313,
-   "outcome": "open"
+   "outcome": "fixed",
+   "note": "ded707e65, tested"
   }
  ]
 }
