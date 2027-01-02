@@ -224,7 +224,8 @@ BUCKET=3
 offsite_is --for-upload || WRITE_KEY=$?
 # 3 is "no". Anything else is no answer (the container could not start, the database is away):
 # try the copy, which then fails and says so. A backup never passes as "no bucket set up"
-# because the question could not be asked.
+# because the question could not be asked. (0.243.0 and older say "no" with 1: after an update
+# that stopped halfway, a server without a bucket reports a failed copy until the next one.)
 if [ "$WRITE_KEY" -eq 3 ]; then
   BUCKET=0
   offsite_is || BUCKET=$?

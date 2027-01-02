@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from django.core.management import call_command
+from django.db import OperationalError
 
 from core import credentials, offsite
 from core.tests.script_env import loader_env
@@ -209,6 +210,21 @@ def test_a_backup_that_goes_off_site_is_recorded_and_no_bucket_is_said(tmp_path)
     (tmp_path / "none").mkdir()
     code, out, calls = _copy(tmp_path / "none", keep=SAFETY, bucket=False)
     assert code == 0 and "no off-site bucket set up" in out and "push_backup" not in calls
+
+
+@pytest.mark.parametrize("question", [(), ("--for-upload",)])
+def test_a_database_that_is_away_never_means_no_bucket(settings, monkeypatch, question):
+    settings.BACKUP_S3_BUCKET = settings.BACKUP_S3_READ_BUCKET = ""
+
+    def away():
+        raise OperationalError("made-up: the database is away")
+
+    credentials.forget()
+    assert _exit_code(*question) == 3
+    monkeypatch.setattr(credentials, "_load", away)
+    credentials.forget()
+    with pytest.raises(OperationalError):  # manage.py ends with 1, and the copy is tried
+        _exit_code(*question)
 
 
 def _exit_code(*args) -> int:

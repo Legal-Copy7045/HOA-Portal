@@ -34,7 +34,12 @@ class Command(BaseCommand):
                 sys.exit(1)
             self.stdout.write(saved.value)
             return
-        if not (offsite.can_upload() if for_upload else offsite.configured()):
-            sys.exit(NO)
+        ask = offsite.can_upload if for_upload else offsite.configured
+        if not ask():
+            # A database that is away reads as "nothing saved" (credentials.state): read it once
+            # more here, where its error ends this with 1, before "no" is the answer.
+            credentials._load()
+            if not ask():
+                sys.exit(NO)
         if name:
             self.stdout.write(offsite.bucket())

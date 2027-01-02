@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-8oopua",
- "reviewed_commit": "3f503ed6274fe0f8416fd422e1c1193c733d2165",
- "reviewed_at": "2027-01-02 13:54 UTC",
- "reviewer": "release-security-review",
+ "reviewed_commit": "c36ab544fc8a4c28bc82b15c67d8f250a43444a4",
+ "reviewed_at": "2027-01-02 14:04 UTC",
+ "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 1,
  "findings": [
   {
    "id": "BUG-001",
@@ -105,6 +105,24 @@
    "line": 134,
    "outcome": "fixed",
    "note": "Same fix as SEC-001."
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "An off-site question asked without a database still reads as 'no off-site bucket' (BUG-001 fix incomplete)",
+   "file": "core/management/commands/offsite_configured.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "The database is read once more before 'no' is the answer; its error ends the question with 1 and the copy is tried."
+  },
+  {
+   "id": "SIR-002",
+   "severity": "low",
+   "title": "With the new script and the release before it still running, a portal without an off-site bucket fails every nightly backup, and the second upload try can never work",
+   "file": "infra/poc/backup.sh",
+   "line": 232,
+   "outcome": "not-real",
+   "note": "Accepted and written down in backup.sh and D-OFFSITE-OWN-MEMORY: only after an update that stopped halfway, on a server without a bucket; it says failed, never the reverse."
   }
  ]
 }
