@@ -125,6 +125,6 @@ dump_masked() {
     pg_dump -h 127.0.0.1 -U "$OWNER_USER" -d "$COPY_DB" -Fc --no-owner --no-acl </dev/null \
     && printf 'HOA-MASKED-DUMP-WHOLE'
 }
-dump_masked | "${COMPOSE[@]}" exec -T worker python manage.py testcopy_seal --stamp "$STAMP"
+dump_masked | "${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py testcopy_seal --stamp "$STAMP"
 
 echo "Sent a masked copy of the backup of $STAMP to the test box (test-copies/ in the backup bucket)."

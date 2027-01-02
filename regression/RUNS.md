@@ -8,6 +8,7 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2027-01-02 14:04 | `14eeb08db` | 0.243.1 | delta (security review) | - | - | - | - | no stages run | 10 low, 3 info (found before release) | [review](reviews/release-02431.md) |
 | 2027-01-01 18:04 | `17d58f023` | 0.243.0 | full (security review) | - | - | - | - | no stages run | 1 medium, 12 low, 4 info (found before release) | [review](reviews/release-02430.md) |
 | 2027-01-01 13:25 | `a8b9356dc` | 0.242.0 | full (security review) | - | - | - | - | no stages run | 3 medium, 8 low, 2 info (found before release) | [review](reviews/release-02420.md) |
 | 2027-01-01 09:32 | `7c4ed4462` | 0.239.0 | full (full check) | 1871 | 0 | 6 | 726 | none | 1 medium, 1 low, 3 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) · [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |

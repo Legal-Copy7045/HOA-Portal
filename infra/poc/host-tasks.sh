@@ -98,7 +98,7 @@ host_task_command() {
       TASK_MINUTES=15; TASK_NEEDS_APPROVAL=1
       TASK_CMD=("${COMPOSE[@]}" exec -T worker python manage.py start_record_chain --reason restart) ;;
     offsite_lock_check)
-      TASK_MINUTES=5; TASK_CMD=("${COMPOSE[@]}" exec -T worker python manage.py check_offsite_lock) ;;
+      TASK_MINUTES=5; TASK_CMD=(env COMPOSE_PROGRESS=quiet "${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py check_offsite_lock) ;;
     harden_host)
       # The Ubuntu Pro token saved in the portal, when there is one, comes
       # sealed (D136) and reaches harden-host.sh through a root-only file.
@@ -454,7 +454,7 @@ SQL
   if [ "$where" = local ]; then
     host_local_backup_ok "$stamp" || return 1
   else
-    "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --list 2>/dev/null \
+    "${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py pull_backup --list 2>/dev/null \
       | LC_ALL=C tr -cd '0-9TZ\n-' | grep -Fxq -- "$stamp" || return 1
   fi
   TASK_BACKUP="$value"; TASK_BACKUP_WHERE="$where"; TASK_BACKUP_STAMP="$stamp"
@@ -512,9 +512,10 @@ SQL
 }
 
 # publish_offsite_points: the off-site list (a bucket listing, so every 15
-# minutes and after each task, not every minute).
+# minutes and after each task, not every minute). In a container of its own: inside the
+# worker it took a third of that one's memory each time (D-OFFSITE-OWN-MEMORY).
 publish_offsite_points() {
-  "${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true
+  "${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true
 }
 
 # host_task_clean [width]: printable ASCII only (no control or escape
