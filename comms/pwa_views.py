@@ -310,7 +310,12 @@ def texts_todo_dismiss(request):
     messages.success(
         request, "We won't show that again. Your text settings are always on My profile."
     )
-    return redirect("my_items" if request.POST.get("from") == "my_items" else "home")
+    if request.POST.get("from") != "my_items":
+        return redirect("home")
+    # Back to the same side of My items (the page's own ?side= values only).
+    side = request.POST.get("side", "")
+    query = f"?side={side}" if side in ("home", "board", "all") else ""
+    return redirect(reverse("my_items") + query)
 
 
 class UrgentNoticeForm(forms.Form):

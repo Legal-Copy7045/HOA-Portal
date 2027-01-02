@@ -192,6 +192,7 @@ def this_week(
     ranked = sorted(
         listed,
         key=lambda i: (
+            i.kind == TEXTS_KIND,  # optional: after everything else
             not my_items.decide_now(i, today),
             not (i.due and i.due < today),
             i.kind != "owe",
@@ -1385,15 +1386,17 @@ def drop_pay_rows(steps: Week, balances: list[dict]) -> None:
 def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | None:
     """The top of "For you to do" (owner 2026-12-03, mockup approved): money
     owed always comes first (owner 2026-12-03); otherwise the most urgent of
-    the person's own items other than the Getting started row, with about
-    how long it takes and its one button; else simply the first step."""
+    the person's own items other than the Getting started row and the optional
+    review of text settings, with about how long it takes and its one button;
+    else the Getting started row, else simply the first step."""
     today = today or timezone.localdate()
     every = list(steps.rows) + list(steps.more)
     if not every:
         return None
     owed = [r for r in every if r.item.kind == "owe"]
-    rows = [r for r in every if r.item.kind != "checklist"]
-    r = owed[0] if owed else (rows[0] if rows else every[0])
+    rows = [r for r in every if r.item.kind not in ("checklist", TEXTS_KIND)]
+    setup = [r for r in every if r.item.kind == "checklist"]
+    r = (owed or rows or setup or every)[0]
     item = r.item
     voting = item.area == "Voting" or item.kind in (BALLOT, BALLOT_GROUP)
     when = ""

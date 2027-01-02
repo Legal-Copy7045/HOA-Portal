@@ -119,7 +119,10 @@ def decide_now(item: Item, today: datetime.date | None = None) -> bool:
 def priority(item: Item) -> tuple:
     """Sort key for a shortened list: decisions due within a week, then
     overdue, then items with a legal deadline, then anything else with a due
-    date, soonest first; the rest keep their order (sorted() is stable)."""
+    date, soonest first; the rest keep their order (sorted() is stable), the
+    optional review of one's text settings last."""
+    if item.kind == TEXTS_KIND:
+        return (4, datetime.date.max)
     if decide_now(item):
         rank = -1
     elif item.overdue:

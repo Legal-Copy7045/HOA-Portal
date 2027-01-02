@@ -745,6 +745,17 @@ def payment_item(user, request=None):
     )
 
 
+def setting_up(user, now=None) -> bool:
+    """A new login, or someone partway through or just done with the owner setup steps, within
+    HOLD_HOURS: ``first_visit`` also for those with no steps (a tenant, the manager) and
+    those who leave them midway."""
+    from community import owner_setup
+
+    now = now or timezone.now()
+    since = [t for t in (user.date_joined, owner_setup.last_step_at(user)) if t]
+    return any(now - t < datetime.timedelta(hours=HOLD_HOURS) for t in since)
+
+
 def texts_settled(marks) -> bool:
     """This login reviewed its text settings or doesn't want to be asked."""
     from community.models import HelpMark
@@ -769,15 +780,22 @@ def dismiss_texts(user) -> None:
 def texts_item(user, request=None):
     """My items' "Review your text message settings" (owner 2027-01-02: "for each person",
     "not part of the initial sign up", "they can dismiss it and it'll never come back"), or
-    None. For everyone who may choose texts, while texts can really be sent; a later visit
-    than the setup steps (``first_visit``). Agreeing to urgent texts in the setup steps does
-    not count as a review: the other kinds are chosen on My profile only."""
-    from comms import sms
+    None. For everyone who may choose texts, while it can really be done: texts can be sent,
+    the message hold lets this login's code through, and no recovery lock refuses the change
+    (read last: most people are out before it). Not while they set up (``setting_up``).
+    Agreeing to urgent texts in the setup steps does not count as a review: the other kinds
+    are chosen on My profile only."""
+    from accounts import recovery
+    from comms import mailhold, sms
     from core.my_items import HOME, TEXTS_KIND, Item
 
     if not (policy.can(user, "sms.opt_in") and sms.available(request)):
         return None
-    if texts_settled(_marks(user)) or first_visit(user) or not sms.can_send():
+    if texts_settled(_marks(user)) or setting_up(user) or not sms.can_send():
+        return None
+    if mailhold.number_code_held(user):
+        return None
+    if recovery.lock_floor() and recovery.locked_until(user):
         return None
     url = reverse("my_profile") + "#text-choices"
     return Item(
