@@ -6473,3 +6473,12 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 **Off until it is connected**: a sysadmin saves the address and the community's key on Keys and connections, after one real check-in as the test; the board is told, as for every key. One sysadmin is enough, like the outside heartbeat: nothing personal or financial is behind it. A new address needs the key typed again.
 
 **Trade-off**: an outside system learns how busy the portal is. The board should agree before the live portal is connected.
+
+## D-INBOX-SORT. The Inbox keeps the sort each person chose last (owner, 2027-01-02)
+
+**Owner's request**: "make the inbox remember the sort settings, I like newest first, but other board members might want something else - it should remember last setting."
+
+- **One choice per login, for every view and device** (`User.inbox_sort`), like Appearance (D182): a display choice, never a permission, not audited. Until someone chooses, each view keeps its own order.
+- **Records requests follow it too.** Someone who chose Newest first no longer sees the nearest deadline first there; the due date stays on each row and on the view's count.
+- **Only changing Sort is a choice.** The toolbar sends Sort with every search and view change, so it also says which order the page would open in; the same one saves nothing, nor does a link with a sort.
+- **Show isn't kept**: a filter nobody remembers setting would hide mail.

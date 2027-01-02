@@ -1253,3 +1253,14 @@ def set_units(user, temp_unit: str, wind_unit: str) -> None:
         raise ValueError("Choose one of the units shown.")
     User.objects.filter(pk=user.pk).update(temp_unit=temp_unit, wind_unit=wind_unit)
     user.temp_unit, user.wind_unit = temp_unit, wind_unit
+
+
+def set_inbox_sort(user, sort: str) -> None:
+    """The Inbox's sort this login chose last (D-INBOX-SORT), on every device. A display choice
+    of the person's own; not audited, like Appearance (D182)."""
+    if user is None or not user.is_authenticated:
+        raise PermissionError("Sign in first.")
+    if sort not in ("oldest", "newest", "due"):
+        raise ValueError("Choose one of the orders shown.")
+    User.objects.filter(pk=user.pk).update(inbox_sort=sort)
+    user.inbox_sort = sort

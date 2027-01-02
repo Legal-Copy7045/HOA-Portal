@@ -345,6 +345,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "helper": K,  # D-HELPERS: a display choice
         "temp_unit": K,  # D-WEATHER-WIDGET: a display choice
         "wind_unit": K,
+        "inbox_sort": K,  # D-INBOX-SORT: a display choice
     },
     "accounts.Invitation": {"email": EMAIL, "token_hash": HASH, "past_hashes": CLEAR},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
