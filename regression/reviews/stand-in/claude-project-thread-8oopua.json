@@ -1,0 +1,110 @@
+{
+ "branch": "claude/project-thread-8oopua",
+ "reviewed_commit": "3f503ed6274fe0f8416fd422e1c1193c733d2165",
+ "reviewed_at": "2027-01-02 13:54 UTC",
+ "reviewer": "release-security-review",
+ "status": "done",
+ "passes": 3,
+ "findings": [
+  {
+   "id": "BUG-001",
+   "severity": "low",
+   "title": "An off-site step that cannot start is read as \"no off-site bucket\", and the backup passes",
+   "file": "infra/poc/backup.sh",
+   "line": 226,
+   "outcome": "fixed",
+   "note": "'No' has its own exit code, 3; any other answer tries the copy, which then fails loudly."
+  },
+  {
+   "id": "BUG-002",
+   "severity": "low",
+   "title": "A one-off worker container makes a stopped or crashing worker count as running",
+   "file": "infra/poc/lib.sh",
+   "line": 1000,
+   "outcome": "fixed",
+   "note": "services_not_ready leaves one-off containers out by name; seen with real containers."
+  },
+  {
+   "id": "BUG-003",
+   "severity": "low",
+   "title": "The second upload try cannot succeed when the first one had already stored the file in a locked bucket",
+   "file": "infra/poc/backup.sh",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "The second try takes a file of the same size that is there already."
+  },
+  {
+   "id": "SEC-001",
+   "severity": "low",
+   "title": "The decrypted masked dump is now also written to Docker's log on the test box, and that copy is not shredded",
+   "file": "infra/poc/refresh-test-copy.sh",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "That one download runs inside the worker again, so nothing of it reaches Docker's log."
+  },
+  {
+   "id": "SEC-002",
+   "severity": "low",
+   "title": "A container that cannot be started reads as 'no off-site bucket set up', and the nightly backup passes without an off-site copy",
+   "file": "infra/poc/backup.sh",
+   "line": 215,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-001."
+  },
+  {
+   "id": "SEC-003",
+   "severity": "info",
+   "title": "The second upload try cannot succeed when the first one's file already reached a locked bucket",
+   "file": "infra/poc/backup.sh",
+   "line": 201,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-003."
+  },
+  {
+   "id": "EXP-001",
+   "severity": "low",
+   "title": "An off-site check whose container cannot start reads as 'no bucket set up', and the nightly backup succeeds without an off-site copy",
+   "file": "infra/poc/backup.sh",
+   "line": 220,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-001."
+  },
+  {
+   "id": "EXP-002",
+   "severity": "low",
+   "title": "Off-site commands run with the portal down create its network before the outbound firewall covers it",
+   "file": "infra/poc/setup-offsite-backups.sh",
+   "line": 36,
+   "outcome": "catch-up",
+   "note": "The set-up script and the runbook run inside the worker again. Left: restore-drill.sh --from-offsite run by hand while the portal is down.",
+   "issue": "#838"
+  },
+  {
+   "id": "EXP-003",
+   "severity": "low",
+   "title": "A one-off worker container makes a stopped background worker look running",
+   "file": "infra/poc/lib.sh",
+   "line": 1000,
+   "outcome": "fixed",
+   "note": "Same fix as BUG-002."
+  },
+  {
+   "id": "EXP-004",
+   "severity": "info",
+   "title": "A step cut off by its time limit leaves its container running with the worker's keys",
+   "file": "infra/poc/host-tasks.sh",
+   "line": 101,
+   "outcome": "not-real",
+   "note": "Accepted: as with exec before, the step ends by itself; written down in D-OFFSITE-OWN-MEMORY."
+  },
+  {
+   "id": "EXP-005",
+   "severity": "info",
+   "title": "The decrypted masked copy also passes through Docker's container log on the test box",
+   "file": "infra/poc/refresh-test-copy.sh",
+   "line": 134,
+   "outcome": "fixed",
+   "note": "Same fix as SEC-001."
+  }
+ ]
+}
