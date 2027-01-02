@@ -988,8 +988,8 @@
   "owned_lot_ids_at": {uses: 1, reason: "ids of the homes that had an owner at one moment, to count homes for a vote; no names leave it"}
   "uncounted_homes": {uses: 1, reason: "homes without an owner"}
 "community/owner_setup.py":
+  "_times.read": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished and last step times"}
   "board_rows": {uses: 1, reason: "owner setup: the board's table on Invitations (invite.send), steps done only"}
-  "finished_at.read": {uses: 1, reason: "the signed-in login's own owner setup progress row (person__user=user), only its finished time"}
   "homes": {uses: 1, reason: "owner setup: the signed-in owner's own homes"}
   "household_autopay": {uses: 1, reason: "owner setup: whether the owner's own home already has autopay, first name and method kind only"}
   "mark": {uses: 1, reason: "owner setup: the signed-in owner's own progress row"}

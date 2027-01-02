@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8t19cq",
- "reviewed_commit": "e4a35cd830a2918e194af512c437631a66992496",
- "reviewed_at": "2027-01-02 15:16 UTC",
+ "reviewed_commit": "c569d01f6b7cf0ae0f238f276138d73f2b5eb769",
+ "reviewed_at": "2027-01-02 15:25 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -152,6 +152,33 @@
    "line": 313,
    "outcome": "fixed",
    "note": "ded707e65, tested"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "low",
+   "title": "The manager, or a board member without a home, never sees the text settings to-do on the dashboard while five other items wait",
+   "file": "core/dashboard_zones.py",
+   "line": 195,
+   "outcome": "not-real",
+   "note": "accepted: an optional to-do comes after work that waits; it stays in My items"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "info",
+   "title": "On a test system without a tester's phone the to-do still asks for a review whose code is refused",
+   "file": "community/checklist.py",
+   "line": 794,
+   "outcome": "not-real",
+   "note": "accepted: a test system only; Dismiss clears it"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "info",
+   "title": "ui-navigation.md still gives the old conditions for the text settings to-do",
+   "file": "docs/claude/ui-navigation.md",
+   "line": 13,
+   "outcome": "fixed",
+   "note": "conditions added"
   }
  ]
 }
