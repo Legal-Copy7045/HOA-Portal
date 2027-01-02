@@ -39,4 +39,4 @@ def text_contact(request):
     policy.require(request.user, "sms.opt_in")
     if not sms.available(request) or not sms.can_send() or not text_info.sending_number():
         raise Http404
-    return text_info.vcard_response()
+    return text_info.vcard_response(request.user)

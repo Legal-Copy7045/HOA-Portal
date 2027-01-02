@@ -5,7 +5,8 @@ association's name and logo instead of an unknown number.
 
 The card holds only what the association already publishes to its owners: its
 name, the sending number, the logo, the portal's address and the board's email
-when the Community settings carry one. Nothing about the person downloading it.
+when the Community settings carry one. Its picture is the leaf in the color
+scheme the person picked (owner 2027-01-02); nothing else is about them.
 """
 
 from __future__ import annotations
@@ -74,9 +75,20 @@ def _fold(line: str) -> str:
     return "".join(out)
 
 
-def vcard() -> str:
+def _picture(user) -> bytes:
+    """The card's picture: the leaf in the color scheme this person picked under
+    My profile, Appearance; the board's own logo as uploaded; the association's
+    green for someone who never picked one (as in emails, D-EMAIL-COLORS)."""
     from community import branding
+    from core import palettes
 
+    scheme = user.color_scheme
+    if scheme in palettes.BY_KEY and branding.current_logo() is None:
+        return (branding.STATIC_DIR / "schemes" / scheme / f"icon-{LOGO_SIZE}.png").read_bytes()
+    return branding.icon_png(LOGO_SIZE)
+
+
+def vcard(user) -> str:
     name = _escape(settings.SITE_NAME)
     lines = [
         "BEGIN:VCARD",
@@ -92,14 +104,14 @@ def vcard() -> str:
         lines.append(f"EMAIL;TYPE=INTERNET:{_escape(email)}")
     lines.append(f"URL:{settings.PORTAL_BASE_URL}")
     lines.append("NOTE:" + _escape("Text messages from the portal come from this number."))
-    logo = base64.b64encode(branding.icon_png(LOGO_SIZE)).decode()
+    logo = base64.b64encode(_picture(user)).decode()
     lines.append(f"PHOTO;ENCODING=b;TYPE=PNG:{logo}")
     lines.append("END:VCARD")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"
 
 
-def vcard_response() -> HttpResponse:
-    response = HttpResponse(vcard(), content_type=VCARD_TYPE)
+def vcard_response(user) -> HttpResponse:
+    response = HttpResponse(vcard(user), content_type=VCARD_TYPE)
     # Inline: an iPhone then opens the card with its own Add button at once;
     # other phones and computers download it and open it in their contacts app.
     response["Content-Disposition"] = 'inline; filename="contact.vcf"'
