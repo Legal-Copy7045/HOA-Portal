@@ -11,6 +11,21 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.244.0 — 2027-01-02
+
+The portal follows more of each person's own choices: emails come in the colors they picked, the contact card for its texts shows the helper they picked, and the Inbox keeps the order they chose last. Everyone is also asked once to review their text message settings. Nothing needs to be done after installing.
+
+### Added
+
+- The dashboard and My items have a to-do, Review your text message settings, for everyone who can receive texts while texts are turned on. Reviewing the settings or pressing Dismiss removes it for good.
+- The Inbox keeps the order each person chose last under Sort, in every view and on every device. Until someone chooses, each view keeps its usual order.
+
+### Changed
+
+- Emails are drawn in the color scheme and the light or dark mode their reader picked under My profile, Appearance. People without a login or without a pick, an address two logins share and emails to several people at once keep the green. Some mail programs change an email's colors in their own dark mode.
+- The main button in green emails is a lighter green when a mail program shows the email dark.
+- The contact card for the number our texts come from has the association's name as its first name, and its picture is the helper each person picked; without a pick it is the board's logo, or the leaf in the person's color scheme. My profile offers the card again beside the helper, because a phone keeps the old one.
+
 ## 0.243.1 — 2027-01-02
 
 Backups reach the off-site storage also when the portal's background worker is using most of its memory. Nothing needs to be done after installing.

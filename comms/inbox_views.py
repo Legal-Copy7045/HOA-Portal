@@ -10,6 +10,7 @@ of owner questions (D179, ``comms.inbox_one``)."""
 from __future__ import annotations
 
 import datetime
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -65,14 +66,14 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         view = keys[0]  # asking for a view never widens it: the first one
     kind, src = inbox_list.source(view)
     closed = view == "owners" and params.get("closed") == "1"
-    sort = inbox_list.clean_sort(params.get("sort"), view, closed=closed)
+    own_sort = inbox_list.own_sort(user, view, closed=closed)
+    sort = inbox_list.clean_sort(params.get("sort"), user, view, closed=closed)
     show = inbox_list.clean_show(params.get("show"))
     q = " ".join(params.get("q", "").split())[: inbox_one.QUERY_MAX]
     context = {
         "view": view,
         "views": inbox_list.views(user, request),
         "sort": sort,
-        "default_sort": inbox_list.default_sort(view, closed=closed),
         "show": show,
         "q": q,
         "closed": closed,
@@ -121,7 +122,7 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
     context["response_days"] = days
     context["late_days"] = days or inbox_list.LATE_DAYS
     keep = {
-        "sort": sort if sort != context["default_sort"] else "",
+        "sort": sort if sort != own_sort else "",
         "show": show,
         "q": q,
         "closed": "1" if closed else "",
@@ -252,7 +253,12 @@ def inbox(request):
     new = inbox_list.new_address(request.GET)
     if new is not None:
         return redirect(new)
-    return render(request, "comms/inbox_one.html", _list_context(request, request.GET))
+    params, chosen = inbox_list.take_sort(user, request.GET)
+    if chosen:
+        # A clean address, so Back or a bookmark never saves an old choice again.
+        query = {k: v for k, v in params.items() if v}
+        return redirect(reverse("inbox") + (f"?{urlencode(query)}" if query else ""))
+    return render(request, "comms/inbox_one.html", _list_context(request, params))
 
 
 @login_required
@@ -433,8 +439,6 @@ def _int_list(values) -> list[int]:
 
 
 def _list_query(params, *, with_page: bool = True) -> str:
-    from urllib.parse import urlencode
-
     names = ("view", "show", "q", "tag", "sort", "group", "closed") + (
         ("page",) if with_page else ()
     )

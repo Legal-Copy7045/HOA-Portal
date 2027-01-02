@@ -1551,6 +1551,8 @@ details.menu-details > .panel-body br { display: none; }
 .todo-link.todo-row { position: relative; }
 .todo-link .todo-main { text-decoration: none; }
 .todo-link .todo-main::after { content: ""; position: absolute; inset: 0; }
+/* Dismiss inside a row: above the link that covers the whole row. */
+.todo-link .step-links { position: relative; z-index: 1; display: block; width: fit-content; }
 .todo-link:hover .todo-main { color: var(--green-700); text-decoration: underline; }
 .todo-link:has(.todo-main:focus-visible) { outline: 2px solid var(--green-700); outline-offset: 2px; border-radius: 6px; }
 .list > li.todo .todo-action { flex: none; }
@@ -2996,6 +2998,8 @@ details.rollout-recipients { margin-top: .75rem; }
 .need-text { display: flex; flex-direction: column; gap: .1rem; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .need-text strong { color: var(--ink); }
 .need-text .step-links button.link { padding: 0; min-height: 0; font-size: inherit; color: var(--green-700); }
+/* On a phone the row's font size is 0 (it hides the separators), so the words need their own. */
+@media (max-width: 640px) { .need-text .step-links button.link { font-size: .9rem; } }
 .need-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .need-actions .btn { min-height: 44px; }
 .plain-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }

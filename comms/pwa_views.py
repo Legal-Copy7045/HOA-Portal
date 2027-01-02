@@ -243,8 +243,10 @@ def sms_verify(request):
         number = sms.confirm(user=request.user, code=request.POST.get("code", ""), request=request)
     except sms.SmsError as exc:
         return _to_texts(request, "danger", str(exc))
+    from community import checklist
     from community.services import text_choices
 
+    checklist.texts_reviewed(request.user)
     chosen = text_choices(request.user) or {}
     if not any(chosen.values()):
         words = f"Your number {sms.masked(number)} is confirmed. Choose which texts you get."
@@ -294,6 +296,26 @@ def sms_choices(request):
             else "Text choices saved: all texts are off. Your number stays on file.",
         )
     return redirect(reverse("my_profile") + "#text-choices")
+
+
+@login_required
+@require_POST
+def texts_todo_dismiss(request):
+    """Dismiss on the "Review your text message settings" to-do (owner 2027-01-02): gone for
+    this login for good. No id in the URL; the settings themselves don't change."""
+    from community import checklist
+
+    policy.require(request.user, "sms.opt_in")
+    checklist.dismiss_texts(request.user)
+    messages.success(
+        request, "We won't show that again. Your text settings are always on My profile."
+    )
+    if request.POST.get("from") != "my_items":
+        return redirect("home")
+    # Back to the same side of My items (the page's own ?side= values only).
+    side = request.POST.get("side", "")
+    query = f"?side={side}" if side in ("home", "board", "all") else ""
+    return redirect(reverse("my_items") + query)
 
 
 class UrgentNoticeForm(forms.Form):

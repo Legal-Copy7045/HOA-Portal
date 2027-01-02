@@ -581,6 +581,7 @@ def _units_context(user) -> dict | None:
 
 def _helper_context(request) -> dict:
     """My profile -> Your helper, while the help assistant is on for this person."""
+    from comms import text_info
     from community import assistant, helpers
     from core import features
 
@@ -593,6 +594,8 @@ def _helper_context(request) -> dict:
         "helper_choices": helpers.picker(user),
         "helper_default": helpers.community_default(),
         "helper_own": getattr(user, "helper", ""),
+        # The contact card for our texts shows the helper (D-TEXT-CHOICES).
+        "card_note": text_info.card_note(request),
     }
 
 

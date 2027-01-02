@@ -16,6 +16,7 @@ import re
 
 import pytest
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -452,6 +453,106 @@ def test_sort_oldest_newest_and_due(client, world):
     html = page(client, board, view="unknown", sort="sideways").content.decode()
     assert '<option value="oldest" selected>' in html
     assert '<option value="due" selected>' in page(client, board, view="records").content.decode()
+
+
+# --- The last sort chosen (D-INBOX-SORT) ----------------------------------------------------------
+
+
+def toolbar(client, user, html: str, **changes):
+    """Send the toolbar as a browser does: every field of the page, with what was changed."""
+    form = html[html.index('data-testid="inbox-toolbar"') :].split("</form>")[0]
+    fields = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)"', form))
+    for name, options in re.findall(r'<select[^>]* name="(\w+)".*?>(.*?)</select>', form, re.S):
+        fields[name] = re.search(r'<option value="([^"]*)" selected', options)[1]
+    client.force_login(user)
+    return client.get(reverse("inbox"), {**fields, **changes}, follow=True)
+
+
+def shown(response) -> str:
+    html = response.content.decode().split('name="sort"')[1]
+    return re.search(r'<option value="(\w+)" selected', html)[1]
+
+
+@pytest.fixture
+def two_waiting(world):
+    now = timezone.now()
+    return [
+        f"email-{mail(sender=f'{n}@else.example', subject=n, imported_at=now - ago).pk}"
+        for n, ago in (("old", datetime.timedelta(days=5)), ("new", datetime.timedelta(hours=2)))
+    ]
+
+
+def test_the_last_sort_is_kept_for_this_login_on_every_device(client, world, two_waiting):
+    board = world["board"]
+    html = page(client, board, view="unknown").content.decode()
+    response = toolbar(client, board, html, sort="newest")
+    # The address is clean afterwards: Back never saves an old choice again.
+    assert response.redirect_chain == [(reverse("inbox") + "?view=unknown", 302)]
+    assert rows(response) == two_waiting[::-1]
+    board.refresh_from_db()
+    assert board.inbox_sort == "newest"
+    other_device = Client()
+    for view in ("needs", "unknown", "unsorted", "records", "filed"):
+        assert shown(page(other_device, board, view=view)) == "newest", view
+    assert rows(page(other_device, board, view="unknown")) == two_waiting[::-1]
+    # Changed back: the next one is kept in its place.
+    html = page(client, board, view="unknown").content.decode()
+    assert rows(toolbar(client, board, html, sort="oldest")) == two_waiting
+    assert rows(page(other_device, board, view="unknown")) == two_waiting
+
+
+def test_one_persons_sort_never_changes_anothers(client, world, two_waiting):
+    html = page(client, world["board"], view="unknown").content.decode()
+    toolbar(client, world["board"], html, sort="newest")
+    world["manager"].refresh_from_db()
+    assert world["manager"].inbox_sort == ""
+    assert rows(page(client, world["manager"], view="unknown")) == two_waiting
+    # Someone who can't open the Inbox saves nothing there.
+    client.force_login(world["owner_a"])
+    asked = {"sort": "newest", "sort_was": "oldest"}
+    assert client.get(reverse("inbox"), asked).status_code == 403
+    world["owner_a"].refresh_from_db()
+    assert world["owner_a"].inbox_sort == ""
+
+
+def test_searching_or_changing_the_view_is_not_choosing_a_sort(client, world, two_waiting):
+    board = world["board"]
+    records = page(client, board, view="records").content.decode()
+    assert shown(toolbar(client, board, records, view="unknown")) == "oldest"  # not records' "due"
+    html = page(client, board, view="unknown").content.decode()
+    assert shown(toolbar(client, board, html, q="else")) == "oldest"
+    # A link with a sort shows it once; a sort nobody offers is ignored.
+    assert shown(page(client, board, view="unknown", sort="newest")) == "newest"
+    page(client, board, view="unknown", sort="sideways", sort_was="oldest")
+    board.refresh_from_db()
+    assert board.inbox_sort == ""
+    # A search on a page such a link opened keeps its order, and still saves nothing.
+    html = page(client, board, view="unknown", sort="newest").content.decode()
+    response = toolbar(client, board, html, q="else")
+    assert shown(response) == "newest" and 'value="else"' in response.content.decode()
+    board.refresh_from_db()
+    assert board.inbox_sort == ""
+    # Choosing another order there is a choice, also when it is the view's own.
+    toolbar(client, board, html, sort="oldest")
+    board.refresh_from_db()
+    assert board.inbox_sort == "oldest"
+
+
+def test_reply_due_soonest_leaves_lists_where_nothing_is_due(client, world):
+    board = world["board"]
+    html = page(client, board, view="needs").content.decode()
+    assert shown(toolbar(client, board, html, sort="due")) == "due"
+    assert shown(page(client, board, view="owners")) == "due"
+    assert shown(page(client, board, view="owners", closed="1")) == "newest"
+    filed = page(client, board, view="filed")
+    assert shown(filed) == "newest"
+    # Asked for there, it is shown this once.
+    once = toolbar(client, board, filed.content.decode(), sort="due")
+    assert shown(once) == "due"
+    # And back again: kept, so the waiting views follow too.
+    assert shown(toolbar(client, board, once.content.decode(), sort="newest")) == "newest"
+    board.refresh_from_db()
+    assert board.inbox_sort == "newest"
 
 
 def test_show_assigned_unassigned_and_files(client, world):

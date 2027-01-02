@@ -367,6 +367,7 @@ def build(user, request=None) -> dict:
         data["checklist"] and data["checklist"].done * 2 >= data["checklist"].total
     )
     data["checklist_listed"] = False
+    data["texts_todo"] = any(i.kind == my_items.TEXTS_KIND for i in items)
     if data["checklist"] is not None:
         # Whatever is counted is listed (owner, 2026-12-02): the Getting
         # started item stays in the list the counts come from and reads as
@@ -396,7 +397,9 @@ def build(user, request=None) -> dict:
         data["parts"] = parts(items, data["quick"], can_open_queue, roles.groups, totals)
     # A sign-in to-do (backup method, new recovery codes, D58) is the
     # login's own, not role work: the role shortcuts still show beside it.
-    if not [i for i in items if i.area != "Sign-in and security"] and "system" not in data:
+    # Nor is the review of one's own text settings.
+    own = [i for i in items if i.area == "Sign-in and security" or i.kind == my_items.TEXTS_KIND]
+    if len(own) == len(items) and "system" not in data:
         # A sysadmin-only login has the System status card with a button per
         # failing check instead of a list of its menu entries (WT-010).
         data["shortcuts"] = role_shortcuts(user, roles, request)

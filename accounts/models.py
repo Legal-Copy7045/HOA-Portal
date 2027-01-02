@@ -67,6 +67,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     # wind speed chosen separately; US units by default. A display choice, never a permission.
     temp_unit = models.CharField(max_length=2, default="f", db_default="f")
     wind_unit = models.CharField(max_length=4, default="mph", db_default="mph")
+    # The Inbox's sort this login chose last (D-INBOX-SORT, a key of comms.inbox_list.SORTS);
+    # empty until they choose one: each view's own order. A display choice, never a permission.
+    inbox_sort = models.CharField(max_length=6, blank=True, default="", db_default="")
 
     objects = UserManager()
 
