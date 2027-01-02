@@ -131,7 +131,9 @@ STAMP="$("${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py testcopy_
 backup_stamp_ok "$STAMP" || { echo "Refusing: no test copy in the bucket." >&2; exit 1; }
 
 echo "==> Downloading $STAMP, checking production's signature and decrypting it"
-"${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py testcopy_fetch --stamp "$STAMP" >"$WORK/copy.dump"
+# Inside the worker, unlike other off-site steps: a container of its own would put the opened
+# copy in Docker's log as well, and that is never shredded.
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_fetch --stamp "$STAMP" >"$WORK/copy.dump"
 chmod 600 "$WORK/copy.dump"
 "${COMPOSE[@]}" exec -T postgres pg_restore -l <"$WORK/copy.dump" >/dev/null \
   || { echo "Refusing: the copy does not read as a database dump." >&2; exit 1; }

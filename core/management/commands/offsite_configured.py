@@ -1,5 +1,6 @@
 """Exit 0 when off-site backups are set up (Keys and connections, or the
-server's .env), 1 otherwise (D136: backup.sh asks the portal). Prints
+server's .env), 3 otherwise (D136: backup.sh asks the portal; 1 is what a command
+that could not run at all gives, and never means no). Prints
 nothing secret: with --name, the bucket's name. --for-upload: only when the
 write key is here too (backup.sh)."""
 
@@ -8,6 +9,8 @@ import sys
 from django.core.management.base import BaseCommand
 
 from core import credentials, offsite
+
+NO = 3
 
 
 class Command(BaseCommand):
@@ -32,6 +35,6 @@ class Command(BaseCommand):
             self.stdout.write(saved.value)
             return
         if not (offsite.can_upload() if for_upload else offsite.configured()):
-            sys.exit(1)
+            sys.exit(NO)
         if name:
             self.stdout.write(offsite.bucket())

@@ -19,7 +19,18 @@ FILES = ("db.dump.enc", "files.tar.enc", "SHA256SUMS", "HMAC-SHA256")
 SAFETY, NIGHTLY = 1, 0
 
 
-def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key="1", ends="1", once=False):
+def _copy(
+    tmp_path,
+    *,
+    keep,
+    bucket=True,
+    write_key=True,
+    fails="",
+    no_write_key="3",
+    ends="1",
+    once=False,
+    no_bucket="3",
+):
     """Run the off-site part; (exit code, what it printed, the docker calls)."""
     bash = shutil.which("bash")
     if bash is None:
@@ -62,7 +73,7 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key
             "ENDS": ends,
             "OFFSITE_RETRY_SECONDS": "0",
             "ONCE": str(tmp_path / "once") if once else "",
-            "NO_BUCKET": "0" if bucket else "1",
+            "NO_BUCKET": "0" if bucket else no_bucket,
             "NO_WRITE_KEY": "0" if bucket and write_key else no_write_key,
         },
         timeout=3 * 3600,
@@ -100,6 +111,7 @@ def test_an_upload_that_stops_once_is_tried_again(tmp_path, ends):
     code, out, calls = _copy(tmp_path, keep=NIGHTLY, fails="db.dump.enc", ends=ends, once=True)
     assert code == 0 and f"db.dump.enc did not go (exit {ends}). Trying once more." in out
     assert calls.count("-db.dump.enc") == 2 and calls.count("-files.tar.enc") == 1
+    assert "db.dump.enc --again 1\n" in calls and calls.count("--again") == 1
     assert "--kind offsite" in calls and "ERROR" not in out and "TRAPPED" not in out
 
 
@@ -110,15 +122,57 @@ def test_an_upload_is_tried_twice_at_most(tmp_path):
     assert len(line) <= 200  # what the task's one line shows
 
 
+@pytest.mark.parametrize("no_answer", ["1", "125", "137"])
+def test_a_question_that_could_not_be_asked_is_no_missing_bucket(tmp_path, no_answer):
+    # The container could not start: never a backup without an off-site copy that reads as done.
+    for folder, answers in (
+        ("a", {"no_write_key": no_answer}),
+        ("b", {"no_bucket": no_answer}),
+    ):
+        (tmp_path / folder).mkdir()
+        code, out, calls = _copy(
+            tmp_path / folder, keep=NIGHTLY, bucket=False, fails="db.dump.enc", **answers
+        )
+        assert code == 1 and "push_backup" in calls
+        assert "ERROR: the off-site copy failed" in out and "no off-site bucket" not in out
+
+
+def test_a_second_try_takes_a_file_that_is_there_already(monkeypatch, settings, capsys):
+    """Cut off after the file was stored: the bucket's lock would refuse to replace it."""
+    settings.BACKUP_S3_BUCKET = "made-up-backups"
+    sent = []
+    monkeypatch.setattr(offsite, "push", lambda name, stream: sent.append(name) or 5)
+
+    class Bucket:
+        def head_object(self, Bucket, Key):
+            if Key != "backups/S-db.dump.enc":
+                raise ValueError("not there")
+            return {"ContentLength": 5}
+
+    monkeypatch.setattr(offsite, "_client", Bucket)
+    call_command("push_backup", "--name", "S-db.dump.enc", "--again", "5")
+    assert sent == [] and "was off-site already (5 bytes)" in capsys.readouterr().out
+    call_command("push_backup", "--name", "S-db.dump.enc", "--again", "6")  # another size
+    call_command("push_backup", "--name", "S-files.tar.enc", "--again", "5")  # not there
+    call_command("push_backup", "--name", "S-db.dump.enc")  # a first try never asks
+    assert sent == ["S-db.dump.enc", "S-files.tar.enc", "S-db.dump.enc"]
+
+
 def test_no_off_site_step_runs_inside_the_worker():
     """A second program beside the worker takes it past its memory limit, and the server then
-    kills the worker and the step with it (D-OFFSITE-OWN-MEMORY)."""
+    kills the worker and the step with it (D-OFFSITE-OWN-MEMORY). Left inside: what a person runs
+    by hand right after the worker restarted, and the opened test copy (Docker logs the output of
+    a container of its own)."""
     steps = re.compile(
         r"exec\b[^\n]*\bworker python manage\.py (push_backup|pull_backup|offsite_configured|"
         r"prune_offsite_backups|backup_inventory|check_offsite_lock|testcopy_fetch|testcopy_seal)"
     )
     for script in sorted(BACKUP.parent.glob("*.sh")):
-        assert not steps.search(script.read_text()), script.name
+        left = {
+            "setup-offsite-backups.sh": {"offsite_configured", "check_offsite_lock"},
+            "refresh-test-copy.sh": {"testcopy_fetch"},
+        }
+        assert set(steps.findall(script.read_text())) <= left.get(script.name, set()), script.name
     for name in ("backup.sh", "restore-portal.sh"):  # these name the container in a variable
         own = re.search(r"^(?:IN_)?WORKER=\((.*)\)$", (BACKUP.parent / name).read_text(), re.M)
         assert own and own.group(1).endswith("run --rm -T --no-deps worker"), name
@@ -173,7 +227,7 @@ def test_uploads_need_the_write_key(settings):
     settings.BACKUP_S3_READ_SECRET_ACCESS_KEY = "made-up-read-secret"  # nosec B105 - made up
     credentials.forget()
     assert offsite.configured() and not offsite.can_upload()
-    assert _exit_code() == 0 and _exit_code("--for-upload") == 1
+    assert _exit_code() == 0 and _exit_code("--for-upload") == 3
     settings.BACKUP_S3_ACCESS_KEY_ID = "made-up-write-id"
     assert not offsite.can_upload()
     settings.BACKUP_S3_SECRET_ACCESS_KEY = "made-up-write-secret"  # nosec B105 - made up
