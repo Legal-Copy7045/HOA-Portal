@@ -6482,8 +6482,8 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 
 **Who keeps the green**: anyone without a login, anyone who never picked a scheme, an address two logins share, and an email to several people at once, which would otherwise show one person's choice to the rest. The site's default scheme is for its pages only, so the test box's blue never reaches an email.
 
-**Light and dark**: System sends the light colors, with the scheme's dark ones for a mail program that follows the device, as before. Light leaves the dark ones out; Dark writes them on every part.
+**Light and dark**: System sends the light colors, with the scheme's dark ones for a mail program that follows the device, as before (the main button now gets its lighter dark-mode color too, the green one included). Light leaves the dark ones out; Dark writes them on every part.
 
 **What keeps its color**: the strip and label of official notices, board emails and account emails, which say what kind of email it is. The uploaded logo and the plain text are unchanged.
 
-**Trade-off**: mail programs have the last word. Gmail and Outlook may recolor an email in their own dark mode, whatever was picked here.
+**Trade-off**: an Annual Board Letter kept by the message hold goes out in the colors of the day it was held. Mail programs have the last word. Gmail and Outlook may recolor an email in their own dark mode, whatever was picked here.

@@ -6041,26 +6041,24 @@ def lot_letter_recipient(
 
 
 def login_at(address: str):
-    """The one active login mail to this address reaches: the login that signs
-    in with it, else the only one that asked to get notices there. None when
-    nobody has one, or when two people share the address."""
+    """The one active login mail to this address reaches: it signs in with the
+    address, or asked to get notices there. None when nobody does, or when two
+    logins share the address."""
     from accounts.models import User
 
     address = (address or "").strip()
     if not address:
         return None
-    active = User.objects.filter(is_active=True)
     with system_access("email colors: the reader's own choice"):
-        user = active.filter(email__iexact=address).first()
-        if user is not None:
-            return user
         people = ContactMethod.objects.filter(
             value__iexact=address,
             kind=ContactMethodKind.EMAIL,
             notices=True,
             person__user__is_active=True,
         ).values("person__user")
-        found = list(active.filter(pk__in=people)[:2])
+        found = list(
+            User.objects.filter(Q(email__iexact=address) | Q(pk__in=people), is_active=True)[:2]
+        )
     return found[0] if len(found) == 1 else None
 
 

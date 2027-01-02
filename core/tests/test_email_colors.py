@@ -53,6 +53,7 @@ def test_an_email_has_its_readers_scheme(scheme):
     assert f'bgcolor="{light["head"]}"' in html and f"color:{light['link']}" in html
     # A device in dark mode gets the same scheme's dark colors.
     assert f".bg{{background:{dark['page']}!important;}}" in html
+    assert f".btn-cell{{background:{dark['button']}!important;}}" in html
     if scheme != "oak":
         assert GREEN_PAGE not in html and email_html.BRAND not in html
 
@@ -106,9 +107,11 @@ def test_another_address_for_notices_counts_unless_two_people_share_it():
     assert _page(_sent("Home@example.test")) == rose_page
     _notices_at(teal, "home@example.test")
     assert _page(_sent("home@example.test")) == GREEN_PAGE
-    # An address someone signs in with is theirs, whoever else gets notices there.
-    _notices_at(teal, rose.email)
+    # The same when one of the two signs in with it.
+    _notices_at(rose, rose.email)
     assert _page(_sent(rose.email)) == rose_page
+    _notices_at(teal, rose.email)
+    assert _page(_sent(rose.email)) == GREEN_PAGE
 
 
 def test_trouble_finding_the_choice_still_sends_a_green_email(monkeypatch):
@@ -166,6 +169,8 @@ def test_every_scheme_reads_well(scheme):
         for kind, (_label, line, words) in email_html.KIND_STYLE.items():
             words = email_colors.strip(colors, line, words)[1]
             pairs += [(words, colors[k], f"{kind} label on {k}") for k in ("head", "head_deep")]
+        # The button stands off the card (an interface part: 3:1).
+        assert palettes.contrast(colors["button"], colors["card"]) >= 3
         low += [
             f"{mode}: {what} {palettes.contrast(a, b):.2f}"
             for a, b, what in pairs

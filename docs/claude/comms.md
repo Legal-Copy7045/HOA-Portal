@@ -1,6 +1,6 @@
 # Email, paper mail, alerts and the installable app
 
-Every outgoing email's HTML part uses one theme (D-EMAIL-THEME, `core/email_html.py` `theme_blocks` + `templates/email/base.html`): bold green header with the kind of email and the subject as title, legal name (short name on a phone) from the community settings, fact panels for "Label: value" lines, large codes, link rows, phone layout and dark mode; write plain text with "Label: value" lines for facts and a link alone on its line for a button.
+Every outgoing email's HTML part uses one theme (D-EMAIL-THEME, `core/email_html.py` `theme_blocks` + `templates/email/base.html`): bold header (green, or the reader's own scheme) with the kind of email and the subject as title, legal name (short name on a phone) from the community settings, fact panels for "Label: value" lines, large codes, link rows, phone layout and dark mode; write plain text with "Label: value" lines for facts and a link alone on its line for a button.
 
 Its colors are the reader's own (D-EMAIL-COLORS, `core/email_colors.py`): a message to the address of one login uses that login's scheme and mode from My profile; no login, no scheme picked, several recipients or a shared address keep the green. Never write a color in an email template: `c.<name>` on the part, `d.<name>` in the dark style block. A sender that builds its own HTML passes `look=email_colors.for_message(message)` to `render_html`.
 
