@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8t19cq",
- "reviewed_commit": "9b7eb7a68801137bc81b5a9ea4ed608893b16f1d",
- "reviewed_at": "2027-01-02 14:30 UTC",
+ "reviewed_commit": "a913d39cde660e5035b71df878df176a75f22eba",
+ "reviewed_at": "2027-01-02 14:58 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -71,6 +71,42 @@
    "line": 86,
    "outcome": "fixed",
    "note": "asks has_custom_icons(); tested"
+  },
+  {
+   "id": "SIR-701",
+   "severity": "low",
+   "title": "The contact-card note is hidden from people who text the helper with every text switch off",
+   "file": "comms/text_info.py",
+   "line": 122,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-702",
+   "severity": "low",
+   "title": "The stale-picture test misses a changed color: source_hash leaves out the shared gradients",
+   "file": "comms/helper_pictures.py",
+   "line": 65,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-703",
+   "severity": "low",
+   "title": "Going back to the community's choice never says that the saved card keeps the old helper",
+   "file": "templates/comms/partials/helper_card_note.html",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
+  },
+  {
+   "id": "SIR-704",
+   "severity": "info",
+   "title": "The owners' manual still says Add to contacts saves the association's logo",
+   "file": "docs/manual/owners.md",
+   "line": 210,
+   "outcome": "fixed",
+   "note": "fixed as recommended, tested where code"
   }
  ]
 }

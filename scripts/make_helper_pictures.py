@@ -12,7 +12,6 @@ comms/tests/test_text_helper_picture.py fails when a drawing changed since."""
 from __future__ import annotations
 
 import json
-import re
 import subprocess  # nosec B404
 import sys
 import tempfile
@@ -21,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from comms.helper_pictures import OUT, SIZE, source, source_hash  # noqa: E402
+from comms.helper_pictures import OUT, SIZE, defs, source, source_hash  # noqa: E402
 from community.helpers import HELPERS  # noqa: E402
 
 SHOOT = """
@@ -39,20 +38,13 @@ const { chromium } = require('playwright');
 """
 
 
-def _defs() -> str:
-    text = (ROOT / "templates/community/assistant/acorn_defs.html").read_text("utf-8")
-    own = re.sub(r"\{%.*?%\}", "", text[text.index("<defs>") + 6 : text.rindex("</defs>")])
-    art = json.loads((ROOT / "community/helper_art.json").read_text("utf-8"))
-    return own + art["defs"]
-
-
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    defs, pages = _defs(), []
+    pages = []
     for key in HELPERS:
         svg = (
             f'<style>body{{margin:0}}</style><svg viewBox="0 0 64 64" width="{SIZE}" '
-            f'height="{SIZE}" style="display:block"><defs>{defs}</defs>{source(key)}</svg>'
+            f'height="{SIZE}" style="display:block"><defs>{defs()}</defs>{source(key)}</svg>'
         )
         pages.append([str(OUT / f"{key}.png"), svg])
     with tempfile.TemporaryDirectory() as tmp:

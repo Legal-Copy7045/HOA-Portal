@@ -112,14 +112,18 @@ def card_note(request) -> dict | None:
     """For the places where a person picks their helper: that the contact card
     shows it, and that a card saved before has to be added again (a phone never
     updates one). None for someone who gets no texts."""
-    from comms import sms
-    from community.services import text_choices
+    from comms import sms, sms_helper
+    from community.services import confirmed_number, text_choices
     from core import policy
 
     user = request.user
     if not (sms.available(request) and policy.can(user, "sms.opt_in")):
         return None
-    if not (sms.can_send() and sending_number() and any((text_choices(user) or {}).values())):
+    if not (sms.can_send() and sending_number()):
+        return None
+    # Someone with every switch off may still text the helper.
+    texting = sms_helper.available(request) and confirmed_number(user.pk)
+    if not (texting or any((text_choices(user) or {}).values())):
         return None
     helper = own_helper(user)
     if helper is None:

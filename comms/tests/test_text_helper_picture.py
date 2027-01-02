@@ -111,11 +111,30 @@ def test_my_profile_offers_the_card_again_beside_the_helper(
     assert 'data-testid="helper-card"' in page and NOTE not in page  # gets no texts
     _opt_in(w["owner"], "215-555-0123", fake)
     page = client.get(reverse("my_profile")).content.decode()
-    assert "Pick a helper by name" in page and "helper-card-add" not in page
+    assert "Pick a helper by name" in page and "helper-card-add" in page
+    assert "add it again to get the usual picture back" in page
     page = client.post(reverse("helper_save"), {"helper": "rusty"}, follow=True).content.decode()
     note = page[page.index(NOTE) :][:600]
     assert "shows Rusty. If you added it before, add it again" in note
     assert reverse("text_contact") in note
+
+
+def test_someone_who_only_texts_the_helper_gets_the_note(w, monkeypatch, number, sms_on, fake, rf):
+    """Every text switch off, and the helper still answers their texts (SIR-701)."""
+    request = rf.get("/")
+    request.user = w["owner"]
+    monkeypatch.setattr("community.services.text_choices", lambda _u: {"urgent": False})
+    monkeypatch.setattr("community.services.confirmed_number", lambda _pk: "+12155550123")
+    monkeypatch.setattr("comms.sms_helper.available", lambda _r: False)
+    assert text_info.card_note(request) is None
+    monkeypatch.setattr("comms.sms_helper.available", lambda _r: True)
+    assert text_info.card_note(request) == {"shows": ""}
+
+
+def test_a_changed_color_marks_the_pictures_old(monkeypatch):
+    before = helper_pictures.source_hash("rusty")
+    monkeypatch.setattr(helper_pictures, "defs", lambda: "<other/>")
+    assert helper_pictures.source_hash("rusty") != before
 
 
 def test_the_note_is_silent_without_a_sending_number(w, sms_on, fake, number, settings, rf):

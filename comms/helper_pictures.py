@@ -62,8 +62,15 @@ def _put(key: str, svg: str) -> str:
     return f'<g transform="translate({x} {y}) scale({scale})">{svg}</g>'
 
 
+def defs() -> str:
+    """The colors and clips the drawings refer to."""
+    text = (ROOT / "templates/community/assistant/acorn_defs.html").read_text("utf-8")
+    own = re.sub(r"\{%.*?%\}", "", text[text.index("<defs>") + 6 : text.rindex("</defs>")])
+    return own + helpers._art()["defs"]
+
+
 def source_hash(helper: str) -> str:
-    return hashlib.sha256(source(helper).encode()).hexdigest()
+    return hashlib.sha256((defs() + source(helper)).encode()).hexdigest()
 
 
 @functools.lru_cache(maxsize=64)
