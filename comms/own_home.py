@@ -69,14 +69,16 @@ _ORDINAL_LOT = (
 # A sentence about lots: a number left in it that nothing explains is one of them ("lots with an
 # easement: 7, 9 and 15", "owners of 7 and 9", a table of lots).
 _OF_LOTS = re.compile(
-    r"\b(?:lots?|units?|parcels?|homes?|houses|properties|driveways|easements?|variances?|"
-    r"owners\s+of)\b",
+    r"\b(?:lots?|units?|parcels?|homes?|houses|properties|driveways?|easements?|variances?|"
+    r"owners?)\b",
     re.I,
 )
 # Statutes and ranges of a measure.
 _CITED = re.compile(
+    r"\b\d{1,3}(?:,\d{3})+\b|\b(?:board|committee|majority|quorum|total|minimum|maximum)\s+of\s+\d+\b|"
+    r"\b\d+(?=\s+(?:calendar|business|consecutive|off-street|full|parking|guest)\s+\w+)|"
     r"\b\d+\s+pa\.?\s*c\.?\s*s\.?(?:\s*a\.?)?\s*(?:\u00a7+|sections?|sec\.)?\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))*"
-    rf"|\b\d+(?:\.\d+)?\s*(?:to|-|\u2013|or|and|x|by)\s*(?=\d+(?:\.\d+)?{_UNIT})"
+    rf"|\b\d+(?:\.\d+)?(?:\s*(?:to|or|x|by)\s*|[-\u2013])(?=\d+(?:\.\d+)?{_UNIT})"
     r"|\b\d+\.\d+(?:\.\d+)*(?:\([a-z0-9]+\))*|\b\w+\s*\(\d+\)\s*(?=(?:" + _UNIT[3:-1] + r"))",
     re.I,
 )
@@ -434,12 +436,12 @@ def _lists_lots(said: str) -> bool:
 
     word = rf"(?:{assistant._DIGITS}|{assistant._TEENS}|{assistant.NUMBER_WORD})"
     several = re.compile(rf"\b{word}\s*(?:,\s*(?:and\s+)?|\band\s+){word}\b(?!{_UNIT})", re.I)
-    for sentence in re.split(r"(?<=[.;])(?<!\d\.)\s", said):
+    for sentence in re.split(r"(?<=[.;])(?<!\d\.)\s", _CITED.sub(" ", said)):
         if not _OF_LOTS.search(sentence):
             continue
         if re.search(r"\b(?:lots|units|parcels)\b[^:]*:\s*\d{1,4}/\d{1,4}\b", sentence, re.I):
             return True
-        if re.search(r"\d", _numbers_out(_CITED.sub(" ", sentence))) or several.search(sentence):
+        if re.search(r"\d", _numbers_out(sentence)) or several.search(sentence):
             return True
     return False
 

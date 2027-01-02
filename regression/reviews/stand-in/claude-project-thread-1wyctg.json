@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "7ffec248b6ca370be2699bf9ff059033e723200b",
- "reviewed_at": "2027-01-02 16:14 UTC",
+ "reviewed_commit": "4d705d7d300b812f0d08344845d1c8c6d4a46013",
+ "reviewed_at": "2027-01-02 16:25 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -628,6 +628,51 @@
    "title": "Everyday words about a board member or a street hold an answer back",
    "file": "comms/own_home.py",
    "line": 517,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-961",
+   "severity": "medium",
+   "title": "Lists by number about owners or a driveway go out again",
+   "file": "comms/own_home.py",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-962",
+   "severity": "medium",
+   "title": "'7 - 20 feet' in a list of lots is taken for a range of a measure",
+   "file": "comms/own_home.py",
+   "line": 79,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-963",
+   "severity": "medium",
+   "title": "A table of lots is no longer checked with its heading when they are in two passages",
+   "file": "community/assistant.py",
+   "line": 2217,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-981",
+   "severity": "low",
+   "title": "The check of an Article's heading never finds a heading printed in capitals",
+   "file": "community/assistant.py",
+   "line": 2213,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-982",
+   "severity": "low",
+   "title": "Common rule sentences with a number now become a link",
+   "file": "comms/own_home.py",
+   "line": 442,
    "outcome": "fixed",
    "note": "fixed before the release, with tests"
   }

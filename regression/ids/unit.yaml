@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68497
+# highest issued: UNIT-68511
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31863,3 +31863,17 @@ UNIT-68494: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document
 UNIT-68495: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[The homes on Orchard Way get new mailboxes.]"
 UNIT-68496: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Each Lot shall: (1) be mowed; (2) be kept clear.]"
 UNIT-68497: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[A home may have up to two (2) dogs.]"
+UNIT-68498: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The driveway serves 7 and 9.]"
+UNIT-68499: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The owner of 7 maintains the basin.]"
+UNIT-68500: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Owners responsible for the basin: 7, 9 and 15.]"
+UNIT-68501: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The following owners are exempt: 7, 9 and 15.]"
+UNIT-68502: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with drainage easements: 7 - 20 feet, 9 - 30 feet.]"
+UNIT-68503: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[A home is sold with the certificate of 68 Pa.C.S. \\xa7 5407.]"
+UNIT-68504: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Homes must be at least 1,800 square feet.]"
+UNIT-68505: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[A home is rented for at least 12 consecutive months.]"
+UNIT-68506: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[A lot owner has 10 business days to answer.]"
+UNIT-68507: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Owners elect a board of 5.]"
+UNIT-68508: "comms/tests/test_own_home.py::test_a_passage_is_checked_with_what_stands_above_it[rows0]"
+UNIT-68509: "comms/tests/test_own_home.py::test_a_passage_is_checked_with_what_stands_above_it[rows1]"
+UNIT-68510: "comms/tests/test_own_home.py::test_a_passage_is_checked_with_what_stands_above_it[rows2]"
+UNIT-68511: "comms/tests/test_own_home.py::test_a_passage_is_checked_with_what_stands_above_it[rows3]"

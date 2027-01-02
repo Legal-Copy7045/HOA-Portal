@@ -625,6 +625,11 @@ PASSAGES = [
     "Units benefited are 7, 9 and 15.",
     "Owners of 7 and 9 maintain the drive.",
     "Lots with shared driveways: 7/9, 15/16",
+    "The driveway serves 7 and 9.",
+    "The owner of 7 maintains the basin.",
+    "Owners responsible for the basin: 7, 9 and 15.",
+    "The following owners are exempt: 7, 9 and 15.",
+    "Lots with drainage easements: 7 - 20 feet, 9 - 30 feet.",
     "Lot (7) has a drainage easement.",
     "Lots (7) and (9) are exempt.",
     "The exempt Lot: 7. All others pay.",
@@ -655,6 +660,11 @@ def test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal(regist
 
 ORDINARY = [
     "Owners are subject to 68 Pa. C.S. 5101.",
+    "A home is sold with the certificate of 68 Pa.C.S. \u00a7 5407.",
+    "Homes must be at least 1,800 square feet.",
+    "A home is rented for at least 12 consecutive months.",
+    "A lot owner has 10 business days to answer.",
+    "Owners elect a board of 5.",
     "Driveways of 10 to 20 feet are allowed.",
     "Owners are entitled to 2 guest passes.",
     "Driveway at 1 Alpha Way: approved",
@@ -808,3 +818,37 @@ def test_a_lettered_item_is_checked_with_its_heading(on, next_door, fake, phone)
         sms_helper.poll()
     said = _said(fake)
     assert "I can't put that answer in a text" in said and "twenty feet" not in said
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [("Article VII", "Easements on Lots 7 and 9."), ("7.1", "A drainage easement runs here.")],
+        [("", "ARTICLE VII Easements on Lots 7 and 9."), ("7.1", "An easement runs here.")],
+        [("7", "For Lots 7 and 9 only."), ("7.1", "An easement runs here.")],
+        [("", "Exhibit C. Lots subject to easements"), ("", "7 Drainage\n9 Sewer")],
+    ],
+)
+def test_a_passage_is_checked_with_what_stands_above_it(on, register, rows):
+    from community.models import AssistantPassage
+    from documents.models import Document
+
+    with system_access("t"):
+        paper = Document.objects.create(title="Declaration", created_by=on["board"])
+        made = [
+            AssistantPassage.objects.create(
+                source="document",
+                kind="declaration",
+                document=paper,
+                title="Declaration",
+                label="Declaration",
+                url="/documents/1/",
+                section=section,
+                text=text,
+                position=at,
+            )
+            for at, (section, text) in enumerate(rows)
+        ]
+        texts = assistant._whole_sections([made[-1]])
+    assert not own_home.tells_of_another(None, rows[-1][1])
+    assert any(own_home.tells_of_another(None, text) for text in texts)

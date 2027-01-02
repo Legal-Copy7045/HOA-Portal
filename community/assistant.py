@@ -2210,11 +2210,14 @@ def _whole_sections(passages: list) -> list[str]:
             above = {base.rsplit(".", n)[0] for n in range(1, base.count(".") + 1)}
             near = [r for r in rows.filter(section__startswith=base) if _base(r.section) == base]
             near += rows.filter(section__in=above)
-            article = rows.filter(position__lt=p.position, text__iregex=r"^\s*article\s")
-            near += article.order_by("-position")[:1]
+            heading = r"^\s*(?:article|part|chapter)\s"
+            named = Q(text__iregex=heading) | Q(section__iregex=heading)
+            near += rows.filter(named, position__lt=p.position).order_by("-position")[:1]
         else:
             near = list(rows.filter(position__range=(p.position - 2, p.position + 1)))
-        texts += [r.text for r in near]
+        # In one piece: a table's heading may end one passage and its rows start the next.
+        near = {r.pk: r for r in near}.values()
+        texts.append("\n".join(r.text for r in sorted(near, key=lambda r: r.position)))
     return list(dict.fromkeys(t for t in texts if t))
 
 
