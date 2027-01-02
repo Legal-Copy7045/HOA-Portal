@@ -665,6 +665,7 @@ ORDINARY = [
     "A home is rented for at least 12 consecutive months.",
     "A lot owner has 10 business days to answer.",
     "Owners elect a board of 5.",
+    "My home: you owe $12,345.67, due by January 2, 2027",
     "Driveways of 10 to 20 feet are allowed.",
     "Owners are entitled to 2 guest passes.",
     "Driveway at 1 Alpha Way: approved",

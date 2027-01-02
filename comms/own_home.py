@@ -75,7 +75,7 @@ _OF_LOTS = re.compile(
 )
 # Statutes and ranges of a measure.
 _CITED = re.compile(
-    r"\b\d{1,3}(?:,\d{3})+\b|\b(?:board|committee|majority|quorum|total|minimum|maximum)\s+of\s+\d+\b|"
+    r"\$?(?<![\d,])\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b(?:board|committee|majority|quorum|total|minimum|maximum)\s+of\s+\d+\b|"
     r"\b\d+(?=\s+(?:calendar|business|consecutive|off-street|full|parking|guest)\s+\w+)|"
     r"\b\d+\s+pa\.?\s*c\.?\s*s\.?(?:\s*a\.?)?\s*(?:\u00a7+|sections?|sec\.)?\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))*"
     rf"|\b\d+(?:\.\d+)?(?:\s*(?:to|or|x|by)\s*|[-\u2013])(?=\d+(?:\.\d+)?{_UNIT})"
