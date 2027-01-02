@@ -197,5 +197,6 @@ def my_items_page(request):
             "side_counts": {k: v["n"] for k, v in stats.items()},
             "overdue_count": overdue_count,
             "only_overdue": only_overdue,
+            "texts_todo": any(i.kind == my_items.TEXTS_KIND for i in shown),
         },
     )

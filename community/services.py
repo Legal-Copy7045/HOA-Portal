@@ -3878,6 +3878,7 @@ def stop_sms(*, user=None, number: str = "", before=None) -> int:
     """Turn urgent texts off: for one login (their choice), or for every
     profile with ``number`` (the carrier reported a STOP reply), confirmed
     no later than ``before`` when given."""
+    from community import checklist
     from community.models import ContactProfile
 
     with transaction.atomic(), system_access("stop sms"):
@@ -3898,6 +3899,8 @@ def stop_sms(*, user=None, number: str = "", before=None) -> int:
             profile.sms_payments = False
             profile.save()
             changed += 1
+            if profile.person.user_id:  # they decided: never asked to review texts again
+                checklist.texts_reviewed(profile.person.user)
     return changed
 
 
@@ -3961,6 +3964,7 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
     """Save which texts the signed-in person wants. Only for a number they
     already proved; the number stays on file with every switch off. A kind they
     may not choose is always off."""
+    from community import checklist
     from community.models import ContactProfile
     from core import policy
 
@@ -3985,6 +3989,7 @@ def set_text_choices(*, user, choices: dict[str, bool], request=None) -> dict[st
                 target=profile,
                 metadata={**after, "version": TEXT_CHOICES_VERSION},
             )
+        checklist.texts_reviewed(user)
     return after
 
 

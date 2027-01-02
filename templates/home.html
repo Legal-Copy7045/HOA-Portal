@@ -104,6 +104,7 @@
     {% include "partials/dash_community.html" %}
   {% endif %}
 
+  {% if dash.texts_todo %}{% include "partials/texts_dismiss_form.html" with from="home" %}{% endif %}
   {% for m in o.proxy_meetings %}
     <div class="alert info">{% icon "vote" %}<span><strong>{{ m.title }}</strong>, {{ m.starts_at|date:"l, F j, Y" }}: owners vote at this meeting. Can't attend? <a href="{% url 'meeting_detail' m.pk %}#proxy">Name a proxy to vote for your home</a></span></div>
   {% endfor %}

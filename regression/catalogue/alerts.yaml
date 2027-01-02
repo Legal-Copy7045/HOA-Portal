@@ -37,6 +37,9 @@
 - feature: "My profile's Text messages card says why there is nothing to switch: the types and the contact card before a number is confirmed, the missing Twilio details with their link for a sysadmin, and that this login has no choices to a sysadmin without a home, a board seat or the manager's role (D-TEXT-CHOICES)"
   since: "0.183.0"
   match: ["^unit:comms/tests/test_text_info\\.py::test_(before_a_number|missing_keys|no_keys|a_sysadmin|others_without|no_card|a_number_kept)"]
+- feature: "Review your text message settings (D-TEXTS-TODO, owner 2027-01-02): a dashboard and My items to-do for everyone who may choose texts, while texts can be sent and not in the setup visit; Dismiss, or reviewing the settings, hides it for that login for good"
+  since: "0.244.0"
+  match: ["^unit:comms/tests/test_texts_todo\\.py::"]
 - feature: "Who gets which texts (D-TEXT-CHOICES, owner 2026-12-24): urgent notices for owners, household members, view-only contacts, tenants, the board and the manager; reminders and payment messages only for owners and household members; texts stop when the link or role ends; the texting terms and privacy policy say so"
   since: "0.183.0"
   match: ["^unit:comms/tests/test_text_people\\.py::", "^unit:comms/tests/test_text_info\\.py::test_the_public_pages"]

@@ -295,7 +295,7 @@ FEATURES: list[Feature] = [
         "Urgent text messages",
         "Residents, the board and the manager can opt in to texts; the board sends urgent "
         "notices (needs an SMS provider).",
-        {"sms_choices", "text_contact", "urgent_notice"},
+        {"sms_choices", "text_contact", "texts_todo_dismiss", "urgent_notice"},
         default=False,
     ),
     # --- Reserve plan (reserves) ---
