@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "e632bf31daa8d5579715f40eb2fd7651d6e5b7a8",
- "reviewed_at": "2026-12-31 23:46 UTC",
+ "reviewed_commit": "23106bbc72ad45a1d0c00cee3be95476bdecc9f6",
+ "reviewed_at": "2027-01-02 16:08 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 1,
+ "passes": 3,
  "findings": [
   {
    "id": "SIR-001",
@@ -339,6 +339,223 @@
    "outcome": "catch-up",
    "note": "low: only in a restore hold, after a failed Twilio read, for a stop written as a sentence",
    "issue": "#838"
+  },
+  {
+   "id": "SIR-901",
+   "severity": "medium",
+   "title": "A person who names their own lot or address by text is told it is another home",
+   "file": "community/assistant_mine.py",
+   "line": 1047,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-902",
+   "severity": "medium",
+   "title": "An owner named Bill, Pool or Park makes everyday questions count as asking about another person",
+   "file": "comms/own_home.py",
+   "line": 166,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-903",
+   "severity": "low",
+   "title": "The kept reply can still show the person's home or mailing address to the board",
+   "file": "community/assistant.py",
+   "line": 2343,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-904",
+   "severity": "low",
+   "title": "Another street that starts with the same word and has the same house number passes as one's own home",
+   "file": "comms/own_home.py",
+   "line": 119,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-905",
+   "severity": "low",
+   "title": "A phone shared by different homes still gets whether that person voted",
+   "file": "comms/sms_helper.py",
+   "line": 415,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-911",
+   "severity": "medium",
+   "title": "\"Did my payment go through?\" by text leaves out that the last automatic payment failed",
+   "file": "community/assistant_lookups.py",
+   "line": 188,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-912",
+   "severity": "medium",
+   "title": "The reply kept for What people asked can hold the asker's mailing address",
+   "file": "community/assistant.py",
+   "line": 2332,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-913",
+   "severity": "low",
+   "title": "A question about a bill or about the size of one's lot is refused as if it named another home",
+   "file": "comms/own_home.py",
+   "line": 26,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-914",
+   "severity": "low",
+   "title": "'number 16 Oak Lane' is not recognized as another home",
+   "file": "comms/own_home.py",
+   "line": 38,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-915",
+   "severity": "low",
+   "title": "A rule question that mentions a neighbor or comes from a shared phone loses the documents' answer",
+   "file": "comms/sms_helper.py",
+   "line": 268,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-916",
+   "severity": "low",
+   "title": "A cut list of announcements or vendors no longer says there is more",
+   "file": "community/assistant_lookups.py",
+   "line": 298,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-917",
+   "severity": "low",
+   "title": "The status card says 'Answered' when the phone companies blocked the answer",
+   "file": "comms/sms_helper.py",
+   "line": 446,
+   "outcome": "catch-up",
+   "note": "low: only what the status card says",
+   "issue": "#838"
+  },
+  {
+   "id": "SIR-918",
+   "severity": "low",
+   "title": "My profile still says that texts never include amounts or account details",
+   "file": "templates/comms/partials/text_choices.html",
+   "line": 20,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-919",
+   "severity": "low",
+   "title": "On a phone shared by different homes, a text still tells whether this person voted",
+   "file": "community/assistant_mine.py",
+   "line": 1025,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-920",
+   "severity": "info",
+   "title": "'From residents' reviews, not a recommendation' opens a text that has no reviews",
+   "file": "comms/sms_helper.py",
+   "line": 236,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-921",
+   "severity": "high",
+   "title": "A document's answer about a neighbor's home went out by text",
+   "file": "comms/sms_helper.py",
+   "line": 268,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-922",
+   "severity": "high",
+   "title": "Titles and typed answers naming another home passed the outgoing check in many spellings",
+   "file": "comms/own_home.py",
+   "line": 160,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-923",
+   "severity": "medium",
+   "title": "A phone shared with a tenant of another home still got the owner's records",
+   "file": "comms/own_home.py",
+   "line": 190,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-924",
+   "severity": "medium",
+   "title": "Refusals differed for names and streets that are on the register",
+   "file": "comms/own_home.py",
+   "line": 150,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-925",
+   "severity": "high",
+   "title": "A document's fact about a home went out when the reply didn't repeat the name",
+   "file": "comms/sms_helper.py",
+   "line": 264,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-926",
+   "severity": "high",
+   "title": "Lot 7 followed by an everyday word was not taken for a home",
+   "file": "comms/own_home.py",
+   "line": 33,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-927",
+   "severity": "high",
+   "title": "A list of lots by number in a governing document went out",
+   "file": "comms/own_home.py",
+   "line": 391,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-928",
+   "severity": "medium",
+   "title": "A lettered item was checked without the heading that names the homes",
+   "file": "community/assistant.py",
+   "line": 2631,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-929",
+   "severity": "medium",
+   "title": "A board member's own home was left out of the last check",
+   "file": "comms/own_home.py",
+   "line": 463,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
   }
  ]
 }
