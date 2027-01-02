@@ -1,0 +1,6 @@
+{% load portal %}
+{# Beside a helper's choice, for someone who gets our texts (owner 2027-01-02): a saved contact never updates by itself. #}
+{% if card_note %}<div class="actions-row" data-testid="helper-card-note">
+  <span>{% if card_note.shows %}The contact card for our texts shows {{ card_note.shows }}. If you added it before, add it again to get this picture.{% else %}Pick a helper by name and the contact card for our texts shows its picture.{% endif %}</span>
+  {% if card_note.shows %}<a class="btn secondary small" href="{% url 'text_contact' %}" data-testid="helper-card-add">{% icon "user" %} Add to contacts</a>{% endif %}
+</div>{% endif %}
