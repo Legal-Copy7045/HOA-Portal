@@ -81,10 +81,10 @@ def vcard() -> str:
     lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
-        f"N:{name};;;;",
+        # The whole name is the first name (owner 2027-01-02). No company line:
+        # with the same words there, phones show the name twice.
+        f"N:;{name};;;",
         f"FN:{name}",
-        f"ORG:{name}",
-        "X-ABSHOWAS:COMPANY",
         f"TEL;TYPE=CELL:{sending_number()}",
     ]
     email = board_email()
