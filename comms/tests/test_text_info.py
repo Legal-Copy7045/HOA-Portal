@@ -73,6 +73,9 @@ def test_the_contact_card_opens_on_a_phone(client, w, sms_on, fake, number, sett
     lines = _unfold(body)
     assert lines[:2] == ["BEGIN:VCARD", "VERSION:3.0"] and lines[-2:] == ["END:VCARD", ""]
     assert f"FN:{settings.SITE_NAME}" in lines and f"TEL;TYPE=CELL:{FROM}" in lines
+    # The name is the first name, and no company line repeats it (owner 2027-01-02).
+    assert f"N:;{settings.SITE_NAME};;;" in lines
+    assert not [line for line in lines if line.startswith(("ORG", "X-ABSHOWAS"))]
     assert "EMAIL;TYPE=INTERNET:board@example.org" in lines
     assert f"URL:{settings.PORTAL_BASE_URL}" in lines
     photo = next(line for line in lines if line.startswith("PHOTO"))
