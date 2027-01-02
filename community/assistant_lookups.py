@@ -185,7 +185,7 @@ def my_payments(user, request, question: str = "") -> Mine | None:
         info = payments.payment_method_summary(user, lot)
         if info and info["autopay"] == "paused":
             paused = f"{where}Autopay is paused: the last payment didn't go through."
-            out.lines.append(Line(paused, by_text=""))
+            out.lines.append(Line(paused))
     if not out.lines:
         out.lines.append(Line("I don't see an account in your name today."))
     out.link = _link("Open My account", "my_account", request)
@@ -271,13 +271,10 @@ def open_votes(user, request, question: str = "", *, owners_only: bool = False) 
     rows.sort(key=lambda r: not r["waiting"])
     out = Mine("open_votes", "Open votes and surveys")
     for r in rows[:MAX_LINES]:
-        out.lines.append(
-            Line(
-                f"{r['title']}: {r['meta']}",
-                r["url"],
-                by_text=f"{r['title']}: {r['meta'].replace(' · ', ', ')}",
-            )
-        )
+        # A text says nothing of whether this person voted or answered: others may read it.
+        facts = [m for m in r["meta"].split(" · ") if not m.startswith(("You", "Waiting for your"))]
+        words = f"{r['title']}: {', '.join(facts)}"
+        out.lines.append(Line(f"{r['title']}: {r['meta']}", r["url"], by_text=words))
     if not rows:
         out.lines.append(Line("No vote, election or survey is open right now."))
     more(out, len(rows), MAX_LINES, "on the voting page")
@@ -295,7 +292,8 @@ def announcements(user, request, question: str = "", *, owners_only: bool = Fals
     if owners_only:
         rows = rows.filter(audience=Audience.MEMBERS)
     out = Mine("announcements", "The latest announcements")
-    for a in rows.order_by("-published_at", "-pk")[:MAX_LINES]:
+    found = list(rows.order_by("-published_at", "-pk")[: MAX_LINES + 1])
+    for a in found[:MAX_LINES]:
         out.lines.append(
             Line(
                 f"{a.title} ({_day(a.published_at)})",
@@ -304,6 +302,8 @@ def announcements(user, request, question: str = "", *, owners_only: bool = Fals
         )
     if not out.lines:
         out.lines.append(Line("No announcement is current right now."))
+    if len(found) > MAX_LINES:
+        out.lines.append(Line("Older ones are on Announcements.", more=True))
     out.link = _link("Open Announcements", "announcements", request)
     return out
 

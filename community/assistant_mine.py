@@ -883,6 +883,7 @@ def _my_home(user, request) -> Mine | None:
     if not out.lines:
         out.lines.append(Line("I don't see a home in your name today."))
     elif (mail := _mail_line(user)) is not None:
+        mail.by_text = ""  # a text stays short, and the board reads the replies
         out.lines.append(mail)
     out.link = _link("Open My home", "my_lot", request)
     return out
@@ -938,7 +939,8 @@ def _vendors(user, request, question: str) -> Mine | None:
     qs = qs.annotate(
         latest=Max("reviews__created_at", filter=Q(reviews__state=VendorReview.State.APPROVED))
     )
-    for v in qs[:MAX_LINES]:
+    found = list(qs[: MAX_LINES + 1])
+    for v in found[:MAX_LINES]:
         n = v.review_count or 0
         words = f"{v.name} ({v.trade.name}): {v.average_rating or 0:.1f} of 5 from {n} review"
         words += "s" if n != 1 else ""
@@ -950,6 +952,8 @@ def _vendors(user, request, question: str) -> Mine | None:
     if not out.lines:
         what = " for " + ", ".join(t.name for t in trades) if trades else ""
         out.lines.append(Line(f"No resident has published a review{what} yet."))
+    if len(found) > MAX_LINES:
+        out.lines.append(Line("More are on Vendor reviews.", more=True))
     out.lines.append(Line(VENDOR_NOTE, by_text=""))  # a text opens with it
     out.link = _link("Open Vendor reviews", "vendor_reviews", request)
     return out

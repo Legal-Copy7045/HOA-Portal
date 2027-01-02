@@ -119,19 +119,25 @@ NAMES_ANOTHER = [
     "What does lot {n} owe?",
     "lot #{n}",
     "Is lot no. {n} past due?",
-    "What is open on 212 Orchard Way?",
-    "what does 212 orchard owe",
-    "does two hundred twelve orchard way have violations",
-    "When did Nadia Quill last pay?",
-    "what is nadia quill's balance",
-    "Does Quill owe anything?",
-    "the Quills' balance",
-    "Mrs. Quill's ARC request",
-    "Who owns 212 Orchard Way?",
+    "Lot {n}A balance",
+    "lot-{n}",
+    "lot ({n})",
+    "#{n} balance",
+    "what does number {n} owe",
+    "what does unit {n} owe",
+    "What does property {n} owe?",
+    "what does lot seven hundred owe",
+    "the seventh lot",
     "lots {mine} and {n}",
     "lots {mine}, {mine} through 9999",
     "My lot is {n}, what do I owe?",
-    "What does lot 9876 owe?",  # no such lot: the same words
+    "What is open on 212 Orchard Way?",
+    "212-214 Orchard Way",
+    "does two hundred twelve orchard way have violations",
+    "Who owns 212 Orchard Way?",
+    "Does my neighbor have a drainage easement?",
+    "Does the house behind me have an easement?",
+    "What does lot 9876 owe?",
     "What does 9 Nowhere Street owe?",
 ]
 
@@ -139,12 +145,7 @@ NAMES_ANOTHER = [
 @pytest.mark.parametrize("question", NAMES_ANOTHER)
 @pytest.mark.parametrize("who", ["owner", "board with a home", "manager"])
 def test_a_question_that_names_another_home_is_refused_in_the_same_words(
-    on,
-    next_door,
-    fake,
-    phone,
-    who,
-    question,
+    on, next_door, fake, phone, who, question
 ):
     user = _texter(who, on, fake)
     mine = next(iter(own_home.own_lots(user).values()), (on["lot"].number,))[0]
@@ -158,31 +159,184 @@ def test_a_question_that_names_another_home_is_refused_in_the_same_words(
         assert len(_requests()) == 2  # nothing went to the board for it
 
 
-@pytest.mark.parametrize(
-    "question",
-    [
-        "What do I owe on 1 Alpha Way?",
-        "what does 1 alpha owe",
-        "Do I have violations on lot {mine}?",
-        "What's the balance of lot #{mine}",
-        "Can I put up a 6 foot fence along the road?",
-        "Can I park 3 cars in my drive?",
-        "How many dogs can I have, is 2 ok?",
-        "What does section 7.2 say?",
-        "What is rule 12?",
-        "What is rule no. 12?",
-        "My lot is {mine}, what do I owe?",
-        "Can I paint my door green or white?",
-        "Will the pool open in May?",
-        "When is trash picked up on Orchard Way?",
-        "Is a 250 dollar fine normal?",
-        "Can I plant 5 orchard trees?",
-        "Two neighbors share my fence, who repairs it?",
-    ],
-)
+# Where the answer would be a record: in the same words for a name or a street that is known
+# here and for one that isn't, so the refusal tells nothing.
+OF_OTHERS = [
+    "When did {name} last pay?",
+    "Does {name} owe anything?",
+    "{name}'s balance",
+    "Has {name} been fined?",
+    "balance of {name}",
+    "violations for {name}",
+    "what about {name}",
+    "what does 212 {street} owe",
+    "{street} way 212 balance",
+    "the house on {street}",
+    "the {street} way house balance",
+    "Mrs. {name}'s ARC request",
+    "what does 212 owe",
+    "balance for 7",
+    "what does my neighbor owe",
+    "neigbor balance",
+    "the house next to mine",
+    "my mother's balance",
+    "the lot behind me",
+    "does anyone owe money",
+    "what did the previous owner owe",
+]
+
+
+@pytest.mark.parametrize("question", OF_OTHERS)
+def test_a_record_is_never_the_answer_about_somebody_else(on, next_door, fake, phone, question):
+    for name, street in (("Quill", "Orchard"), ("Zelda", "Maple")):
+        for intent in ("balance", "my_violations"):
+            asked = question.format(name=name, street=street)
+            with mock.patch("core.rate_limit.over", return_value=False):
+                said = _ask(phone, fake, asked, intent=intent)
+            # Or, where no record was meant: on to the board, for either name.
+            assert own_home.REFUSAL in said or "forwarded your question" in said, asked
+            assert "$" not in said and "violation notice" not in said, asked
+
+
+OWN_OR_RULES = [
+    "What do I owe on 1 Alpha Way?",
+    "what does 1 alpha owe",
+    "Do I have violations on lot {mine}?",
+    "What's the balance of lot #{mine}",
+    "My lot is {mine}, what do I owe?",
+    "my house number is 1",
+    "Can I put up a 6 foot fence along the road?",
+    "Can I park 3 cars in my drive?",
+    "How many dogs can I have, is 2 ok?",
+    "What does section 7.2 say?",
+    "What is rule 12?",
+    "What is rule no. 12?",
+    "Status of request #45",
+    "Can I see resolution 2026-3",
+    "Can I paint my door green or white?",
+    "My lot is 2 acres, can I put up a barn?",
+    "I have a lot 3 questions",
+    "thanks a lot 2 questions",
+    "a house 3 stories high ok?",
+    "Is my bill paid?",
+    "When are the bills due?",
+    "Did my last 3 payments arrive?",
+    "I paid $250 on Jan 3, did it post?",
+    "Is the pool still closed?",
+    "Is the meeting on January 7 at 7 pm?",
+    "Will the pool open in May?",
+    "Is trash picked up on Orchard Way?",
+    "Is a 250 dollar fine normal?",
+    "Can I plant 5 orchard trees?",
+    "Who is Robert Smith?",
+    "How much are the dues for everyone?",
+    "Two neighbors share my fence, who repairs it?",
+    "Does my neighbor need approval for a fence?",
+]
+
+
+@pytest.mark.parametrize("question", OWN_OR_RULES)
 def test_ones_own_home_and_the_rules_are_no_other_home(on, next_door, question):
     question = question.format(mine=on["lot"].number)
     assert not own_home.names_another(on["owner"], question), question
+    if "2 ok" not in question and "5 orchard" not in question:  # a number without its thing
+        assert not own_home.asks_elsewhere(on["owner"], question), question
+    if not any(word in question for word in ("eighbor", "everyone", "Who is")):
+        assert not own_home.asks_of_others(question), question
+
+
+@pytest.mark.parametrize(
+    "question", ["What does lot {mine} owe?", "what does 1 Alpha Way owe", "lot {mine} balance"]
+)
+def test_ones_own_lot_gets_ones_own_figure(on, next_door, fake, phone, question):
+    said = _ask(phone, fake, question.format(mine=on["lot"].number))
+    assert "Your home, 1 Alpha Way: you owe $112.45" in said
+
+
+TELLS = [
+    "The owner of lot [removed] must keep the basin clear.",
+    "Yes, the home on [removed] has one.",
+    "212 Orchard Way has a drainage easement.",
+    "two hundred twelve Orchard Way",
+    "212-214 Orchard Way",
+    "212 and 214 Orchard Way",
+    "212 Orchard Road",
+    "212 N Orchard Way",
+    "Orchard Way 212",
+    "Hearing for the Orchard Way house",
+    "Lot {n} owes $40.",
+    "Lien on lot number seven",
+    "Lots {mine} through {n} share a basin.",
+    "Lot {mine}A",
+    "Fence at #7",
+    "Unit 7",
+    "Nadia Quill was fined.",
+    "Quill, Nadia",
+    "Nadia M. Quill",
+    "Fence variance for the Quill residence",
+    "Nadia's fence",
+    "Mr. and Mrs. Quill",
+    "Thanks to N. Quill",
+    "Fine for 5B Birch Court",
+    "5b birch",
+]
+
+
+@pytest.mark.parametrize("words", TELLS)
+def test_words_about_another_home_never_go_out(on, next_door, fake, phone, words):
+    """From a document or the AI, the board's own typed answer, a title, or a record."""
+    LotFactory(street_address="5B Birch Court")
+    words = words.format(n=next_door["lot"].number, mine=on["lot"].number)
+    quote = assistant.Quote("Declaration", "x", "/documents/1/")
+    typed = assistant.Quote("FAQ", words, "/documents/1/#g-qa-1", source="community")
+    for kept in (
+        {"summary": words, "quotes": [quote]},
+        {"summary": "See below.", "quotes": [typed]},
+    ):
+        said = _ask(phone, fake, "Who has an easement?", outcome="answered", **kept)
+        assert "I can't put that answer in a text" in said and "/documents/1/" in said
+        assert words not in said
+    for intent, question in (("decisions", "What did the board decide?"), ("balance", "my dues")):
+        mine = assistant_mine.Mine(
+            intent,
+            "H",
+            [assistant_mine.Line("All fine"), assistant_mine.Line(words)],
+            ("Open", "/r/"),
+        )
+        said = _ask(phone, fake, question, outcome="mine", mine=mine)
+        assert "ll fine" in said and words not in said and "/r/" in said, said
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Your home, 1 Alpha Way: you owe $112.45, due by January 2, 2027",
+        "Resolution 2026-3, Reserve policy (adopted December 3, 2026)",
+        "A fence may be 6 feet tall and 10 feet from the road (Section 7.2).",
+        "Each lot is at least 1 acre, and a lot has one vote.",
+        "Paving on Orchard Way starts on Monday at 8:00 AM.",
+        "Call the board at the annual meeting; 20% of the 44 lots must be there.",
+    ],
+)
+def test_ordinary_words_go_out(on, next_door, words):
+    assert not own_home.tells_of_another(on["owner"], words)
+
+
+def test_a_cut_answer_is_checked_before_it_is_cut(on, next_door, fake, phone):
+    words = "x" * (sms_helper.MAX_REPLY - 4) + " 212 Orchard Way"
+    said = _ask(phone, fake, "Who has an easement?", outcome="answered", summary=words)
+    assert "I can't put that answer in a text" in said
+
+
+def test_a_street_like_ones_own_is_another_home(on, next_door):
+    user = make_member(lots=[LotFactory(street_address="12 Oak Creek Lane")])
+    LotFactory(street_address="12 Oak Creek Court")
+    for other in ("12 Oak Creek Court", "12 Oak Hill Lane", "12 oak creek"):
+        assert own_home.names_another(user, f"What does {other} owe?") or own_home.asks_elsewhere(
+            user, f"What does {other} owe?"
+        )
+        assert own_home.tells_of_another(user, f"Fine for {other}")
+    assert not own_home.names_another(user, "What does 12 Oak Creek Lane owe?")
 
 
 def test_two_homes_of_ones_own_in_one_question(on, next_door):
@@ -191,16 +345,6 @@ def test_two_homes_of_ones_own_in_one_question(on, next_door):
     assert not own_home.names_another(user, f"What do lots {a} and {b} owe?")
     assert not own_home.tells_of_another(user, f"Lot {a}, 1 Alpha Way. Lot {b}, {ADDRESS}.")
     assert own_home.names_another(user, f"What do lots {a}, {b} and 9876 owe?")
-
-
-def test_a_neighbor_without_a_name_never_gets_ones_own_figure_as_the_answer(
-    on,
-    next_door,
-    fake,
-    phone,
-):
-    said = _ask(phone, fake, "What does my neighbor owe?", intent="balance")
-    assert own_home.REFUSAL in said and "$" not in said
 
 
 def test_each_answer_says_whose_home_it_is_about(on, next_door, fake, phone):
@@ -322,30 +466,24 @@ def test_the_communitys_lists_leave_out_a_line_about_a_home(on, next_door, fake,
     assert "Reserve policy" in said and "Fine" not in said
 
 
-@pytest.mark.parametrize(
-    "words",
-    [
-        "212 Orchard Way has a drainage easement.",
-        "Lot {n} owes $40.",
-        "Nadia Quill was fined.",
-        "Lots {mine} through {n} share a basin.",
-    ],
-)
-def test_words_from_a_document_or_the_ai_about_another_home_never_go_out(
-    on,
-    next_door,
-    fake,
-    phone,
-    words,
+def test_a_phone_shared_with_a_tenant_or_someone_without_a_home_gets_no_records(
+    on, next_door, fake, phone
 ):
-    words = words.format(n=next_door["lot"].number, mine=on["lot"].number)
-    quote = assistant.Quote("Declaration", "x", "/documents/1/")
+    tenant = make_member(lots=[next_door["lot"]])
+    with mock.patch.object(own_home, "_homes") as homes:
+        homes.side_effect = lambda user: frozenset({9 if user == tenant else 1})
+        _opt_in(tenant, STRANGER, fake)
+        _opt_in(on["owner"], STRANGER, fake)
+        assert "more than one login" in _ask(phone, fake, "What do I owe?", sender=STRANGER)
+
+
+def test_a_shared_phone_still_gets_what_the_documents_say(on, next_door, fake, phone):
+    _opt_in(next_door["owner"], NUMBER, fake)
+    mine = assistant_mine.Mine("balance", "H", [assistant_mine.Line("You owe $5.00")])
     said = _ask(
-        phone, fake, "Who has an easement?", outcome="answered", summary=words, quotes=[quote]
+        phone, fake, "When are dues late?", outcome="answered", summary="After the 30th.", mine=mine
     )
-    assert "I can't put that answer in a text" in said and "/documents/1/" in said
-    for secret in (*SECRETS, "$40", "easement", "basin"):
-        assert secret not in said
+    assert "After the 30th" in said and "$5.00" not in said
 
 
 def test_a_question_sent_on_keeps_no_word_of_it_in_the_text(on, next_door, fake, phone):

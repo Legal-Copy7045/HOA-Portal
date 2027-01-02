@@ -151,11 +151,12 @@ never gets a board-only, committee-only or executive session item by text. Every
 (statements, how they pay, the board's lists) has the page's link and no lines; `TO_SEE` names
 what it opens. **Never another property**
 (owner 2027-01-02, blocks a release; `comms/own_home.py`, `comms/tests/test_own_home.py`):
-`names_another` refuses a question that names another lot, address or person before anything is
-looked up; `asks_of_neighbors` refuses "my neighbor" where the answer would be one's own record;
-`tells_of_another` checks every answer's words last, and each community line; `sole_holder` keeps
-records off a phone that people of different homes confirmed. A new kind of answer needs all four
-and a case in that test file. `assistant.keep_reply` puts the reply, without links and the person's home, on
+`names_another` refuses by the form of a question before anything is looked up, never by the
+register; `asks_elsewhere` and `asks_of_others` refuse a record as the answer to a number nothing
+explains or about somebody else; `own_question` turns the person's own lot into "my home";
+`tells_of_another` checks every line and every answer's whole words against the register before
+they are cut; `sole_holder` keeps records off a phone confirmed by logins with different homes.
+A new kind of answer needs a case in that test file. `assistant.keep_reply` puts the reply, without links and the person's home, on
 the question's row (`AssistantQuestion.by_text`, `reply`) for What people asked. A new intent stays a link until it is added to `TEXTED`. `Line.by_text` gives a line
 other words or leaves it out; `Line.more` turns into the link. Whole lines only, up to
 `MAX_REPLY`. No

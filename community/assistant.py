@@ -2340,8 +2340,10 @@ def keep_reply(question_id: int | None, reply: str, *, actor) -> None:
     reply = re.sub(r"https?://\S+", "(link)", reply)
     homes = Lot.objects.for_user(actor).filter(pk__in=policy.roles_for(actor).account_lot_ids)
     for number, address in homes.values_list("number", "street_address"):
-        if address:
-            reply = re.sub(re.escape(address), "(their home)", reply, flags=re.I)
+        street = re.split(r"[,\n]", (address or "").strip())[0]
+        for words in filter(None, (" ".join((address or "").split()), " ".join(street.split()))):
+            spaced = r"\s+".join(map(re.escape, words.split()))
+            reply = re.sub(spaced, "(their home)", reply, flags=re.I)
         reply = re.sub(rf"\blot {re.escape(str(number))}\b", "(their lot)", reply, flags=re.I)
     AssistantQuestion.objects.filter(pk=question_id, by_text=True).update(reply=reply[:1000])
 

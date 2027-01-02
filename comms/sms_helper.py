@@ -232,7 +232,7 @@ def _lines(mine) -> tuple[list[str], bool]:
         return [], False
     said = [line.text if line.by_text is None else line.by_text for line in mine.lines]
     said = [words for words, line in zip(said, mine.lines, strict=True) if words and not line.more]
-    if said and mine.intent == "vendors":
+    if said and mine.intent == "vendors" and not said[0].startswith("No resident"):
         said.insert(0, "From residents' reviews, not a recommendation by the association:")
     return said, any(line.more for line in mine.lines)
 
@@ -252,32 +252,57 @@ def _whole_lines(lines: list[str], url: str, *, more: bool, before: str = "") ->
     return fit(words, url, always=more)
 
 
-def _for_this_person(answer, user, question: str) -> None:
-    """The answer's own records as they may go out (``comms.own_home``): each says whose home it
-    is about, and a line of the community's that names another home is left out. Someone on the
-    board or a committee is told that they get what every owner can see, so "nothing on the
-    calendar" isn't taken for the whole answer."""
+def _for_this_person(answer, user, question: str, number: str) -> None:
+    """The answer's own records as they may go out (``comms.own_home``): none for a question
+    about somebody else or for a phone others share, each says whose home it is about, and a line
+    that names another home is left out. Someone on the board or a committee is told that they
+    get what every owner can see, so "nothing on the calendar" isn't taken for all of it."""
     from community import assistant_mine
     from core import navigation, policy
 
     mine = answer.mine
     if mine is None or mine.intent not in assistant_mine.TEXTED:
         return
-    if mine.intent in assistant_mine.OF_A_HOME:
-        if own_home.asks_of_neighbors(question):
-            answer.mine = assistant_mine.Mine("home", "One home")
-            return
-        homes = [address for _number, address in own_home.own_lots(user).values()]
-        if len(homes) == 1 and mine.intent != "my_home" and mine.lines:
-            mine.lines.insert(0, assistant_mine.Line(f"Your home, {homes[0]}:"))
+    of_a_home = mine.intent in assistant_mine.OF_A_HOME
+    instead = ""
+    if own_home.asks_elsewhere(user, question) or (of_a_home and own_home.asks_of_others(question)):
+        instead = "home"
+    elif of_a_home and not own_home.sole_holder(user, number):
+        instead = "shared"
+    if instead:  # what the documents say about the question still goes out
+        answered = answer.outcome == "answered"
+        answer.mine = None if answered else assistant_mine.Mine(instead, "One home")
         return
-    kept = [line for line in mine.lines if not own_home.tells_of_another(user, line.text)]
+    kept = []
+    for line in mine.lines:
+        words = line.text if line.by_text is None else line.by_text
+        if not own_home.tells_of_another(
+            user, words, names=mine.intent not in ("board", "vendors"), board=False
+        ):
+            kept.append(line)
     if len(kept) < len(mine.lines):
         kept.append(assistant_mine.Line("", more=True))
     mine.lines = kept
+    if of_a_home:
+        homes = [address for _number, address in own_home.own_lots(user).values()]
+        named = all(any(home in line.text for home in homes) for line in kept if line.text)
+        if homes and any(line.text for line in kept) and not named:
+            label = f"Your home{'s' if len(homes) > 1 else ''}, {' and '.join(homes)}:"
+            mine.lines.insert(0, assistant_mine.Line(label))
+        return
     roles = policy.roles_for(user)
     if mine.intent in LEAVES_OUT and (roles.committee_ids or navigation.has_modes(roles.groups)):
         mine.lines.append(assistant_mine.Line(NOT_LISTED))
+
+
+def _all_words(answer) -> str:
+    """Everything of an answer that may go out, before it is cut to length."""
+    said = [answer.lead, answer.summary, answer.note]
+    said += [given.text for given in answer.given]
+    said += [f"{step.title}: {step.text}" for step in answer.steps]
+    said += [f"{task}: {who}" for task, who in answer.others]
+    said += [source.label for source in answer.sources]
+    return "\n".join(part for part in said if part)
 
 
 def words_for(answer) -> str | None:
@@ -293,6 +318,8 @@ def words_for(answer) -> str | None:
     mine = answer.mine
     if mine is not None and mine.intent == "home":
         return own_home.REFUSAL
+    if mine is not None and mine.intent == "shared":
+        return f"{SHARED_PHONE} {link(reverse('home'))}"
     said, more = _lines(mine)
     if answer.outcome == "answered":
         url = answer.sources[0].url if answer.sources else ""
@@ -399,8 +426,9 @@ def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int
     if own_home.names_another(user, question):
         where = link(reverse("home"))
         return f"{own_home.REFUSAL} To tell the board something, sign in: {where}", None
+    asked, question = question, own_home.own_question(user, question)
     if len(question) > assistant.MAX_QUESTION:
-        return to_board(user, question, row, why="That's a long one for me"), None
+        return to_board(user, asked, row, why="That's a long one for me"), None
     if assistant.state(user) == "used_up" and not assistant_mine.quick_for(user, question):
         return fit(assistant.used_up_words(user)), None
     try:
@@ -408,21 +436,18 @@ def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int
     except assistant.AssistantError as exc:
         if len(question) < 3:
             return str(exc), None
-        return to_board(user, question, row, why=NOT_NOW), exc.kept_id
+        return to_board(user, asked, row, why=NOT_NOW), exc.kept_id
     except Exception as exc:  # a fault in one answer: a person gets the question instead
         logger.exception("sms_helper.ask_failed", extra={"exc_type": type(exc).__name__})
-        return to_board(user, question, row, why=NOT_NOW), None
-    of_a_home = answer.mine is not None and answer.mine.intent in assistant_mine.OF_A_HOME
-    if of_a_home and not own_home.sole_holder(user, number):
-        return f"{SHARED_PHONE} {link(reverse('home'))}", answer.kept_id
-    _for_this_person(answer, user, question)
+        return to_board(user, asked, row, why=NOT_NOW), None
+    _for_this_person(answer, user, question, number)
     words = words_for(answer)
     if words is None:
         why = NOT_NOW if answer.outcome == "failed" else DONT_KNOW
-        words = to_board(user, question, row, why=why)
-    elif own_home.tells_of_another(user, words):
+        words = to_board(user, asked, row, why=why)
+    elif own_home.tells_of_another(user, _all_words(answer)):
         # Whatever it came from: a document, the AI, a title someone typed.
-        url = answer.sources[0].url if answer.sources else ""
+        url = next((quote.url for quote in [*answer.given, *answer.sources]), "")
         if not url and answer.mine is not None and answer.mine.link:
             url = answer.mine.link[1]
         words = (
