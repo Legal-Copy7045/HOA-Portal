@@ -208,6 +208,55 @@ def test_a_test_system_sends_codes_to_the_portal_value(test_system, sysadmin):
     assert twilio_verify.target("+12155550142") == PORTAL
 
 
+def test_a_test_system_sends_texts_to_the_test_phone_too(test_system, sysadmin):
+    """Owner 2027-01-02: it was set on Testers, yet "no tester's phone is set" and no text
+    went out, because only a server marked as the test box used it for texts."""
+    fake = FakeSms()
+    assert not testmail.wrap_sms(fake).send("+16105559999", "x").ok and not sms.answers(PORTAL)
+    testphone.save(actor=sysadmin, request=None, raw=PORTAL_TYPED)
+    assert testmail.wrap_sms(fake).send("+16105559999", "x").ok
+    assert fake.sent == [(PORTAL, "[TEST] x")]
+    # The helper answers the test phone, and nobody else who may share the number.
+    assert sms.answers(PORTAL) and not sms.answers("+16105559999")
+    assert testmail.any_phone()
+
+
+def test_the_live_portal_texts_the_real_number_whatever_is_saved(live):
+    TestPhone.objects.create(environment="production", number=PORTAL)
+    assert testmail.sms_target("+16105559999") == ""  # never asked there, and empty if it were
+    assert type(sms.provider()).__name__ != "TestersSmsProvider" and sms.answers("+16105559999")
+
+
+def test_a_sysadmin_changes_the_phone_of_a_tester(client, test_system, sysadmin):
+    from comms.models import Tester
+
+    row = Tester.objects.create(email="alice@example.com")
+    _signed_in(client, sysadmin)
+    page = reverse("testers")
+    post = {"action": "phone", "tester": row.pk}
+    client.post(page, {**post, "phone": "610-555-0123"})
+    row.refresh_from_db()
+    assert row.phone == "+16105550123" and sms.answers("+16105550123")
+    assert AuditEvent.objects.get(action="testers.phone_changed").metadata == {"set": True}
+    client.post(page, {**post, "phone": "12"})
+    row.refresh_from_db()
+    assert row.phone == "+16105550123"  # refused, kept
+    client.post(page, {**post, "phone": ""})
+    row.refresh_from_db()
+    assert row.phone == ""
+    assert client.post(page, {**post, "tester": "x", "phone": ""}).status_code == 302
+    _signed_in(client, make_member(board=True))
+    assert client.post(page, {**post, "phone": "610-555-0123"}).status_code == 403
+
+
+def test_a_number_from_people_is_never_shown(client, test_system, sysadmin):
+    from comms.models import Tester
+
+    Tester.objects.create(email="bo@example.com", phone="+16105550124", from_people=True)
+    client.force_login(sysadmin)
+    assert "6105550124" not in client.get(reverse("testers")).content.decode()
+
+
 def test_with_neither_nothing_is_sent(test_box):
     assert environment.sms_target() == ""
     assert twilio_verify.target("+12155550142") == ""

@@ -548,6 +548,24 @@ class HelperTextState(models.TextChoices):
     FAILED = "failed", "The answer didn't go out"
 
 
+class HelperTextWhy(models.TextChoices):
+    """Why a text got no answer, or not the usual one: shown to the board and sysadmins."""
+
+    STOP = "stop", "No answer: it asked to stop the texts"
+    KEYWORD = "keyword", "No answer: one word the text service answers itself, such as HELP"
+    THANKS = "thanks", "No answer: only thanks, or a photo"
+    TEST_PHONE = "test_phone", "No answer: this test system answers only its testers' phones"
+    BEFORE_LAUNCH = "launch", "No answer: before the launch only the board is answered"
+    DAY_LIMIT = "day_limit", "No answer: that person's answers for the day were used up"
+    UNKNOWN = "unknown", "From a number nobody confirmed here: told how to confirm it"
+    UNKNOWN_AGAIN = "unknown_2", "No answer: from a number nobody confirmed here, told before"
+    REFUSED = "refused", "The answer was refused by the text service"
+    NO_ANSWER = "no_answer", "The text service didn't respond, so the answer may not have arrived"
+    UNREGISTERED = "unregister", "The phone companies blocked the answer: number not registered"
+    OPTED_OUT = "opted_out", "The answer was blocked: that phone replied STOP before"
+    NO_TEST_PHONE = "no_phone", "The answer had no tester's phone to go to"
+
+
 class HelperText(models.Model):
     """A text someone sent to the portal's number (D-SMS-HELPER, ``comms.sms_helper``): which
     login, when and what became of it. Never the number or the words; deleted after 90 days."""
@@ -567,6 +585,8 @@ class HelperText(models.Model):
     request = models.ForeignKey(
         "operations.OwnerRequest", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
     )
+    # Never the number or the words, only the kind of reason.
+    why = models.CharField(max_length=10, choices=HelperTextWhy.choices, blank=True, default="")
     received_at = models.DateTimeField(db_index=True)
     started_at = models.DateTimeField()
     finished_at = models.DateTimeField(null=True, blank=True)

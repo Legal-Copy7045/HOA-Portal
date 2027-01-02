@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal app_alerts %}
 {% block title %}{{ svc.label }} · Keys and connections · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'sysadmin_home' %}">System administration</a> / <a href="{% url 'keys_connections' %}">Keys and connections</a> / {{ svc.label }}</div>
@@ -23,6 +23,7 @@
     {% for cs in info.pending %}<p class="small"><a href="{% url 'keys_change' cs.change.pk %}">Change of {{ cs.change.requested_at|date:"M j, g:i A" }}</a>: {{ cs.words }}.</p>{% endfor %}
   </section>
 
+  {% if svc.key == "sms" %}{% helper_status_panel %}{% endif %}
   {% if svc.key == "esign_seal" %}
   <section class="card" data-testid="seal-certificate"><h2>Certificate in use</h2>
     {% if seal %}<p class="small">{{ seal.subject }} · {% if seal.self_signed %}self-signed{% else %}issued by {{ seal.issuer }}{% endif %} · valid until {{ seal.not_after|date:"M j, Y" }}</p>

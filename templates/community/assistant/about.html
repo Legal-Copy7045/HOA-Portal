@@ -28,7 +28,7 @@
     <p>I can take you to the page where you do something, like paying or sending an architectural request, but I never do it myself.</p>
 
     {% if by_text %}<h2>By text</h2>
-    <p data-testid="about-acorn-text">You can also text me your question. Confirm your cell number under <a href="{% url 'my_profile' %}#text-choices">Text messages</a> on My profile, which shows the number to text. Anything about your own account comes as a link to sign in, never in the text itself. A question I can't answer goes to the board as your request.</p>
+    <p data-testid="about-acorn-text">You can also text me your question. Confirm your cell number under <a href="{% url 'my_profile' %}#text-choices">Text messages</a> on My profile, which shows the number to text. I text you your balance, last payment, violation notices and requests when you ask. Your statements and how you pay come as a link to sign in. A question I can't answer goes to the board as your request.</p>
 
     {% endif %}<h2>Questions to tap</h2>
     <p data-testid="about-acorn-tips">On a few pages, like home change requests, fees and fines, and votes, I suggest questions you can tap. I only know which page you opened me on, never what's on it or what you've typed there. A tap asks the question just as if you'd typed it.</p>

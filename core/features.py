@@ -963,8 +963,9 @@ FEATURES.append(
         "Text the helper",
         "People who confirmed their cell number can text the portal's number and their helper "
         "answers. A question it can't answer goes to the board's Inbox, and they get a text when "
-        "the board replies. Balances, payments and other personal details are never texted: they "
-        "get a link to sign in. Needs Urgent text messages and the Help assistant on. Each "
+        "the board replies. People can ask about their own balance, last payment, home, violations "
+        "and requests; statements, how they pay and the board's lists are a link to sign in. "
+        "Needs Urgent text messages and the Help assistant on. Each "
         "answer costs about as much as two or three texts.",
         set(),
         default=False,

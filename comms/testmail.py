@@ -62,8 +62,8 @@ sends may reach anyone but a tester:
   :func:`only_testers`); a push for anyone else goes to the tester who
   caused it, or nowhere.
 * **Texts**: :class:`TestersSmsProvider` sends to the causing tester's phone
-  on the list, else a tester's own number, else the test box's
-  ``TEST_SMS_NUMBER``, else nowhere.
+  on the list, else a tester's own number, else the Test phone of the Testers
+  page (or the server's ``TEST_SMS_NUMBER``), else nowhere.
 * **Paper mail**: PostGrid live keys, Click2Mail production and DocuPost are refused
   (``core.environment.mail_live_refused``).
 
@@ -702,7 +702,6 @@ def only_testers(user_ids) -> list[int]:
 def sms_target(number: str) -> str:
     """The one number a text goes to on a test system, or "" (none)."""
     from comms.sms import normalize_number
-    from core import environment
 
     listed = testers()
     phones = {t.phone for t in listed.values() if t.phone}
@@ -716,11 +715,16 @@ def sms_target(number: str) -> str:
         own = ""
     if own and own in phones:
         return own
-    if not environment.is_test():
-        return ""
     from comms import testphone
 
-    return testphone.number()
+    return testphone.number()  # "" on the live portal, whatever is saved
+
+
+def any_phone() -> bool:
+    """Whether this test system has any phone it may text."""
+    from comms import testphone
+
+    return any(t.phone for t in testers().values()) or bool(testphone.number())
 
 
 def wrap_sms(inner):
@@ -782,12 +786,38 @@ def add(*, actor, request, email: str, label: str = "", phone: str = ""):
     return _insert(actor, request, email=email, label=label, phone=phone)
 
 
+def _typed_phone(phone: str) -> str:
+    from comms.sms import normalize_number
+
+    if not (phone or "").strip():
+        return ""
+    try:
+        number = normalize_number(phone)
+    except Exception as exc:
+        raise TesterError(PHONE_WORDS) from exc
+    if not number:
+        raise TesterError(PHONE_WORDS)
+    return number
+
+
+def set_phone(*, actor, request, tester_id, phone: str) -> bool:
+    """The phone of a tester already on the list (owner 2027-01-02). True when one is set."""
+    from comms.models import Tester
+
+    _refuse(actor, request)
+    number = _typed_phone(phone)
+    rows = Tester.objects.unscoped("phone: testers").filter(pk=int(tester_id or 0))
+    if not rows.update(phone=number):
+        raise TesterError("That tester is no longer on the list.")
+    _audit("testers.phone_changed", actor, request, set=bool(number))
+    return bool(number)
+
+
 def _insert(actor, request, *, email: str, label: str = "", phone: str = "", person=None):
     from django.core.exceptions import ValidationError
     from django.core.validators import validate_email
 
     from comms.models import Tester
-    from comms.sms import normalize_number
 
     email = (email or "").strip()
     try:
@@ -798,14 +828,7 @@ def _insert(actor, request, *, email: str, label: str = "", phone: str = "", per
         raise TesterError("That address is already on the list.")
     if Tester.objects.unscoped("insert: testers").count() >= MAX_TESTERS:
         raise TesterError(f"The list holds at most {MAX_TESTERS} testers.")
-    number = ""
-    if (phone or "").strip():
-        try:
-            number = normalize_number(phone)
-        except Exception as exc:
-            raise TesterError("Enter a cell number like 610-555-0123, or leave it empty.") from exc
-        if not number:
-            raise TesterError("Enter a cell number like 610-555-0123, or leave it empty.")
+    number = _typed_phone(phone)
     row = Tester.objects.unscoped("insert: testers").create(
         email=email.lower(),
         label=_one_line(label)[:80],
@@ -844,14 +867,38 @@ def tester_for(person):
     )
 
 
+def phone_of(actor, person) -> str:
+    """The number for a tester added from People: the one they confirmed for
+    texts, else the cell phone on their record, else a phone there with no
+    kind; never one marked home or work. Before they are a tester nobody can
+    confirm a number here: the code would not reach them (owner 2027-01-02)."""
+    from comms.sms import normalize_number
+    from community.models import ContactMethod, ContactMethodKind, ContactProfile, PhoneType
+
+    profile = ContactProfile.objects.for_user(actor).filter(person=person).first()
+    listed = list(
+        ContactMethod.objects.for_user(actor)
+        .filter(person=person, kind=ContactMethodKind.PHONE, phone_type__in=[PhoneType.MOBILE, ""])
+        .order_by("id")
+    )
+    listed.sort(key=lambda m: m.phone_type != PhoneType.MOBILE)
+    for value in [profile.sms_number if profile else "", *(m.value for m in listed)]:
+        try:
+            number = normalize_number(value) if value else ""
+        except Exception:
+            number = ""  # an unusable stored number: try the next
+        if number:
+            return number
+    return ""
+
+
 def add_person(*, actor, request, person_id):
     """A board member adds someone from People to the Testers list. The
-    email (login, else record) and the mobile for texts
-    (``ContactProfile.sms_number``) are read here, through the actor's
+    email (login, else record) and the phone for texts
+    (:func:`phone_of`) are read here, through the actor's
     scoped querysets, never taken from the browser; the label is the name
     shown. Audited like a typed entry, by count only."""
-    from comms.sms import normalize_number
-    from community.models import ContactProfile, Person
+    from community.models import Person
     from core import demo_mode, policy
 
     if not active():
@@ -869,15 +916,13 @@ def add_person(*, actor, request, person_id):
         )
     if tester_for(person) is not None:
         raise TesterError("They are already on the Testers list.")
-    profile = ContactProfile.objects.for_user(actor).filter(person=person).first()
-    phone = ""
-    if profile is not None and profile.sms_number:
-        try:
-            phone = normalize_number(profile.sms_number)
-        except Exception:
-            phone = ""  # an unusable stored number: added without texts
     return _insert(
-        actor, request, email=email, label=person.display_name, phone=phone, person=person
+        actor,
+        request,
+        email=email,
+        label=person.display_name,
+        phone=phone_of(actor, person),
+        person=person,
     )
 
 

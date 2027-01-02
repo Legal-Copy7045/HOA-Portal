@@ -27,10 +27,18 @@
 - feature: "Text messages by choice (D-TEXT-CHOICES): a switch per kind on My profile, off until turned on; dues reminders and payment messages once, in the daytime, only while wanted and still due, with no amount or supplier; STOP ends all; the board sees counts only"
   since: "0.162.0"
   match: ["^unit:comms/tests/test_text_choices\\.py::", "^unit:payments/tests/test_payment_texts\\.py::", "^manual:text messages by choice"]
-- feature: "Text the helper (D-SMS-HELPER, owner 2026-12-31): a person with a confirmed cell number texts the portal's number and the helper they picked answers; texts from the portal say 'Reply for help from ...'; personal details are never texted, only a link to sign in; a question without an answer becomes the person's request in the board's Inbox, and the board's reply is announced by text; STOP, unknown numbers, limits, the pre-launch hold and a cut-off worker are handled; each text is answered once"
+- feature: "Text the helper (D-SMS-HELPER, owner 2026-12-31): a person with a confirmed cell number texts the portal's number and the helper they picked answers; texts from the portal say 'Reply for help from ...'; the answer itself is texted (owner 2027-01-02): their balance, last and next payment, home, violations, architectural requests and questions to the board, and the community's news, budget, funds, votes and decisions as every owner sees them, never board-only or executive session items; statements, how they pay and the board's lists are a link to sign in that says what it opens; a question without an answer becomes the person's request in the board's Inbox, and the board's reply is announced by text; STOP, unknown numbers, limits, the pre-launch hold and a cut-off worker are handled; each text is answered once"
   since: "0.239.0"
   docs: docs/claude/assistant.md
   match: ["^unit:comms/tests/test_sms_helper\\.py::", "^manual:text the helper"]
+- feature: "A text never answers about another property (D-SMS-HELPER, owner 2027-01-02): whatever the role, a question naming another lot, address or owner is refused in the same words; records only of the person's own homes today, each named; nothing for a phone that people of different homes confirmed; community lines, documents and AI answers that name another home are not sent"
+  since: "0.245.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:comms/tests/test_own_home\\.py::"]
+- feature: "Is texting the helper ready, what is missing and what became of the last ten texts and why, for the board and sysadmins without who or what; on any test system the Test phone of the Testers page gets texts and the helper's answers, a sysadmin changes a tester's phone, and Add as tester brings along the cell phone on the person's record (D-SMS-HELPER, D163, owner 2027-01-02)"
+  since: "0.245.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:comms/tests/test_sms_helper\\.py::test_(the_status|the_card|the_switch|the_reason|the_other_reasons|the_whole_way)", "^unit:comms/tests/test_testphone\\.py::test_(a_test_system_sends_texts|the_live_portal_texts|a_sysadmin_changes|a_number_from_people)", "^unit:comms/tests/test_testers_from_people\\.py::test_(the_cell_phone|a_confirmed_number)"]
 - feature: "The number our texts come from with Add to contacts (vCard), and the public texting terms and privacy page (/texting/): fixed words, no form, nothing about an owner (D-TEXT-CHOICES)"
   since: "0.162.0"
   match: ["^unit:comms/tests/test_text_info\\.py::", "^manual:the texts contact card"]

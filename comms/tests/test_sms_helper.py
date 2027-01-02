@@ -15,7 +15,14 @@ from django.utils import timezone
 
 from accounts.models import User
 from comms import sms, sms_helper, texts, threads
-from comms.models import Announcement, HelperText, HelperTextState, TextMessage
+from comms.models import (
+    Announcement,
+    HelperText,
+    HelperTextState,
+    HelperTextWhy,
+    Tester,
+    TextMessage,
+)
 from comms.tests.test_sms import FakeProvider, _opt_in, _profile, fake, w  # noqa: F401
 from community import assistant, assistant_mine
 from community import services as community
@@ -28,6 +35,7 @@ from operations.models import OwnerRequest
 pytestmark = pytest.mark.django_db
 NUMBER = "+12155550123"
 STRANGER = "+12155550999"
+_REAL_PROVIDER = sms.provider
 
 
 @pytest.fixture
@@ -70,6 +78,11 @@ def _answer(**kw):
     return mock.patch("community.assistant.ask", return_value=assistant.Answer(**kw))
 
 
+def _answer_ai(intent):
+    result = {"found": False, "intent": intent}
+    return mock.patch("core.ai.answer_question", return_value=result)
+
+
 def _said(fake) -> str:
     assert len(fake.sent) == 1, fake.sent
     return fake.sent[0][1]
@@ -89,7 +102,7 @@ def test_a_question_is_answered_once_under_the_helper_the_person_picked(on, fake
     with _answer(outcome="answered", summary="Fences need approval first.", quotes=[quote]) as ask:
         sms_helper.poll()
         sms_helper.poll()
-    ask.assert_called_once_with("Can I put up a fence?", actor=on["owner"])
+    ask.assert_called_once_with("Can I put up a fence?", actor=on["owner"], by_text=True)
     to, body = fake.sent[0]
     assert to == NUMBER and len(fake.sent) == 1
     assert body.startswith("Rusty: Fences need approval first. (Source: Declaration, Section 7.2)")
@@ -107,34 +120,246 @@ def test_only_the_first_answer_says_it_can_be_wrong(on, fake, phone):
 
 
 @pytest.mark.parametrize("intent", [i for i in assistant_mine.INTENTS if i != "none"])
-def test_only_the_communitys_news_is_written_out(on, intent):
+def test_only_the_listed_kinds_are_written_out(on, intent):
     mine = assistant_mine.Mine(
         intent, "Heading", [assistant_mine.Line("You owe $123.45")], ("Open", "/my-account/")
     )
     words = sms_helper.words_for(assistant.Answer("mine", mine=mine))
-    news = intent in {"next_meeting", "events", "announcements"}
-    assert ("$123.45" in words) == news
-    assert "/my-account/" in words
+    links = {"statement", "payment_method", "other_mine", *assistant_mine.BOARD_INTENTS}
+    assert ("$123.45" in words) == (intent not in links)
+    assert ("/my-account/" in words) == (intent in links - {"home"})  # information, not links
     both = assistant.Answer("answered", summary="Dues are monthly.", mine=mine)
-    assert ("$123.45" in sms_helper.words_for(both)) == news
+    assert ("$123.45" in sms_helper.words_for(both)) == (intent not in links)
 
 
-def test_a_balance_question_gets_a_link_and_no_figure(on, fake, phone):
+def _charge(lot, cents):
     from ledger import services as ledger
 
     ledger.post_charge(
-        lot=on["lot"],
+        lot=lot,
         kind="other_charge",
-        amount_cents=12345,
+        amount_cents=cents,
         description="Test charge",
         posted_on=timezone.localdate(),
         actor=SYSTEM,
     )
-    phone.add("What's my balance?")
+
+
+def test_a_balance_question_gets_the_persons_own_balance(on, fake, phone):
+    """Owner 2027-01-02: "it's just a number"."""
+    _charge(on["lot"], 12345)
+    phone.add("Hello, what is my balance?")
     sms_helper.poll()
     body = _said(fake)
-    assert "123.45" not in body and "Sign in to see that" in body and "http" in body
+    assert "Rusty: Your home, 1 Alpha Way: you owe $123.45" in body and "http" not in body
     assert not _requests()
+
+
+def _ask(phone, fake, question, sender=NUMBER, intent="none") -> str:
+    fake.sent.clear()
+    phone.add(question, sender=sender)
+    with _answer_ai(intent):
+        sms_helper.poll()
+    return _said(fake)
+
+
+def test_each_home_of_several_is_named(on, fake, phone):
+    from community.tests.factories import LotFactory, days_ago
+
+    second = LotFactory()
+    community.record_ownership(
+        person=on["owner"].person, lot=second, start_date=days_ago(100), actor=SYSTEM
+    )
+    _charge(on["lot"], 1_234_567)
+    _charge(second, 500)
+    body = _ask(phone, fake, "What do I owe?")
+    assert f"{on['lot'].street_address}: you owe $12,345.67" in body
+    assert f"{second.street_address}: you owe $5.00" in body
+
+
+def test_the_last_payment_is_its_date_and_amount_only(on, fake, phone):
+    from ledger import services as ledger
+
+    today = timezone.localdate()
+    for days, cents in ((40, 1100), (3, 2200)):
+        ledger.record_payment(
+            lot=on["lot"],
+            amount_cents=cents,
+            received_on=today - timedelta(days=days),
+            method="check",
+            reference=f"991{days}",
+            actor=SYSTEM,
+        )
+    body = _ask(phone, fake, "Did my last payment go through?")
+    assert "$22.00 was received on" in body and "$11.00" not in body
+    assert "check" not in body.lower() and "991" not in body and "http" not in body
+
+
+@pytest.mark.parametrize(
+    "intent,question,words",
+    [
+        ("my_home", "What's my lot number?", "Lot "),
+        ("my_violations", "Do I have any violations?", "no open violation notice"),
+        ("my_arc", "My ARC request", "architectural requests"),
+        ("my_requests", "my questions to the board", "any open requests"),
+        ("next_payment", "When is my next payment?", "owed"),
+        ("decisions", "What did the board decide?", "resolution or approved minutes"),
+        ("open_votes", "what can I vote on?", "No vote, election or survey is open"),
+    ],
+)
+def test_the_answer_is_in_the_text_without_a_link(on, fake, phone, intent, question, words):
+    body = _ask(phone, fake, question, intent=intent)
+    assert words in body and "http" not in body and not _requests()
+
+
+@pytest.mark.parametrize(
+    "intent,question,words",
+    [
+        ("statement", "my statement", "Sign in to see your statement: http"),
+        ("payment_method", "What's my payment method?", "Sign in to see how you pay: http"),
+        ("waiting", "what do i need to do", "Sign in to see what's waiting for you: http"),
+    ],
+)
+def test_what_needs_a_sign_in_is_named_with_its_link(on, fake, phone, intent, question, words):
+    assert words in _ask(phone, fake, question, intent=intent)
+
+
+def test_the_boards_lists_are_a_link_for_the_board_and_nothing_for_an_owner(on, fake, phone):
+    _opt_in(on["board"], STRANGER, fake)
+    question = "Which homes are past due?"
+    said = _ask(phone, fake, question, sender=STRANGER, intent="past_due")
+    assert "Sign in to see the homes past due: http" in said
+    assert "past due:" not in _ask(phone, fake, question, intent="past_due")
+
+
+def test_a_long_list_ends_at_a_whole_line_with_the_link(on):
+    lines = [assistant_mine.Line(f"Request {n} about the fence, $1,234.56") for n in range(30)]
+    mine = assistant_mine.Mine("my_arc", "H", lines, ("Open", "/arc/"))
+    words = sms_helper.words_for(assistant.Answer("mine", mine=mine))
+    assert words.split(" More: ")[0].endswith("$1,234.56") and words.endswith("/arc/")
+    assert len(words) < 600
+    more = assistant_mine.Line("3 more on the page.", more=True)
+    mine.lines = [lines[0], more]
+    words = sms_helper.words_for(assistant.Answer("mine", mine=mine))
+    assert "3 more" not in words and words.endswith("/arc/")
+
+
+def test_vendor_ratings_open_with_whose_they_are():
+    lines = [assistant_mine.Line("Acme (Plumbing): 4.5 of 5")]
+    lines.append(assistant_mine.Line(assistant_mine.VENDOR_NOTE, by_text=""))
+    mine = assistant_mine.Mine("vendors", "H", lines, ("Open", "/v/"))
+    words = sms_helper.words_for(assistant.Answer("mine", mine=mine))
+    assert words.startswith("From residents' reviews, not a recommendation") and "Acme" in words
+
+
+def test_a_board_member_gets_the_communitys_records_as_every_owner_sees_them(on, fake, phone):
+    from comms.models import Audience, Event
+    from documents.models import Document, Visibility
+    from governance.models import Committee, Meeting, MeetingKind, Survey
+
+    _opt_in(on["board"], STRANGER, fake)
+    now = timezone.now()
+    soon, past, today = now + timedelta(days=2), now - timedelta(days=9), timezone.localdate()
+    by = {"created_by": on["board"]}
+    with system_access("t"):
+        Meeting.objects.create(
+            kind=MeetingKind.EXECUTIVE, title="Closed session", starts_at=soon, **by
+        )
+        Meeting.objects.create(
+            kind=MeetingKind.BOARD, title="Open meeting", starts_at=soon + timedelta(days=1), **by
+        )
+        for title, kind, who in (
+            ("Minuted openly", MeetingKind.BOARD, Visibility.OWNERS),
+            ("Minuted for us", MeetingKind.BOARD, Visibility.BOARD),
+            ("Minuted closed", MeetingKind.EXECUTIVE, Visibility.BOARD),
+        ):
+            paper = Document.objects.create(title=title, visibility=who, **by)
+            Meeting.objects.create(
+                kind=kind, title=title, starts_at=past, minutes_document=paper, **by
+            )
+        Event.objects.create(title="Work session", starts_at=soon, audience=Audience.BOARD, **by)
+        Event.objects.create(title="Picnic", starts_at=soon, **by)
+        for title, who in (("Pool opens", Audience.MEMBERS), ("Hush", Audience.BOARD)):
+            Announcement.objects.create(
+                title=title, body="x", audience=who, published_by=on["board"]
+            )
+        for title, extra in (
+            ("Path survey", {}),
+            (
+                "Inner survey",
+                {
+                    "audience": "committee",
+                    "committee": Committee.objects.create(name="Gardens", **by),
+                },
+            ),
+        ):
+            Survey.objects.create(
+                title=title,
+                opens_on=today,
+                closes_on=today + timedelta(days=5),
+                status="open",
+                **extra,
+                **by,
+            )
+    with mock.patch("governance.services.minutes_approval", return_value=object()):
+        said = [
+            _ask(phone, fake, question, sender=STRANGER, intent=intent)
+            for intent, question in (
+                ("next_meeting", "When is the next meeting?"),
+                ("events", "What's coming up?"),
+                ("announcements", "Any news?"),
+                ("decisions", "What did the board decide?"),
+                ("open_votes", "Any open surveys?"),
+            )
+        ]
+    shown = ("Open meeting", "Picnic", "Pool opens", "Minuted openly", "Path survey")
+    for body, words in zip(said, shown, strict=True):
+        assert words in body and "only for the board or a committee" in body, body
+    everything = " ".join(said)
+    for hidden in ("Closed session", "Work session", "Hush", "for us", "closed", "Inner survey"):
+        assert hidden not in everything
+
+
+def test_the_board_reads_the_replies_without_who_asked(on, fake, phone, client):
+    """Owner 2027-01-02: "Include replies, because the board can see everything anyway"."""
+    from community.models import AssistantQuestion
+    from core import policy
+
+    _charge(on["lot"], 12345)
+    _ask(phone, fake, "What do I owe?")
+    _ask(phone, fake, "What's my lot number?")
+    with _answer_ai("none"):
+        assistant.ask("Is there a pool rule?", actor=on["owner"])
+    address = on["lot"].street_address
+    assert address in _ask(phone, fake, "what lot is mine")
+    client.force_login(on["board"])
+    page = client.get(reverse("assistant_asked")).content.decode()
+    assert "you owe $123.45" in page and "By text (3)" in page and "pool rule" in page
+    assert "(their home)" in page and address not in page
+    for secret in (NUMBER[2:], on["owner"].email, on["owner"].person.display_name):
+        assert secret not in page
+    only = client.get(reverse("assistant_asked") + "?by=text").content.decode()
+    assert "you owe $123.45" in only and "pool rule" not in only
+    assert AssistantQuestion.objects.filter(by_text=False, reply="").count() == 1
+    client.force_login(on["owner"])
+    assert client.get(reverse("assistant_asked")).status_code == 403
+    # Whoever reads the replies may already see every home's account and violations.
+    for permission in ("finance.view", "violation.view_all", "request.manage", "arc.view_all"):
+        assert policy.PERMISSIONS["assistant.review"] <= policy.PERMISSIONS[permission]
+
+
+def test_the_reply_about_a_forwarded_question_has_no_link_to_it(on, fake, phone):
+    from community.models import AssistantQuestion
+
+    said = _ask(phone, fake, "Who painted the entrance sign?")
+    assert "/requests/" in said
+    row = AssistantQuestion.objects.get()
+    assert row.by_text and "(link)" in row.reply and "http" not in row.reply
+
+
+def test_a_reply_that_cant_be_kept_still_goes_out(on, fake, phone):
+    with mock.patch("community.assistant.keep_reply", side_effect=RuntimeError):
+        assert "owed" in _ask(phone, fake, "What do I owe?")
 
 
 def test_an_answer_is_short_plain_and_without_phone_numbers():
@@ -421,10 +646,14 @@ def twilio():
         yield
 
 
+class _Body(io.BytesIO):
+    status = 201
+
+
 def _opener(*answers):
     opener = mock.Mock()
     opener.open.side_effect = [
-        a if isinstance(a, Exception) else io.BytesIO(json.dumps(a).encode()) for a in answers
+        a if isinstance(a, Exception) else _Body(json.dumps(a).encode()) for a in answers
     ]
     return mock.patch("comms.sms.urllib.request.build_opener", return_value=opener), opener
 
@@ -492,8 +721,8 @@ def test_only_twilios_sample_reply_is_taken_off_the_number(twilio, url, taken):
 def test_the_communitys_announcements_are_in_reach_without_a_page(on):
     """``ask`` runs with no request: the records it reads must cope with that."""
     Announcement.objects.create(title="Pool opens", body="Soon", published_by=on["board"])
-    for intent in sms_helper.PUBLIC_INTENTS:
-        assistant_mine.answer(intent, on["owner"], None, "what's new?")
+    for intent in assistant_mine.TEXTED:
+        assistant_mine.answer(intent, on["owner"], None, "what's new?", by_text=True)
 
 
 # --- The reviews' points -----------------------------------------------------------------------
@@ -540,17 +769,6 @@ def test_a_note_and_a_scan_nobody_compared_are_said(on):
         assistant.Answer("answered", summary="Yes.", note="The Bylaws don't say.", quotes=[quote])
     )
     assert "The Bylaws don't say." in words and "Read from a scan" in words
-
-
-def test_what_only_the_board_or_a_committee_sees_is_never_texted(on):
-    line = assistant_mine.Line("Board work session on Tuesday")
-    for intent in sms_helper.PUBLIC_INTENTS:
-        mine = assistant_mine.Mine(intent, "Coming up", [line], ("Open", "/m/"), board=True)
-        assert "Tuesday" not in sms_helper.words_for(assistant.Answer("mine", mine=mine))
-        both = assistant.Answer("answered", summary="Monthly.", mine=mine)
-        assert "Tuesday" not in sms_helper.words_for(both)
-        mine.board = False
-        assert "Tuesday" in sms_helper.words_for(both)
 
 
 @pytest.mark.parametrize(
@@ -723,3 +941,177 @@ def test_a_cut_between_the_request_and_its_link_leaves_no_request(on, fake, phon
 def test_nobody_is_invited_while_no_text_can_be_sent(on):
     with mock.patch("comms.sms.can_send", return_value=False):
         assert not sms_helper.available() and not sms_helper.invitation(NUMBER)
+
+
+# --- Is it ready, and what became of the last texts (owner 2027-01-02) ---------------------
+
+
+def _why():
+    return list(HelperText.objects.unscoped("t").values_list("state", "why"))
+
+
+@pytest.fixture
+def test_system():
+    with mock.patch("comms.testmail.active", return_value=True):
+        yield
+
+
+def _tester(user, phone):
+    return Tester.objects.create(email=user.email, phone=phone)
+
+
+@pytest.mark.parametrize(
+    "body,sender,why",
+    [
+        ("Please stop texting me", NUMBER, HelperTextWhy.STOP),
+        ("HELP", NUMBER, HelperTextWhy.KEYWORD),
+        ("Thanks!", NUMBER, HelperTextWhy.THANKS),
+        ("A question?", STRANGER, HelperTextWhy.UNKNOWN),
+    ],
+)
+def test_the_reason_for_no_usual_answer_is_kept(on, fake, phone, body, sender, why):
+    phone.add(body, sender=sender)
+    sms_helper.poll()
+    assert [w for _, w in _why()] == [why]
+
+
+def test_the_other_reasons_are_kept_too(on, fake, phone):
+    phone.add("A question?", sender=STRANGER)
+    phone.add("Another question?", sender=STRANGER)
+    sms_helper.poll()
+    assert _why()[1] == ("ignored", HelperTextWhy.UNKNOWN_AGAIN)
+    phone.add("A third?")
+    with mock.patch("core.rate_limit.over", return_value=True):
+        sms_helper.poll()
+    assert _why()[2] == ("ignored", HelperTextWhy.DAY_LIMIT)
+
+
+@pytest.mark.parametrize(
+    "result,why",
+    [
+        (sms.SendResult(ok=False, opted_out=True), HelperTextWhy.OPTED_OUT),
+        (sms.SendResult(ok=False, reason="no_answer"), HelperTextWhy.NO_ANSWER),
+        (sms.SendResult(ok=False), HelperTextWhy.REFUSED),
+    ],
+)
+def test_an_answer_that_didnt_go_out_says_why(on, fake, phone, result, why):
+    phone.add("A question?")
+    with (
+        _answer(outcome="answered", summary="Yes."),
+        mock.patch.object(type(fake), "send", return_value=result),
+    ):
+        sms_helper.poll()
+    assert _why() == [("failed", why)]
+
+
+def test_a_test_system_without_a_testers_phone_says_so(on, fake, phone, test_system):
+    """What happened on the first real try: two texts, no answer, and nothing said why."""
+    phone.add("When is trash day?")
+    sms_helper.poll()
+    assert not fake.sent and _why() == [("ignored", HelperTextWhy.TEST_PHONE)]
+    found = sms_helper.status(on["board"])
+    assert not found["ready"] and "no tester's phone is set" in " ".join(found["missing"])
+    assert "answers only its testers' phones" in found["texts"][0][1]
+    _tester(on["owner"], NUMBER)
+    found = sms_helper.status(on["owner"])
+    assert found["ready"] and "a text from your phone is answered" in " ".join(found["notes"])
+    _tester(on["board"], STRANGER)
+    assert "isn't confirmed" in " ".join(sms_helper.status(on["board"])["notes"])
+
+
+def test_the_whole_way_on_a_test_system_through_a_messaging_service(on, twilio, test_system):
+    """From Twilio's list to the answer handed to Twilio, nothing faked but the network."""
+    _tester(on["owner"], NUMBER)
+    now = timezone.now()
+    row = _row(
+        body="Can I put up a fence?",
+        date_sent=now.strftime("%a, %d %b %Y %H:%M:%S +0000"),
+        messaging_service_sid="MGtest",
+        status="received",
+    )
+    patched, opener = _opener({"messages": [row]}, {"sid": "SM2"})
+    with (
+        patched,
+        mock.patch("comms.sms.provider", _REAL_PROVIDER),
+        mock.patch("comms.sms_helper.sms.drop_sample_reply"),
+        _answer(outcome="answered", summary="Fences need approval first."),
+    ):
+        sms_helper.poll(now + timedelta(seconds=5))
+    sent = opener.open.call_args_list[1].args[0].data.decode()
+    assert "To=%2B12155550123" in sent and "Fences+need+approval+first" in sent
+    assert _why() == [("answered", "")]
+
+
+def test_the_status_names_what_is_off_and_when_it_last_looked(on, fake, phone):
+    sms_helper.poll()
+    found = sms_helper.status(on["board"])
+    assert found["ready"] and found["looked"] and found["since"] and not found["texts"]
+    assert "lately" not in " ".join(found["notes"])
+    Heartbeat.objects.filter(name=sms_helper.LOOKED).update(at=timezone.now() - timedelta(hours=1))
+    assert "lately" in " ".join(sms_helper.status(on["board"])["notes"])
+    Heartbeat.objects.update(at=timezone.now())
+    Heartbeat.objects.filter(name=sms_helper.LOOKED).delete()
+    assert "Just turned on" in " ".join(sms_helper.status(on["board"])["notes"])
+    features.set_feature("help_assistant", False, actor=SYSTEM)
+    found = sms_helper.status(on["board"])
+    assert [str(m) for m in found["missing"]] == [
+        "Help assistant (AI) is off. A board member turns it on."
+    ]
+
+
+def test_a_failed_read_is_no_look(on, fake):
+    with (
+        mock.patch("comms.sms.read_incoming", side_effect=sms.SmsError("down")),
+        pytest.raises(sms.SmsError),
+    ):
+        sms_helper.poll()
+    assert not Heartbeat.objects.filter(name=sms_helper.LOOKED).exists()
+
+
+@pytest.mark.parametrize(
+    "state,tries,minutes,words",
+    [
+        ("new", 1, 1, "Being answered now"),
+        ("new", 1, 9, "tried again"),
+        ("new", 3, 9, "went wrong each time"),
+        ("replying", 1, 9, "may not have arrived"),
+        ("ignored", 1, 9, "No answer needed"),
+    ],
+)
+def test_a_text_without_a_result_is_said_too(on, state, tries, minutes, words):
+    at = timezone.now() - timedelta(minutes=minutes)
+    HelperText.objects.create(ref="x", received_at=at, started_at=at, state=state, tries=tries)
+    assert words in sms_helper.status(on["board"])["texts"][0][1]
+
+
+def test_the_card_is_for_the_board_and_sysadmins_without_who_or_what(on, fake, phone, client):
+    phone.add("Unanswerable secret?")
+    with _answer(outcome="not_found"):
+        sms_helper.poll()
+    client.force_login(on["board"])
+    page = client.get(reverse("urgent_notice")).content.decode()
+    card = page.split('data-testid="helper-status"')[1].split("</section>")[0]
+    assert "sent to the Inbox" in card
+    assert "secret" not in card and NUMBER[-4:] not in card and on["owner"].email not in card
+    assert not sms_helper.may_see_status(on["owner"])
+
+
+def test_the_switch_says_whom_a_test_system_answers(on, client, test_system):
+    client.force_login(on["board"])
+    address = reverse("setup_step", args=["features"])
+    assert "answers only the phones on its Testers page" in client.get(address).content.decode()
+    with mock.patch("comms.testmail.active", return_value=False):
+        assert "on its Testers page" not in client.get(address).content.decode()
+
+
+def test_no_testers_phone_links_to_the_testers_page_for_a_sysadmin(on, rf, test_system):
+    from comms.templatetags.app_alerts import text_alerts_panel
+
+    request = rf.get("/")
+    request.user = on["board"]
+    request.session = {
+        sms.NOTE_KEY: {"level": "danger", "text": sms.REFUSED_WORDS["no_test_phone"]}
+    }
+    need = text_alerts_panel({"request": request})["note_need"]
+    assert need.url() == reverse("testers")
+    assert not need.link(on["owner"])["url"]

@@ -763,8 +763,8 @@ REGISTRY: dict[str, RuleSpec] = {
             "30",
             "Help assistant",
             "Questions are kept without the asker's name, with personal details removed, so "
-            "the board can see what people ask and improve the Help guides; then deleted. "
-            "0 keeps none.",
+            "the board can see what people ask and improve the Help guides; then deleted. One "
+            "asked by text keeps the reply it got too. 0 keeps none.",
             minimum=0,
             maximum=90,
         ),

@@ -11,6 +11,32 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.245.0 — 2027-01-02
+
+Text the portal's helper and the answer is in the text itself: your balance, last payment, home, violations and requests, and the community's budget, decisions, events and news. A text never answers about another home, whoever asks.
+
+### Added
+
+- Answers by text hold the information instead of a link: balance, next and last payment (date and amount), home details, violation notices, architectural requests and questions to the board, and the community's budget, funds, board decisions, open votes, meetings, events, news and residents' vendor ratings. Statements and how you pay stay behind a link to sign in.
+- Board members get the same by text, as every owner sees it. Items only for the board or a committee, and executive sessions, are never texted.
+- What people asked marks the questions that came by text, can show only those, and shows the board the reply each one got. It still doesn't say who asked.
+- Urgent texts and the Twilio page under Keys and connections show whether texting the helper is ready, what is missing, and what became of the last ten texts and why, without who wrote or what.
+- A sysadmin can change the phone on a tester's line.
+
+### Changed
+
+- Add as tester on a person's page takes the cell phone on their record when they haven't confirmed one for texts, and says which number it used.
+- The texting terms and the privacy policy say that the texts the portal sends never hold amounts, and that an answer to your own question may.
+
+### Fixed
+
+- On a test system, the Test phone set on the Testers page is used for ordinary texts too. Before, a text to the helper got no answer there and nothing said why.
+
+### Security
+
+- A text that names another lot, address or owner is refused, for every role, in words that don't tell whether there is such a home. Each answer names the home it is about, and whatever it comes from, words that name another home stay in the portal.
+- A phone confirmed by people of different homes gets no account details by text, only a link to sign in.
+
 ## 0.243.1 — 2027-01-02
 
 Backups reach the off-site storage also when the portal's background worker is using most of its memory. Nothing needs to be done after installing.

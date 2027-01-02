@@ -7,11 +7,13 @@ becomes the person's own request to the board, which waits in the Inbox.
 
 * **Pull only**: the worker asks Twilio for new texts every minute (``poll``), and every few
   seconds while someone is texting. No webhook and no page without a sign-in.
-* **Nothing of the person's records goes in a text**: a question about their account, home or
-  requests is answered with a link to sign in. A text's sender can be faked, but the answer
-  only ever goes to the number on file.
+* **Information, not links** (owner 2027-01-02): the portal's own answer stands in the text
+  (``assistant_mine.TEXTED``): of the person's records what they see as a homeowner, of the
+  community's what every owner can see, never anything board-only or from an executive session.
+  Statements, how they pay and the board's lists are a link to sign in. Every figure is filled in
+  by the portal. A sender can be faked, but the answer only goes to the number on file.
 * **Kept**: that a text came in, from which login and what became of it (``HelperText``).
-  Never the number or the words.
+  Never the number. The question and the reply stand in What people asked, without who asked.
 * **Carrier words** (STOP, START, HELP ...) are answered by Twilio itself: the portal adds
   nothing, and STOP turns every text off here too.
 * Each text is answered once. One cut off before its answer is taken up again; one cut off
@@ -33,16 +35,18 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from comms import sms
-from comms.models import HelperText, HelperTextState
+from comms import own_home, sms
+from comms.models import HelperText, HelperTextState, HelperTextWhy
 from core import rate_limit
 
 logger = logging.getLogger(__name__)
 
 FEATURE = "sms_helper"
 BEAT = "sms_helper_since"  # core.Heartbeat: when the portal first looked
+LOOKED = "sms_helper_looked"  # core.Heartbeat: when Twilio last handed the texts over
 MAX_AGE = timedelta(hours=12)  # an older text is not answered out of the blue
 STUCK_AFTER = timedelta(minutes=5)
+MAX_TRIES = 3
 TALKING = timedelta(minutes=5)  # look again within seconds this long after a text
 AGAIN_SECONDS = 8
 KEEP = timedelta(days=90)
@@ -52,6 +56,8 @@ REPLIES_PER_DAY = 40
 TO_BOARD_PER_DAY = 5
 STRANGERS_PER_DAY = 20  # numbers the portal doesn't know, all together
 
+NOT_LISTED = "Items only for the board or a committee are in the portal."
+LEAVES_OUT = frozenset({"next_meeting", "events", "announcements", "decisions", "open_votes"})
 STOP_WORDS = frozenset(
     {"stop", "stopall", "stop all", "unsubscribe", "cancel", "end", "quit", "revoke", "optout"}
     | {"opt out", "opt-out"}
@@ -80,9 +86,6 @@ EMERGENCY = re.compile(
     r"intruder|shooting|gun|unconscious|heart attack|overdose|suicid\w*)\b",
     re.I,
 )
-# The community's own news, the same for every owner. Every other kind of record is the
-# person's own (or the board's) and stays behind sign-in.
-PUBLIC_INTENTS = frozenset({"next_meeting", "events", "announcements"})
 
 
 def available(request=None) -> bool:
@@ -200,10 +203,113 @@ def fit(words: str, url: str = "", *, always: bool = False) -> str:
     return words
 
 
-def _records(url: str = "") -> str:
-    return (
-        f"I keep personal details out of texts. Sign in to see that: {link(url or reverse('home'))}"
-    )
+# What is behind the link, for what isn't texted.
+TO_SEE = {
+    "statement": "your statement",
+    "payment_method": "how you pay",
+    "waiting": "what's waiting for you",
+    "arc_queue": "the architectural requests in progress",
+    "past_due": "the homes past due",
+    "unpaid_bills": "the unpaid vendor bills",
+    "violations": "the open violations",
+    "owner_requests": "the open owner requests",
+    "vendor_insurance": "the vendors' insurance",
+    "inspections": "the inspections",
+}
+
+
+def _records(mine) -> str:
+    """A link instead of the answer, saying what it opens."""
+    url = mine.link[1] if mine.link else reverse("home")
+    return f"Sign in to see {TO_SEE.get(mine.intent, 'that')}: {link(url)}"
+
+
+def _lines(mine) -> tuple[list[str], bool]:
+    """(the portal's own answer, line by line; whether its page has more)."""
+    from community import assistant_mine
+
+    if mine is None or mine.intent not in assistant_mine.TEXTED:
+        return [], False
+    said = [line.text if line.by_text is None else line.by_text for line in mine.lines]
+    said = [words for words, line in zip(said, mine.lines, strict=True) if words and not line.more]
+    if said and mine.intent == "vendors" and not said[0].startswith("No resident"):
+        said.insert(0, "From residents' reviews, not a recommendation by the association:")
+    return said, any(line.more for line in mine.lines)
+
+
+def _whole_lines(lines: list[str], url: str, *, more: bool, before: str = "") -> str:
+    """As many whole lines as fit a reply after ``before``, and the page's link for the rest:
+    a figure is never cut in half."""
+    words = before
+    for line in lines:
+        line = plain(line)
+        gap = "" if not words else " " if words[-1] in ".:!?" else "; "
+        if words and len(words + gap + line) > MAX_REPLY:
+            more = True
+            break
+        words += gap + line
+    words = words[:1].upper() + words[1:]
+    return fit(words, url, always=more)
+
+
+def _for_this_person(answer, user, question: str, number: str) -> None:
+    """The answer's own records as they may go out (``comms.own_home``): none for a question
+    about somebody else or for a phone others share, each says whose home it is about, and a line
+    that names another home is left out. Someone on the board or a committee is told that they
+    get what every owner can see, so "nothing on the calendar" isn't taken for all of it."""
+    from community import assistant_mine
+    from core import navigation, policy
+
+    mine = answer.mine
+    if answer.outcome == "answered" and own_home.asks_a_fact_elsewhere(user, question):
+        answer.mine = assistant_mine.Mine("home", "One home")
+        return
+    if mine is None or mine.intent not in assistant_mine.TEXTED:
+        return
+    of_a_home = mine.intent in assistant_mine.OF_A_HOME
+    instead = ""
+    if own_home.asks_elsewhere(user, question) or (of_a_home and own_home.asks_of_others(question)):
+        instead = "home"
+    elif of_a_home and not own_home.sole_holder(user, number):
+        instead = "shared"
+    if instead:  # what the documents say about the question still goes out
+        answered = answer.outcome == "answered"
+        answer.mine = None if answered else assistant_mine.Mine(instead, "One home")
+        return
+    kept = []
+    for line in mine.lines:
+        words = line.text if line.by_text is None else line.by_text
+        if not own_home.tells_of_another(
+            user,
+            words,
+            names=mine.intent not in ("board", "vendors"),
+            board=False,
+            strict=mine.intent in LEAVES_OUT,
+        ):
+            kept.append(line)
+    if len(kept) < len(mine.lines):
+        kept.append(assistant_mine.Line("", more=True))
+    mine.lines = kept
+    if of_a_home:
+        homes = [address for _number, address in own_home.own_lots(user).values()]
+        named = all(any(home in line.text for home in homes) for line in kept if line.text)
+        if homes and any(line.text for line in kept) and not named:
+            label = f"Your home{'s' if len(homes) > 1 else ''}, {' and '.join(homes)}:"
+            mine.lines.insert(0, assistant_mine.Line(label))
+        return
+    roles = policy.roles_for(user)
+    if mine.intent in LEAVES_OUT and (roles.committee_ids or navigation.has_modes(roles.groups)):
+        mine.lines.append(assistant_mine.Line(NOT_LISTED))
+
+
+def _all_words(answer) -> str:
+    """Everything of an answer that may go out, before it is cut to length."""
+    said = [answer.lead, answer.summary, answer.note]
+    said += [given.text for given in answer.given]
+    said += [f"{step.title}: {step.text}" for step in answer.steps]
+    said += [f"{task}: {who}" for task, who in answer.others]
+    said += [source.label for source in answer.sources]
+    return "\n".join(part for part in said if part)
 
 
 def words_for(answer) -> str | None:
@@ -217,9 +323,11 @@ def words_for(answer) -> str | None:
         return None
     lead = f"{answer.lead} " if answer.lead else ""
     mine = answer.mine
-    # What every owner sees. For someone on the board or a committee, home or not, the answer
-    # can hold items only they may see (``mine.board``): never in a text.
-    news = mine is not None and mine.intent in PUBLIC_INTENTS and not mine.board
+    if mine is not None and mine.intent == "home":
+        return own_home.REFUSAL
+    if mine is not None and mine.intent == "shared":
+        return f"{SHARED_PHONE} {link(reverse('home'))}"
+    said, more = _lines(mine)
     if answer.outcome == "answered":
         url = answer.sources[0].url if answer.sources else ""
         if answer.steps and not url:
@@ -232,22 +340,22 @@ def words_for(answer) -> str | None:
             + ([] if answer.sources else [f"{step.title}: {step.text}" for step in steps])
             + [f"{task}: {who}." for task, who in answer.others]
         )
-        if mine is not None and not news:
-            url = mine.link[1] if mine.link else url
+        if mine is not None and mine.link:
+            url = mine.link[1]
         if answer.sources:
             words += f" (Source: {answer.sources[0].label})"
             if any(source.read_once for source in answer.sources):
                 words += " Read from a scan: check the figures on the page itself."
-        if news:
-            words += " " + "; ".join(line.text for line in mine.lines)
-        return fit(lead + words, url, always=True)
+        words = lead + words
+        if said and len(words) < MAX_REPLY:
+            return _whole_lines(said, url, more=True, before=plain(words))
+        return fit(words, url, always=True)
     if mine is not None:
-        url = mine.link[1] if mine.link else ""
-        if news:
-            return fit("; ".join(line.text for line in mine.lines), url, always=True)
+        if said:
+            return _whole_lines(said, mine.link[1] if mine.link else "", more=more)
         if mine.link is None and [line.text for line in mine.lines] == [assistant_mine.NO_HOME]:
             return fit(assistant_mine.NO_HOME)
-        return _records(url)
+        return _records(mine)
     if answer.board_mode:
         return f"The steps for that are in {answer.board_mode}. Sign in: {link(reverse('home'))}"
     if answer.cant_see:
@@ -296,46 +404,87 @@ def _forwarded(why: str, request_id: int) -> str:
 
 
 CALL_911 = "If this is an emergency, call 911 now. "
+SHARED_PHONE = (
+    "This number belongs to more than one login, so I keep what is about a home out of its texts. "
+    "Sign in to see it:"
+)
 DONT_KNOW = "I don't know the answer to that"
 NOT_NOW = "I can't look things up right now"
 
 
-def reply_to(user, question: str, row: HelperText) -> str:
-    """The helper's answer to one text, without its name."""
+def reply_to(user, question: str, row: HelperText, number: str) -> str:
+    """The helper's answer to one text, without its name. What was said is kept with the
+    question, for the board (What people asked)."""
     from community import assistant
 
-    if len(question) > assistant.MAX_QUESTION:
-        return to_board(user, question, row, why="That's a long one for me")
-    if assistant.state(user) == "used_up" and not assistant.assistant_mine.quick_for(
-        user, question
-    ):
-        return fit(assistant.used_up_words(user))
+    words, kept_id = _answer(user, question, row, number)
     try:
-        answer = assistant.ask(question, actor=user)
+        with transaction.atomic():
+            assistant.keep_reply(kept_id, words, actor=user)
+    except Exception as exc:  # never costs the person their answer
+        logger.warning("sms_helper.reply_not_kept", extra={"exc_type": type(exc).__name__})
+    return words
+
+
+def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int | None]:
+    """(the answer, the question's row in What people asked)."""
+    from community import assistant, assistant_mine
+
+    if own_home.names_another(user, question):
+        where = link(reverse("home"))
+        return f"{own_home.REFUSAL} To tell the board something, sign in: {where}", None
+    asked, question = question, own_home.own_question(user, question)
+    if len(question) > assistant.MAX_QUESTION:
+        return to_board(user, asked, row, why="That's a long one for me"), None
+    if assistant.state(user) == "used_up" and not assistant_mine.quick_for(user, question):
+        return fit(assistant.used_up_words(user)), None
+    try:
+        answer = assistant.ask(question, actor=user, by_text=True)
     except assistant.AssistantError as exc:
         if len(question) < 3:
-            return str(exc)
-        return to_board(user, question, row, why=NOT_NOW)
+            return str(exc), None
+        return to_board(user, asked, row, why=NOT_NOW), exc.kept_id
     except Exception as exc:  # a fault in one answer: a person gets the question instead
         logger.exception("sms_helper.ask_failed", extra={"exc_type": type(exc).__name__})
-        return to_board(user, question, row, why=NOT_NOW)
+        return to_board(user, asked, row, why=NOT_NOW), None
+    _for_this_person(answer, user, question, number)
     words = words_for(answer)
-    if words is not None:
-        return words
-    why = NOT_NOW if answer.outcome == "failed" else DONT_KNOW
-    return to_board(user, question, row, why=why)
+    if words is None:
+        why = NOT_NOW if answer.outcome == "failed" else DONT_KNOW
+        words = to_board(user, asked, row, why=why)
+    elif own_home.tells_of_another(user, _all_words(answer)) or any(
+        own_home.tells_of_another(user, text) for text in answer.rests_on
+    ):
+        # Whatever it came from: a document, the AI, the board's own answer. A passage that names
+        # a home may be a fact about it, also where the AI's words don't repeat the name.
+        url = next((quote.url for quote in [*answer.given, *answer.sources]), "")
+        if not url and answer.mine is not None and answer.mine.link:
+            url = answer.mine.link[1]
+        words = (
+            f"I can't put that answer in a text. Sign in to see it: {link(url or reverse('home'))}"
+        )
+    return words, answer.kept_id
 
 
 # --- Reading and answering -------------------------------------------------------------
 
 
-def _finish(row: HelperText, state: str) -> None:
+def _finish(row: HelperText, state: str, why: str = "") -> None:
     HelperText.objects.unscoped("sms helper: result").filter(pk=row.pk).update(
-        state=state, finished_at=timezone.now()
+        state=state, why=why, finished_at=timezone.now()
     )
 
 
-def _reply(row: HelperText, number: str, words: str) -> None:
+# Why an answer didn't go out, from the words of ``sms.SendResult.reason``.
+_NOT_SENT = {
+    "no_answer": HelperTextWhy.NO_ANSWER,
+    "unregistered": HelperTextWhy.UNREGISTERED,
+    "opted_out": HelperTextWhy.OPTED_OUT,
+    "no_test_phone": HelperTextWhy.NO_TEST_PHONE,
+}
+
+
+def _reply(row: HelperText, number: str, words: str, why: str = "") -> None:
     from community.services import stop_sms
 
     # Marked first: cut off during the send, it may have gone, so it is never sent again.
@@ -346,7 +495,11 @@ def _reply(row: HelperText, number: str, words: str) -> None:
         result = sms.provider().send(number, words)
     except sms.SmsError:
         result = sms.SendResult(ok=False)
-    _finish(row, HelperTextState.ANSWERED if result.ok else HelperTextState.FAILED)
+    if result.ok:
+        _finish(row, HelperTextState.ANSWERED, why)
+    else:
+        reason = "opted_out" if result.opted_out else result.reason
+        _finish(row, HelperTextState.FAILED, _NOT_SENT.get(reason, HelperTextWhy.REFUSED))
     if result.opted_out and stop_sms(number=number):
         _stopped()
 
@@ -368,7 +521,7 @@ def _stranger(row: HelperText, number: str, *, urgent: bool) -> None:
         cache.delete(own)  # it wasn't answered, so its one answer isn't used up
         refused = True
     if refused:
-        _finish(row, HelperTextState.IGNORED)
+        _finish(row, HelperTextState.IGNORED, HelperTextWhy.UNKNOWN_AGAIN)
         return
     _reply(
         row,
@@ -379,6 +532,7 @@ def _stranger(row: HelperText, number: str, *, urgent: bool) -> None:
             "you live here, sign in and confirm your cell number on My profile, then text me "
             f"again: {link(reverse('home'))} {sms.STOP_NOTE}"
         ),
+        why=HelperTextWhy.UNKNOWN,
     )
 
 
@@ -398,37 +552,46 @@ def _stop_asked(text: sms.Incoming) -> bool:
     return True
 
 
-def handle(row: HelperText, text: sms.Incoming) -> None:
+def _unanswered(text: sms.Incoming, word: str) -> str:
+    """Why this text gets no answer at all, or "" when it gets one."""
     from comms import mailhold
 
-    words = " ".join((text.body or "").split())
-    word = words.lower().strip(" .!\"'")
-    number = text.sender
     if _stop_asked(text):
-        return _finish(row, HelperTextState.IGNORED)
-    if (
-        word in TWILIO_WORDS
-        # Only words of thanks, a thumbs up, or a photo on its own.
-        or set(re.findall(r"\w+", word)) <= NO_ANSWER
-        # A test system answers its test phone only: the live portal may share the number.
-        or not sms.answers(number)
-        # Before the launch only the board and sysadmins get texts, and an answer kept
-        # for the launch would arrive weeks late.
-        or (mailhold.active() and not mailhold.number_allowed(number))
-    ):
-        return _finish(row, HelperTextState.IGNORED)
+        return HelperTextWhy.STOP
+    if word in TWILIO_WORDS:
+        return HelperTextWhy.KEYWORD
+    # Only words of thanks, a thumbs up, or a photo on its own.
+    if set(re.findall(r"\w+", word)) <= NO_ANSWER:
+        return HelperTextWhy.THANKS
+    # A test system answers its test phone only: the live portal may share the number.
+    if not sms.answers(text.sender):
+        return HelperTextWhy.TEST_PHONE
+    # Before the launch only the board and sysadmins get texts, and an answer kept
+    # for the launch would arrive weeks late.
+    if mailhold.active() and not mailhold.number_allowed(text.sender):
+        return HelperTextWhy.BEFORE_LAUNCH
+    return ""
+
+
+def handle(row: HelperText, text: sms.Incoming) -> None:
+    words = " ".join((text.body or "").split())
+    number = text.sender
+    why = _unanswered(text, words.lower().strip(" .!\"'"))
+    if why:
+        return _finish(row, HelperTextState.IGNORED, why)
     urgent = bool(EMERGENCY.search(words))
     user = person_at(number)
     if user is None:
         return _stranger(row, number, urgent=urgent)
     if rate_limit.over(f"sms-helper:{user.pk}", REPLIES_PER_DAY, window=86400):
-        return _finish(row, HelperTextState.IGNORED)  # also two machines answering each other
+        # Also two machines answering each other.
+        return _finish(row, HelperTextState.IGNORED, HelperTextWhy.DAY_LIMIT)
     mine = HelperText.objects.for_user(user)
     first = not mine.filter(
         state=HelperTextState.ANSWERED, received_at__gte=timezone.now() - timedelta(days=30)
     ).exists()
     HelperText.objects.unscoped("sms helper: who").filter(pk=row.pk).update(user=user)
-    reply = f"{name_for(user)}: {reply_to(user, words, row)}"
+    reply = f"{name_for(user)}: {reply_to(user, words, row, number)}"
     if urgent:
         reply = CALL_911 + reply
     if first:
@@ -466,7 +629,7 @@ def _claim(text: sms.Incoming, now) -> HelperText | None:
     if made:
         return row
     again = rows.filter(
-        pk=row.pk, state=HelperTextState.NEW, started_at__lt=now - STUCK_AFTER, tries__lt=3
+        pk=row.pk, state=HelperTextState.NEW, started_at__lt=now - STUCK_AFTER, tries__lt=MAX_TRIES
     ).update(started_at=now, tries=row.tries + 1)
     return row if again else None
 
@@ -474,6 +637,7 @@ def _claim(text: sms.Incoming, now) -> HelperText | None:
 def poll(now: datetime.datetime | None = None) -> dict:
     """Worker: read the texts sent to the portal's number and answer the new ones."""
     from core import restored
+    from core.models import Heartbeat
 
     now = now or timezone.now()
     if not available() or not sms.can_send():
@@ -488,7 +652,9 @@ def poll(now: datetime.datetime | None = None) -> dict:
         return {"held": True}
     since = max(_started(), now - MAX_AGE)
     counts = {"read": 0, "failed": 0}
-    for text in sorted(sms.read_incoming(since), key=lambda t: t.at):
+    found = sms.read_incoming(since)
+    Heartbeat.objects.update_or_create(name=LOOKED, defaults={"at": now})
+    for text in sorted(found, key=lambda t: t.at):
         row = _claim(text, now)
         if row is None:
             continue
@@ -512,6 +678,138 @@ def forget(now=None) -> int:
     old = (now or timezone.now()) - KEEP
     rows = HelperText.objects.unscoped("sms helper: old").filter(received_at__lt=old)
     return rows.exclude(request__state__in=OPEN_REQUEST_STATES).delete()[0]
+
+
+# --- Is it ready, and what became of the last texts ------------------------------------
+
+SHOWN = 10
+LATE = timedelta(minutes=5)  # it looks every minute
+
+
+def may_see_status(user) -> bool:
+    from core import policy
+
+    return any(
+        policy.can(user, p) for p in ("sms.send_urgent", "features.manage", "system.manage_keys")
+    )
+
+
+def missing(request=None) -> list:
+    """What has to be set before anybody gets an answer, each with its link."""
+    from comms import testmail
+    from community import assistant
+    from core import features
+    from core.needs import Need
+
+    out = [
+        Need(f"{features.BY_KEY[key].label} is off. A board member turns it on.", "features")
+        for key in (FEATURE, "sms", assistant.FEATURE)
+        if not features.enabled(key, request)
+    ]
+    need = None if sms.can_send() else sms.setup_need()
+    if need:
+        out.append(need)
+    elif testmail.active() and not testmail.any_phone():
+        out.append(
+            Need(
+                "This is a test system, and no tester's phone is set, so no text is answered.",
+                "testers",
+            )
+        )
+    elif not sms.can_send():  # the test box without its number
+        out.append("This test system has no phone to text.")
+    return out
+
+
+def test_note() -> str:
+    """On a test system: whom it answers, for the switch and the status. "" elsewhere."""
+    from comms import testmail
+    from core import environment
+
+    if not (testmail.active() or environment.is_test()):
+        return ""
+    return (
+        "This is a test system: it answers only the phones on its Testers page, and says "
+        "nothing to any other."
+    )
+
+
+def _own_phone(user) -> str:
+    """Whether a text from the reader's own phone would be answered here, and why not."""
+    from comms import testmail
+    from community.services import confirmed_number
+
+    number = confirmed_number(user.pk)
+    if not number:
+        return (
+            "Your own cell number isn't confirmed on this portal's My profile, so a text from "
+            "your phone isn't recognized."
+        )
+    with testmail.caused_by(None):  # as the worker sees it, not as this click
+        answered = sms.answers(number)
+    if not answered:
+        return (
+            "Your confirmed number isn't a tester's phone here, so a text from it gets no answer."
+        )
+    return "Your own number is confirmed, so a text from your phone is answered."
+
+
+def _became(row: HelperText, now) -> tuple[str, str]:
+    """(what became of one text, its tone), never who sent it or what it said."""
+    state = HelperTextState
+    if row.state == state.ANSWERED:
+        if row.request_id:
+            return "No answer found: sent to the Inbox, and the sender was told", "success"
+        return row.get_why_display() or "Answered", "success"
+    if row.state == state.IGNORED:
+        return row.get_why_display() or row.get_state_display(), "neutral"
+    if row.state == state.FAILED:
+        return row.get_why_display() or row.get_state_display(), "danger"
+    if now - row.started_at < STUCK_AFTER:
+        return "Being answered now", "neutral"
+    if row.state == state.REPLYING:
+        return "Cut off while the answer went out, so it may not have arrived", "warning"
+    if row.tries >= MAX_TRIES:
+        return "Something went wrong each time, so it got no answer", "danger"
+    return "Cut off before the answer; tried again within minutes", "warning"
+
+
+def status(user, request=None) -> dict:
+    """For the board and sysadmins: is it ready here, and what became of the last texts."""
+    from comms import mailhold
+    from core import restored
+    from core.models import Heartbeat
+
+    now = timezone.now()
+    lacking = missing(request)
+    beats = dict(Heartbeat.objects.filter(name__in=(BEAT, LOOKED)).values_list("name", "at"))
+    since, looked = beats.get(BEAT), beats.get(LOOKED)
+    notes = []
+    if not lacking:
+        if restored.holding():
+            notes.append("After a restore no text is answered until the restore is settled.")
+        elif since and (looked is None or looked < since) and now - since < LATE:
+            looked = None
+            notes.append("Just turned on. The first look for texts comes within a minute or two.")
+        elif looked is None or now - looked > LATE:
+            notes.append(
+                "The portal hasn't been able to read the texts lately, so none is answered. "
+                "Failed work says more."
+            )
+        if test_note():
+            notes.append(test_note())
+        elif mailhold.active():
+            notes.append("Until the launch only the board and sysadmins get an answer.")
+        notes.append(_own_phone(user))
+    rows = HelperText.objects.unscoped("sms helper: status").order_by("-received_at", "-pk")
+    return {
+        "ready": not lacking,
+        "missing": lacking,
+        "notes": notes,
+        "since": since if not lacking else None,
+        "looked": looked if not lacking else None,
+        "texts": [(r.received_at, *_became(r, now)) for r in rows[:SHOWN]],
+    }
 
 
 # --- The board's reply -----------------------------------------------------------------

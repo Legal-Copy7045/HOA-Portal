@@ -264,8 +264,7 @@ def _survey_form(data=None):
     )
 
 
-def _shown(request) -> dict[str, bool]:
-    user = request.user
+def _shown(user, request) -> dict[str, bool]:
     can_votes = policy.can(user, "vote.view")
     can_surveys = policy.can(user, "survey.view")  # tenants too (surveys for residents)
     return {
@@ -511,8 +510,7 @@ def _short(value) -> str:
     return short_date(value)
 
 
-def _rows(request, shown: dict[str, bool], manage: bool = True) -> list[dict]:
-    user = request.user
+def _rows(user, shown: dict[str, bool], manage: bool = True) -> list[dict]:
     rows: list[dict] = []
 
     def add(row, target):
@@ -588,7 +586,7 @@ def render_voting(
 ):
     user = request.user
     owner_view = _owner_view(request) and not manage
-    shown = _shown(request)
+    shown = _shown(user, request)
     if not policy.can(user, "vote.view") and not policy.can(user, "survey.view"):
         policy.require(user, "vote.view")
     if not any(shown.values()):
@@ -604,7 +602,7 @@ def render_voting(
         bucket = "open"
     past = bucket == "past"
     all_rows = _rows(
-        request, {k: v and (not kind or k == kind) for k, v in shown.items()}, not owner_view
+        user, {k: v and (not kind or k == kind) for k, v in shown.items()}, not owner_view
     )
     want = {"open": "open", "past": "past", "drafts": "draft"}[bucket]
     rows = [r for r in all_rows if r["bucket"] == want]

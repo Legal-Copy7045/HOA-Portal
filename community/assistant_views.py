@@ -387,6 +387,9 @@ def assistant_asked(request):
         rows = rows.filter(topic=topic)
         if request.GET.get("rated") == "unhelpful":
             rows = rows.filter(helpful=False)
+    texted = request.GET.get("by") == "text"  # D-SMS-HELPER
+    if texted:
+        rows = rows.filter(by_text=True)
     totals = dict.fromkeys(AssistantQuestion.Outcome.values, 0)
     for o in recent.values_list("outcome", flat=True):
         totals[o] = totals.get(o, 0) + 1
@@ -397,6 +400,8 @@ def assistant_asked(request):
             request,
             rows=rows[:200],
             outcome=outcome,
+            texted=texted,
+            texts=recent.filter(by_text=True).count(),
             topic_label=assistant_insights.TOPIC_LABELS.get(topic, ""),
             outcomes=AssistantQuestion.Outcome.choices,
             totals=totals,

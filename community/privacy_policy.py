@@ -137,7 +137,7 @@ def services() -> list[tuple[str, str]]:
     details and is switched on today. Microsoft Clarity has a part of its own, Page
     recordings, in the template."""
     from accounts import phone_signin
-    from comms import inbox_reader, print_mail, push, sms
+    from comms import inbox_reader, print_mail, push, sms, sms_helper
     from community import assistant
     from core import credentials, features, file_store, offsite
     from payments.services import online_payments_enabled
@@ -165,7 +165,13 @@ def services() -> list[tuple[str, str]]:
             sms.available() and sms.can_send(),
             "Text messages",
             "Your cell number and the text: the texts you turned on, and a safety text if your "
-            "phone, email, sign-in or automatic payment details are changed.",
+            "phone, email, sign-in or automatic payment details are changed."
+            + (
+                " If you text the portal's helper, also your question and its answer, which can "
+                "show what you asked about your account or home, such as your balance."
+                if sms_helper.available()
+                else ""
+            ),
         ),
         (phone_codes, "Sign-in codes by phone", "Your cell number, if you chose this."),
         (
@@ -299,7 +305,16 @@ def periods() -> list[tuple[str, str]]:
         rows.append(
             (
                 "Questions to the help assistant",
-                f"{days:,} days, without your name." if days else "Not kept.",
+                (
+                    f"{days:,} days, without your name."
+                    + (
+                        " When you ask by text, our reply too. The board can read them."
+                        if features.enabled("sms_helper")
+                        else ""
+                    )
+                )
+                if days
+                else "Not kept.",
             )
         )
     return rows

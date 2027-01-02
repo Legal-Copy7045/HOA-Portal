@@ -605,6 +605,11 @@
   "board_digest_modes": {uses: 1, reason: "board digest preferences"}
   "hold_for_board_digest": {uses: 1, reason: "board digest hold"}
   "send_digests": {uses: 1, reason: "weekly digest"}
+"comms/own_home.py":
+  "_others": {uses: 1, reason: "lot numbers and streets, only to keep another home out of a text; never sent"}
+  "_people": {uses: 1, reason: "names, only to keep another home's people out of a text; never sent"}
+  "own_lots": {uses: 1, reason: "number and street of the homes on the texter's own account or rental"}
+  "sole_holder": {uses: 1, reason: "which logins confirmed this phone, so a shared one gets no records"}
 "comms/owner_comms.py":
   "_bounce_copies": {uses: 1, reason: "owner communications"}
   "_of_source": {uses: 1, reason: "owner communications"}
@@ -772,6 +777,7 @@
   "handle": {uses: 1, reason: "the worker notes which login the text came from"}
   "poll": {uses: 1, reason: "yes or no: is anyone texting right now"}
   "sent_since": {uses: 1, reason: "a count for the board, no names"}
+  "status": {uses: 1, reason: "reasons and times of the last ten texts for the board, no names or words"}
   "to_board": {uses: 1, reason: "the worker links the text to the request it made in the asker's own name"}
 "comms/social.py":
   "_bring_rows": {uses: 1, reason: "bring list"}
@@ -814,6 +820,7 @@
 "comms/testmail.py":
   "_insert": {uses: 4, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
   "remove": {uses: 2, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
+  "set_phone": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
   "summary": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
   "tester_for": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}
   "testers": {uses: 1, reason: "SEC-002: the Testers list of a test system (sysadmin pages; test systems only)"}

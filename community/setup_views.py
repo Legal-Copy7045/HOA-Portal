@@ -422,6 +422,7 @@ def _feature_keys(step) -> list[str]:
 
 
 def _feature_rows(request, keys, since, data=None):
+    from comms import sms_helper
     from core.models import FeatureSetting
 
     states = features.states(request)
@@ -439,6 +440,7 @@ def _feature_rows(request, keys, since, data=None):
                 "on": on,
                 "is_default": row is None,
                 "changed": bool(since and row and row.updated_at > since),
+                "note": sms_helper.test_note() if key == sms_helper.FEATURE else "",
             }
         )
     return rows

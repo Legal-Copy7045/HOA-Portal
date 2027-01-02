@@ -621,9 +621,12 @@ def _tester_card(user, person) -> dict | None:
 
     if not testmail.active() or not policy.can(user, "testers.add_person"):
         return None
+    row = testmail.tester_for(person)
+    phone = row.phone if row is not None else testmail.phone_of(user, person)
     return {
-        "on_list": testmail.tester_for(person) is not None,
+        "on_list": row is not None,
         "has_email": bool(testmail.person_address(person)),
+        "phone_end": phone[-4:],
     }
 
 

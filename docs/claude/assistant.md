@@ -144,11 +144,28 @@ incoming texts from Twilio's message list (`sms.read_incoming`, task `answer_tex
 `answer_texts_again` 8 s later while someone is texting): pull only, no webhook. The login is the
 one that confirmed the number (`community.services.logins_at_number`), and `assistant.ask` runs
 with no request, so in the homeowner view and within the person's limits. `words_for` turns the
-answer into a text: only `PUBLIC_INTENTS` (meeting, events, announcements) are written out; every
-other `Mine` gives a link to sign in. A new intent stays a link unless it is added there. No
+answer into a text. **Information, not links** (owner 2027-01-02): `ask(by_text=True)` reads the
+records through `assistant_mine._by_text`: the kinds in `TEXTED` are written out, the person's own
+as in the homeowner view and the community's (`COMMUNITY`) with `owners_only`, so a board member
+never gets a board-only, committee-only or executive session item by text. Every other kind
+(statements, how they pay, the board's lists) has the page's link and no lines; `TO_SEE` names
+what it opens. **Never another property**
+(owner 2027-01-02, blocks a release; `comms/own_home.py`, `comms/tests/test_own_home.py`):
+`names_another` refuses by the form of a question before anything is looked up, never by the
+register; `asks_elsewhere` and `asks_of_others` refuse a record as the answer to a number nothing
+explains or about somebody else; `own_question` turns the person's own lot into "my home";
+`tells_of_another` checks every line and every answer's whole words against the register before
+they are cut; `sole_holder` keeps records off a phone confirmed by logins with different homes.
+A new kind of answer needs a case in that test file. `assistant.keep_reply` puts the reply, without links and the person's home, on
+the question's row (`AssistantQuestion.by_text`, `reply`) for What people asked. A new intent stays a link until it is added to `TEXTED`. `Line.by_text` gives a line
+other words or leaves it out; `Line.more` turns into the link. Whole lines only, up to
+`MAX_REPLY`. No
 answer (or the AI is down, or the text is over 300 characters): `to_board` makes the person's own
 request (`assistant.send_to_board`). `HelperText` keeps the text service's id, the login and what
-became of it, never the number or the words, 90 days (longer while its request is open). A board reply queues a `TextMessage` of kind
+became of it, never the number or the words, 90 days (longer while its request is open).
+`why` (`HelperTextWhy`) is the reason for no answer or a failed one: every new silent way out of
+`handle` needs one. `sms_helper.status` is the card on Urgent texts and the Twilio keys page.
+On a test system only testers' phones and the Test phone are answered (`testmail.sms_target`). A board reply queues a `TextMessage` of kind
 `helper` with the link only (`texts.queue_board_reply`). Urgent, dues and payment texts end with
 `sms_helper.invitation`. Phone numbers are taken out of answers: the Twilio registration says the
 portal's texts carry none.

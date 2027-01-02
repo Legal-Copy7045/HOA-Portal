@@ -14,12 +14,16 @@
       <li>Otherwise, to the fallback inbox{% if fallback %} ({{ fallback }}){% else %}: none is set, so the message is not sent at all{% endif %}.</li>
     </ol>
     <p class="small" data-testid="testers-homeowner">A homeowner on this list gets only the mail addressed to them, never mail their own clicks send to the board or staff.</p>
-    <p class="small muted">The subject starts "[TEST]" and a banner at the top names everyone it was addressed to. Attachments are kept; copies and reply addresses are removed. Texts go to a tester's cell number below, push notifications only to testers' own devices, and paper mail services work in test mode only.</p></section>
+    <p class="small muted">The subject starts "[TEST]" and a banner at the top names everyone it was addressed to. Attachments are kept; copies and reply addresses are removed. Texts go to a tester's cell number below or to the test phone, push notifications only to testers' own devices, and paper mail services work in test mode only.</p></section>
 
   <section class="card" id="testers-list" data-testid="testers-list"><h2>On the list ({{ testers|length }} of at most {{ max_testers }})</h2>
     {% if testers %}<ul class="list">{% for t in testers %}<li><div class="grow">{% if t.from_people %}<div class="title">{{ t.label|default:"Someone from People" }}</div>
       <div class="small muted" data-testid="tester-from-people">added from People by the board · added {{ t.added_at|date:"M j, Y" }}</div>{% else %}<div class="title">{{ t.email }}</div>
-      <div class="small muted">{% if t.label %}{{ t.label }} · {% endif %}{% if t.phone %}texts to {{ t.phone }} · {% endif %}added {{ t.added_at|date:"M j, Y" }}</div>{% endif %}</div>
+      <div class="small muted">{% if t.label %}{{ t.label }} · {% endif %}{% if t.phone %}texts to {{ t.phone }} · {% endif %}added {{ t.added_at|date:"M j, Y" }}</div>{% endif %}
+      <details class="small" data-testid="tester-phone"><summary>Change the phone for texts</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="phone"><input type="hidden" name="tester" value="{{ t.pk }}">
+        <label for="tester-phone-{{ t.pk }}">Cell number for texts{% if not t.from_people %} (empty for none){% endif %}</label>
+        <input id="tester-phone-{{ t.pk }}" name="phone" type="tel" maxlength="20" autocomplete="off"{% if t.from_people %} required aria-describedby="tester-phone-{{ t.pk }}-help"><span class="help" id="tester-phone-{{ t.pk }}-help">The number on file isn't shown here. The one you type takes its place.</span>{% else %}{% if t.phone %} value="{{ t.phone }}"{% endif %}>{% endif %}
+        <button type="submit" class="small">Save phone</button></form></details></div>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="tester" value="{{ t.pk }}"><button type="submit" class="secondary small">Remove</button></form></li>{% endfor %}</ul>
     {% else %}<p class="small">Nobody yet: every message goes to the fallback inbox{% if not fallback %}, and as none is set, nothing is sent{% endif %}.</p>{% endif %}</section>
 
