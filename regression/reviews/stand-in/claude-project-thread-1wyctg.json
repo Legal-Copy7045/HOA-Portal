@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "23106bbc72ad45a1d0c00cee3be95476bdecc9f6",
- "reviewed_at": "2027-01-02 16:08 UTC",
+ "reviewed_commit": "7ffec248b6ca370be2699bf9ff059033e723200b",
+ "reviewed_at": "2027-01-02 16:14 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 3,
+ "passes": 2,
  "findings": [
   {
    "id": "SIR-001",
@@ -544,9 +544,11 @@
    "severity": "medium",
    "title": "A lettered item was checked without the heading that names the homes",
    "file": "community/assistant.py",
-   "line": 2631,
-   "outcome": "fixed",
-   "note": "fixed before the release, with tests"
+   "line": 2206,
+   "outcome": "open",
+   "history": [
+    "fixed: fixed before the release, with tests"
+   ]
   },
   {
    "id": "SIR-929",
@@ -554,6 +556,78 @@
    "title": "A board member's own home was left out of the last check",
    "file": "comms/own_home.py",
    "line": 463,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-931",
+   "severity": "high",
+   "title": "A document's 'Lot (7) has an easement' now goes out by text",
+   "file": "comms/own_home.py",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-932",
+   "severity": "high",
+   "title": "'The exempt Lot: 7. All others pay.' now goes out by text",
+   "file": "comms/own_home.py",
+   "line": 45,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-934",
+   "severity": "medium",
+   "title": "Common ways to list lots by number still go out",
+   "file": "comms/own_home.py",
+   "line": 72,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-935",
+   "severity": "medium",
+   "title": "A board member's own matter goes out in common wordings",
+   "file": "comms/own_home.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-951",
+   "severity": "high",
+   "title": "Every answer from the manuals crashes",
+   "file": "community/assistant.py",
+   "line": 2204,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-952",
+   "severity": "low",
+   "title": "Ordinary document sentences are held back as lists of lots",
+   "file": "comms/own_home.py",
+   "line": 75,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-953",
+   "severity": "low",
+   "title": "The person's own request is left out when its title names their own address",
+   "file": "comms/own_home.py",
+   "line": 450,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-954",
+   "severity": "low",
+   "title": "Everyday words about a board member or a street hold an answer back",
+   "file": "comms/own_home.py",
+   "line": 517,
    "outcome": "fixed",
    "note": "fixed before the release, with tests"
   }
