@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "4d705d7d300b812f0d08344845d1c8c6d4a46013",
- "reviewed_at": "2027-01-02 16:25 UTC",
+ "reviewed_commit": "f7c1e880a43b44fc1915c8eb0f9e64e5182d8226",
+ "reviewed_at": "2027-01-02 16:34 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -673,6 +673,51 @@
    "title": "Common rule sentences with a number now become a link",
    "file": "comms/own_home.py",
    "line": 442,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "medium",
+   "title": "A table of lots goes out when its heading ends in a period or a semicolon",
+   "file": "comms/own_home.py",
+   "line": 439,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "medium",
+   "title": "House numbers listed without spaces are taken for an amount over a thousand",
+   "file": "comms/own_home.py",
+   "line": 78,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1021",
+   "severity": "low",
+   "title": "Lots (1) and (2) are taken for item numbers and removed",
+   "file": "comms/own_home.py",
+   "line": 421,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1022",
+   "severity": "low",
+   "title": "A board member's own matter goes out after the word 'contact'",
+   "file": "comms/own_home.py",
+   "line": 529,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1023",
+   "severity": "low",
+   "title": "A lot's number before 'parking', 'guest' or a close range is still taken for a count",
+   "file": "comms/own_home.py",
+   "line": 79,
    "outcome": "fixed",
    "note": "fixed before the release, with tests"
   }

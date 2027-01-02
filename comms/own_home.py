@@ -75,11 +75,20 @@ _OF_LOTS = re.compile(
 )
 # Statutes and ranges of a measure.
 _CITED = re.compile(
-    r"\$?(?<![\d,])\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b(?:board|committee|majority|quorum|total|minimum|maximum)\s+of\s+\d+\b|"
-    r"\b\d+(?=\s+(?:calendar|business|consecutive|off-street|full|parking|guest)\s+\w+)|"
+    r"\$\s?\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|"
+    rf"(?<![\d,])\d{{1,3}}(?:,\d{{3}})+(?={_UNIT})|"
+    r"\b(?:board|committee|majority|quorum|total|minimum|maximum)\s+of\s+\d+\b|"
+    r"\b\d+(?=\s+(?:calendar|business|consecutive|off-street|full)\s+\w+|"
+    r"\s+(?:parking\s+(?:spaces?|spots?)|guest\s+(?:passes|pass|cars?|spaces?)))|"
     r"\b\d+\s+pa\.?\s*c\.?\s*s\.?(?:\s*a\.?)?\s*(?:\u00a7+|sections?|sec\.)?\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))*"
-    rf"|\b\d+(?:\.\d+)?(?:\s*(?:to|or|x|by)\s*|[-\u2013])(?=\d+(?:\.\d+)?{_UNIT})"
+    rf"|(?<![:,]\s)\b\d+(?:\.\d+)?(?:\s*(?:to|or|x|by)\s*|[-\u2013])(?=\d+(?:\.\d+)?{_UNIT})"
     r"|\b\d+\.\d+(?:\.\d+)*(?:\([a-z0-9]+\))*|\b\w+\s*\(\d+\)\s*(?=(?:" + _UNIT[3:-1] + r"))",
+    re.I,
+)
+# A table under a heading about lots: two rows that begin with a number.
+_TABLE = re.compile(
+    rf"\b(?:lots?|units?|homes?|owners?)\b[^\n]*\n(?:[^\n]*\n){{0,2}}?"
+    rf"\s*\d{{1,4}}[a-z]?\b(?!{_UNIT})[^\n]*\n\s*\d{{1,4}}[a-z]?\b(?!{_UNIT})",
     re.I,
 )
 # What a sentence about somebody's home is about.
@@ -418,7 +427,10 @@ def asks_of_others(question: str) -> bool:
 def _without_item_numbers(text: str) -> str:
     """Numbered items ("1. ... 2. ...", "(1) ... (2) ...") without their numbers: only a run that
     counts up from 1, so a lot's number after a colon stays."""
-    marks = (r"(?:^|(?<=[:\n;.,]))\s*(\d{1,2})\.\s", r"\((\d{1,2})\)\s")
+    marks = (
+        r"(?:^|(?<=[:\n;.,]))\s*(\d{1,2})\.\s",
+        r"(?<!\bLot )(?<!\blot )(?<!\bLots )(?<!\blots )(?<!\bUnit )\((\d{1,2})\)\s",
+    )
     for mark in marks:
         run = []
         for found in re.finditer(mark, text):
@@ -459,7 +471,7 @@ def tells_of_another(
     said = _without_own(user, text)
     if assistant.REMOVED in said or _a_lot().search(said) or _and_more().search(said):
         return True
-    if re.search(_ORDINAL_LOT, said, re.I) or _lists_lots(said):
+    if re.search(_ORDINAL_LOT, said, re.I) or _lists_lots(said) or _TABLE.search(text):
         return True
     plain = _numbers_out(said)
     if _BARE.search(plain) or (strict and re.search(r"\d", plain)):
@@ -526,9 +538,12 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
             ):
                 return True
             if known:  # a board member's name, unless it is about their own home
-                asked = rf"(?<!contact )(?<!contact {re.escape(parts[0])} )"
+                general = rf"\bcontact\s+(?:\w+\s+)?{w}(?:\s+[\w'-]+)?\s+(?:about|with|for|on)\s+"
+                general += r"(?!(?:the|her|his|their|a|an)\b)"
+                if re.search(rf"(?:^|[.;:]\s){general}", said, re.I):
+                    continue
                 if re.search(
-                    rf"{asked}\b{w}(?:'s|s')?\b[^.;\n]{{0,60}}\b{_MATTER}\b|"
+                    rf"\b{w}(?:'s|s')?\b[^.;\n]{{0,60}}\b{_MATTER}\b|"
                     rf"\b(?:fined|granted|denied|sued|warned)\s+(?:\w+\s+)?{w}\b|"
                     rf"\b{_MATTER}\b[^.;\n]{{0,30}}\b(?:of|for|by|from|at)\s+(?:\w+\s+)?{w}\b",
                     said,

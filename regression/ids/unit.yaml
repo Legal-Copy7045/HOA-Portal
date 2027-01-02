@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68512
+# highest issued: UNIT-68524
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31878,3 +31878,15 @@ UNIT-68509: "comms/tests/test_own_home.py::test_a_passage_is_checked_with_what_s
 UNIT-68510: "comms/tests/test_own_home.py::test_a_passage_is_checked_with_what_stands_above_it[rows2]"
 UNIT-68511: "comms/tests/test_own_home.py::test_a_passage_is_checked_with_what_stands_above_it[rows3]"
 UNIT-68512: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[My home: you owe $12,345.67, due by January 2, 2027]"
+UNIT-68513: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[EXHIBIT C. Lots subject to a drainage easement.\\n7  Rear line\\n9  Side line]"
+UNIT-68514: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot   Easement, ft.\\n7  Rear line\\n9  Side line]"
+UNIT-68515: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Exempt owners: 212,214,216]"
+UNIT-68516: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Homes exempt from this rule: 212,214]"
+UNIT-68517: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with an easement: 7,101,102]"
+UNIT-68518: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots (1) and (2) are exempt.]"
+UNIT-68519: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot (1) has a drainage easement. Lot (2) has a sewer easement.]"
+UNIT-68520: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The board will contact Karen O'Malley about the fence violation.]"
+UNIT-68521: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Homes with violations: 7 parking complaint]"
+UNIT-68522: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with an easement: 7-20 feet, 9-30 feet]"
+UNIT-68523: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Each home has 2 parking spaces.]"
+UNIT-68524: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[An owner answers\\n30 days after the notice and pays\\n15 days later.]"
