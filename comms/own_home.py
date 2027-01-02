@@ -38,16 +38,14 @@ _MEASURE = (
     r"(?:\.\d|%|\s*(?:st|nd|rd|th)\b|[\s-]*(?:acres?|feet|ft|inches|yards|miles|sq\.?\s*ft|"
     r"square\s+(?:feet|foot|yards)|stor(?:y|ies)|levels|floors|colou?rs|percent)\b)"
 )
-# "late fee per Lot, 30 days after", "one vote for each home: 44 votes", "the Lot: 1. Keep", "Lots
-# (1) shall": after a mark, a count or the number of an item.
+# "late fee per Lot, 30 days after", "one vote for each home: 44 votes": a count after a mark.
 _AFTER_A_MARK = (
-    r"(?<!\bmy)\s*(?:[,:]\s*\d+\s+(?:days?|months?|monthly|years?|votes?|payments?|hours?|installments?)\b|"
-    r":\s*\d+[.)]\s|\s\(\d\)\s)"
+    r"\s*[,:]\s*\d+\s+(?:days?|months?|monthly|years?|votes?|payments?|hours?|installments?)\b"
 )
 # The same after any other number: a count too.
 _UNIT = (
     r"(?:\.\d|%|\s*(?:st|nd|rd|th)\b|[\s-]*(?:acres?|feet|foot|ft|inch(?:es)?|yards?|miles?|mph|sq\w*|"
-    r"square|stor(?:y|ies)|levels?|floors?|bed\w*|bath\w*|colou?rs?|percent|days?|weeks?|months?|"
+    r"square|stor(?:y|ies)|levels?|floors?|bed\w*|bath\w*|colou?rs?|percent|days?|weeks?|months?|monthly|"
     r"years?|hours?|minutes?|times?|am|pm|a\.m|p\.m|people|persons?|dogs?|cats?|pets?|chickens?|"
     r"cars?|vehicles?|trucks?|trees?|sheds?|windows?|doors?|signs?|questions?|things?|payments?|"
     r"meetings?|events?|votes?|news|announcements?|requests?|violations?|charges?|dollars?|owners?|"
@@ -68,23 +66,25 @@ _ORDINAL_LOT = (
     r"\b(?:\d+(?:st|nd|rd|th)|first|second|third|(?:\w+(?:ty|y)[\s-])?(?:four|fif|six|seven|eigh|nin|"
     r"ten|eleven|twelf|\w+teen|\w+tie)th)\s+lot\b"
 )
-# "lots with an easement: 7, 9 and 15", "the lots at the basin (7 and 9)", "owners of 7 and 9".
-_LISTED = re.compile(
-    r"\b(?:lots|units|homes|houses|properties|parcels|driveways?|easements?|variances?|owners?)\b"
-    r"[^.;\n]*?(?::|\(|\b(?:are|is|being|namely|including|numbered|as|serves?|of|to|for|at|on)\b)\s*"
-    rf"(?:#|nos?\.?|numbers?)?\s*(?<![\d.])\d{{1,4}}[a-z]?\b(?!\s*\))(?!\.\s+(?-i:[a-z]))(?!{_UNIT})",
+# A sentence about lots: a number left in it that nothing explains is one of them ("lots with an
+# easement: 7, 9 and 15", "owners of 7 and 9", a table of lots).
+_OF_LOTS = re.compile(
+    r"\b(?:lots?|units?|parcels?|homes?|houses|properties|driveways|easements?|variances?|"
+    r"owners\s+of)\b",
     re.I,
 )
-# An exhibit's table: a heading about lots, then lines that begin with a number.
-_TABLE = re.compile(
-    r"\b(?:lots?|units?|homes?)\b[^\n]*\n(?:[^\n]*\n){0,2}?\s*\d{1,4}[a-z]?\s+[^\s\n][^\n]*\n\s*\d{1,4}[a-z]?\s",
+# Statutes and ranges of a measure.
+_CITED = re.compile(
+    r"\b\d+\s+pa\.?\s*c\.?\s*s\.?(?:\s*a\.?)?\s*(?:\u00a7+|sections?|sec\.)?\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))*"
+    rf"|\b\d+(?:\.\d+)?\s*(?:to|-|\u2013|or|and|x|by)\s*(?=\d+(?:\.\d+)?{_UNIT})"
+    r"|\b\d+\.\d+(?:\.\d+)*(?:\([a-z0-9]+\))*|\b\w+\s*\(\d+\)\s*(?=(?:" + _UNIT[3:-1] + r"))",
     re.I,
 )
 # What a sentence about somebody's home is about.
 _MATTER = (
     r"(?:fences?|sheds?|decks?|pools?|patios?|roofs?|driveways?|additions?|variances?|requests?|"
     r"violations?|fine[sd]?|owe[sd]?|balance|approved|granted|denied|liens?|hearings?|appeals?|"
-    r"easements?|foreclosure|delinquent|complaints?)"
+    r"easements?|foreclosure|delinquent|complaints?|dues|late|behind|overdue|unpaid|waivers?)"
 )
 # "#7", "number 7", "no. 7" without what it counts; only after ``_COUNTED`` is out.
 _BARE = re.compile(r"(?:#|\bnumbers?\b|\bnos?\.)\s*[a-z]?\d", re.I)
@@ -413,25 +413,35 @@ def asks_of_others(question: str) -> bool:
     )
 
 
-def _lines_kept(text: str) -> str:
-    return "\n".join(_fold(line) for line in text.split("\n"))
-
-
 def _without_item_numbers(text: str) -> str:
-    """Numbered steps ("1. Open ... 2. Choose ...") without their numbers: they name no home."""
-    if re.search(r"(?:^|[:\n])\s*1\.\s", text) and re.search(r"[\n;:.]\s*2\.\s", text):
-        return re.sub(r"(^|[:\n;])\s*\d{1,2}\.\s", r"\1 ", text)
+    """Numbered items ("1. ... 2. ...", "(1) ... (2) ...") without their numbers: only a run that
+    counts up from 1, so a lot's number after a colon stays."""
+    marks = (r"(?:^|(?<=[:\n;.,]))\s*(\d{1,2})\.\s", r"\((\d{1,2})\)\s")
+    for mark in marks:
+        run = []
+        for found in re.finditer(mark, text):
+            if int(found.group(1)) == len(run) + 1:
+                run.append(found)
+        if len(run) >= 2:
+            for found in reversed(run):
+                text = f"{text[: found.start()]} {text[found.end() :]}"
     return text
 
 
 def _lists_lots(said: str) -> bool:
-    """A list or a table of lots by number, in the words as written (its lines too)."""
-    for sentence in re.split(r"(?<=[.;])(?<!\d\.)\s|\n", said):
+    """Whether a sentence about lots holds a number that nothing explains."""
+    from community import assistant
+
+    word = rf"(?:{assistant._DIGITS}|{assistant._TEENS}|{assistant.NUMBER_WORD})"
+    several = re.compile(rf"\b{word}\s*(?:,\s*(?:and\s+)?|\band\s+){word}\b(?!{_UNIT})", re.I)
+    for sentence in re.split(r"(?<=[.;])(?<!\d\.)\s", said):
+        if not _OF_LOTS.search(sentence):
+            continue
         if re.search(r"\b(?:lots|units|parcels)\b[^:]*:\s*\d{1,4}/\d{1,4}\b", sentence, re.I):
             return True
-        if _LISTED.search(_numbers_out(sentence)):
+        if re.search(r"\d", _numbers_out(_CITED.sub(" ", sentence))) or several.search(sentence):
             return True
-    return bool(_TABLE.search(said))
+    return False
 
 
 def tells_of_another(
@@ -447,7 +457,7 @@ def tells_of_another(
     said = _without_own(user, text)
     if assistant.REMOVED in said or _a_lot().search(said) or _and_more().search(said):
         return True
-    if re.search(_ORDINAL_LOT, said, re.I) or _lists_lots(_lines_kept(text)):
+    if re.search(_ORDINAL_LOT, said, re.I) or _lists_lots(said):
         return True
     plain = _numbers_out(said)
     if _BARE.search(plain) or (strict and re.search(r"\d", plain)):
@@ -473,7 +483,7 @@ def tells_of_another(
         if re.search(
             rf"\b{number}{between}{street}\b|\b{street}{kind}{between}{number}\b(?!{_UNIT})"
             rf"|\b{street}{kind}\s+(?:corner\s+)?(?:house|home|residence|lot)s?\b"
-            rf"|\b(?:house|home|lot|foreclosure|variance|hearing)s?\b[^.;:]{{0,20}}\bon\s+{street}\b"
+            rf"|\b(?:house|home|lot|foreclosures?|variances?|hearings?)\b[^.;:]{{0,20}}\bon\s+{street}\b"
             rf"|\b{re.escape(house)}{between}{re.escape(name.split()[0])}\b"
             rf"|\b{re.escape(house[:-1])}[\s-]*{re.escape(house[-1:])}{between}{street}\b",
             said,
@@ -514,8 +524,10 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
             ):
                 return True
             if known:  # a board member's name, unless it is about their own home
+                asked = rf"(?<!contact )(?<!contact {re.escape(parts[0])} )"
                 if re.search(
-                    rf"\b{w}(?:'s|s')?\b[^.;\n]{{0,60}}\b{_MATTER}\b|"
+                    rf"{asked}\b{w}(?:'s|s')?\b[^.;\n]{{0,60}}\b{_MATTER}\b|"
+                    rf"\b(?:fined|granted|denied|sued|warned)\s+(?:\w+\s+)?{w}\b|"
                     rf"\b{_MATTER}\b[^.;\n]{{0,30}}\b(?:of|for|by|from|at)\s+(?:\w+\s+)?{w}\b",
                     said,
                     re.I if key not in _EVERYDAY else 0,

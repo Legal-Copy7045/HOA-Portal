@@ -2201,16 +2201,20 @@ def _whole_sections(passages: list) -> list[str]:
 
     texts = []
     for p in passages:
-        texts += [p.title, p.label, p.text]
-        if p.source != "document" or p.document_id is None:
+        texts += [getattr(p, "title", ""), p.label, p.text]
+        if getattr(p, "source", "") != "document" or p.document_id is None:
             continue
         rows = AssistantPassage.objects.filter(source=p.source, document_id=p.document_id)
         if p.section:
             base = _base(p.section)
+            above = {base.rsplit(".", n)[0] for n in range(1, base.count(".") + 1)}
             near = [r for r in rows.filter(section__startswith=base) if _base(r.section) == base]
+            near += rows.filter(section__in=above)
+            article = rows.filter(position__lt=p.position, text__iregex=r"^\s*article\s")
+            near += article.order_by("-position")[:1]
         else:
             near = list(rows.filter(position__range=(p.position - 2, p.position + 1)))
-        texts += ["\n".join(r.text for r in near)]
+        texts += [r.text for r in near]
     return list(dict.fromkeys(t for t in texts if t))
 
 

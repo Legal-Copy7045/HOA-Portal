@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68476
+# highest issued: UNIT-68497
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31842,3 +31842,24 @@ UNIT-68473: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document
 UNIT-68474: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Homes are to be painted every 10 years.]"
 UNIT-68475: "comms/tests/test_own_home.py::test_a_lettered_item_is_checked_with_its_heading"
 UNIT-68476: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Find a home or an owner: 1. Open Homes and owners.\\n2. Search by name.\\n3. Open the home.]"
+UNIT-68477: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot (7) has a drainage easement.]"
+UNIT-68478: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots (7) and (9) are exempt.]"
+UNIT-68479: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The exempt Lot: 7. All others pay.]"
+UNIT-68480: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Rules: 1. Keep the grass cut. 2. The exempt Lot: 7. All others pay.]"
+UNIT-68481: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots subject to an easement:\\n7, 9 and 15]"
+UNIT-68482: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with an easement - 7, 9 and 15]"
+UNIT-68483: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with an easement include 7, 9 and 15.]"
+UNIT-68484: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The lots with an easement are seven and nine.]"
+UNIT-68485: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with an easement: (7) and (9)]"
+UNIT-68486: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot | Easement\\n7 | Drainage]"
+UNIT-68487: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The board fined Karen O'Malley.]"
+UNIT-68488: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Karen O'Malley is behind on dues.]"
+UNIT-68489: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Karen O'Malley's dues are late.]"
+UNIT-68490: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Owners are subject to 68 Pa. C.S. 5101.]"
+UNIT-68491: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Driveways of 10 to 20 feet are allowed.]"
+UNIT-68492: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Owners are entitled to 2 guest passes.]"
+UNIT-68493: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Driveway at 1 Alpha Way: approved]"
+UNIT-68494: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Contact Karen O'Malley about violations.]"
+UNIT-68495: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[The homes on Orchard Way get new mailboxes.]"
+UNIT-68496: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Each Lot shall: (1) be mowed; (2) be kept clear.]"
+UNIT-68497: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[A home may have up to two (2) dogs.]"
