@@ -526,12 +526,16 @@ def test_searching_or_changing_the_view_is_not_choosing_a_sort(client, world, tw
     page(client, board, view="unknown", sort="sideways", sort_was="oldest")
     board.refresh_from_db()
     assert board.inbox_sort == ""
-    # Kept through the next search, and when the page came from such a link.
+    # A search on a page such a link opened keeps its order, and still saves nothing.
     html = page(client, board, view="unknown", sort="newest").content.decode()
     response = toolbar(client, board, html, q="else")
     assert shown(response) == "newest" and 'value="else"' in response.content.decode()
     board.refresh_from_db()
-    assert board.inbox_sort == "newest"
+    assert board.inbox_sort == ""
+    # Choosing another order there is a choice, also when it is the view's own.
+    toolbar(client, board, html, sort="oldest")
+    board.refresh_from_db()
+    assert board.inbox_sort == "oldest"
 
 
 def test_reply_due_soonest_leaves_lists_where_nothing_is_due(client, world):
@@ -543,7 +547,12 @@ def test_reply_due_soonest_leaves_lists_where_nothing_is_due(client, world):
     filed = page(client, board, view="filed")
     assert shown(filed) == "newest"
     # Asked for there, it is shown this once.
-    assert shown(toolbar(client, board, filed.content.decode(), sort="due")) == "due"
+    once = toolbar(client, board, filed.content.decode(), sort="due")
+    assert shown(once) == "due"
+    # And back again: kept, so the waiting views follow too.
+    assert shown(toolbar(client, board, once.content.decode(), sort="newest")) == "newest"
+    board.refresh_from_db()
+    assert board.inbox_sort == "newest"
 
 
 def test_show_assigned_unassigned_and_files(client, world):

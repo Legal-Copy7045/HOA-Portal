@@ -20,6 +20,7 @@
   docs: docs/claude/inbox.md
   match: ["^unit:comms/tests/test_inbox_views_090.py::test_(sort_oldest_newest_and_due|show_assigned_unassigned_and_files|search_by_home|paging_shows_how_many)"]
 - feature: "The Inbox keeps the sort each login chose last, in every view and on every device, until they change it; searching, changing the view or opening a link with a sort saves nothing, and nobody's choice changes another's (D-INBOX-SORT)"
+  since: "0.244.0"
   docs: docs/claude/inbox.md
   match: ["^unit:comms/tests/test_inbox_views_090.py::test_(the_last_sort_is_kept|one_persons_sort_never|searching_or_changing_the_view|reply_due_soonest_leaves)"]
 - feature: "Inbox rows: the sender's role and home or vendor type, Unknown sender with Match to a person or home (only for those who sort), subject and preview, files, a records request's due line, Assigned to, Waiting red past the reply time or after 3 days with words; bulk checkboxes only where bulk filing exists; on a phone a View select with counts and rows as cards"

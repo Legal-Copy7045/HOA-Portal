@@ -74,7 +74,6 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         "view": view,
         "views": inbox_list.views(user, request),
         "sort": sort,
-        "own_sort": own_sort,
         "show": show,
         "q": q,
         "closed": closed,

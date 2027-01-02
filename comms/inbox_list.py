@@ -365,16 +365,20 @@ def take_sort(user, params) -> tuple[dict, bool]:
     saved for this login (D-INBOX-SORT).
 
     The toolbar always sends Sort, also when someone only searched or changed the view, so it
-    says with ``sort_was`` which order the page opens in by itself: only another one is a
-    choice. A link with ``?sort=`` alone shows that order once and saves nothing."""
+    says with ``sort_was`` which order the page was showing: only another one is a choice. A
+    link with ``?sort=`` shows that order without saving it, and ``sort_once`` carries it
+    through the next search."""
     if "sort_was" not in params:
         return params, False
     params = params.copy()
     was = params.pop("sort_was")[-1]
+    once = params.pop("sort_once", None)
     sort = params.get("sort", "")
-    params.pop("sort", None)
     if sort not in dict(SORTS) or sort == was:
+        if not once:
+            params.pop("sort", None)
         return params, False
+    params.pop("sort")
     set_inbox_sort(user, sort)
     if sort != own_sort(user, params.get("view", ""), closed=params.get("closed") == "1"):
         params["sort"] = sort  # "due" where nothing is due: shown this once

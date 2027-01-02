@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-8t19cq",
- "reviewed_commit": "c569d01f6b7cf0ae0f238f276138d73f2b5eb769",
- "reviewed_at": "2027-01-02 15:25 UTC",
+ "reviewed_commit": "654fb927789d5b32e268b552feceff167d545b69",
+ "reviewed_at": "2027-01-02 15:44 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -179,6 +179,51 @@
    "line": 13,
    "outcome": "fixed",
    "note": "conditions added"
+  },
+  {
+   "id": "SIR-001",
+   "severity": "low",
+   "title": "Searching on a page opened from a link with a sort saves that sort; choosing the view's own order back there saves nothing",
+   "file": "comms/inbox_list.py",
+   "line": 376,
+   "outcome": "fixed",
+   "note": "The toolbar sends the order shown; only another one is saved"
+  },
+  {
+   "id": "SIR-1001",
+   "severity": "low",
+   "title": "Changing Sort back to a view's own order is not saved: the earlier choice stays",
+   "file": "comms/inbox_list.py",
+   "line": 376,
+   "outcome": "fixed",
+   "note": "Same fix"
+  },
+  {
+   "id": "SIR-1002",
+   "severity": "low",
+   "title": "A search or view change from a link with a sort overwrites the saved sort, against the decision's words",
+   "file": "comms/inbox_list.py",
+   "line": 378,
+   "outcome": "fixed",
+   "note": "Same fix; the test now expects nothing saved"
+  },
+  {
+   "id": "SIR-1003",
+   "severity": "low",
+   "title": "After the browser's Back, picking the old order again is ignored and the list comes back in the other order",
+   "file": "comms/inbox_list.py",
+   "line": 376,
+   "outcome": "not-real",
+   "note": "Accepted: one missed change after Back, display only, right after a reload; stopping it would make every Back reload the Inbox and lose the place in the list"
+  },
+  {
+   "id": "SIR-1004",
+   "severity": "info",
+   "title": "The new catalogue entry is the only one without a since version",
+   "file": "regression/catalogue/inbox_views_090.yaml",
+   "line": 22,
+   "outcome": "fixed",
+   "note": "since 0.244.0 added"
   }
  ]
 }

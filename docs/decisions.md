@@ -6506,5 +6506,5 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 
 - **One choice per login, for every view and device** (`User.inbox_sort`), like Appearance (D182): a display choice, never a permission, not audited. Until someone chooses, each view keeps its own order.
 - **Records requests follow it too.** Someone who chose Newest first no longer sees the nearest deadline first there; the due date stays on each row and on the view's count.
-- **Only changing Sort is a choice.** The toolbar sends Sort with every search and view change, so it also says which order the page would open in; the same one saves nothing, nor does a link with a sort.
+- **Only changing Sort is a choice.** The toolbar sends Sort with every search and view change, so it also says which order the page was showing; the same one saves nothing, nor does a link with a sort.
 - **Show isn't kept**: a filter nobody remembers setting would hide mail.
