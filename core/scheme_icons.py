@@ -6,8 +6,9 @@ Files live in ``static/img/schemes/<scheme>/`` and are drawn by
 ``static/img/logo-default.svg``; ``core/tests/test_scheme_icons.py`` checks that
 every scheme has every file. The header logo and the tab icon follow the
 person's scheme; the installed app's icon follows the site's default scheme
-(an installed app cannot change per person). PDFs, emails and printed letters
-keep the Oak Green letterhead (house style). No Django imports here, so the
+(an installed app cannot change per person). PDFs and printed letters
+keep the Oak Green letterhead (house style); emails follow their reader
+(core/email_colors.py). No Django imports here, so the
 script can use it.
 """
 

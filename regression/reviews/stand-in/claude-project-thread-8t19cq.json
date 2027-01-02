@@ -1,0 +1,76 @@
+{
+ "branch": "claude/project-thread-8t19cq",
+ "reviewed_commit": "9b7eb7a68801137bc81b5a9ea4ed608893b16f1d",
+ "reviewed_at": "2027-01-02 14:30 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-501",
+   "severity": "low",
+   "title": "An address two logins share is drawn in one person's colors when the other signs in with it",
+   "file": "community/services.py",
+   "line": 6053,
+   "outcome": "fixed",
+   "note": "two logins on one address now always get the green; tested"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "In System mode on a dark device the main button and header keep the light colors, so a button almost vanishes",
+   "file": "templates/email/base.html",
+   "line": 28,
+   "outcome": "fixed",
+   "note": "the button has its dark color in the style block, 3:1 tested"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "A held Annual Board Letter goes out in the colors of the day it was held",
+   "file": "governance/presidents_letter.py",
+   "line": 1096,
+   "outcome": "not-real",
+   "note": "accepted: cosmetic, the letter is kept as built; written in D-EMAIL-COLORS"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "No VERSION bump or CHANGELOG entry for two changes people notice",
+   "file": "VERSION",
+   "line": 1,
+   "outcome": "not-real",
+   "note": "VERSION and CHANGELOG are added when the release slot opens, after 0.243.1"
+  },
+  {
+   "id": "SIR-505",
+   "severity": "info",
+   "title": "comms.md still calls every email brand green",
+   "file": "docs/claude/comms.md",
+   "line": 51,
+   "outcome": "fixed",
+   "history": [
+    "fixed: comms.md says green or the reader's own scheme"
+   ],
+   "note": "both places in comms.md corrected"
+  },
+  {
+   "id": "SIR-101",
+   "severity": "low",
+   "title": "With an SVG logo uploaded without a PNG, the contact card shows the green leaf, neither the board's logo nor the person's scheme",
+   "file": "comms/text_info.py",
+   "line": 86,
+   "outcome": "fixed",
+   "note": "asks has_custom_icons(); tested"
+  },
+  {
+   "id": "SIR-601",
+   "severity": "low",
+   "title": "With an SVG logo that has no PNG, the contact card shows the green leaf: neither the board's logo nor the person's scheme",
+   "file": "comms/text_info.py",
+   "line": 86,
+   "outcome": "fixed",
+   "note": "asks has_custom_icons(); tested"
+  }
+ ]
+}

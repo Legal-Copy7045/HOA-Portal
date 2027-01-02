@@ -6040,6 +6040,28 @@ def lot_letter_recipient(
     return names, salutation, [x.strip() for x in address.splitlines() if x.strip()]
 
 
+def login_at(address: str):
+    """The one active login mail to this address reaches: it signs in with the
+    address, or asked to get notices there. None when nobody does, or when two
+    logins share the address."""
+    from accounts.models import User
+
+    address = (address or "").strip()
+    if not address:
+        return None
+    with system_access("email colors: the reader's own choice"):
+        people = ContactMethod.objects.filter(
+            value__iexact=address,
+            kind=ContactMethodKind.EMAIL,
+            notices=True,
+            person__user__is_active=True,
+        ).values("person__user")
+        found = list(
+            User.objects.filter(Q(email__iexact=address) | Q(pk__in=people), is_active=True)[:2]
+        )
+    return found[0] if len(found) == 1 else None
+
+
 def address_has_login(address: str) -> bool:
     """Whether mail to this address reaches someone with an active login: their
     sign-in email, or another address they asked to get notices at."""

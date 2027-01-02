@@ -775,14 +775,17 @@ def _done(request, practice=None):
             or practice["s"] == "covered"
             or (row.pay_at and not pay_offered)
         )
-    helper = None
+    helper = card_note = None
     if wiz.helpers_ready(request):
         from django.utils.safestring import mark_safe
 
         from community import helpers
 
         if practice is None:
+            from comms import text_info
+
             h = helpers.chosen(request.user)
+            card_note = text_info.card_note(request)
         else:
             h = helpers.HELPERS.get(practice.get("helper", "")) or helpers.community_default()
         arts = h.dogs or ((h.art,) if h.art else ())
@@ -796,6 +799,8 @@ def _done(request, practice=None):
         {
             "row": row,
             "helper": helper,
+            # The contact card for our texts shows the helper they picked.
+            "card_note": card_note if card_note and card_note["shows"] else None,
             "reach": reach,
             "pay_covered": None,
             "pay_set": pay_set,

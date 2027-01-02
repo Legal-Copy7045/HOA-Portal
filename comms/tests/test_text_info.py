@@ -5,10 +5,12 @@ signing in. Fictional data only."""
 # ruff: noqa: F811 - pytest fixtures imported by name
 
 import base64
+import io
 import re
 
 import pytest
 from django.urls import reverse
+from PIL import Image
 
 from comms import sms, text_info, texts
 from comms.tests.test_sms import (  # noqa: F401 - fixtures
@@ -18,9 +20,12 @@ from comms.tests.test_sms import (  # noqa: F401 - fixtures
     sms_on,
     w,
 )
+from community import branding
 from community import services as community
 from community.models import CommunityProfile, ContactProfile, Role
 from community.tests.factories import LotFactory, make_member
+from community.tests.test_logo import png_upload
+from core import palettes
 from core.models import FeatureSetting
 from core.scoping import system_access
 
@@ -73,6 +78,9 @@ def test_the_contact_card_opens_on_a_phone(client, w, sms_on, fake, number, sett
     lines = _unfold(body)
     assert lines[:2] == ["BEGIN:VCARD", "VERSION:3.0"] and lines[-2:] == ["END:VCARD", ""]
     assert f"FN:{settings.SITE_NAME}" in lines and f"TEL;TYPE=CELL:{FROM}" in lines
+    # The name is the first name, and no company line repeats it (owner 2027-01-02).
+    assert f"N:;{settings.SITE_NAME};;;" in lines
+    assert not [line for line in lines if line.startswith(("ORG", "X-ABSHOWAS"))]
     assert "EMAIL;TYPE=INTERNET:board@example.org" in lines
     assert f"URL:{settings.PORTAL_BASE_URL}" in lines
     photo = next(line for line in lines if line.startswith("PHOTO"))
@@ -95,13 +103,75 @@ def test_the_cards_email_is_the_boards_contact(signin, letters, expected):
     assert text_info.board_email() == expected
 
 
-def test_a_name_cannot_add_a_line_to_the_card(settings, number):
+def test_a_name_cannot_add_a_line_to_the_card(w, settings, number):
     settings.SITE_NAME = "Lakeview, East; HOA\r\nTEL:+19995550000 \\ " + "\u00e9" * 60
-    body = text_info.vcard()
+    body = text_info.vcard(w["owner"])
     assert all(len(line.encode()) <= 75 for line in body.split("\r\n"))
     lines = _unfold(body)
     assert [line for line in lines if line.startswith("TEL")] == [f"TEL;TYPE=CELL:{FROM}"]
     assert any(line.startswith("FN:Lakeview\\, East\\; HOA TEL:+1999") for line in lines)
+
+
+def _photo(client, user) -> bytes:
+    client.force_login(user)
+    lines = _unfold(client.get(reverse("text_contact")).content.decode())
+    photo = next(line for line in lines if line.startswith("PHOTO"))
+    return base64.b64decode(photo.split(":", 1)[1])
+
+
+@pytest.fixture
+def no_logo():
+    branding._forget_logo()
+    yield
+    branding._forget_logo()
+
+
+def test_the_cards_picture_has_the_persons_own_color_scheme(
+    client, w, sms_on, fake, number, no_logo
+):
+    """Owner 2027-01-02: the leaf in the scheme picked under Appearance, each
+    person their own; no pick, or one that no longer exists, is the green."""
+    owner, other = w["owner"], make_member(lots=[LotFactory()])
+    green = branding.icon_png(192)
+    seen = set()
+    for scheme in palettes.BY_KEY:
+        owner.color_scheme = scheme
+        owner.save(update_fields=["color_scheme"])
+        photo = _photo(client, owner)
+        with Image.open(io.BytesIO(photo)) as img:
+            assert img.format == "PNG" and img.size == (192, 192)
+            accent = "#{:02x}{:02x}{:02x}".format(*img.convert("RGB").getpixel((96, 8)))
+        assert accent == palettes.BY_KEY[scheme].swatch.lower(), scheme
+        seen.add(photo)
+        assert _photo(client, other) == green  # never someone else's choice
+    assert len(seen) == len(palettes.BY_KEY)
+    for scheme in ("", "gone"):
+        owner.color_scheme = scheme
+        owner.save(update_fields=["color_scheme"])
+        assert _photo(client, owner) == green
+
+
+def test_the_boards_own_logo_is_the_cards_picture_in_every_scheme(
+    client, w, sms_on, fake, number, no_logo, settings
+):
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    branding.set_logo(png_upload(), actor=make_member(board=True, lots=[LotFactory()]))
+    w["owner"].color_scheme = "rose"
+    w["owner"].save(update_fields=["color_scheme"])
+    with Image.open(io.BytesIO(_photo(client, w["owner"]))) as img:
+        assert img.convert("RGB").getpixel((96, 96)) == (200, 30, 30)
+
+
+def test_a_logo_without_a_picture_file_leaves_the_persons_leaf(w, number, monkeypatch):
+    """An uploaded SVG alone has no picture a phone can show (SIR-101)."""
+    monkeypatch.setattr(branding, "current_logo", lambda: object())
+    monkeypatch.setattr(branding, "has_custom_icons", lambda: False)
+    w["owner"].color_scheme = "rose"
+    leaf = branding.STATIC_DIR / "schemes" / "rose" / "icon-192.png"
+    assert text_info._picture(w["owner"]) == leaf.read_bytes()
 
 
 def test_the_contact_card_is_for_signed_in_people_while_texts_are_on(client, w, fake, number):
