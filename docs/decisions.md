@@ -6499,3 +6499,12 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 **Gone for good**: Dismiss stores one mark for that login, and so does reviewing: saving the choices, confirming or removing a number on My profile, or replying STOP. No thanks on Getting started's text step is the same answer. Nothing brings it back. It is not part of Finish setting up, so hiding that list doesn't hide this.
 
 **Urgent texts agreed to in the setup steps are not a review**: those steps offer urgent texts alone, and the other kinds are chosen only on My profile.
+
+## D-INBOX-SORT. The Inbox keeps the sort each person chose last (owner, 2027-01-02)
+
+**Owner's request**: "make the inbox remember the sort settings, I like newest first, but other board members might want something else - it should remember last setting."
+
+- **One choice per login, for every view and device** (`User.inbox_sort`), like Appearance (D182): a display choice, never a permission, not audited. Until someone chooses, each view keeps its own order.
+- **Records requests follow it too.** Someone who chose Newest first no longer sees the nearest deadline first there; the due date stays on each row and on the view's count.
+- **Only changing Sort is a choice.** The toolbar sends Sort with every search and view change, so it also says which order the page would open in; the same one saves nothing, nor does a link with a sort.
+- **Show isn't kept**: a filter nobody remembers setting would hide mail.
