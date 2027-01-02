@@ -261,6 +261,9 @@ def _for_this_person(answer, user, question: str, number: str) -> None:
     from core import navigation, policy
 
     mine = answer.mine
+    if answer.outcome == "answered" and own_home.asks_a_fact_elsewhere(user, question):
+        answer.mine = assistant_mine.Mine("home", "One home")
+        return
     if mine is None or mine.intent not in assistant_mine.TEXTED:
         return
     of_a_home = mine.intent in assistant_mine.OF_A_HOME
@@ -277,7 +280,11 @@ def _for_this_person(answer, user, question: str, number: str) -> None:
     for line in mine.lines:
         words = line.text if line.by_text is None else line.by_text
         if not own_home.tells_of_another(
-            user, words, names=mine.intent not in ("board", "vendors"), board=False
+            user,
+            words,
+            names=mine.intent not in ("board", "vendors"),
+            board=False,
+            strict=mine.intent in LEAVES_OUT,
         ):
             kept.append(line)
     if len(kept) < len(mine.lines):
@@ -445,8 +452,11 @@ def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int
     if words is None:
         why = NOT_NOW if answer.outcome == "failed" else DONT_KNOW
         words = to_board(user, asked, row, why=why)
-    elif own_home.tells_of_another(user, _all_words(answer)):
-        # Whatever it came from: a document, the AI, a title someone typed.
+    elif own_home.tells_of_another(user, _all_words(answer)) or any(
+        own_home.tells_of_another(user, text) for text in answer.rests_on
+    ):
+        # Whatever it came from: a document, the AI, the board's own answer. A passage that names
+        # a home may be a fact about it, also where the AI's words don't repeat the name.
         url = next((quote.url for quote in [*answer.given, *answer.sources]), "")
         if not url and answer.mine is not None and answer.mine.link:
             url = answer.mine.link[1]

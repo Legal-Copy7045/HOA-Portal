@@ -490,3 +490,223 @@ def test_a_question_sent_on_keeps_no_word_of_it_in_the_text(on, next_door, fake,
     said = _ask(phone, fake, "Who plows the entrance?")
     assert "forwarded your question" in said and "plows" not in said
     assert HelperText.objects.unscoped("t").count() == 1
+
+
+# --- The words alone, against a made-up register (the reviewers' own examples) ------------------
+
+
+@pytest.fixture
+def register(monkeypatch):
+    """The texter is at lot 12, 1 Alpha Way."""
+    homes = [(7, "212 Orchard Way"), (14, "18 Oak Creek Lane"), (15, "30 St. James Court")]
+    homes += [(16, "5B Birch Court"), (17, "9 Alpha Way"), (18, "44 Old Mill Road")]
+    names = ["Nadia Quill", "Robert Smith", "Ana Maria de la Cruz", "Will Grant", "Li Wu"]
+    names += ["Karen O'Malley", "Dawn Hill", "Hunter Price"]
+    monkeypatch.setattr(own_home, "own_lots", lambda user, rented=False: {1: (12, "1 Alpha Way")})
+    monkeypatch.setattr(own_home, "_others", lambda mine: homes)
+    monkeypatch.setattr(
+        own_home,
+        "_people",
+        lambda user, mine, board: (
+            [(name, board and name == "Karen O'Malley") for name in names],
+            {"casey", "morgan", "smith"},  # the texter's household; a namesake lives elsewhere
+        ),
+    )
+
+
+TITLES = [
+    "Resolution 2026-4, Lot 7 tree removal (adopted December 3, 2026)",
+    "Lot 7 violation hearing (December 9, 2026)",
+    "Lot 7 owner fined",
+    "Lot 7 payment plan",
+    "Lot 7 request approved",
+    "Lot 7 dog complaint",
+    "Lot 7 vehicle violation",
+    "Lot 7 days late",
+    "Lot 7 bedroom addition",
+    "Lot 7 yard sale",
+    "Hearing on violation 212 Orchard Way (December 9, 2026)",
+    "Request 212 Orchard Way",
+    "Ref. 212 Orchard Way fence",
+    "Account 212 Orchard Way",
+    "Item 212 Orchard Way",
+    "December 9 Alpha Way",
+    "May 18 Oak Creek Lane",
+    "2012 Orchard Way",
+    "Variance, Orchard Way: 212",
+    "Variance for 212 (Orchard Way)",
+    "Lot 12 and seven share a basin",
+    "212/Orchard",
+    "212\u2014Orchard Way",
+    "212 on Orchard Way",
+    "Orchard Way - 212",
+    "1 Alpha Way & 9",
+    "1 Alpha Way and 9",
+    "5-B Birch",
+    "212 fence variance",
+    "Lot 12/7",
+    "Lot 12 (and 7)",
+    "Lot 12 vs. 7",
+    "Lot 12-A",
+    "Lot, 7",
+    "Lot/7",
+    "Lt 7",
+    "Plot 7",
+    "Homesite 7",
+    "7th lot",
+    "twelfth lot",
+    "Variance granted to 7",
+    "Exempt: 7, 9 and 15",
+    "Fence variance: Grant",
+    "Hearing: Hill",
+    "Grant's fence",
+    "Price's appeal",
+    "Owner: Hill",
+    "W. Grant",
+    "WU fence",
+    "Lot\\u200b7",
+]
+
+
+@pytest.mark.parametrize("title", TITLES)
+def test_a_title_about_another_home_stays_in_the_portal(register, title):
+    assert own_home.tells_of_another(None, title, board=False, strict=True)
+
+
+PLAIN_TITLES = [
+    "Resolution 2026-3, Reserve policy (adopted December 3, 2026)",
+    "Trash pickup moves to Friday (December 9, 2026)",
+    "Annual meeting: January 12, 2027 at 7:00 PM, Town hall",
+    "2027 budget survey: Survey (not binding), closes Jan 9",
+    "Board election 2027: Board election (binding), 3 seats, vote by January 9, 2027 at 5 PM",
+    "Paving on Orchard Way starts on Monday at 8:00 AM.",
+    "Spring cleanup day: May 2, 2027 at 9:00 AM",
+    "Minutes of the annual meeting of December 3, 2026",
+    "Amendment 3 to the declaration",
+    "Holiday lights down by January 15",
+    "Winter parking reminder",
+    "Snow removal on Oak Creek Lane",
+    "Reserve study 2027",
+]
+
+
+@pytest.mark.parametrize("title", PLAIN_TITLES)
+def test_a_title_about_the_community_goes_out(register, title):
+    assert not own_home.tells_of_another(None, title, board=False, strict=True)
+
+
+RULES = [
+    "A fence may be 6 feet tall and 10 feet from the road (Section 7.2).",
+    "Each lot is at least 1 acre, and a lot has one vote.",
+    "Call the board at the annual meeting; 20% of the 44 lots must be there.",
+    "Owners pay within 30 days; after 15 days a late fee of $25 applies.",
+    "No more than 3 dogs per home. The quorum is one tenth of the lots.",
+    "Homes one and a half stories tall are fine.",
+    "The owner of a lot must grant access; the board will bill the cost.",
+]
+
+
+@pytest.mark.parametrize("words", RULES)
+def test_a_rule_goes_out(register, words):
+    assert not own_home.tells_of_another(None, words)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Fence at the O'Malley residence was denied",
+        "Variance for the Smith residence",
+        "Mr. Smith was fined",
+    ],
+)
+def test_a_home_of_a_board_member_or_a_namesake_is_another_home(register, words):
+    assert own_home.tells_of_another(None, words)
+
+
+FACTS = [
+    "Does the Orchard Way house have a drainage easement?",
+    "Does 212 have a drainage easement?",
+    "Is Robert Smith's home subject to an easement?",
+    "Lot 7 tree easement?",
+    "Did the board approve my neighbor's shed?",
+    "Was Quill's fence approved?",
+    "Which house got a variance?",
+    "Is 212 exempt?",
+    "lot 7 tree removal approved?",
+    "lot 12 and seven balance",
+]
+
+
+@pytest.mark.parametrize("question", FACTS)
+def test_a_fact_about_another_home_is_refused_when_the_documents_answer(register, question):
+    assert own_home.names_another(None, question) or own_home.asks_a_fact_elsewhere(None, question)
+
+
+ABOUT_RULES = [
+    "Can I add a second house on my lot?",
+    "Can I build a second home for my mother?",
+    "Can I have 6 chickens?",
+    "Can I build a 10 by 12 shed?",
+    "Do I need approval to replace 2 windows?",
+    "Can my tenant use the pool?",
+    "How do I report a neighbor's barking dog?",
+    "What day is trash picked up?",
+    "Was the budget approved?",
+    "Is the pool open on Sundays?",
+    "Does the association have insurance?",
+    "What is the association's address?",
+    "What's the late fee?",
+    "What are the board's duties?",
+    "Who pays for a shared fence?",
+    "Is a shed over 120 square feet allowed?",
+    "What color can my fence be?",
+    "Did the board approve the 2027 budget?",
+    "what's today's date",
+    "Is there a fine for loud music?",
+    "My lot is 2 acres, can I put up a barn?",
+    "What does section 7.2 say?",
+]
+
+
+@pytest.mark.parametrize("question", ABOUT_RULES)
+def test_a_question_about_the_rules_is_answered(register, question):
+    assert not own_home.names_another(None, question)
+    assert not own_home.asks_a_fact_elsewhere(None, question)
+
+
+def test_an_answer_from_a_passage_that_names_a_home_is_a_link(on, next_door, fake, phone):
+    """The AI is told to use no names, so its words alone don't show whose home it is."""
+    quote = assistant.Quote("Declaration, Exhibit B", "x", "/documents/1/")
+    passage = "212 Orchard Way is subject to a drainage easement along its rear line."
+    kept = {"outcome": "answered", "quotes": [quote]}
+    kept["summary"] = "There is a drainage easement along the rear line."
+    for texts in ([passage], ["A rule.", "The owner of [removed] may keep a shed."]):
+        said = _ask(phone, fake, "Is there an easement?", rests_on=texts, **kept)
+        assert "I can't put that answer in a text" in said and "drainage" not in said
+    said = _ask(phone, fake, "Is there an easement?", rests_on=["Every lot has one."], **kept)
+    assert "drainage easement" in said
+
+
+def test_a_real_document_that_names_a_home_is_a_link_by_text(on, next_door, fake, phone):
+    """The whole way: uploaded, searched, scrubbed for the AI, and checked as written."""
+    from community import docread
+    from community.tests.test_assistant_b import _txt
+
+    words = f"1.1 Drainage easement. {ADDRESS} has a drainage easement along the rear line."
+    docread.upload("declaration", _txt(words, "d.txt"), actor=on["board"])
+    seen = []
+
+    def answered(question, passages, pages, **_kw):
+        seen.extend(p["text"] for p in passages)
+        cited = [p["id"] for p in passages if "easement" in p["text"]]
+        summary = "There is a drainage easement along the rear line."
+        reply = {"found": True, "summary": summary, "passages": cited, "next_step": "none"}
+        return reply | {"intent": "none"}
+
+    fake.sent.clear()
+    phone.add("Where is there a drainage easement?")
+    with mock.patch("core.ai.answer_question", side_effect=answered):
+        sms_helper.poll()
+    assert seen and ADDRESS not in " ".join(seen)
+    said = _said(fake)
+    assert "I can't put that answer in a text" in said and "rear line" not in said

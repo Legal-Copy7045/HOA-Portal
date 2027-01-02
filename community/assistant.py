@@ -1727,6 +1727,9 @@ class Answer:
     # D-ACORN-GUIDANCE: the summary rests (in part) on the board's guidance for Acorn, which is
     # never quoted; the answer says it comes from the board.
     guided: bool = False
+    # The whole texts the summary was made from (passages and guidance), never shown: a text
+    # message checks that none of them is about another home (D-SMS-HELPER).
+    rests_on: list[str] = field(default_factory=list)
     # D-ASSISTANT-HOWTO: the steps the answer rests on, the best one first (open, the rest fold);
     # ``board_mode``: a board member in the homeowner view asked for something done in Board Mode.
     steps: list[Steps] = field(default_factory=list)
@@ -2625,6 +2628,7 @@ def ask(
                     if any(h.side == "board" for h in shown.howtos)
                     else _not_my_call(raw, summary, whose),
                     guided=bool(used),
+                    rests_on=[p.text for p in [*cited, *used]],
                 )
             elif shown.howtos or (shown.others and not shown.board_mode):
                 # The how-tos answer it: the portal's own line stands over their steps.

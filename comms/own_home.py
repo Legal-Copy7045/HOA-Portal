@@ -27,29 +27,40 @@ REFUSAL = (
     "person."
 )
 # What a number belongs to when it names a home.
-_KIND = r"(?:lots?|units?|parcels?|propert(?:y|ies)|houses?|homes?|apartments?|apt)"
+_KIND = (
+    r"(?:lots?|lts?|lotes?|units?|parcels?|plots?|home ?sites?|sites?|propert(?:y|ies)|houses?|"
+    r"homes?|apartments?|apt)"
+)
 _NO = r"(?:is|are|number|numbers|nos?\.?|nr\.?|num\.?|#|:|=)"
-# After a number: a size or a count, not a home ("my lot is 2 acres", "a lot 3 questions").
+# After a number: a measure, not a home ("my lot is 2 acres"). A thing that can also follow a
+# home's number ("lot 7 tree removal", "lot 7 owner") isn't here.
+_MEASURE = (
+    r"(?:\.\d|%|\s*(?:st|nd|rd|th)\b|[\s-]*(?:acres?|feet|ft|inches|yards|miles|sq\.?\s*ft|"
+    r"square\s+(?:feet|foot|yards)|stor(?:y|ies)|levels|floors|colou?rs|percent)\b)"
+)
+# The same after any other number: a count too.
 _UNIT = (
-    r"(?:\.\d|%|\s*(?:st|nd|rd|th)\b|[\s-]*(?:acres?|feet|foot|ft|inch(?:es)?|yards?|miles?|sq\w*|square|"
-    r"stor(?:y|ies)|levels?|floors?|bed\w*|bath\w*|colou?rs?|percent|days?|weeks?|months?|years?|"
-    r"hours?|minutes?|times?|am|pm|a\.m|p\.m|people|persons?|dogs?|cats?|pets?|cars?|vehicles?|"
-    r"trucks?|trees?|questions?|things?|payments?|meetings?|events?|votes?|news|announcements?|"
-    r"requests?|violations?|charges?|dollars?|owners?|homes|houses|lots|of\s+(?:my|the)|and\s+up|"
-    r"or\s+(?:more|less)|more)\b)"
+    r"(?:\.\d|%|\s*(?:st|nd|rd|th)\b|[\s-]*(?:acres?|feet|foot|ft|inch(?:es)?|yards?|miles?|mph|sq\w*|"
+    r"square|stor(?:y|ies)|levels?|floors?|bed\w*|bath\w*|colou?rs?|percent|days?|weeks?|months?|"
+    r"years?|hours?|minutes?|times?|am|pm|a\.m|p\.m|people|persons?|dogs?|cats?|pets?|chickens?|"
+    r"cars?|vehicles?|trucks?|trees?|sheds?|windows?|doors?|signs?|questions?|things?|payments?|"
+    r"meetings?|events?|votes?|news|announcements?|requests?|violations?|charges?|dollars?|owners?|"
+    r"homes|houses|lots|seats?|members?|by\s+\d+|of\s+(?:my|the|\d)|and\s+up|or\s+(?:more|less)|"
+    r"more)\b)"
 )
 
 
 def _named(words: str) -> str:
     """A home by its number: "lot 7", "lot number seven", "unit #7", "Lot A7", "lot (7)"."""
     return (
-        rf"(?<!\ba )\b{_KIND}(?:\s*{_NO}){{0,3}}[\s\"'(-]*"
-        rf"(?:(?:[a-z][\s-]?)?\d{{1,6}}(?!\d)(?!{_UNIT})|(?:{words})\b(?!{_UNIT}))"
+        rf"(?<!\ba )(?<!parking )\b{_KIND}(?:\s*{_NO}){{0,3}}[\s\"'(,/-]*"
+        rf"(?:(?:[a-z][\s-]?)?\d{{1,6}}(?!\d)(?!{_MEASURE})|(?!one\b)(?:{words})\b(?!{_MEASURE}|\s+(?:of|vote|each|more|per)\b))"
     )
 
 
 _ORDINAL_LOT = (
-    r"\b(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\s+lot\b"
+    r"\b(?:\d+(?:st|nd|rd|th)|first|second|third|(?:\w+(?:ty|y)[\s-])?(?:four|fif|six|seven|eigh|nin|"
+    r"ten|eleven|twelf|\w+teen|\w+tie)th)\s+lot\b"
 )
 # "#7", "number 7", "no. 7" without what it counts; only after ``_COUNTED`` is out.
 _BARE = re.compile(r"(?:#|\bnumbers?\b|\bnos?\.)\s*[a-z]?\d", re.I)
@@ -109,7 +120,11 @@ _NOBODY = frozenset(
     property quarter quarterly reserve reserves saturday september something statement statements
     sunday that the there these this those thursday to today tomorrow trash tuesday us violation
     violations we wednesday week what when year yearly yesterday you your association ach card
-    online mail request requests""".split()  # noqa: SIM905
+    online mail request requests it's what's that's let's who's where's when's how's here's
+    there's today's tonight's year's month's week's association's community's portal's fence
+    shed dog dogs cat tree pool's driver declaration bylaws document section state county
+    township children kids everyone's owner's owners homeowner homeowners resident residents
+    member members""".split()  # noqa: SIM905
 )
 # Names that are everyday words too: one of these alone names nobody.
 _EVERYDAY = frozenset(
@@ -178,29 +193,32 @@ def _others(mine) -> list[tuple]:
         return [(number, _line(address)) for number, address in rows]
 
 
-def _people(user, mine, *, board: bool) -> tuple[list[str], set[str]]:
-    """(names of the people outside this person's own homes, the words of the names in them).
-    ``board``: without the board's members, whose names every owner reads."""
+def _people(user, mine, *, board: bool) -> tuple[list[tuple[str, bool]], set[str]]:
+    """([(name, whether every owner may read it)] of the people outside this person's own homes,
+    the words of the names in them). ``board``: a board member's name is one owners read."""
     from community.models import AccountContact, BoardSeat, Ownership, Person
 
     with system_access("text: the other people"):
-        known = {policy.roles_for(user).person_id}
-        known |= set(
+        home = {policy.roles_for(user).person_id}
+        home |= set(
             Ownership.objects.active().filter(lot_id__in=mine).values_list("person_id", flat=True)
         )
-        known |= set(
+        home |= set(
             AccountContact.objects.active()
             .filter(account__lot_id__in=mine)
             .values_list("person_id", flat=True)
         )
-        if board:
-            known |= set(BoardSeat.objects.active().values_list("person_id", flat=True))
-        known.discard(None)
-        rows = Person.objects.exclude(pk__in=known).values_list("display_name", "legal_name")
-        names = {" ".join((name or "").split()) for row in rows for name in row}
-        own = Person.objects.filter(pk__in=known).values_list("display_name", "legal_name")
-        ours = {w.lower() for row in own for name in row for w in _NAME.findall(name or "")}
-    return sorted(n for n in names if n), ours
+        home.discard(None)
+        seats = set(BoardSeat.objects.active().values_list("person_id", flat=True)) if board else ()
+        people, ours = set(), set()
+        for pk, *names in Person.objects.values_list("pk", "display_name", "legal_name"):
+            for name in names:
+                name = " ".join((name or "").split())
+                if name and pk in home:
+                    ours |= {w.lower() for w in _NAME.findall(_fold(name))}
+                elif name:
+                    people.add((name, pk in seats))
+    return sorted(people), ours
 
 
 _NAME = re.compile(r"[^\W\d_](?:[^\W\d_]|['\u2019-])+")
@@ -209,7 +227,9 @@ _NAME = re.compile(r"[^\W\d_](?:[^\W\d_]|['\u2019-])+")
 def _fold(text: str) -> str:
     """One way of writing: plain apostrophes, no accents, "Saint" for "St."."""
     text = unicodedata.normalize("NFKD", (text or "").replace("\u2019", "'"))
-    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = "".join(
+        c for c in text if not unicodedata.combining(c) and unicodedata.category(c) != "Cf"
+    )
     return " ".join(re.sub(r"\bst\.?(?=\s+[a-z])", "Saint", text, flags=re.I).split())
 
 
@@ -237,9 +257,10 @@ def _without_own(user, text: str) -> str:
     for short, full in assistant_board._KINDS.items():
         kinds.setdefault(full, {full}).add(short)
     text = _fold(text)
+    lines = {_fold(address).lower() for _number, address in _others(mine)}
     for _number, address in mine.values():
         words = assistant_board._words(_fold(address))
-        if len(words) < 2:
+        if len(words) < 2 or _fold(address).lower() in lines:  # two homes at one address
             continue
         parts = ["(?:" + "|".join(sorted(kinds.get(w, {w}))) + r")\.?" for w in words]
         forms = [r"\s+".join(parts)]
@@ -267,6 +288,17 @@ def _without_own(user, text: str) -> str:
             flags=re.I,
         )
     return re.sub(r"\b(?:my\s+)+home(?:,? my home)*\b", "my home", text, flags=re.I)
+
+
+# The person's own home and then one more: "my home and 7", "my home/7", "my home vs. seven".
+def _and_more() -> re.Pattern:
+    from community import assistant
+
+    return re.compile(
+        rf"\bmy home\s*(?:[/&(;\u2013\u2014-]|and\b|or\b|vs\b\.?|to\b|through\b|plus\b)[\s(#]*"
+        rf"(?:and\s+)?(?:\d+[a-z]?|{assistant._HOUSE_NUMBER}|[a-z](?!['\s]*\w))\b(?!{_UNIT})",
+        re.I,
+    )
 
 
 def own_question(user, question: str) -> str:
@@ -298,10 +330,19 @@ def names_another(user, question: str) -> bool:
     from community import assistant
 
     text = _without_own(user, question)
-    if _a_lot().search(text) or re.search(_ORDINAL_LOT, text, re.I) or _OF_NEIGHBOR.search(text):
+    if _a_lot().search(text) or _and_more().search(text):
+        return True
+    if re.search(_ORDINAL_LOT, text, re.I) or _OF_NEIGHBOR.search(text):
         return True
     text = _numbers_out(assistant.without_contacts(text).replace(assistant.REMOVED, " "))
     text = re.sub(rf"\b\d+[\s-]*(?:{assistant._COUNTED_WORD})\b", " ", text, flags=re.I)
+    # "Can I add a second house?": a count, no home.
+    text = re.sub(
+        r"\ba(?:dd)?\s+(?:second|third)\s+(?:house|home)\b",
+        " ",
+        text,
+        flags=re.I,
+    )
     return assistant.REMOVED in assistant.scrub(text, ([], [], []))
 
 
@@ -309,6 +350,29 @@ def asks_elsewhere(user, question: str) -> bool:
     """Whether a question has anything left that could be a home, where one of the portal's own
     records would be the answer: a number nothing explains."""
     return bool(re.search(r"\d", _numbers_out(_without_own(user, question))))
+
+
+_RULE = re.compile(
+    r"\b(?:can|may|could|should|shall|must|need|needs|have\s+to|allowed|permitted|required|supposed|"
+    r"rules?|report|complain|who\s+(?:do|should)\s+i|how\s+(?:do|high|tall|many|much|far|big|long)|"
+    r"what\s+(?:if|happens)|is\s+there\s+(?:an?|any)\s+(?:fine|fee|rule|limit|charge|penalty)|when\s+(?:is|are|do|does)|responsible)\b",
+    re.I,
+)
+_SOMEONES = re.compile(r"\b([a-z][a-z-]+)(?:'s|s')\s+[a-z]", re.I)
+
+
+def asks_a_fact_elsewhere(user, question: str) -> bool:
+    """Whether a question the documents answered asks a fact about another home or person, not
+    what the rules say: "was my neighbor's shed approved?", "is 212 exempt?"."""
+    text = _without_own(user, question)
+    if _RULE.search(text):
+        return False
+    return (
+        asks_elsewhere(user, question)
+        or asks_of_others(question)
+        or any(w.lower() not in _NOBODY for w in _SOMEONES.findall(text))
+        or bool(re.search(r"\bwhich\s+(?:homes?|houses?|lots?|owners?|neighbou?rs?)\b", text, re.I))
+    )
 
 
 def asks_of_others(question: str) -> bool:
@@ -324,69 +388,105 @@ def asks_of_others(question: str) -> bool:
     )
 
 
-def tells_of_another(user, text: str, *, names: bool = True, board: bool = True) -> bool:
+def tells_of_another(
+    user, text: str, *, names: bool = True, board: bool = True, strict: bool = False
+) -> bool:
     """Whether ``text`` names another home or someone there: what goes out, so when in doubt it
-    does. ``names`` off for what lists only people or firms everyone may see; ``board``: the
-    board members' names are no one's home."""
+    does. ``names`` off for what lists only people or firms everyone may see; ``board``: a board
+    member's name alone is no one's home. ``strict``, for a title someone typed: a number that
+    nothing explains, or a name that is an everyday word too, is a home."""
     from community import assistant
 
-    said = _without_own(user, re.sub(r"https?://\S+", " ", text))
-    if assistant.REMOVED in said or _a_lot().search(said):
+    said = _without_own(user, text)
+    if assistant.REMOVED in said or _a_lot().search(said) or _and_more().search(said):
+        return True
+    if re.search(_ORDINAL_LOT, said, re.I):
         return True
     plain = _numbers_out(said)
-    if _BARE.search(plain) or re.search(_ORDINAL_LOT, plain, re.I):
+    if _BARE.search(plain) or (strict and re.search(r"\d", plain)):
         return True
     mine = own_lots(user)
     number = rf"(?:\d+[a-z]?|{assistant._HOUSE_NUMBER})"
-    between = r"(?:[\s,.#-]+(?:(?:the|n|s|e|w|north|south|east|west)\.?\s+)?)"
+    way = r"(?:(?:the|n|s|e|w|north|south|east|west|on|at|and|no|number)\b\.?)"
+    between = rf"(?:[\W_]+(?:{way}[\W_]+){{0,2}})"
+    low = said.lower()
     for _number, address in [*_others(mine), *mine.values()]:
         house, name = _street(address)
-        if len(name) < 2:
+        if len(name) < 2 or name.split()[0] not in low:
             continue
         street = re.escape(name)
         kind = rf"(?:\s+(?:{assistant.STREET_WORDS})\b\.?)?"
         if re.search(
-            rf"\b{number}{between}{street}\b|\b{street}{kind}[\s,#(]+(?:no\.?\s*|number\s*)?{number}\b"
+            rf"\b{number}{between}{street}\b|\b{street}{kind}{between}{number}\b(?!{_UNIT})"
             rf"|\b{street}{kind}\s+(?:house|home|residence|lot)s?\b"
-            rf"|\b{re.escape(house)}{between}{re.escape(name.split()[0])}\b",
-            plain,
+            rf"|\b{re.escape(house)}{between}{re.escape(name.split()[0])}\b"
+            rf"|\b{re.escape(house[:-1])}[\s-]*{re.escape(house[-1:])}{between}{street}\b",
+            said,
             re.I,
         ):
             return True
         if len(house) >= 3 and re.search(rf"\bat\s+{re.escape(house)}\b", plain, re.I):
             return True
-    return names and _names_someone(user, mine, said, board=board)
+    return names and _names_someone(user, mine, said, board=board, strict=strict)
 
 
-def _names_someone(user, mine, said: str, *, board: bool) -> bool:
+def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
     from community import assistant
 
     people, ours = _people(user, mine, board=board)
     streets = {w for _n, a in [*_others(mine), *mine.values()] for w in _street(a)[1].split()}
-    for name in people:
+    low = said.lower().replace("'", "")
+    seen: set[str] = set()
+    for name, known in people:
         parts = [w for w in _NAME.findall(_fold(name)) if len(w) >= 2]
-        if len(parts) >= 2:
-            first, last = re.escape(parts[0]), re.escape(parts[-1])
+        parts = [w for w in parts if w.lower().replace("'", "") in low]
+        if len(parts) >= 2 and not known:
+            first, last = _spelled(parts[0]), _spelled(parts[-1])
             if re.search(
                 rf"\b(?:{first}\s+(?:\w+\.?\s+){{0,2}}?{last}|{last},\s*{first})\b", said, re.I
             ):
                 return True
         for word in parts:
-            low = word.lower()
-            if low in ours:
+            key = word.lower()
+            if (key, known) in seen:
                 continue
-            w = re.escape(word)
-            about = (
+            seen.add((key, known))
+            w = _spelled(word)
+            # At somebody's home, or by their title: also a board member's, also a namesake's.
+            if re.search(
                 rf"\b(?:mr|mrs|ms|miss|dr)\.?\s+(?:and\s+mrs\.?\s+)?{w}\b|"
-                rf"\b{w}(?:s'|'s|s)?\s+(?:residence|family|household|home|house|property)\b"
-            )
-            if re.search(about, said, re.I):
+                rf"\b{w}(?:s'|'s|s)?\s+(?:residence|family|household|home|house|property)\b",
+                said,
+                re.I,
+            ):
                 return True
-            if low in _EVERYDAY or low in streets or low in assistant.COMMON:
+            if known or key in ours:
+                continue
+            if key in _EVERYDAY or key in streets or key in assistant.COMMON:
+                if strict and re.search(
+                    rf"\b(?:{_ABOUT_SOMEONE})\b[^.]{{0,12}}?\b{w}\b(?!\s+[a-z])|\b{w}'s\b|"
+                    rf"\b[A-Z]\.\s*{w}\b",
+                    said,
+                ):
+                    return True
                 continue
             if re.search(rf"\b{w}(?:s'|'s|s)?(?!\w)", said, re.I if len(word) >= 4 else 0):
                 return True
+            if len(word) < 4 and re.search(rf"\b{re.escape(word.upper())}\b", said):
+                return True
     return False
+
+
+# What a title about one home begins with.
+_ABOUT_SOMEONE = (
+    "[Hh]earings?|[Oo]wners?|[Vv]ariances?|[Ff]ines?|[Ll]iens?|[Aa]ppeals?|[Vv]iolations?|"
+    "[Ww]aivers?|[Cc]omplaints?|[Rr]equests?|[Ee]xempt(?:ion)?"
+)
+
+
+def _spelled(word: str) -> str:
+    """A name as people type it: "O'Malley", "OMalley"."""
+    return re.escape(word).replace("'", "'?")
 
 
 def sole_holder(user, number: str) -> bool:
