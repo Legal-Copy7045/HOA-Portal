@@ -1,0 +1,4 @@
+# Off-site steps in a container of their own (D-OFFSITE-OWN-MEMORY).
+- feature: "No step that opens the off-site storage runs inside the background worker, and an upload that fails is tried once more"
+  since: "0.243.1"
+  match: ["^unit:core/tests/test_safety_backup_offsite\\.py::test_(an_upload_|no_off_site_step)"]

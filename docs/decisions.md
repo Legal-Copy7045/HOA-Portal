@@ -6473,3 +6473,13 @@ The thirteen clear findings of the walkthrough (issue #862); the layout choices 
 **Off until it is connected**: a sysadmin saves the address and the community's key on Keys and connections, after one real check-in as the test; the board is told, as for every key. One sysadmin is enough, like the outside heartbeat: nothing personal or financial is behind it. A new address needs the key typed again.
 
 **Trade-off**: an outside system learns how busy the portal is. The board should agree before the live portal is connected.
+
+## D-OFFSITE-OWN-MEMORY. Off-site steps never run inside the background worker (2027-01-02)
+
+**What happened**: a backup on the test portal failed at its first off-site file, `APP_VERSION`, a few bytes long, with exit 137. One part at a time (D-OFFSITE-ONE-PART) had been meant to cure this, but the file's size was never what counted.
+
+**Cause**: the scripts ran each step with `docker compose exec worker`, so a second copy of the portal's code shared the worker's 512 MB. Measured on a practice copy: the worker takes about 156 MB idle and keeps what its jobs made it grow by; a step adds about 155 MB, whatever it sends. Past the limit the kernel kills the larger process, the worker, which is the container's first one, so the container ends and the step with it. Reproduced in Docker with a 370 MB worker and a 286-byte file: exit 137 and a restarted worker. The server's own kernel log was not read. What made the test portal's worker grow is not known; reading documents is likely, its scheduled jobs on an empty practice copy are not (162 MB after all of them), so the backup's time of day is not the cause.
+
+**How**: every step that opens the bucket runs in a container of its own from the worker's service (`run --rm -T --no-deps worker`): the same keys, network and limits, and 512 MB for itself. That covers the upload, the clean-up, the list read every 15 minutes, the lock check, the downloads of a restore, a drill and the recovery test, and the masked test copy. An upload that fails is tried once more after 20 seconds. `core/tests/test_safety_backup_offsite.py` refuses a script that goes back to `exec`.
+
+**Trade-off**: each step takes about a second longer to start, and the server may need up to 512 MB more for that moment. Other short checks (mail, postage, keys) still run inside the worker: they run only when a person starts them.

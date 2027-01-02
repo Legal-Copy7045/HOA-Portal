@@ -127,11 +127,11 @@ if [ -f "$KEYS_KEEP" ]; then
 fi
 
 echo "==> Finding the newest masked copy"
-STAMP="$("${COMPOSE[@]}" exec -T worker python manage.py testcopy_fetch --newest | LC_ALL=C tr -cd '0-9TZ-')"
+STAMP="$("${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py testcopy_fetch --newest | LC_ALL=C tr -cd '0-9TZ-')"
 backup_stamp_ok "$STAMP" || { echo "Refusing: no test copy in the bucket." >&2; exit 1; }
 
 echo "==> Downloading $STAMP, checking production's signature and decrypting it"
-"${COMPOSE[@]}" exec -T worker python manage.py testcopy_fetch --stamp "$STAMP" >"$WORK/copy.dump"
+"${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py testcopy_fetch --stamp "$STAMP" >"$WORK/copy.dump"
 chmod 600 "$WORK/copy.dump"
 "${COMPOSE[@]}" exec -T postgres pg_restore -l <"$WORK/copy.dump" >/dev/null \
   || { echo "Refusing: the copy does not read as a database dump." >&2; exit 1; }

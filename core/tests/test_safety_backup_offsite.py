@@ -2,6 +2,7 @@
 recovery kit's read-only key, and a bucket can be out of reach on the day it matters. The
 part of backup.sh that copies off-site runs here with a fake docker."""
 
+import re
 import shutil
 import subprocess  # nosec B404 - runs the repository's own script
 from pathlib import Path
@@ -18,7 +19,7 @@ FILES = ("db.dump.enc", "files.tar.enc", "SHA256SUMS", "HMAC-SHA256")
 SAFETY, NIGHTLY = 1, 0
 
 
-def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key="1", ends="1"):
+def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key="1", ends="1", once=False):
     """Run the off-site part; (exit code, what it printed, the docker calls)."""
     bash = shutil.which("bash")
     if bash is None:
@@ -36,7 +37,8 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key
         '  *offsite_configured*) exit "$NO_BUCKET" ;;\n'
         '  *"--kind offsite"*) [ "$FAILS" != heartbeat ] || exit 1 ;;\n'
         "  *push_backup*) cat >/dev/null\n"
-        '    [ -z "$FAILS" ] || [[ "$*" != *"$FAILS"* ]] || exit "$ENDS" ;;\n'
+        '    [ -z "$FAILS" ] || [[ "$*" != *"$FAILS"* ]] || [ -e "$ONCE" ] \\\n'
+        '      || { [ -z "$ONCE" ] || touch "$ONCE"; exit "$ENDS"; } ;;\n'
         "esac\n"
     )
     fake.chmod(0o755)
@@ -47,7 +49,7 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key
             bash,
             "-c",
             f"set -euo pipefail\ntrap 'echo TRAPPED' ERR\nCOMPOSE=({fake})\n"
-            "WEB=(exec -T web)\nWORKER=(exec -T worker)\n"
+            "WEB=(exec -T web)\nWORKER=(run --rm -T --no-deps worker)\n"
             f"STAMP=2026-12-25T0230Z\nDEST={dest}\nHERE_IS_ENOUGH={keep}\n{part}\necho WENT-ON",
         ],
         capture_output=True,
@@ -58,6 +60,8 @@ def _copy(tmp_path, *, keep, bucket=True, write_key=True, fails="", no_write_key
             "CALLS": str(calls),
             "FAILS": fails,
             "ENDS": ends,
+            "OFFSITE_RETRY_SECONDS": "0",
+            "ONCE": str(tmp_path / "once") if once else "",
             "NO_BUCKET": "0" if bucket else "1",
             "NO_WRITE_KEY": "0" if bucket and write_key else no_write_key,
         },
@@ -88,6 +92,36 @@ def test_a_failed_copy_names_the_file_and_an_upload_cut_off_from_outside(tmp_pat
     line = next(x for x in out.splitlines() if x.startswith("ERROR"))
     assert code == 1 and "Not sent: files.tar.enc" in line
     assert ("memory ran out" in line) == why
+
+
+@pytest.mark.parametrize("ends", ["137", "1"])
+def test_an_upload_that_stops_once_is_tried_again(tmp_path, ends):
+    # The test portal, 2027-01-02: the first file, a few bytes long, was cut off.
+    code, out, calls = _copy(tmp_path, keep=NIGHTLY, fails="db.dump.enc", ends=ends, once=True)
+    assert code == 0 and f"db.dump.enc did not go (exit {ends}). Trying once more." in out
+    assert calls.count("-db.dump.enc") == 2 and calls.count("-files.tar.enc") == 1
+    assert "--kind offsite" in calls and "ERROR" not in out and "TRAPPED" not in out
+
+
+def test_an_upload_is_tried_twice_at_most(tmp_path):
+    _code, out, calls = _copy(tmp_path, keep=NIGHTLY, fails="db.dump.enc", ends="137")
+    assert calls.count("-db.dump.enc") == 2
+    line = next(x for x in out.splitlines() if x.startswith("ERROR"))
+    assert len(line) <= 200  # what the task's one line shows
+
+
+def test_no_off_site_step_runs_inside_the_worker():
+    """A second program beside the worker takes it past its memory limit, and the server then
+    kills the worker and the step with it (D-OFFSITE-OWN-MEMORY)."""
+    steps = re.compile(
+        r"exec\b[^\n]*\bworker python manage\.py (push_backup|pull_backup|offsite_configured|"
+        r"prune_offsite_backups|backup_inventory|check_offsite_lock|testcopy_fetch|testcopy_seal)"
+    )
+    for script in sorted(BACKUP.parent.glob("*.sh")):
+        assert not steps.search(script.read_text()), script.name
+    for name in ("backup.sh", "restore-portal.sh"):  # these name the container in a variable
+        own = re.search(r"^(?:IN_)?WORKER=\((.*)\)$", (BACKUP.parent / name).read_text(), re.M)
+        assert own and own.group(1).endswith("run --rm -T --no-deps worker"), name
 
 
 @pytest.mark.parametrize("keep", [SAFETY, NIGHTLY])

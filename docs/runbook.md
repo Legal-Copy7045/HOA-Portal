@@ -762,7 +762,7 @@ Afterwards:
 - Re-check the lock at any time: **Admin → System administration → Check the off-site lock**. If the portal is down:
 
   ```bash
-  sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml exec worker python manage.py check_offsite_lock
+  sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml run --rm --no-deps worker python manage.py check_offsite_lock
   ```
 
 - Prove the off-site copy restores: **Admin → System administration → Restore drill from the off-site copy** (or, if the portal is down, the command below). It downloads the newest complete backup, checks its keyed checksum, refuses it unless the time signed inside the checksum is the time in its name and not in the future, so an old backup copied under a newer name cannot pass, then restores it into the scratch copy:

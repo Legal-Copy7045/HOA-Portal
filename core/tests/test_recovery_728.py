@@ -60,7 +60,7 @@ def test_every_portal_step_of_a_backup_goes_through_that_choice():
     assert text.count('"${COMPOSE[@]}" "${WEB[@]}" ') >= 4
     # A restore's safety backup and its download work the same way.
     restore = (POC / "restore-portal.sh").read_text()
-    assert '[ "$AGAIN" -eq 1 ] || [ -n "$(services_not_ready worker)" ]' in restore
+    assert 'IN_WORKER=("${COMPOSE[@]}" run --rm -T --no-deps worker)' in restore
 
 
 @pytest.mark.parametrize("whole", [True, False])

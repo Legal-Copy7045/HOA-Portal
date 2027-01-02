@@ -29,10 +29,11 @@ source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 image_holds_apply  # D-TUNNEL-GUARD: a held-back image stays held back
+export COMPOSE_PROGRESS=quiet  # what a check says, without "Container ... Created" lines
 
 # What is saved on Keys and connections wins over .env: keys typed here would be
 # saved, "checked" and never used.
-if SAVED="$("${COMPOSE[@]}" exec -T worker python manage.py offsite_configured --saved-in-portal 2>/dev/null)" && [ -n "$SAVED" ]; then
+if SAVED="$("${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py offsite_configured --saved-in-portal 2>/dev/null)" && [ -n "$SAVED" ]; then
   echo "Nothing was changed: the portal already has an off-site bucket on Keys and connections ($(LC_ALL=C tr -cd 'a-z0-9.-' <<<"$SAVED")), and uses that one." >&2
   echo "Change it there, or remove it there first and run this again." >&2
   exit 1
@@ -62,7 +63,7 @@ HAD="${HAD:+1}"  # only whether off-site backups were set up before
 # put back over corrected ones. Any other answer keeps them as the way back.
 if [ -n "$HAD" ]; then
   echo "==> Checking the settings used until now"
-  OLD_SAYS="$("${COMPOSE[@]}" exec -T worker python manage.py check_offsite_lock 2>&1 || true)"
+  OLD_SAYS="$("${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py check_offsite_lock 2>&1 || true)"
   if grep -q "Could not write to the bucket" <<<"$OLD_SAYS"; then
     HAD=""
     echo "    They could not write to the bucket: the new ones are kept whatever their check says."
@@ -82,7 +83,7 @@ undo() {
   bash "$APP_DIR/infra/poc/start-portal.sh" >/dev/null 2>&1 || echo "The restart did not finish; run start-portal.sh." >&2
   # The failed check of the new bucket took away the health check's record of the lock:
   # look at the earlier bucket again.
-  [ -z "$HAD" ] || "${COMPOSE[@]}" exec -T worker python manage.py check_offsite_lock >/dev/null 2>&1 \
+  [ -z "$HAD" ] || "${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py check_offsite_lock >/dev/null 2>&1 \
     || echo "The previous bucket's lock could not be checked again: run \"Check the off-site lock\" from Server tasks." >&2
   exit 1
 }
@@ -113,11 +114,11 @@ LOG="$(mktemp)"
 bash "$APP_DIR/infra/poc/start-portal.sh" >"$LOG" 2>&1 || { tail -20 "$LOG" >&2; undo "The portal did not start with the new settings (above)."; }
 
 echo "==> Checking the bucket refuses to delete backups"
-if ! NEW_SAYS="$("${COMPOSE[@]}" exec -T worker python manage.py check_offsite_lock 2>&1)"; then
+if ! NEW_SAYS="$("${COMPOSE[@]}" run --rm -T --no-deps worker python manage.py check_offsite_lock 2>&1)"; then
   printf '%s\n\n' "$NEW_SAYS" >&2
   [ -z "$HAD" ] || undo "The check failed (above), so the new settings were not kept."
   echo "Backups are NOT protected yet. Fix the bucket lock rule (step 2 above) and run" >&2
-  echo "  sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml exec worker python manage.py check_offsite_lock" >&2
+  echo "  sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml run --rm --no-deps worker python manage.py check_offsite_lock" >&2
   if grep -q "Could not write to the bucket" <<<"$NEW_SAYS"; then
     echo "The settings are saved, but nothing can be written with them: check the keys and run this again." >&2
   else

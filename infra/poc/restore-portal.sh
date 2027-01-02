@@ -76,15 +76,12 @@ mkdir -m 700 "$SRC"
 STOPPED=0
 MARKED=0  # this run writes the marker, and nothing is stopped yet
 SAFETY=""
-# An earlier restore that did not finish, or a portal that is down: what needs web or the
-# worker runs in a container of its own.
 AGAIN=0
-IN_WORKER=("${COMPOSE[@]}" exec -T worker)
+# What reads the off-site bucket runs in a container of its own: it works with the portal
+# down, and never takes the running worker's memory (D-OFFSITE-OWN-MEMORY).
+IN_WORKER=("${COMPOSE[@]}" run --rm -T --no-deps worker)
 if half_restored; then
   AGAIN=1
-fi
-if [ "$AGAIN" -eq 1 ] || [ -n "$(services_not_ready worker)" ]; then
-  IN_WORKER=("${COMPOSE[@]}" run --rm -T --no-deps worker)
 fi
 
 remove_work() {

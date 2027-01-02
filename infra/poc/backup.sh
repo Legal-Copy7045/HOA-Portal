@@ -126,7 +126,11 @@ MADE="$DEST"
 remove_unfinished() { [ -f "$MADE/HMAC-SHA256" ] || rm -rf -- "$MADE"; }
 trap remove_unfinished EXIT
 read -ra WEB <<<"$(service_command web)"
-read -ra WORKER <<<"$(service_command worker)"
+# What opens the off-site bucket never runs inside the worker: that needs about 160 MB, and
+# with both over the worker's limit the server kills the larger one, the worker, and the
+# upload with it (D-OFFSITE-OWN-MEMORY). Its own container has the worker's keys and limits.
+WORKER=(run --rm -T --no-deps worker)
+export COMPOSE_PROGRESS=quiet  # no "Container ... Created" lines in the task's output
 encrypt() { openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY_FILE"; }
 
 DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
@@ -191,14 +195,20 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 # HMAC-SHA256 goes last: a copy counts as whole once it is there (core/offsite.py).
 NOT_SENT=""  # which file did not go, and why where the upload could not say so itself
 copy_offsite() {
-  local f rc
+  local f rc try
   for f in KEEP APP_VERSION MANIFEST.json db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
     [ -f "$DEST/$f" ] || continue
-    "${COMPOSE[@]}" "${WORKER[@]}" python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" && continue
-    rc=$?
+    for try in 1 2; do
+      rc=0
+      "${COMPOSE[@]}" "${WORKER[@]}" python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f" || rc=$?
+      [ "$rc" -ne 0 ] || continue 2
+      [ "$try" -eq 1 ] || break
+      echo "    $f did not go (exit $rc). Trying once more."
+      sleep "${OFFSITE_RETRY_SECONDS:-20}"
+    done
     NOT_SENT="Not sent: $f"
     # Killed from outside: the upload had no chance to print a reason.
-    [ "$rc" -ne 137 ] || NOT_SENT="$NOT_SENT (the server stopped the upload, most likely because the worker's memory ran out)"
+    [ "$rc" -ne 137 ] || NOT_SENT="$NOT_SENT (the server stopped the upload, most likely because memory ran out)"
     return 1
   done
 }
